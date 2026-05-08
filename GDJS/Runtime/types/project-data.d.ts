@@ -590,6 +590,7 @@ declare interface ProjectPropertiesData {
   areMetricsEnabled?: boolean;
   useDeprecatedZeroAsDefaultZOrder?: boolean;
   useDeprecatedZeroAsDefaultStringVariable?: boolean;
+  useDeprecatedOrConditionPicking?: boolean;
   projectUuid?: string;
   sceneResourcesPreloading?: 'at-startup' | 'never';
   sceneResourcesUnloading?: 'at-scene-exit' | 'never';

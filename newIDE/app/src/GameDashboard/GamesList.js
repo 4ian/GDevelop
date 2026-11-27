@@ -27,7 +27,7 @@ import { Column, Line } from '../UI/Grid';
 import Text from '../UI/Text';
 import Paper from '../UI/Paper';
 import BackgroundText from '../UI/BackgroundText';
-import EmptyMessage from '../UI/EmptyMessage';
+import { EmptyPlaceholder } from '../UI/EmptyPlaceholder';
 import GamesListFilterSelector, {
   type GamesListFilter,
 } from './GamesListFilterSelector';
@@ -795,9 +795,23 @@ const GamesList = ({
               </Paper>
             </Column>
           ) : displayedDashboardItems ? (
-            <EmptyMessage>
-              <Trans>Saved projects will be displayed here.</Trans>
-            </EmptyMessage>
+            <EmptyPlaceholder
+              title={<Trans>Create your first game</Trans>}
+              description={
+                <Trans>Your saved projects will be displayed here.</Trans>
+              }
+              actionLabel={<Trans>Create new game</Trans>}
+              onAction={onOpenNewProjectSetupDialog}
+              secondaryActionLabel={
+                shouldShowOpenProject ? (
+                  <Trans>Open a project</Trans>
+                ) : (
+                  undefined
+                )
+              }
+              onSecondaryAction={onChooseProject}
+              isLoading={disabled}
+            />
           ) : null}
         </ColumnStackLayout>
       )}

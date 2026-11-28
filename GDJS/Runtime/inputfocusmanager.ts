@@ -10,12 +10,23 @@ namespace gdjs {
    * interface drawn on top (like a dialog opened over buttons or over another
    * dialog) reacts to the inputs.
    *
+   * The objects are registered by the "Interface element" behavior, and are
+   * forgotten as soon as they are deleted (or their behavior is deactivated):
+   * no condition can be true for a deleted object.
+   *
    * @category Core Engine > Input
    */
   export class InputFocusManager {
     private _pointerBlockingObjects = new Set<gdjs.RuntimeObject>();
+    /** The objects taking the focus while they are visible. */
+    private _modalObjects = new Set<gdjs.RuntimeObject>();
+    /** The modal objects that were visible at the last update. */
+    private _shownModalObjects = new Set<gdjs.RuntimeObject>();
     /** The objects that took the focus, the last one having it. */
     private _focusStack: gdjs.RuntimeObject[] = [];
+    private _previousFocusedObject: gdjs.RuntimeObject | null = null;
+    private _justFocusedObject: gdjs.RuntimeObject | null = null;
+    private _justUnfocusedObject: gdjs.RuntimeObject | null = null;
 
     setBlockingPointer(object: gdjs.RuntimeObject, enable: boolean): void {
       if (enable) {
@@ -27,6 +38,79 @@ namespace gdjs {
 
     isBlockingPointer(object: gdjs.RuntimeObject): boolean {
       return this._pointerBlockingObjects.has(object);
+    }
+
+    /**
+     * Make an object take the focus when it's shown, and release it when it's
+     * hidden (checked at the beginning of each frame).
+     */
+    setModal(object: gdjs.RuntimeObject, enable: boolean): void {
+      if (enable) {
+        this._modalObjects.add(object);
+      } else {
+        this._modalObjects.delete(object);
+        this._shownModalObjects.delete(object);
+        this.releaseFocus(object);
+      }
+    }
+
+    /**
+     * Forget an object: it doesn't block the pointer anymore and gives the
+     * focus back. Called when it's deleted or its behavior is deactivated.
+     */
+    removeObject(object: gdjs.RuntimeObject): void {
+      this._pointerBlockingObjects.delete(object);
+      this.setModal(object, false);
+      if (this._previousFocusedObject === object) {
+        this._previousFocusedObject = null;
+      }
+      if (this._justFocusedObject === object) {
+        this._justFocusedObject = null;
+      }
+      if (this._justUnfocusedObject === object) {
+        this._justUnfocusedObject = null;
+      }
+    }
+
+    clear(): void {
+      this._pointerBlockingObjects.clear();
+      this._modalObjects.clear();
+      this._shownModalObjects.clear();
+      this._focusStack.length = 0;
+      this._previousFocusedObject = null;
+      this._justFocusedObject = null;
+      this._justUnfocusedObject = null;
+    }
+
+    /**
+     * Give the focus to the modal objects that were shown and take it back
+     * from the ones that were hidden, then remember which object gained or
+     * lost the focus since the last update. Called at the beginning of each
+     * frame, before the behaviors and the events.
+     */
+    updateFocus(): void {
+      // Only the objects that are not visible anymore are removed while
+      // iterating (deleting from a Set while iterating is safe).
+      for (const object of this._modalObjects) {
+        const isShown = isVisible(object);
+        const wasShown = this._shownModalObjects.has(object);
+        if (isShown && !wasShown) {
+          this._shownModalObjects.add(object);
+          this.takeFocus(object);
+        } else if (!isShown && wasShown) {
+          this._shownModalObjects.delete(object);
+          this.releaseFocus(object);
+        }
+      }
+      const focusedObject = this.getFocusedObject();
+      if (focusedObject !== this._previousFocusedObject) {
+        this._justFocusedObject = focusedObject;
+        this._justUnfocusedObject = this._previousFocusedObject;
+        this._previousFocusedObject = focusedObject;
+      } else {
+        this._justFocusedObject = null;
+        this._justUnfocusedObject = null;
+      }
     }
 
     /**
@@ -117,21 +201,34 @@ namespace gdjs {
       }
     }
 
-    /**
-     * Check if an object has the keyboard and gamepad focus: no object took
-     * it, or the last object that took it is this object or contains it.
-     */
-    hasFocus(object: gdjs.RuntimeObject): boolean {
-      if (this._focusStack.length === 0) {
-        return true;
-      }
-      const focusedObject = this._focusStack[this._focusStack.length - 1];
-      return focusedObject === object || isAncestorOf(focusedObject, object);
+    /** The object having the focus (the last one that took it), if any. */
+    getFocusedObject(): gdjs.RuntimeObject | null {
+      return this._focusStack.length === 0
+        ? null
+        : this._focusStack[this._focusStack.length - 1];
     }
 
-    onObjectDeleted(object: gdjs.RuntimeObject): void {
-      this._pointerBlockingObjects.delete(object);
-      this.releaseFocus(object);
+    /**
+     * Check if an object can react to the keyboard and the gamepad: no object
+     * has the focus, or the object having it is this object or contains it.
+     */
+    hasFocus(object: gdjs.RuntimeObject): boolean {
+      const focusedObject = this.getFocusedObject();
+      return (
+        !focusedObject ||
+        focusedObject === object ||
+        isAncestorOf(focusedObject, object)
+      );
+    }
+
+    /** Check if an object got the focus at the last update. */
+    hasJustGainedFocus(object: gdjs.RuntimeObject): boolean {
+      return this._justFocusedObject === object;
+    }
+
+    /** Check if an object lost the focus at the last update. */
+    hasJustLostFocus(object: gdjs.RuntimeObject): boolean {
+      return this._justUnfocusedObject === object;
     }
   }
 

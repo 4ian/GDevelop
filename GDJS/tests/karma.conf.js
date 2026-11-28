@@ -241,6 +241,7 @@ module.exports = function (config) {
       //Extensions:
       `${gdjsRuntimePath}/Extensions/DraggableBehavior/draggableruntimebehavior.js`,
       `${gdjsRuntimePath}/Extensions/AnchorBehavior/anchorruntimebehavior.js`,
+      `${gdjsRuntimePath}/Extensions/InterfaceElement/interfaceelementruntimebehavior.js`,
       `${gdjsRuntimePath}/Extensions/PlatformBehavior/platformerobjectruntimebehavior.js`,
       `${gdjsRuntimePath}/Extensions/PlatformBehavior/platformruntimebehavior.js`,
       `${gdjsRuntimePath}/Extensions/LinkedObjects/linkedobjects.js`,

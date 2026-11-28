@@ -1,18 +1,25 @@
 // @ts-check
 
-describe('gdjs.InputFocusManager', () => {
+describe('gdjs.InputFocusManager and the Interface element behavior', () => {
+  /**
+   * @param {string} name
+   * @returns {LayerData}
+   */
+  const layer = (name) =>
+    // The other layer properties are not needed.
+    /** @type {LayerData} */ (
+      /** @type {unknown} */ ({ name, visibility: true, effects: [] })
+    );
+
   /**
    * @param {gdjs.RuntimeGame} runtimeGame
    */
   const createSceneWithLayers = (runtimeGame) => {
     const runtimeScene = new gdjs.RuntimeScene(runtimeGame);
     runtimeScene.loadFromScene({
+      // @ts-ignore The other scene properties are not needed.
       sceneData: {
-        // @ts-ignore The other layer properties are not needed.
-        layers: [
-          { name: '', visibility: true, effects: [] },
-          { name: 'UI', visibility: true, effects: [] },
-        ],
+        layers: [layer(''), layer('UI')],
         variables: [],
         behaviorsSharedData: [],
         objects: [],
@@ -24,25 +31,49 @@ describe('gdjs.InputFocusManager', () => {
   };
 
   /**
-   * A 100x100 object.
-   * @param {gdjs.RuntimeInstanceContainer} instanceContainer
-   * @param {{x: number, y: number, layer?: string, zOrder?: number}} options
+   * @param {{blocksPointer?: boolean, isModal?: boolean}} properties
+   * @returns {BehaviorData}
    */
-  const createObject = (instanceContainer, { x, y, layer, zOrder }) => {
+  const interfaceElement = ({ blocksPointer, isModal }) => ({
+    name: 'InterfaceElement',
+    type: 'InterfaceElement::InterfaceElement',
+    // @ts-ignore The properties of the behavior.
+    blocksPointer: blocksPointer !== false,
+    isModal: !!isModal,
+  });
+
+  /**
+   * A 100x100 object, with the "Interface element" behavior if the options of
+   * the behavior are given.
+   * @param {gdjs.RuntimeScene} instanceContainer
+   * @param {{x: number, y: number, layer?: string, zOrder?: number, blocksPointer?: boolean, isModal?: boolean}} options
+   */
+  const createObject = (instanceContainer, options) => {
+    const isInterfaceElement =
+      options.blocksPointer !== undefined || options.isModal !== undefined;
     const object = new gdjs.TestRuntimeObject(instanceContainer, {
       name: 'Object',
       type: '',
-      behaviors: [],
+      behaviors: isInterfaceElement ? [interfaceElement(options)] : [],
       effects: [],
       variables: [],
     });
     object.setCustomWidthAndHeight(100, 100);
-    object.setPosition(x, y);
-    object.setLayer(layer || '');
-    object.setZOrder(zOrder || 0);
+    object.setPosition(options.x, options.y);
+    object.setLayer(options.layer || '');
+    object.setZOrder(options.zOrder || 0);
     instanceContainer.addObject(object);
     return object;
   };
+
+  /**
+   * @param {gdjs.RuntimeObject} object
+   * @returns {gdjs.InterfaceElementRuntimeBehavior}
+   */
+  const getBehavior = (object) =>
+    /** @type {gdjs.InterfaceElementRuntimeBehavior} */ (
+      object.getBehavior('InterfaceElement')
+    );
 
   describe('pointer', () => {
     const runtimeGame = gdjs.getPixiRuntimeGame();
@@ -55,9 +86,13 @@ describe('gdjs.InputFocusManager', () => {
     it('covers the objects drawn under an object blocking the pointer', () => {
       const runtimeScene = createSceneWithLayers(runtimeGame);
       const button = createObject(runtimeScene, { x: 0, y: 0, zOrder: 1 });
-      const dialog = createObject(runtimeScene, { x: 50, y: 0, zOrder: 2 });
-      dialog.setBlockingPointer(true);
-      expect(dialog.isBlockingPointer()).to.be(true);
+      const dialog = createObject(runtimeScene, {
+        x: 50,
+        y: 0,
+        zOrder: 2,
+        blocksPointer: true,
+      });
+      expect(getBehavior(dialog).isBlockingPointer()).to.be(true);
 
       // Where the dialog is over the button.
       inputManager.onMouseMove(75, 50);
@@ -78,41 +113,126 @@ describe('gdjs.InputFocusManager', () => {
       dialog.setZOrder(2);
       expect(button.cursorOnObject(true)).to.be(false);
 
-      // A hidden object doesn't block the pointer.
+      // A hidden object, or an object on a hidden layer, doesn't block the
+      // pointer.
       dialog.hide(true);
       expect(button.cursorOnObject(true)).to.be(true);
       dialog.hide(false);
       expect(button.cursorOnObject(true)).to.be(false);
-
-      dialog.setBlockingPointer(false);
-      expect(dialog.isBlockingPointer()).to.be(false);
+      dialog.setLayer('UI');
+      runtimeScene.getLayer('UI').show(false);
       expect(button.cursorOnObject(true)).to.be(true);
+      runtimeScene.getLayer('UI').show(true);
+      expect(button.cursorOnObject(true)).to.be(false);
+
+      getBehavior(dialog).setBlockingPointer(false);
+      expect(getBehavior(dialog).isBlockingPointer()).to.be(false);
+      expect(button.cursorOnObject(true)).to.be(true);
+    });
+
+    it('stops blocking when the behavior is deactivated or the object deleted', () => {
+      const runtimeScene = createSceneWithLayers(runtimeGame);
+      const button = createObject(runtimeScene, { x: 0, y: 0 });
+      const dialog = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        zOrder: 1,
+        blocksPointer: true,
+      });
+      inputManager.onMouseMove(50, 50);
+      expect(button.cursorOnObject(true)).to.be(false);
+
+      dialog.activateBehavior('InterfaceElement', false);
+      expect(button.cursorOnObject(true)).to.be(true);
+      // Changing the property of a deactivated behavior doesn't register it.
+      getBehavior(dialog).setBlockingPointer(true);
+      expect(button.cursorOnObject(true)).to.be(true);
+      dialog.activateBehavior('InterfaceElement', true);
+      expect(button.cursorOnObject(true)).to.be(false);
+
+      dialog.deleteFromScene();
+      expect(button.cursorOnObject(true)).to.be(true);
+      expect(
+        runtimeScene.getInputFocusManager().isBlockingPointer(dialog)
+      ).to.be(false);
+
+      // An object created in the same frame blocks the pointer at once.
+      createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        zOrder: 1,
+        blocksPointer: true,
+      });
+      expect(button.cursorOnObject(true)).to.be(false);
+    });
+
+    it('registers again a recycled object only if it has the behavior', () => {
+      const runtimeScene = createSceneWithLayers(runtimeGame);
+      const manager = runtimeScene.getInputFocusManager();
+      const object = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        blocksPointer: true,
+        isModal: true,
+      });
+      object.deleteFromScene();
+      expect(manager.isBlockingPointer(object)).to.be(false);
+
+      object.reinitialize({
+        name: 'Object',
+        type: '',
+        behaviors: [],
+        effects: [],
+        variables: [],
+      });
+      expect(manager.isBlockingPointer(object)).to.be(false);
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(null);
+
+      object.deleteFromScene();
+      object.reinitialize({
+        name: 'Object',
+        type: '',
+        behaviors: [interfaceElement({ blocksPointer: true })],
+        effects: [],
+        variables: [],
+      });
+      expect(manager.isBlockingPointer(object)).to.be(true);
     });
 
     it('compares the layers before the Z orders', () => {
       const runtimeScene = createSceneWithLayers(runtimeGame);
-      const button = createObject(runtimeScene, { x: 0, y: 0, zOrder: 10 });
+      const button = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        zOrder: 10,
+        blocksPointer: false,
+      });
       const dialog = createObject(runtimeScene, {
         x: 0,
         y: 0,
         layer: 'UI',
         zOrder: 0,
+        blocksPointer: true,
       });
-      dialog.setBlockingPointer(true);
       inputManager.onMouseMove(50, 50);
       expect(button.cursorOnObject(true)).to.be(false);
 
       runtimeScene.setLayerIndex('UI', 0);
       expect(button.cursorOnObject(true)).to.be(true);
-      button.setBlockingPointer(true);
+      getBehavior(button).setBlockingPointer(true);
       expect(dialog.cursorOnObject(true)).to.be(false);
     });
 
     it('handles the touches', () => {
       const runtimeScene = createSceneWithLayers(runtimeGame);
       const button = createObject(runtimeScene, { x: 0, y: 0 });
-      const dialog = createObject(runtimeScene, { x: 0, y: 0, zOrder: 1 });
-      dialog.setBlockingPointer(true);
+      createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        zOrder: 1,
+        blocksPointer: true,
+      });
       inputManager.touchSimulateMouse(false);
       inputManager.onTouchStart(1, 50, 50);
       expect(button.cursorOnObject()).to.be(true);
@@ -125,12 +245,16 @@ describe('gdjs.InputFocusManager', () => {
 
     it('tells if the cursor is on an object blocking the pointer', () => {
       const runtimeScene = createSceneWithLayers(runtimeGame);
-      const dialog = createObject(runtimeScene, { x: 0, y: 0 });
+      const dialog = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        blocksPointer: false,
+      });
       inputManager.onMouseMove(50, 50);
       expect(
         gdjs.evtTools.input.isCursorOnPointerBlockingObject(runtimeScene)
       ).to.be(false);
-      dialog.setBlockingPointer(true);
+      getBehavior(dialog).setBlockingPointer(true);
       expect(
         gdjs.evtTools.input.isCursorOnPointerBlockingObject(runtimeScene)
       ).to.be(true);
@@ -139,7 +263,6 @@ describe('gdjs.InputFocusManager', () => {
         gdjs.evtTools.input.isCursorOnPointerBlockingObject(runtimeScene)
       ).to.be(false);
 
-      // A deleted object doesn't block the pointer anymore.
       inputManager.onMouseMove(50, 50);
       dialog.deleteFromScene();
       expect(
@@ -147,16 +270,36 @@ describe('gdjs.InputFocusManager', () => {
       ).to.be(false);
     });
 
-    it('filters the objects of the condition', () => {
+    it('filters the objects of the condition only when asked', () => {
       const runtimeScene = createSceneWithLayers(runtimeGame);
       const button = createObject(runtimeScene, { x: 0, y: 0 });
       const otherButton = createObject(runtimeScene, { x: 0, y: 0 });
-      const dialog = createObject(runtimeScene, { x: 0, y: 50, zOrder: 1 });
-      dialog.setBlockingPointer(true);
+      createObject(runtimeScene, {
+        x: 0,
+        y: 50,
+        zOrder: 1,
+        blocksPointer: true,
+      });
       otherButton.setZOrder(2);
       inputManager.onMouseMove(50, 75);
 
-      const objectsLists = Hashtable.newFrom({
+      // Like an event made before the parameter existed (it's "no").
+      let objectsLists = Hashtable.newFrom({
+        Object: [button, otherButton],
+      });
+      expect(
+        gdjs.evtTools.input.cursorOnObject(
+          objectsLists,
+          runtimeScene,
+          true,
+          false,
+          false
+        )
+      ).to.be(true);
+      expect(objectsLists.get('Object')).to.eql([button, otherButton]);
+
+      // Like a new event (it's "yes" by default).
+      objectsLists = Hashtable.newFrom({
         Object: [button, otherButton],
       });
       expect(
@@ -190,7 +333,10 @@ describe('gdjs.InputFocusManager', () => {
       behaviorOverridings: [],
     }));
 
-    const makeCustomObjectWith2Children = async () => {
+    /**
+     * @param {{blocksPointer?: boolean, isModal?: boolean}=} customObjectBehavior
+     */
+    const makeCustomObjectWith2Children = async (customObjectBehavior) => {
       const runtimeGame = await gdjs.getPixiRuntimeGameWithAssets({
         customObjectInstances: instancesSideBySide,
       });
@@ -201,7 +347,9 @@ describe('gdjs.InputFocusManager', () => {
         variant: '',
         isInnerAreaFollowingParentSize: false,
         variables: [],
-        behaviors: [],
+        behaviors: customObjectBehavior
+          ? [interfaceElement(customObjectBehavior)]
+          : [],
         effects: [],
         content: {},
       });
@@ -220,10 +368,9 @@ describe('gdjs.InputFocusManager', () => {
 
     it("doesn't cover the objects inside an object blocking the pointer", async () => {
       const { runtimeGame, runtimeScene, customObject, leftChild } =
-        await makeCustomObjectWith2Children();
+        await makeCustomObjectWith2Children({ blocksPointer: true });
       const inputManager = runtimeGame.getInputManager();
       customObject.setZOrder(5);
-      customObject.setBlockingPointer(true);
       const objectUnder = createObject(runtimeScene, { x: 0, y: 0 });
 
       inputManager.onMouseMove(32, 32);
@@ -240,7 +387,7 @@ describe('gdjs.InputFocusManager', () => {
       // A child blocking the pointer, in a custom object drawn under another
       // object: it doesn't cover it, even if its Z order is greater.
       leftChild.setZOrder(100);
-      leftChild.setBlockingPointer(true);
+      leftChild.addNewBehavior(interfaceElement({ blocksPointer: true }));
       const objectAbove = createObject(runtimeScene, {
         x: 0,
         y: 0,
@@ -259,7 +406,7 @@ describe('gdjs.InputFocusManager', () => {
       const inputManager = runtimeGame.getInputManager();
       // The right child is moved over the right half of the left one.
       rightChild.setX(32);
-      rightChild.setBlockingPointer(true);
+      rightChild.addNewBehavior(interfaceElement({ blocksPointer: true }));
       inputManager.onMouseMove(48, 32);
 
       rightChild.setZOrder(2);
@@ -272,40 +419,156 @@ describe('gdjs.InputFocusManager', () => {
       customObject.hide(true);
       expect(leftChild.cursorOnObject(true)).to.be(true);
     });
+
+    it('forgets the children of a deleted custom object', async () => {
+      const { runtimeScene, customObject, rightChild } =
+        await makeCustomObjectWith2Children();
+      const manager = runtimeScene.getInputFocusManager();
+      rightChild.addNewBehavior(
+        interfaceElement({ blocksPointer: true, isModal: true })
+      );
+      manager.updateFocus();
+      expect(manager.isBlockingPointer(rightChild)).to.be(true);
+      expect(manager.getFocusedObject()).to.be(rightChild);
+
+      customObject.deleteFromScene();
+      expect(manager.isBlockingPointer(rightChild)).to.be(false);
+      expect(manager.getFocusedObject()).to.be(null);
+    });
   });
 
   describe('keyboard and gamepad focus', () => {
     const runtimeGame = gdjs.getPixiRuntimeGame();
 
-    it('gives the focus to the last object that took it', () => {
+    it('gives the focus to the modal objects while they are shown', () => {
       const runtimeScene = createSceneWithLayers(runtimeGame);
+      const manager = runtimeScene.getInputFocusManager();
       const menu = createObject(runtimeScene, { x: 0, y: 0 });
-      const dialog = createObject(runtimeScene, { x: 0, y: 0 });
-      const otherDialog = createObject(runtimeScene, { x: 0, y: 0 });
+      const dialog = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        isModal: true,
+      });
+      const nestedDialog = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        isModal: true,
+      });
+      nestedDialog.hide(true);
 
-      // No object took the focus: every object has it.
+      // No modal object is shown yet: every object has the focus.
       expect(menu.hasInputFocus()).to.be(true);
-      expect(dialog.hasInputFocus()).to.be(true);
 
-      dialog.takeInputFocus();
+      // Shown objects take the focus at the beginning of the next frame.
+      runtimeScene.renderAndStep(1000 / 60);
       expect(menu.hasInputFocus()).to.be(false);
       expect(dialog.hasInputFocus()).to.be(true);
+      expect(getBehavior(dialog).isFocused()).to.be(true);
+      expect(getBehavior(dialog).hasJustGainedFocus()).to.be(true);
+      runtimeScene.renderAndStep(1000 / 60);
+      expect(getBehavior(dialog).hasJustGainedFocus()).to.be(false);
 
-      otherDialog.takeInputFocus();
+      // A dialog shown above another one.
+      nestedDialog.hide(false);
+      manager.updateFocus();
+      expect(getBehavior(nestedDialog).isFocused()).to.be(true);
+      expect(getBehavior(nestedDialog).hasJustGainedFocus()).to.be(true);
+      expect(getBehavior(dialog).isFocused()).to.be(false);
+      expect(getBehavior(dialog).hasJustLostFocus()).to.be(true);
       expect(dialog.hasInputFocus()).to.be(false);
-      expect(otherDialog.hasInputFocus()).to.be(true);
 
-      // Taking it again puts it on top.
-      dialog.takeInputFocus();
-      expect(dialog.hasInputFocus()).to.be(true);
-      expect(otherDialog.hasInputFocus()).to.be(false);
+      // Closing it gives the focus back.
+      nestedDialog.hide(true);
+      manager.updateFocus();
+      expect(getBehavior(dialog).isFocused()).to.be(true);
+      expect(getBehavior(dialog).hasJustGainedFocus()).to.be(true);
+      expect(getBehavior(nestedDialog).hasJustLostFocus()).to.be(true);
+      manager.updateFocus();
+      expect(getBehavior(dialog).hasJustGainedFocus()).to.be(false);
+      expect(getBehavior(nestedDialog).hasJustLostFocus()).to.be(false);
 
-      dialog.releaseInputFocus();
-      expect(otherDialog.hasInputFocus()).to.be(true);
-
-      // A deleted object releases it.
-      otherDialog.deleteFromScene();
+      // A hidden layer hides the dialog.
+      dialog.setLayer('UI');
+      runtimeScene.getLayer('UI').show(false);
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(null);
       expect(menu.hasInputFocus()).to.be(true);
+    });
+
+    it('releases the focus of deleted and deactivated objects', () => {
+      const runtimeScene = createSceneWithLayers(runtimeGame);
+      const manager = runtimeScene.getInputFocusManager();
+      const dialog = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        isModal: true,
+      });
+      const middleDialog = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        isModal: true,
+      });
+      const topDialog = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        isModal: true,
+      });
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(topDialog);
+
+      // Deleting an object in the middle of the stack.
+      middleDialog.deleteFromScene();
+      expect(manager.getFocusedObject()).to.be(topDialog);
+      // Deleting the object having the focus.
+      topDialog.deleteFromScene();
+      expect(manager.getFocusedObject()).to.be(dialog);
+      expect(dialog.hasInputFocus()).to.be(true);
+      manager.updateFocus();
+      expect(getBehavior(dialog).hasJustGainedFocus()).to.be(true);
+      // The deleted object is not remembered as having lost the focus.
+      expect(manager.hasJustLostFocus(topDialog)).to.be(false);
+
+      // Deactivating the behavior releases the focus, activating it takes it
+      // again (the object is visible).
+      dialog.activateBehavior('InterfaceElement', false);
+      expect(manager.getFocusedObject()).to.be(null);
+      dialog.activateBehavior('InterfaceElement', true);
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(dialog);
+    });
+
+    it('lets the events take and release the focus', () => {
+      const runtimeScene = createSceneWithLayers(runtimeGame);
+      const manager = runtimeScene.getInputFocusManager();
+      const dialog = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        isModal: true,
+      });
+      const panel = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        blocksPointer: true,
+      });
+      manager.updateFocus();
+      expect(getBehavior(dialog).isFocused()).to.be(true);
+
+      // A non modal object can take the focus too.
+      getBehavior(panel).takeFocus();
+      expect(getBehavior(panel).isFocused()).to.be(true);
+      getBehavior(panel).releaseFocus();
+      expect(getBehavior(dialog).isFocused()).to.be(true);
+
+      // A released modal object doesn't take it back while it stays visible.
+      getBehavior(dialog).releaseFocus();
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(null);
+      // It takes it when it's shown again.
+      dialog.hide(true);
+      manager.updateFocus();
+      dialog.hide(false);
+      manager.updateFocus();
+      expect(getBehavior(dialog).isFocused()).to.be(true);
     });
 
     it('gives the focus to the children of a custom object', async () => {
@@ -317,7 +580,7 @@ describe('gdjs.InputFocusManager', () => {
         variant: '',
         isInnerAreaFollowingParentSize: false,
         variables: [],
-        behaviors: [],
+        behaviors: [interfaceElement({ isModal: true })],
         effects: [],
         content: {},
       });
@@ -327,14 +590,24 @@ describe('gdjs.InputFocusManager', () => {
         .getInstancesOf('MySprite')[0];
       const otherObject = createObject(runtimeScene, { x: 0, y: 0 });
 
-      customObject.takeInputFocus();
+      runtimeScene.getInputFocusManager().updateFocus();
       expect(child.hasInputFocus()).to.be(true);
       expect(otherObject.hasInputFocus()).to.be(false);
+    });
 
-      // A child taking the focus doesn't give it to its parent.
-      child.takeInputFocus();
-      expect(customObject.hasInputFocus()).to.be(false);
-      expect(child.hasInputFocus()).to.be(true);
+    it('forgets everything when the scene is unloaded', () => {
+      const runtimeScene = createSceneWithLayers(runtimeGame);
+      const manager = runtimeScene.getInputFocusManager();
+      const dialog = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        blocksPointer: true,
+        isModal: true,
+      });
+      manager.updateFocus();
+      runtimeScene.unloadScene();
+      expect(manager.isBlockingPointer(dialog)).to.be(false);
+      expect(manager.getFocusedObject()).to.be(null);
     });
   });
 });

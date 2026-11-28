@@ -67,12 +67,12 @@ describe('EnumerateInstructions', () => {
       })
     );
     expect(
-      instructions.find(instruction => instruction.type === 'IsCursorOnObject')
+      instructions.find(instruction => instruction.type === 'IsCursorOnObject2')
     ).toEqual(
       expect.objectContaining({
         displayedName: 'The cursor/touch is on an object',
         fullGroupName: 'General ❯ Objects ❯ Mouse and touch',
-        type: 'IsCursorOnObject',
+        type: 'IsCursorOnObject2',
       })
     );
     project.delete();
@@ -292,7 +292,7 @@ describe('EnumerateInstructions', () => {
         }),
         expect.objectContaining({
           displayedName: 'The cursor/touch is on an object',
-          type: 'IsCursorOnObject',
+          type: 'IsCursorOnObject2',
         }),
       ])
     );

@@ -852,7 +852,7 @@ namespace gdjs {
       }
       this.destroyCallbacks.forEach((c) => c());
       this.clearEffects();
-      this.getRuntimeScene().getInputFocusManager().onObjectDeleted(this);
+      this.getRuntimeScene().getInputFocusManager().removeObject(this);
     }
 
     /**
@@ -3017,43 +3017,9 @@ namespace gdjs {
     }
 
     /**
-     * Make the object block the pointer (the cursor and the touches): the
-     * objects drawn under it are covered where it is.
-     */
-    setBlockingPointer(enable: boolean): void {
-      this.getRuntimeScene()
-        .getInputFocusManager()
-        .setBlockingPointer(this, enable);
-    }
-
-    /**
-     * Return true if the object blocks the pointer.
-     */
-    isBlockingPointer(): boolean {
-      return this.getRuntimeScene()
-        .getInputFocusManager()
-        .isBlockingPointer(this);
-    }
-
-    /**
-     * Give the keyboard and gamepad focus to the object (and the objects it
-     * contains), above the objects that took it before.
-     */
-    takeInputFocus(): void {
-      this.getRuntimeScene().getInputFocusManager().takeFocus(this);
-    }
-
-    /**
-     * Give the keyboard and gamepad focus back to the object that had it
-     * before this one took it.
-     */
-    releaseInputFocus(): void {
-      this.getRuntimeScene().getInputFocusManager().releaseFocus(this);
-    }
-
-    /**
-     * Return true if no object took the keyboard and gamepad focus, or if the
-     * last object that took it is this object or contains it.
+     * Return true if the object can react to the keyboard and the gamepad: no
+     * modal object has the focus, or the object having it is this object or
+     * contains it (like the buttons of a dialog).
      */
     hasInputFocus(): boolean {
       return this.getRuntimeScene().getInputFocusManager().hasFocus(this);

@@ -38,6 +38,7 @@ import {
 } from '../Utils/GDevelopServices/Extension';
 import * as Asset from '../Utils/GDevelopServices/Asset';
 import { isDefaultVariantReplacedByUpdates } from '../Utils/Extension/ExtensionOrigin';
+import { serializeToJSObject } from '../Utils/Serializer';
 
 const gd: libGDevelop = global.gd;
 
@@ -1166,6 +1167,49 @@ describe('InstallAsset', () => {
       expect(isDefaultVariantReplacedByUpdates(eventsFunctionsExtension)).toBe(
         true
       );
+    });
+
+    it('gives the variants of custom objects what an update added to the default variant', () => {
+      makeTestExtensions(gd);
+      const { project } = makeTestProject(gd);
+      const extension = project.insertNewEventsFunctionsExtension(
+        'MyDialogs',
+        0
+      );
+      const dialog = extension.getEventsBasedObjects().insertNew('Dialog', 0);
+      dialog.getObjects().insertNewObject(project, 'Sprite', 'Panel', 0);
+      // A variant installed with an asset, made for the first version of the
+      // extension.
+      dialog
+        .getVariants()
+        .insertVariant(dialog.getDefaultVariant(), 0)
+        .setName('Blue');
+      // The new version of the extension adds a behavior to the panel.
+      dialog
+        .getObjects()
+        .getObject('Panel')
+        .addNewBehavior(project, 'DraggableBehavior::Draggable', 'Draggable');
+      const updatedExtension = serializeToJSObject(extension);
+      // The variants of the project are kept by the update.
+      updatedExtension.eventsBasedObjects[0].variants = [];
+
+      addSerializedExtensionsToProject(
+        mockEventsFunctionsExtensionsState,
+        project,
+        [updatedExtension],
+        {
+          fromStoreExtensionNames: ['MyDialogs'],
+          fromFileExtensionNames: [],
+        }
+      );
+
+      const variantPanel = project
+        .getEventsBasedObject('MyDialogs::Dialog')
+        .getVariants()
+        .getVariant('Blue')
+        .getObjects()
+        .getObject('Panel');
+      expect(variantPanel.hasBehaviorNamed('Draggable')).toBe(true);
     });
 
     it('keeps the origin written in the file of an imported extension', () => {

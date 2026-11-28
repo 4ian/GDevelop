@@ -195,6 +195,11 @@ namespace gdjs {
         )
       ) {
         return false;
+      } else if (
+        // Not under the interface (like a dialog) drawn above the object.
+        draggableRuntimeBehavior.owner.isCoveredAt(position[0], position[1])
+      ) {
+        return false;
       }
       if (this._draggableBehavior) {
         // The previous best object to drag will not be dragged.

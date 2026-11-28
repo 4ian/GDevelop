@@ -760,7 +760,7 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
                    _("Z order"),
                    _("Compare the Z order of the specified object."),
                    _("the Z order"),
-                   _("Layer"),
+                   _("Layers and cameras"),
                    "res/conditions/planicon24.png",
                    "res/conditions/planicon.png")
 
@@ -777,7 +777,7 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
                    _("Current layer"),
                    _("Check if the object is on the specified layer."),
                    _("_PARAM0_ is on layer _PARAM1_"),
-                   _("Layer"),
+                   _("Layers and cameras"),
                    "res/conditions/layer24.png",
                    "res/conditions/layer.png")
 

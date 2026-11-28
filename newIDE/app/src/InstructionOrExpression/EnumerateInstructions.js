@@ -478,7 +478,6 @@ const getUsualObjectGroups = (i18n: I18nType): Array<string> =>
     'Variables',
     'Timers',
     'Layers and cameras',
-    'Layer',
     'Movement using forces',
     'Behaviors',
   ].map(groupName => (i18n ? i18n._(groupName) : groupName));

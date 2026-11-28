@@ -10,6 +10,7 @@ namespace gdjs {
     private rectangleTool: gdjs.SimpleTileMapEditor.RectangleTool;
     private floodFillTool: gdjs.SimpleTileMapEditor.FloodFillTool;
     private eraserTool: gdjs.SimpleTileMapEditor.EraserTool;
+    private pickerTool: gdjs.SimpleTileMapEditor.PickerTool;
 
     pickedTilesMinX: integer = 0;
     pickedTilesMinY: integer = 0;
@@ -28,6 +29,7 @@ namespace gdjs {
       this.rectangleTool = new gdjs.SimpleTileMapEditor.RectangleTool(this);
       this.floodFillTool = new gdjs.SimpleTileMapEditor.FloodFillTool(this);
       this.eraserTool = new gdjs.SimpleTileMapEditor.EraserTool(this);
+      this.pickerTool = new gdjs.SimpleTileMapEditor.PickerTool(this);
 
       this.cursor = new gdjs.InGameEditor.ThreeSquare(
         0xffd200,
@@ -91,7 +93,7 @@ namespace gdjs {
     }
 
     switchToPicker(): void {
-      this.switchTool(null);
+      this.switchTool(this.pickerTool);
     }
 
     switchToEraser(): void {
@@ -188,22 +190,6 @@ namespace gdjs {
         rowsToUnshift
       );
       this.applyOffsetToObject(columnsToUnshift, rowsToUnshift);
-
-      if (
-        columnsToUnshift ||
-        rowsToUnshift ||
-        columnsToAppend ||
-        rowsToAppend
-      ) {
-        console.log(
-          'expandTileMapToCamera',
-          columnsToUnshift,
-          rowsToUnshift,
-          columnsToAppend,
-          rowsToAppend
-        );
-      }
-
       this.tilesRestorer.handleTileOffset(columnsToUnshift, rowsToUnshift);
       return [columnsToUnshift, rowsToUnshift];
     }
@@ -217,7 +203,6 @@ namespace gdjs {
         return [0, 0];
       }
       const result = tileMap.trimEmptyColumnsAndRowToFitLayer(0);
-      console.log('trimTileMap', result);
       if (!result) {
         return [0, 0];
       }
@@ -257,7 +242,6 @@ namespace gdjs {
       if (!tileMap) {
         return;
       }
-      console.log('setCursorPosition', tileMinX, tileMinY);
       const centerTileX = tileMinX + tileDimX / 2;
       const centerTileY = tileMinY + tileDimY / 2;
       const centerX = this.object.getSceneXCoordinateOfTileCenter(
@@ -1003,6 +987,60 @@ namespace gdjs {
     }
 
     /** @internal */
+    export class PickerTool implements SimpleTileMapEditorTool {
+      tileMapEditor: SimpleTileMapEditor;
+
+      constructor(tileMapEditor: SimpleTileMapEditor) {
+        this.tileMapEditor = tileMapEditor;
+      }
+
+      onStartBeingUsed(): void {
+        this.tileMapEditor.inGameEditor.setSelectionVisible(false);
+      }
+
+      onStopBeingUsed() {
+        this.tileMapEditor.inGameEditor.setSelectionVisible(true);
+      }
+
+      update(): void {
+        const object = this.tileMapEditor.object;
+        const editor = this.tileMapEditor.inGameEditor;
+        if (!object) {
+          return;
+        }
+        const inputManager = editor.getRuntimeGame().getInputManager();
+
+        const cursor = editor._getProjectedCursor();
+        if (!cursor) {
+          return;
+        }
+
+        const [cursorX, cursorY] = cursor;
+        let [cursorTileX, cursorTileY] =
+          object.getGridCoordinatesFromSceneCoordinates(cursorX, cursorY);
+
+        const isLeftMouseButtonReleased = inputManager.isMouseButtonReleased(0);
+
+        this.tileMapEditor.setCursorPosition(cursorTileX, cursorTileY, 1, 1);
+
+        if (isLeftMouseButtonReleased) {
+          const game = this.tileMapEditor.inGameEditor.getRuntimeGame();
+          const debuggerClient = game._debuggerClient;
+          if (!debuggerClient) return;
+
+          const tileId = object.getTileAtGridCoordinates(
+            cursorTileX,
+            cursorTileY
+          );
+          debuggerClient.sendExtensionMessage('TileMap::SimpleTileMap', {
+            command: 'setPickedTile',
+            payload: { tileId },
+          });
+        }
+      }
+    }
+
+    /** @internal */
     export class TilesRestorer {
       tileMapEditor: SimpleTileMapEditor;
       underCursorTiles: Array<integer> = [];
@@ -1102,9 +1140,8 @@ namespace gdjs {
       }
     }
 
-    class SimpleTileMapMessageListener
-      extends gdjs.AbstractDebuggerClient.ExtensionMessageListener
-    {
+    class SimpleTileMapMessageListener extends gdjs.AbstractDebuggerClient
+      .ExtensionMessageListener {
       simpleTileMapEditor: SimpleTileMapEditor;
 
       constructor(inGameEditor: gdjs.InGameEditor) {

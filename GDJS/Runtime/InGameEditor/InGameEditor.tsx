@@ -7459,7 +7459,12 @@ namespace gdjs {
     constructor(editor: gdjs.InGameEditor, object: gdjs.RuntimeObject) {
       this.editor = editor;
       this.object = object;
-      this.area = new gdjs.InGameEditor.ThreeSquare(0x6868e8, 0.3, 0x6868e8, 0.8);
+      this.area = new gdjs.InGameEditor.ThreeSquare(
+        0x6868e8,
+        0.3,
+        0x6868e8,
+        0.8
+      );
     }
 
     update(): void {
@@ -8565,7 +8570,12 @@ namespace gdjs {
       this._objectMover = objectMover;
 
       for (const buttonLocation of buttonLocations) {
-        const button = new gdjs.InGameEditor.ThreeSquare(0xffffff, 1, 0x6868e8, 1);
+        const button = new gdjs.InGameEditor.ThreeSquare(
+          0xffffff,
+          1,
+          0x6868e8,
+          1
+        );
         this.buttons[buttonLocation] = button;
         this.add(button);
       }
@@ -9138,152 +9148,152 @@ namespace gdjs {
   }
 
   export namespace InGameEditor {
-  export class ThreeSquare extends THREE.Object3D {
-    private contourLine: THREE.LineSegments<
-      THREE.BufferGeometry,
-      THREE.LineBasicMaterial
-    > | null = null;
-    private fillMesh: THREE.Mesh<
-      THREE.PlaneGeometry,
-      THREE.MeshBasicMaterial,
-      THREE.Object3DEventMap
-    > | null = null;
-
-    constructor(
-      fillColor: THREE.ColorRepresentation | null,
-      fillOpacity: number,
-      strokeColor: THREE.ColorRepresentation | null,
-      strokeOpacity: number
-    ) {
-      super();
-
-      if (fillColor) {
-        this.fillMesh = this.getOrCreateFillMesh(fillColor, fillOpacity);
-      }
-      if (strokeColor) {
-        this.contourLine = this.getOrCreateCountourLine(
-          strokeColor,
-          strokeOpacity
-        );
-      }
-    }
-
-    private getOrCreateFillMesh(
-      fillColor: THREE.ColorRepresentation | null = null,
-      fillOpacity: float = 0
-    ): THREE.Mesh<
-      THREE.PlaneGeometry,
-      THREE.MeshBasicMaterial,
-      THREE.Object3DEventMap
-    > {
-      if (this.fillMesh) {
-        return this.fillMesh;
-      }
-      const fillMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(),
-        new THREE.MeshBasicMaterial({
-          color: fillColor || new THREE.Color(1, 1, 1),
-          opacity: fillOpacity,
-          toneMapped: false,
-          depthTest: false,
-          transparent: true,
-        })
-      );
-      fillMesh.renderOrder = Number.MAX_SAFE_INTEGER;
-      this.add(fillMesh);
-      return fillMesh;
-    }
-
-    private getOrCreateCountourLine(
-      strokeColor: THREE.ColorRepresentation | null = null,
-      strokeOpacity: float = 0
-    ): THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial> {
-      if (this.contourLine) {
-        return this.contourLine;
-      }
-      const indices = new Uint16Array([0, 1, 1, 2, 2, 3, 3, 0]);
-      const positions = new Float32Array([
-        -0.5,
-        -0.5,
-        0, //
-        0.5,
-        -0.5,
-        0, //
-        0.5,
-        0.5,
-        0, //
-        -0.5,
-        0.5,
-        0, //
-      ]);
-
-      const geometry = new THREE.BufferGeometry();
-      geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-      geometry.setAttribute(
-        'position',
-        new THREE.BufferAttribute(positions, 3)
-      );
-
-      const contourLine = new THREE.LineSegments<
+    export class ThreeSquare extends THREE.Object3D {
+      private contourLine: THREE.LineSegments<
         THREE.BufferGeometry,
         THREE.LineBasicMaterial
-      >(
-        geometry,
-        new THREE.LineBasicMaterial({
-          color: strokeColor || new THREE.Color(1, 1, 1),
-          opacity: strokeOpacity,
-          toneMapped: false,
-          depthTest: false,
-          transparent: true,
-        })
-      );
+      > | null = null;
+      private fillMesh: THREE.Mesh<
+        THREE.PlaneGeometry,
+        THREE.MeshBasicMaterial,
+        THREE.Object3DEventMap
+      > | null = null;
 
-      contourLine.renderOrder = Number.MAX_SAFE_INTEGER;
-      this.add(contourLine);
-      return contourLine;
-    }
+      constructor(
+        fillColor: THREE.ColorRepresentation | null,
+        fillOpacity: number,
+        strokeColor: THREE.ColorRepresentation | null,
+        strokeOpacity: number
+      ) {
+        super();
 
-    setStrokeColor(strokeColor: THREE.ColorRepresentation | null): void {
-      if (!strokeColor) {
-        if (this.contourLine) {
-          this.contourLine.material.dispose();
-          this.contourLine.removeFromParent();
-          this.contourLine = null;
+        if (fillColor) {
+          this.fillMesh = this.getOrCreateFillMesh(fillColor, fillOpacity);
         }
-        return;
+        if (strokeColor) {
+          this.contourLine = this.getOrCreateCountourLine(
+            strokeColor,
+            strokeOpacity
+          );
+        }
       }
-      const contourLine = this.getOrCreateCountourLine();
-      contourLine.material.color = new THREE.Color(strokeColor);
-      contourLine.material.needsUpdate = true;
-    }
 
-    setStrokeOpacity(strokeOpacity: float): void {
-      const contourLine = this.getOrCreateCountourLine();
-      contourLine.material.opacity = strokeOpacity;
-      contourLine.material.needsUpdate = true;
-    }
-
-    setFillColor(fillColor: THREE.ColorRepresentation | null): void {
-      if (!fillColor) {
+      private getOrCreateFillMesh(
+        fillColor: THREE.ColorRepresentation | null = null,
+        fillOpacity: float = 0
+      ): THREE.Mesh<
+        THREE.PlaneGeometry,
+        THREE.MeshBasicMaterial,
+        THREE.Object3DEventMap
+      > {
         if (this.fillMesh) {
-          this.fillMesh.material.dispose();
-          this.fillMesh.removeFromParent();
-          this.fillMesh = null;
+          return this.fillMesh;
         }
-        return;
+        const fillMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(),
+          new THREE.MeshBasicMaterial({
+            color: fillColor || new THREE.Color(1, 1, 1),
+            opacity: fillOpacity,
+            toneMapped: false,
+            depthTest: false,
+            transparent: true,
+          })
+        );
+        fillMesh.renderOrder = Number.MAX_SAFE_INTEGER;
+        this.add(fillMesh);
+        return fillMesh;
       }
-      const fillMesh = this.getOrCreateFillMesh();
-      fillMesh.material.color = new THREE.Color(fillColor);
-      fillMesh.material.needsUpdate = true;
-    }
 
-    setFillOpacity(fillOpacity: float): void {
-      const fillMesh = this.getOrCreateFillMesh();
-      fillMesh.material.opacity = fillOpacity;
-      fillMesh.material.needsUpdate = true;
+      private getOrCreateCountourLine(
+        strokeColor: THREE.ColorRepresentation | null = null,
+        strokeOpacity: float = 0
+      ): THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial> {
+        if (this.contourLine) {
+          return this.contourLine;
+        }
+        const indices = new Uint16Array([0, 1, 1, 2, 2, 3, 3, 0]);
+        const positions = new Float32Array([
+          -0.5,
+          -0.5,
+          0, //
+          0.5,
+          -0.5,
+          0, //
+          0.5,
+          0.5,
+          0, //
+          -0.5,
+          0.5,
+          0, //
+        ]);
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+        geometry.setAttribute(
+          'position',
+          new THREE.BufferAttribute(positions, 3)
+        );
+
+        const contourLine = new THREE.LineSegments<
+          THREE.BufferGeometry,
+          THREE.LineBasicMaterial
+        >(
+          geometry,
+          new THREE.LineBasicMaterial({
+            color: strokeColor || new THREE.Color(1, 1, 1),
+            opacity: strokeOpacity,
+            toneMapped: false,
+            depthTest: false,
+            transparent: true,
+          })
+        );
+
+        contourLine.renderOrder = Number.MAX_SAFE_INTEGER;
+        this.add(contourLine);
+        return contourLine;
+      }
+
+      setStrokeColor(strokeColor: THREE.ColorRepresentation | null): void {
+        if (!strokeColor) {
+          if (this.contourLine) {
+            this.contourLine.material.dispose();
+            this.contourLine.removeFromParent();
+            this.contourLine = null;
+          }
+          return;
+        }
+        const contourLine = this.getOrCreateCountourLine();
+        contourLine.material.color = new THREE.Color(strokeColor);
+        contourLine.material.needsUpdate = true;
+      }
+
+      setStrokeOpacity(strokeOpacity: float): void {
+        const contourLine = this.getOrCreateCountourLine();
+        contourLine.material.opacity = strokeOpacity;
+        contourLine.material.needsUpdate = true;
+      }
+
+      setFillColor(fillColor: THREE.ColorRepresentation | null): void {
+        if (!fillColor) {
+          if (this.fillMesh) {
+            this.fillMesh.material.dispose();
+            this.fillMesh.removeFromParent();
+            this.fillMesh = null;
+          }
+          return;
+        }
+        const fillMesh = this.getOrCreateFillMesh();
+        fillMesh.material.color = new THREE.Color(fillColor);
+        fillMesh.material.needsUpdate = true;
+      }
+
+      setFillOpacity(fillOpacity: float): void {
+        const fillMesh = this.getOrCreateFillMesh();
+        fillMesh.material.opacity = fillOpacity;
+        fillMesh.material.needsUpdate = true;
+      }
     }
   }
-}
 
   class ThreeCircle extends THREE.Object3D {
     constructor(

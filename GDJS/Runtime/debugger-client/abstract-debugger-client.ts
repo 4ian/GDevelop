@@ -1360,6 +1360,24 @@ namespace gdjs {
         location.reload();
       }
     }
+
+    sendExtensionMessage(
+      editorExtensionName: string,
+      extensionMessage: gdjs.AbstractDebuggerClient.ExtensionMessage
+    ): void {
+      const inGameEditor = this._runtimegame.getInGameEditor();
+      if (!inGameEditor) {
+        return;
+      }
+      this._sendMessage(
+        circularSafeStringify({
+          command: 'handleExtensionMessage',
+          editorId: inGameEditor.getEditorId(),
+          extension: editorExtensionName,
+          payload: extensionMessage,
+        })
+      );
+    }
   }
 
   export namespace AbstractDebuggerClient {

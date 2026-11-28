@@ -3520,6 +3520,7 @@ export default class SceneEditor extends React.Component<Props, State> {
                       this.props.onEventsBasedObjectChildrenEdited
                     }
                     openSceneVariables={this.openSceneVariables}
+                    previewDebuggerServer={this.props.previewDebuggerServer}
                   />
                   <React.Fragment>
                     {editedObjectWithContext && (

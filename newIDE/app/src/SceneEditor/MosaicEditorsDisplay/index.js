@@ -369,6 +369,7 @@ const MosaicEditorsDisplay: React.ComponentType<{
                   props.onRenderer3DWorldScaleFieldChanged
                 }
                 openSceneVariables={props.openSceneVariables}
+                previewDebuggerServer={props.previewDebuggerServer}
               />
             )}
           </I18n>

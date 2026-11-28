@@ -801,13 +801,30 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
          _("Has the keyboard and gamepad focus"),
          _("Check if the object can react to the keyboard and the gamepad: no "
            "modal object (like a dialog with the \"Interface element\" "
-           "behavior) has the focus, or the object having it is this object "
-           "or contains it (like the buttons of a dialog)."),
+           "behavior) has the focus, or the object having it is this object, "
+           "contains it (like the buttons of a dialog) or is inside it (like "
+           "the panel of a dialog)."),
          _("_PARAM0_ has the keyboard and gamepad focus"),
          _("Keyboard and gamepad focus"),
          "res/conditions/keyboard24.png",
          "res/conditions/keyboard.png")
       .AddParameter("object", _("Object"))
+      .MarkAsAdvanced();
+
+  obj.AddCondition(
+         "IsCoveredAt",
+         _("Covered by the interface at a position"),
+         _("Check if a position (on the layer of the object, like the "
+           "position of a touch) is covered by a visible object blocking the "
+           "pointer (with the \"Interface element\" behavior) drawn above the "
+           "object. The objects containing it or inside it don't cover it."),
+         _("_PARAM0_ is covered by the interface at _PARAM1_; _PARAM2_"),
+         _("Mouse and touch"),
+         "res/conditions/surObjet24.png",
+         "res/conditions/surObjet.png")
+      .AddParameter("object", _("Object"))
+      .AddParameter("expression", _("X position"))
+      .AddParameter("expression", _("Y position"))
       .MarkAsAdvanced();
 
   obj.AddCondition("Invisible",

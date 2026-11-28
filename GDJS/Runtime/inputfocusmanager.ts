@@ -40,6 +40,10 @@ namespace gdjs {
       return this._pointerBlockingObjects.has(object);
     }
 
+    hasPointerBlockingObjects(): boolean {
+      return this._pointerBlockingObjects.size > 0;
+    }
+
     /**
      * Make an object take the focus when it's shown, and release it when it's
      * hidden (checked at the beginning of each frame).
@@ -210,14 +214,17 @@ namespace gdjs {
 
     /**
      * Check if an object can react to the keyboard and the gamepad: no object
-     * has the focus, or the object having it is this object or contains it.
+     * has the focus, or the object having it is this object, contains it (like
+     * a dialog containing its buttons) or is inside it (like the panel of a
+     * dialog, making the whole dialog modal).
      */
     hasFocus(object: gdjs.RuntimeObject): boolean {
       const focusedObject = this.getFocusedObject();
       return (
         !focusedObject ||
         focusedObject === object ||
-        isAncestorOf(focusedObject, object)
+        isAncestorOf(focusedObject, object) ||
+        isAncestorOf(object, focusedObject)
       );
     }
 

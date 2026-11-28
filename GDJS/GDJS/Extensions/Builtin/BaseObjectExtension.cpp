@@ -84,6 +84,7 @@ BaseObjectExtension::BaseObjectExtension() {
   // End of compatibility code
   objectConditions["Visible"].SetFunctionName("isVisible");
   objectConditions["HasInputFocus"].SetFunctionName("hasInputFocus");
+  objectConditions["IsCoveredAt"].SetFunctionName("isCoveredAt");
   objectConditions["Invisible"].SetFunctionName("isHidden");
   objectConditions["IsEffectEnabled"].SetFunctionName("isEffectEnabled");
   objectActions["Delete"].SetFunctionName("deleteFromScene");

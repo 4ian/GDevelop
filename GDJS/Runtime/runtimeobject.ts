@@ -3018,11 +3018,36 @@ namespace gdjs {
 
     /**
      * Return true if the object can react to the keyboard and the gamepad: no
-     * modal object has the focus, or the object having it is this object or
-     * contains it (like the buttons of a dialog).
+     * modal object has the focus, or the object having it is this object,
+     * contains it (like the buttons of a dialog) or is inside it (like the
+     * panel of a dialog).
      */
     hasInputFocus(): boolean {
       return this.getRuntimeScene().getInputFocusManager().hasFocus(this);
+    }
+
+    /**
+     * Return true if a position (in the coordinates of the layer of the
+     * object, like the position of a touch on this layer) is covered by a
+     * visible object blocking the pointer and drawn above this object.
+     */
+    isCoveredAt(x: float, y: float): boolean {
+      const inputFocusManager = this.getRuntimeScene().getInputFocusManager();
+      if (!inputFocusManager.hasPointerBlockingObjects()) {
+        return false;
+      }
+      const workingPoint: FloatPoint = gdjs.staticArray(
+        RuntimeObject.prototype.isCoveredAt
+      ) as FloatPoint;
+      workingPoint.length = 2;
+      const canvasPosition = this.getInstanceContainer()
+        .getLayer(this.layer)
+        .convertInverseCoords(x, y, 0, workingPoint);
+      return inputFocusManager.isCoveredAt(
+        this,
+        canvasPosition[0],
+        canvasPosition[1]
+      );
     }
 
     /**

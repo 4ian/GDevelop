@@ -420,6 +420,37 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
       expect(leftChild.cursorOnObject(true)).to.be(true);
     });
 
+    it('tells if a position is covered, for the children of a custom object', async () => {
+      const { runtimeScene, customObject, leftChild, rightChild } =
+        await makeCustomObjectWith2Children();
+      customObject.setPosition(100, 50);
+      customObject.setZOrder(1);
+      // No object blocks the pointer.
+      expect(leftChild.isCoveredAt(32, 32)).to.be(false);
+
+      // A dialog over the left child: the positions are the ones of the
+      // layer of the child (inside the custom object).
+      createObject(runtimeScene, {
+        x: 100,
+        y: 50,
+        zOrder: 2,
+        blocksPointer: true,
+      });
+      expect(leftChild.isCoveredAt(32, 32)).to.be(true);
+      expect(rightChild.isCoveredAt(96, 32)).to.be(true);
+      // Outside of the dialog.
+      expect(rightChild.isCoveredAt(110, 32)).to.be(false);
+
+      // A child doesn't cover its siblings drawn above it, and its parent
+      // doesn't cover it.
+      customObject.setZOrder(3);
+      leftChild.addNewBehavior(interfaceElement({ blocksPointer: true }));
+      rightChild.setZOrder(2);
+      expect(rightChild.isCoveredAt(32, 32)).to.be(false);
+      customObject.addNewBehavior(interfaceElement({ blocksPointer: true }));
+      expect(rightChild.isCoveredAt(96, 32)).to.be(false);
+    });
+
     it('forgets the children of a deleted custom object', async () => {
       const { runtimeScene, customObject, rightChild } =
         await makeCustomObjectWith2Children();
@@ -591,6 +622,33 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
       const otherObject = createObject(runtimeScene, { x: 0, y: 0 });
 
       runtimeScene.getInputFocusManager().updateFocus();
+      expect(child.hasInputFocus()).to.be(true);
+      expect(otherObject.hasInputFocus()).to.be(false);
+    });
+
+    it('gives the focus to a custom object when a child takes it', async () => {
+      const runtimeGame = await gdjs.getPixiRuntimeGameWithAssets();
+      const runtimeScene = createSceneWithLayers(runtimeGame);
+      const customObject = new gdjs.CustomRuntimeObject2D(runtimeScene, {
+        name: 'MyCustomObject',
+        type: 'MyExtension::MyEventsBasedObject',
+        variant: '',
+        isInnerAreaFollowingParentSize: false,
+        variables: [],
+        behaviors: [],
+        effects: [],
+        content: {},
+      });
+      runtimeScene.addObject(customObject);
+      const child = customObject
+        .getChildrenContainer()
+        .getInstancesOf('MySprite')[0];
+      const otherObject = createObject(runtimeScene, { x: 0, y: 0 });
+      // The panel of a dialog is modal: the whole dialog has the focus.
+      child.addNewBehavior(interfaceElement({ isModal: true }));
+
+      runtimeScene.getInputFocusManager().updateFocus();
+      expect(customObject.hasInputFocus()).to.be(true);
       expect(child.hasInputFocus()).to.be(true);
       expect(otherObject.hasInputFocus()).to.be(false);
     });

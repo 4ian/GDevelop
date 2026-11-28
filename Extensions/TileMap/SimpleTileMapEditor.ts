@@ -180,8 +180,14 @@ namespace gdjs {
 
       const columnsToUnshift = Math.min(1000, Math.abs(Math.min(tileMinX, 0)));
       const rowsToUnshift = Math.min(1000, Math.abs(Math.min(tileMinY, 0)));
-      const columnsToAppend = Math.min(1000, Math.max(0, tileMaxX - tileMap.getDimensionX()));
-      const rowsToAppend = Math.min(1000, Math.max(0, tileMaxY - tileMap.getDimensionY()));
+      const columnsToAppend = Math.min(
+        1000,
+        Math.max(0, tileMaxX - tileMap.getDimensionX())
+      );
+      const rowsToAppend = Math.min(
+        1000,
+        Math.max(0, tileMaxY - tileMap.getDimensionY())
+      );
 
       tileMap.increaseDimensions(
         columnsToAppend,

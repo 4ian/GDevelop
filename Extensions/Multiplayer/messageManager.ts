@@ -1318,8 +1318,9 @@ namespace gdjs {
           if (!matches) {
             return;
           }
-          const playerNumber = parseInt(matches[1], 10);
-          if (playerNumber === gdjs.multiplayer.playerNumber) {
+          // The player number in the message name is the owner of the object, not the sender:
+          // the host can destroy an object owned by the current player.
+          if (messageSender === gdjs.multiplayerPeerJsHelper.getCurrentId()) {
             // Do not destroy the object if we receive an message from ourselves.
             // Should probably never happen.
             return;

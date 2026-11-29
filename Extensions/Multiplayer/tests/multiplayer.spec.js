@@ -300,6 +300,17 @@ describe('Multiplayer', () => {
       }
     };
 
+    /**
+     * Helper to clear the messages received by a peer, leaving the ones of the other peers
+     * to be processed.
+     * @param {string} peerId
+     */
+    const markPeerMessagesAsProcessed = (peerId) => {
+      for (const messagesList of getPeerMessages(peerId).values()) {
+        messagesList.data = [];
+      }
+    };
+
     const expectNoMessagesToBeProcessed = () => {
       for (const allMessagesList of Object.values(peerAllMessagesMap)) {
         for (const messagesList of allMessagesList.values()) {
@@ -433,6 +444,7 @@ describe('Multiplayer', () => {
       switchToPeer,
       logMessages,
       markAllPeerMessagesAsProcessed,
+      markPeerMessagesAsProcessed,
       expectNoMessagesToBeProcessed,
     };
   };
@@ -2152,6 +2164,7 @@ describe('Multiplayer', () => {
       const {
         switchToPeer,
         markAllPeerMessagesAsProcessed,
+        markPeerMessagesAsProcessed,
         initiateGameWithPlayers,
       } = createMultiplayerManagersMock();
 
@@ -2248,7 +2261,9 @@ describe('Multiplayer', () => {
       });
       p3RuntimeScene.renderAndStep(1000 / 60);
       expect(p3RuntimeScene.getObjects('MySpriteObject').length).to.be(0);
-      markAllPeerMessagesAsProcessed();
+      // Processed messages stay in the mocked lists: the destruction would be processed again
+      // on the next frame of player 3, deleting a wrongly recreated instance.
+      markPeerMessagesAsProcessed('player-3');
 
       // The in-flight updates of player 2 now arrive on the host.
       // They must not recreate the instance on the host.
@@ -2271,6 +2286,14 @@ describe('Multiplayer', () => {
       });
       p3RuntimeScene.renderAndStep(1000 / 60);
       expect(p3RuntimeScene.getObjects('MySpriteObject').length).to.be(0);
+
+      // Player 2, the owner, receives the destruction from the host.
+      switchToPeer({
+        playerNumber: 2,
+        allConnectedPlayers,
+      });
+      p2RuntimeScene.renderAndStep(1000 / 60);
+      expect(p2RuntimeScene.getObjects('MySpriteObject').length).to.be(0);
     });
 
     it('still recreates an instance deleted locally by a non-owner without taking ownership', async () => {

@@ -263,10 +263,12 @@ namespace gdjs {
           runtimeGameRenderer.getCanvasToDomElementContainerHeightScale() +
         'px';
 
-      // If another object holds modal focus, blur this input so it doesn't
-      // keep trapping keyboard events, and prevent clicks on the modal above
-      // from focusing it through the DOM overlay. Also disable pointer events
-      // while the cursor is over a non-modal blocking object drawn above it.
+      // The input is a DOM element drawn above the canvas. If another object
+      // has the keyboard and gamepad focus, blur it. If it has the focus, or an
+      // object blocking the pointer is drawn above any part of it, let the
+      // clicks and touches go through to the canvas (and to the interface
+      // drawn above it). The game doesn't see the pointer over the input, so
+      // this is decided from the area of the input, not from the cursor.
       const inputFocusManager = this._instanceContainer
         .getScene()
         .getInputFocusManager();
@@ -275,16 +277,18 @@ namespace gdjs {
       if (isBlockedByModalFocus && document.activeElement === this._input) {
         this._input.blur();
       }
-      const isCoveredAtCursor =
+      const isCovered =
         !isBlockedByModalFocus &&
         inputFocusManager.hasPointerBlockingObjects() &&
-        inputFocusManager.isCoveredAt(
+        inputFocusManager.isAreaCovered(
           this._object,
-          runtimeGame.getInputManager().getCursorX(),
-          runtimeGame.getInputManager().getCursorY()
+          Math.min(canvasLeft, canvasRight),
+          Math.min(canvasTop, canvasBottom),
+          Math.max(canvasLeft, canvasRight),
+          Math.max(canvasTop, canvasBottom)
         );
       this._form.style.pointerEvents =
-        isBlockedByModalFocus || isCoveredAtCursor ? 'none' : 'auto';
+        isBlockedByModalFocus || isCovered ? 'none' : 'auto';
 
       // Display after the object is positioned.
       this._form.style.display = 'initial';

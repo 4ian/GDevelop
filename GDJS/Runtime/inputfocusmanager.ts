@@ -243,6 +243,40 @@ namespace gdjs {
     }
 
     /**
+     * Check if a visible object blocking the pointer, drawn above an object,
+     * overlaps an area of the canvas (like the area of a text input, which is
+     * a DOM element drawn above the canvas: it can't be partly covered).
+     * The bounding box of the blocking objects is used.
+     */
+    isAreaCovered(
+      object: gdjs.RuntimeObject,
+      canvasLeft: float,
+      canvasTop: float,
+      canvasRight: float,
+      canvasBottom: float
+    ): boolean {
+      const blockingObjects = this._pointerBlockingObjects;
+      for (let i = blockingObjects.length - 1; i >= 0; --i) {
+        const blockingObject = blockingObjects[i];
+        if (
+          blockingObject !== object &&
+          isVisible(blockingObject) &&
+          isDrawnAboveAndUnrelated(blockingObject, object) &&
+          overlapsCanvasArea(
+            blockingObject,
+            canvasLeft,
+            canvasTop,
+            canvasRight,
+            canvasBottom
+          )
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    /**
      * Check if a visible object blocking the pointer is at a position of the
      * pointer on the canvas.
      */
@@ -453,6 +487,36 @@ namespace gdjs {
       return false;
     }
     return true;
+  };
+
+  /** Check if the bounding box of an object, on the canvas, overlaps an area. */
+  const overlapsCanvasArea = (
+    object: gdjs.RuntimeObject,
+    left: float,
+    top: float,
+    right: float,
+    bottom: float
+  ): boolean => {
+    const aabb = object.getAABB();
+    const layer = object.getInstanceContainer().getLayer(object.getLayer());
+    // The 4 corners, as the camera of the layer can be rotated.
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (let corner = 0; corner < 4; ++corner) {
+      layer.convertInverseCoords(
+        corner & 1 ? aabb.max[0] : aabb.min[0],
+        corner & 2 ? aabb.max[1] : aabb.min[1],
+        0,
+        workingPoint
+      );
+      minX = Math.min(minX, workingPoint[0]);
+      minY = Math.min(minY, workingPoint[1]);
+      maxX = Math.max(maxX, workingPoint[0]);
+      maxY = Math.max(maxY, workingPoint[1]);
+    }
+    return minX < right && maxX > left && minY < bottom && maxY > top;
   };
 
   /**

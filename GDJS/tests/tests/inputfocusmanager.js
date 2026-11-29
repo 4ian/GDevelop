@@ -240,6 +240,26 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
       expect(dialog.cursorOnObject(true)).to.be(false);
     });
 
+    it('tells if an area of the canvas is covered', () => {
+      const runtimeScene = createSceneWithLayers(runtimeGame);
+      const manager = runtimeScene.getInputFocusManager();
+      const input = createObject(runtimeScene, { x: 0, y: 0, zOrder: 1 });
+      // A small button over the middle of the area of the input, between any
+      // positions that would be sampled.
+      const button = createObject(runtimeScene, {
+        x: 45,
+        y: 45,
+        zOrder: 2,
+        blocksPointer: true,
+      });
+      button.setCustomWidthAndHeight(10, 10);
+      expect(manager.isAreaCovered(input, 0, 0, 100, 100)).to.be(true);
+      // Next to the area, or drawn under it: not covered.
+      expect(manager.isAreaCovered(input, 0, 0, 40, 40)).to.be(false);
+      button.setZOrder(0);
+      expect(manager.isAreaCovered(input, 0, 0, 100, 100)).to.be(false);
+    });
+
     it('handles the touches', () => {
       const runtimeScene = createSceneWithLayers(runtimeGame);
       const button = createObject(runtimeScene, { x: 0, y: 0 });

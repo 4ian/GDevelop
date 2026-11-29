@@ -285,7 +285,7 @@ describe('gdjs.TextInputRuntimeObject (using a PixiJS RuntimeGame with DOM eleme
     gameDomElementContainer.remove();
   });
 
-  it('disables pointer events while the cursor is over a non-modal blocking object above it', async () => {
+  it('disables pointer events while a blocking object is drawn above a part of it', async () => {
     const { runtimeScene, gameDomElementContainer, object } =
       await setupObjectAndGetDomElementContainer();
     document.body.appendChild(gameDomElementContainer);
@@ -295,9 +295,10 @@ describe('gdjs.TextInputRuntimeObject (using a PixiJS RuntimeGame with DOM eleme
     const formElement = gameDomElementContainer.querySelector('form');
     if (!formElement) throw new Error('Expected form element to be found');
 
-    // A non-modal blocking panel covering the left half (0..150, 0..100).
-    const blockingPanel = new gdjs.TestRuntimeObject(runtimeScene, {
-      name: 'BlockingPanel',
+    // A non-modal blocking button over a small part of the text input. The
+    // cursor is elsewhere: the game doesn't see the pointer over the input.
+    const blockingButton = new gdjs.TestRuntimeObject(runtimeScene, {
+      name: 'BlockingButton',
       type: '',
       behaviors: [
         {
@@ -311,23 +312,25 @@ describe('gdjs.TextInputRuntimeObject (using a PixiJS RuntimeGame with DOM eleme
       variables: [],
       effects: [],
     });
-    blockingPanel.setCustomWidthAndHeight(150, 100);
-    blockingPanel.setPosition(0, 0);
-    blockingPanel.setZOrder(10);
-    runtimeScene.addObject(blockingPanel);
-
-    const inputManager = runtimeScene.getGame().getInputManager();
-    // Cursor over the blocking panel: TextInput cannot be clicked through it.
-    inputManager.onMouseMove(50, 15);
+    blockingButton.setCustomWidthAndHeight(20, 20);
+    blockingButton.setPosition(140, 20);
+    blockingButton.setZOrder(10);
+    runtimeScene.addObject(blockingButton);
+    runtimeScene.getGame().getInputManager().onMouseMove(600, 500);
     runtimeScene.renderAndStep(1000 / 60);
     expect(formElement.style.pointerEvents).to.be('none');
 
-    // Cursor over the uncovered right half of the TextInput: clickable again.
-    inputManager.onMouseMove(220, 15);
+    // Drawn under the text input: it doesn't cover it.
+    blockingButton.setZOrder(0);
     runtimeScene.renderAndStep(1000 / 60);
     expect(formElement.style.pointerEvents).to.be('auto');
 
-    inputManager.onMouseMove(0, 0);
+    // Next to the text input: it doesn't cover it.
+    blockingButton.setZOrder(10);
+    blockingButton.setPosition(400, 20);
+    runtimeScene.renderAndStep(1000 / 60);
+    expect(formElement.style.pointerEvents).to.be('auto');
+
     runtimeScene.unloadScene();
     gameDomElementContainer.remove();
   });

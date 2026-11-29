@@ -261,8 +261,6 @@ BaseObjectExtension::BaseObjectExtension() {
       "gdjs.evtTools.object.isTurnedTowardObject3D");
   GetAllConditions()["IsCursorOnObject"].SetFunctionName(
       "gdjs.evtTools.input.cursorOnObject");
-  GetAllConditions()["IsCursorOnObject2"].SetFunctionName(
-      "gdjs.evtTools.input.cursorOnObject");
   GetAllConditions()["IsCursorOnPointerBlockingObject"].SetFunctionName(
       "gdjs.evtTools.input.isCursorOnPointerBlockingObject");
   // Compatibility with GD <= 5.6.251

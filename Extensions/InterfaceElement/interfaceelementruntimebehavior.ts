@@ -7,6 +7,7 @@ namespace gdjs {
   interface InterfaceElementBehaviorData extends BehaviorData {
     blocksPointer?: boolean;
     isModal?: boolean;
+    focusParentCustomObject?: boolean;
   }
 
   /**
@@ -22,6 +23,8 @@ namespace gdjs {
   export class InterfaceElementRuntimeBehavior extends gdjs.RuntimeBehavior {
     private _blocksPointer: boolean;
     private _isModal: boolean;
+    private _focusParentCustomObject: boolean;
+    private _registeredFocusTarget: gdjs.RuntimeObject | null = null;
     private _manager: gdjs.InputFocusManager;
 
     constructor(
@@ -32,6 +35,7 @@ namespace gdjs {
       super(instanceContainer, behaviorData, owner);
       this._blocksPointer = behaviorData.blocksPointer !== false;
       this._isModal = !!behaviorData.isModal;
+      this._focusParentCustomObject = !!behaviorData.focusParentCustomObject;
       this._manager = instanceContainer.getScene().getInputFocusManager();
       this._register();
     }
@@ -42,18 +46,60 @@ namespace gdjs {
       if (behaviorData.blocksPointer !== undefined) {
         this.setBlockingPointer(behaviorData.blocksPointer);
       }
+      const focusTargetChanged =
+        behaviorData.focusParentCustomObject !== undefined &&
+        behaviorData.focusParentCustomObject !== this._focusParentCustomObject;
+      if (focusTargetChanged) {
+        if (this._registeredFocusTarget) {
+          this._manager.removeFocusObject(this._registeredFocusTarget);
+          this._registeredFocusTarget = null;
+        }
+        this._focusParentCustomObject = !!behaviorData.focusParentCustomObject;
+      }
       if (behaviorData.isModal !== undefined) {
         this._isModal = behaviorData.isModal;
-        if (this.activated()) {
-          this._manager.setModal(this.owner, this._isModal);
+      }
+      if (
+        (focusTargetChanged || behaviorData.isModal !== undefined) &&
+        this.activated()
+      ) {
+        if (this._isModal) {
+          const focusTarget = this._getFocusTarget();
+          this._registeredFocusTarget = focusTarget;
+          this._manager.setModal(focusTarget, true);
+        } else if (this._registeredFocusTarget) {
+          this._manager.setModal(this._registeredFocusTarget, false);
+          this._registeredFocusTarget = null;
         }
       }
       return true;
     }
 
+    private _getFocusTarget(): gdjs.RuntimeObject {
+      if (this._focusParentCustomObject) {
+        const container = this.owner.getInstanceContainer();
+        if (container instanceof gdjs.CustomRuntimeObjectInstanceContainer) {
+          return container.getOwner();
+        }
+      }
+      return this.owner;
+    }
+
     private _register() {
       this._manager.setBlockingPointer(this.owner, this._blocksPointer);
-      this._manager.setModal(this.owner, this._isModal);
+      if (this._isModal) {
+        const focusTarget = this._getFocusTarget();
+        this._registeredFocusTarget = focusTarget;
+        this._manager.setModal(focusTarget, true);
+      }
+    }
+
+    private _unregister() {
+      this._manager.setBlockingPointer(this.owner, false);
+      if (this._registeredFocusTarget) {
+        this._manager.removeFocusObject(this._registeredFocusTarget);
+        this._registeredFocusTarget = null;
+      }
     }
 
     override onActivate(): void {
@@ -61,11 +107,11 @@ namespace gdjs {
     }
 
     override onDeActivate(): void {
-      this._manager.removeObject(this.owner);
+      this._unregister();
     }
 
     override onDestroy(): void {
-      this._manager.removeObject(this.owner);
+      this._unregister();
     }
 
     /**
@@ -88,7 +134,9 @@ namespace gdjs {
      */
     takeFocus(): void {
       if (this.activated()) {
-        this._manager.takeFocus(this.owner);
+        const focusTarget = this._getFocusTarget();
+        this._registeredFocusTarget = focusTarget;
+        this._manager.takeFocus(focusTarget);
       }
     }
 
@@ -97,20 +145,20 @@ namespace gdjs {
      * (a modal object releases it automatically when hidden).
      */
     releaseFocus(): void {
-      this._manager.releaseFocus(this.owner);
+      this._manager.releaseFocus(this._getFocusTarget());
     }
 
     /** Check if the object is the one having the keyboard and gamepad focus. */
     isFocused(): boolean {
-      return this._manager.getFocusedObject() === this.owner;
+      return this._manager.getFocusedObject() === this._getFocusTarget();
     }
 
     hasJustGainedFocus(): boolean {
-      return this._manager.hasJustGainedFocus(this.owner);
+      return this._manager.hasJustGainedFocus(this._getFocusTarget());
     }
 
     hasJustLostFocus(): boolean {
-      return this._manager.hasJustLostFocus(this.owner);
+      return this._manager.hasJustLostFocus(this._getFocusTarget());
     }
   }
   gdjs.registerBehavior(

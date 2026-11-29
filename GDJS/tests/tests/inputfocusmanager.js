@@ -31,15 +31,20 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
   };
 
   /**
-   * @param {{blocksPointer?: boolean, isModal?: boolean}} properties
+   * @param {{blocksPointer?: boolean, isModal?: boolean, focusParentCustomObject?: boolean}} properties
    * @returns {BehaviorData}
    */
-  const interfaceElement = ({ blocksPointer, isModal }) => ({
+  const interfaceElement = ({
+    blocksPointer,
+    isModal,
+    focusParentCustomObject,
+  }) => ({
     name: 'InterfaceElement',
     type: 'InterfaceElement::InterfaceElement',
     // @ts-ignore The properties of the behavior.
     blocksPointer: blocksPointer !== false,
     isModal: !!isModal,
+    focusParentCustomObject: !!focusParentCustomObject,
   });
 
   /**
@@ -755,9 +760,71 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
       expect(otherObject.hasInputFocus()).to.be(false);
     });
 
-    it('gives the focus to a custom object when a child takes it', async () => {
+    it('gives the focus to the parent custom object and all its children when focusParentCustomObject is enabled', async () => {
+      const runtimeGame = await gdjs.getPixiRuntimeGameWithAssets({
+        customObjectInstances: [0, 64].map((x) => ({
+          angle: 0,
+          customSize: true,
+          height: 64,
+          layer: '',
+          name: 'MySprite',
+          persistentUuid: '668db48d-4e12-4b6f-aa6b-f73b74bf608e',
+          width: 64,
+          x,
+          y: 0,
+          zOrder: 1,
+          numberProperties: [],
+          stringProperties: [],
+          initialVariables: [],
+          behaviorOverridings: [],
+        })),
+      });
+      const runtimeScene = createSceneWithLayers(runtimeGame);
+      const manager = runtimeScene.getInputFocusManager();
+      const customObject = new gdjs.CustomRuntimeObject2D(runtimeScene, {
+        name: 'MyCustomObject',
+        type: 'MyExtension::MyEventsBasedObject',
+        variant: '',
+        isInnerAreaFollowingParentSize: false,
+        variables: [],
+        behaviors: [interfaceElement({ blocksPointer: true, isModal: false })],
+        effects: [],
+        content: {},
+      });
+      runtimeScene.addObject(customObject);
+      const children = customObject
+        .getChildrenContainer()
+        .getInstancesOf('MySprite');
+      const panelChild = children[0];
+      const siblingButton = children[1];
+      const otherObject = createObject(runtimeScene, { x: 0, y: 0 });
+
+      // The panel of a dialog is modal and gives focus to the parent dialog:
+      // the dialog and all its children (including sibling buttons) have focus.
+      panelChild.addNewBehavior(
+        interfaceElement({ isModal: true, focusParentCustomObject: true })
+      );
+
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(customObject);
+      expect(getBehavior(panelChild).isFocused()).to.be(true);
+      expect(getBehavior(panelChild).hasJustGainedFocus()).to.be(true);
+      expect(customObject.hasInputFocus()).to.be(true);
+      expect(panelChild.hasInputFocus()).to.be(true);
+      expect(siblingButton.hasInputFocus()).to.be(true);
+      expect(otherObject.hasInputFocus()).to.be(false);
+
+      // Deactivating the child's behavior releases the parent's focus without
+      // clearing the parent's own pointer-blocking registration.
+      panelChild.activateBehavior('InterfaceElement', false);
+      expect(manager.getFocusedObject()).to.be(null);
+      expect(manager.isBlockingPointer(customObject)).to.be(true);
+    });
+
+    it('does not leak focus upward to the parent custom object when focusParentCustomObject is false', async () => {
       const runtimeGame = await gdjs.getPixiRuntimeGameWithAssets();
       const runtimeScene = createSceneWithLayers(runtimeGame);
+      const manager = runtimeScene.getInputFocusManager();
       const customObject = new gdjs.CustomRuntimeObject2D(runtimeScene, {
         name: 'MyCustomObject',
         type: 'MyExtension::MyEventsBasedObject',
@@ -772,14 +839,14 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
       const child = customObject
         .getChildrenContainer()
         .getInstancesOf('MySprite')[0];
-      const otherObject = createObject(runtimeScene, { x: 0, y: 0 });
-      // The panel of a dialog is modal: the whole dialog has the focus.
-      child.addNewBehavior(interfaceElement({ isModal: true }));
+      child.addNewBehavior(
+        interfaceElement({ isModal: true, focusParentCustomObject: false })
+      );
 
-      runtimeScene.getInputFocusManager().updateFocus();
-      expect(customObject.hasInputFocus()).to.be(true);
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(child);
       expect(child.hasInputFocus()).to.be(true);
-      expect(otherObject.hasInputFocus()).to.be(false);
+      expect(customObject.hasInputFocus()).to.be(false);
     });
 
     it('pauses TopDownMovement default keyboard controls while a modal dialog is shown', () => {

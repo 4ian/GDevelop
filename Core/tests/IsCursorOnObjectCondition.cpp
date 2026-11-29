@@ -46,19 +46,9 @@ TEST_CASE("IsCursorOnObjectCondition", "[common]") {
       gd::Expression("MyObject"), gd::Expression(""), gd::Expression("yes"),
       gd::Expression("")};
 
-  SECTION("Existing events keep counting the covered parts") {
-    for (const gd::String &type : {"IsCursorOnObject", "SourisSurObjet"}) {
-      const auto &metadata =
-          gd::MetadataProvider::GetConditionMetadata(platform, type);
-      REQUIRE(metadata.IsHidden());
-      REQUIRE(GetIgnoreCoveredParameterValue(
-                  metadata, parametersWithoutIgnoreCovered) == "no");
-    }
-  }
-
-  SECTION("New events ignore the covered parts by default") {
+  SECTION("IsCursorOnObject ignores covered parts by default") {
     const auto &metadata = gd::MetadataProvider::GetConditionMetadata(
-        platform, "IsCursorOnObject2");
+        platform, "IsCursorOnObject");
     REQUIRE_FALSE(metadata.IsHidden());
     REQUIRE(GetIgnoreCoveredParameterValue(
                 metadata, parametersWithoutIgnoreCovered) == "yes");
@@ -68,5 +58,13 @@ TEST_CASE("IsCursorOnObjectCondition", "[common]") {
     parametersWithIgnoreCoveredDisabled.push_back(gd::Expression("no"));
     REQUIRE(GetIgnoreCoveredParameterValue(
                 metadata, parametersWithIgnoreCoveredDisabled) == "no");
+  }
+
+  SECTION("Legacy SourisSurObjet alias stays hidden and matches defaults") {
+    const auto &metadata = gd::MetadataProvider::GetConditionMetadata(
+        platform, "SourisSurObjet");
+    REQUIRE(metadata.IsHidden());
+    REQUIRE(GetIgnoreCoveredParameterValue(
+                metadata, parametersWithoutIgnoreCovered) == "yes");
   }
 }

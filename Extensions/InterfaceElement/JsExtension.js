@@ -39,7 +39,11 @@ module.exports = {
       propertyName,
       newValue
     ) {
-      if (propertyName === 'blocksPointer' || propertyName === 'isModal') {
+      if (
+        propertyName === 'blocksPointer' ||
+        propertyName === 'isModal' ||
+        propertyName === 'focusParentCustomObject'
+      ) {
         behaviorContent
           .getChild(propertyName)
           .setBoolValue(newValue === '1' || newValue === 'true');
@@ -75,11 +79,26 @@ module.exports = {
             'When the object is shown, it takes the keyboard and gamepad focus (above the dialogs shown before it). When it is hidden or deleted, the focus goes back to the object that had it before.'
           )
         );
+      behaviorProperties
+        .getOrCreate('focusParentCustomObject')
+        .setValue(
+          behaviorContent.getChild('focusParentCustomObject').getBoolValue()
+            ? 'true'
+            : 'false'
+        )
+        .setType('boolean')
+        .setLabel(_('Give focus to the parent custom object'))
+        .setDescription(
+          _(
+            'When enabled on a child of a custom object (like the panel of a dialog), the parent custom object holds keyboard and gamepad focus so all of its children can react.'
+          )
+        );
       return behaviorProperties;
     };
     interfaceElementBehavior.initializeContent = function (behaviorContent) {
       behaviorContent.addChild('blocksPointer').setBoolValue(true);
       behaviorContent.addChild('isModal').setBoolValue(false);
+      behaviorContent.addChild('focusParentCustomObject').setBoolValue(false);
     };
 
     const behavior = extension

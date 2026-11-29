@@ -801,9 +801,8 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
          _("Has the keyboard and gamepad focus"),
          _("Check if the object can react to the keyboard and the gamepad: no "
            "modal object (like a dialog with the \"Interface element\" "
-           "behavior) has the focus, or the object having it is this object, "
-           "contains it (like the buttons of a dialog) or is inside it (like "
-           "the panel of a dialog)."),
+           "behavior) has the focus, or the object having it is this object or "
+           "contains it (like the buttons of a dialog)."),
          _("_PARAM0_ has the keyboard and gamepad focus"),
          _("Keyboard and gamepad focus"),
          "res/conditions/keyboard24.png",
@@ -1304,37 +1303,9 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
       .SetHelpPath("/all-features/collisions/")
       .MarkAsSimple();
 
-  // Deprecated: the parts covered by an object blocking the pointer are
-  // counted, unless the last parameter is set. Replaced by IsCursorOnObject2,
-  // ignoring them by default.
-  extension
-      .AddCondition("IsCursorOnObject",
-                    _("The cursor/touch is on an object"),
-                    _("Test if the cursor is over an object, or if the object "
-                      "is being touched."),
-                    _("The cursor/touch is on _PARAM0_"),
-                    _("Mouse and touch"),
-                    "res/conditions/surObjet24.png",
-                    "res/conditions/surObjet.png")
-
-      .AddParameter("objectList", _("Object"))
-      .AddCodeOnlyParameter("currentScene", "")
-      .AddParameter("yesorno", _("Accurate test (yes by default)"), "", true)
-      .SetDefaultValue("yes")
-      .AddCodeOnlyParameter("conditionInverted", "")
-      .AddParameter(
-          "yesorno", _("Ignore the parts covered by the interface"), "", true)
-      .SetParameterLongDescription(
-          _("If yes, the object is not counted where an object blocking the "
-            "pointer (with the \"Interface element\" behavior) is drawn "
-            "above it."))
-      .SetDefaultValue("no")
-      .SetHidden()
-      .MarkAsSimple();
-
   extension
       .AddCondition(
-          "IsCursorOnObject2",
+          "IsCursorOnObject",
           _("The cursor/touch is on an object"),
           _("Test if the cursor is over an object, or if the object is being "
             "touched. By default, the object is not counted where an object "

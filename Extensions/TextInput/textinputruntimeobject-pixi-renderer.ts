@@ -263,6 +263,19 @@ namespace gdjs {
           runtimeGameRenderer.getCanvasToDomElementContainerHeightScale() +
         'px';
 
+      // If another object holds modal focus, blur this input so it doesn't
+      // keep trapping keyboard events, and prevent clicks on the modal above
+      // from focusing it through the DOM overlay.
+      const isBlockedByModalFocus =
+        !!this._instanceContainer
+          .getScene()
+          .getInputFocusManager()
+          .getFocusedObject() && !this._object.hasInputFocus();
+      if (isBlockedByModalFocus && document.activeElement === this._input) {
+        this._input.blur();
+      }
+      this._form.style.pointerEvents = isBlockedByModalFocus ? 'none' : 'auto';
+
       // Display after the object is positioned.
       this._form.style.display = 'initial';
     }

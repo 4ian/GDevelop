@@ -3018,9 +3018,8 @@ namespace gdjs {
 
     /**
      * Return true if the object can react to the keyboard and the gamepad: no
-     * modal object has the focus, or the object having it is this object,
-     * contains it (like the buttons of a dialog) or is inside it (like the
-     * panel of a dialog).
+     * modal object has the focus, or the object having it is this object or
+     * contains it (like a dialog containing its buttons).
      */
     hasInputFocus(): boolean {
       return this.getRuntimeScene().getInputFocusManager().hasFocus(this);

@@ -240,4 +240,48 @@ describe('gdjs.TextInputRuntimeObject (using a PixiJS RuntimeGame with DOM eleme
     // Clean up - not mandatory but to avoid overloading the testing browser.
     runtimeScene.unloadScene();
   });
+
+  it('blurs and disables pointer events while another object holds modal focus', async () => {
+    const { runtimeScene, gameDomElementContainer, object } =
+      await setupObjectAndGetDomElementContainer();
+    document.body.appendChild(gameDomElementContainer);
+
+    const formElement = gameDomElementContainer.querySelector('form');
+    if (!formElement) throw new Error('Expected form element to be found');
+
+    runtimeScene.renderAndStep(1000 / 60);
+    object.focus();
+    expect(object.isFocused()).to.be(true);
+    expect(formElement.style.pointerEvents).to.be('auto');
+
+    // Open a modal dialog: the background text input loses browser focus and
+    // stops intercepting clicks over the dialog.
+    const modalDialog = new gdjs.TestRuntimeObject(runtimeScene, {
+      name: 'ModalDialog',
+      type: '',
+      behaviors: [
+        {
+          name: 'InterfaceElement',
+          type: 'InterfaceElement::InterfaceElement',
+          // @ts-ignore - properties are not typed
+          blocksPointer: true,
+          isModal: true,
+        },
+      ],
+      variables: [],
+      effects: [],
+    });
+    runtimeScene.addObject(modalDialog);
+    runtimeScene.renderAndStep(1000 / 60);
+    expect(object.isFocused()).to.be(false);
+    expect(formElement.style.pointerEvents).to.be('none');
+
+    // Close the modal dialog: pointer events are restored.
+    modalDialog.hide(true);
+    runtimeScene.renderAndStep(1000 / 60);
+    expect(formElement.style.pointerEvents).to.be('auto');
+
+    runtimeScene.unloadScene();
+    gameDomElementContainer.remove();
+  });
 });

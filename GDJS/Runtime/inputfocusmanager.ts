@@ -76,12 +76,11 @@ namespace gdjs {
     }
 
     /**
-     * Forget an object: it doesn't block the pointer anymore and gives the
-     * focus back. Called when it's deleted or its behavior is deactivated.
+     * Remove an object from modal tracking and the focus stack without touching
+     * its pointer-blocking registration.
      */
-    removeObject(object: gdjs.RuntimeObject): void {
+    removeFocusObject(object: gdjs.RuntimeObject): void {
       if (
-        this._pointerBlockingObjects.length === 0 &&
         this._modalObjects.size === 0 &&
         this._focusStack.length === 0 &&
         !this._previousFocusedObject &&
@@ -94,7 +93,6 @@ namespace gdjs {
         !this._focusBlockedUntilNextUpdate &&
         this._focusStack.length > 0 &&
         this._focusStack[this._focusStack.length - 1] === object;
-      this.setBlockingPointer(object, false);
       this.setModal(object, false);
       if (wasFocused) {
         this._focusBlockedUntilNextUpdate = true;
@@ -108,6 +106,17 @@ namespace gdjs {
       if (this._justUnfocusedObject === object) {
         this._justUnfocusedObject = null;
       }
+    }
+
+    /**
+     * Forget an object: it doesn't block the pointer anymore and gives the
+     * focus back. Called when it's deleted or its behavior is deactivated.
+     */
+    removeObject(object: gdjs.RuntimeObject): void {
+      if (this._pointerBlockingObjects.length > 0) {
+        this.setBlockingPointer(object, false);
+      }
+      this.removeFocusObject(object);
     }
 
     clear(): void {
@@ -270,9 +279,8 @@ namespace gdjs {
 
     /**
      * Check if an object can react to the keyboard and the gamepad: no object
-     * has the focus, or the object having it is this object, contains it (like
-     * a dialog containing its buttons) or is inside it (like the panel of a
-     * dialog, making the whole dialog modal).
+     * has the focus, or the object having it is this object or contains it
+     * (like a dialog containing its buttons).
      */
     hasFocus(object: gdjs.RuntimeObject): boolean {
       if (this._focusBlockedUntilNextUpdate) {
@@ -280,11 +288,7 @@ namespace gdjs {
       }
       const focusedObject = this.getFocusedObject();
       if (focusedObject) {
-        return (
-          focusedObject === object ||
-          isAncestorOf(focusedObject, object) ||
-          isAncestorOf(object, focusedObject)
-        );
+        return focusedObject === object || isAncestorOf(focusedObject, object);
       }
       // A modal object that was just created or shown has not been pushed by
       // `updateFocus()` yet: do not let it react on the same frame to the key
@@ -293,9 +297,7 @@ namespace gdjs {
         for (const modalObject of this._modalObjects) {
           if (
             !this._shownModalObjects.has(modalObject) &&
-            (modalObject === object ||
-              isAncestorOf(object, modalObject) ||
-              isAncestorOf(modalObject, object))
+            (modalObject === object || isAncestorOf(modalObject, object))
           ) {
             return false;
           }

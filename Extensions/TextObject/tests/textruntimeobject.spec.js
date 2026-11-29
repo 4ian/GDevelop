@@ -177,4 +177,22 @@ describe('gdjs.TextRuntimeObject', function () {
     expect(pixiText.position.x).to.be(10 + unscaledWidth / 2);
     expect(pixiText.position.y).to.be(10 + unscaledHeight / 2);
   });
+
+  it('positions a new text with the scale it has at its first pre-render', function () {
+    const runtimeGame = gdjs.getPixiRuntimeGame();
+    const runtimeScene = new gdjs.TestRuntimeScene(runtimeGame);
+    runtimeScene.getLayer('').show(true);
+
+    // A text appearing with a scale tweened from 0.
+    const text = createTextObject(runtimeScene, { text: 'Back' });
+    text.setPosition(8, 500);
+    text.setScale(0);
+    runtimeScene.renderAndStep(1000 / 60);
+    text.setScale(1);
+    runtimeScene.renderAndStep(1000 / 60);
+
+    const pixiText = text.getRendererObject();
+    expect(pixiText.position.x).to.be(8);
+    expect(pixiText.position.y).to.be(500);
+  });
 });

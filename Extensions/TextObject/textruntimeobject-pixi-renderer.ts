@@ -6,6 +6,7 @@ namespace gdjs {
     _isPositionDirty: boolean = true;
     _positionScaleX: float = 1;
     _positionScaleY: float = 1;
+    _hasBeenPreRendered: boolean = false;
 
     constructor(
       runtimeObject: gdjs.TextRuntimeObject,
@@ -61,6 +62,12 @@ namespace gdjs {
     }
 
     ensureUpToDate() {
+      if (!this._hasBeenPreRendered) {
+        // The first pre-render places the text with the scale it has then,
+        // so a scale set after the creation (to tween it from 0) is used.
+        this._hasBeenPreRendered = true;
+        this._requestPositionUpdate();
+      }
       if (!this._isVisibleInHierarchy()) {
         return;
       }

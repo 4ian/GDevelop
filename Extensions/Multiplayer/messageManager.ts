@@ -187,6 +187,29 @@ namespace gdjs {
       [playerNumber: number]: string;
     } = {};
 
+    /**
+     * The ownership changes of an instance that are not acknowledged yet are superseded
+     * by a newer change (made by the current player, or decided by the host):
+     * they must not be resent (the host could accept them later, as their previous owner
+     * can be the owner again), nor reverted when they time out.
+     */
+    const removeExpectedAcknowledgementsOfInstanceOwnerChanges = (
+      instanceOwnerChangedMessageName: string
+    ) => {
+      // The message names of the ownership changes of an instance only differ by their previous owner.
+      const instanceIdentifier = instanceOwnerChangedMessageName.replace(
+        /#owner_\d+/,
+        ''
+      );
+      for (const expectedMessageName in expectedMessageAcknowledgements) {
+        if (
+          expectedMessageName.replace(/#owner_\d+/, '') === instanceIdentifier
+        ) {
+          delete expectedMessageAcknowledgements[expectedMessageName];
+        }
+      }
+    };
+
     const addExpectedMessageAcknowledgement = ({
       originalMessageName,
       originalData,
@@ -208,6 +231,15 @@ namespace gdjs {
         // This can happen if objects are destroyed at the end of the scene.
         // We should not add expected messages in this case.
         return;
+      }
+
+      if (
+        shouldCancelMessageIfTimesOut &&
+        originalMessageName.startsWith(changeInstanceOwnerMessageNamePrefix)
+      ) {
+        removeExpectedAcknowledgementsOfInstanceOwnerChanges(
+          expectedMessageName
+        );
       }
 
       if (!expectedMessageAcknowledgements[expectedMessageName]) {
@@ -559,6 +591,12 @@ namespace gdjs {
             createInstanceOwnerChangedMessageNameFromChangeInstanceOwnerMessage(
               messageName
             );
+          if (!gdjs.multiplayer.isCurrentPlayerHost()) {
+            // The host decided this change, after the ones of the current player not acknowledged yet.
+            removeExpectedAcknowledgementsOfInstanceOwnerChanges(
+              instanceOwnerChangedMessageName
+            );
+          }
 
           debugLogger.info(
             `Sending acknowledgment of ownership change of object ${objectName} from ${previousOwner} to ${newOwner} with instance network ID ${instanceNetworkId} to ${messageSender}.`
@@ -569,7 +607,13 @@ namespace gdjs {
           // If we are the host,
           // so we need to relay the ownership change to others,
           // and expect an acknowledgment from them.
-          if (gdjs.multiplayer.isCurrentPlayerHost()) {
+          // Unless the object was already owned by the new owner (the message is sent again, or the
+          // others already know the owner from an update): relaying this change again could arrive
+          // after a newer one.
+          if (
+            gdjs.multiplayer.isCurrentPlayerHost() &&
+            currentPlayerObjectOwnership !== newOwner
+          ) {
             const connectedPeerIds = gdjs.multiplayerPeerJsHelper.getAllPeers();
             // We don't need to send the message to the player who sent the ownership change message.
             const otherPeerIds = connectedPeerIds.filter(
@@ -698,6 +742,11 @@ namespace gdjs {
             return;
           }
 
+          const isInstanceAlreadySynchronizedOnHost =
+            gdjs.multiplayer.isCurrentPlayerHost() &&
+            (runtimeScene.getInstancesOf(objectName) || []).some(
+              (instance) => instance.networkId === instanceNetworkId
+            );
           const instance = getInstanceFromNetworkId({
             runtimeScene,
             objectName,
@@ -729,7 +778,7 @@ namespace gdjs {
           // - If we are the owner of the object, then ignore the message, we assume it's a late update message or a wrong one,
           //   we are confident that we own this object. (it may be reverted if we don't receive an acknowledgment in time)
           // - If we are not the owner of the object, then assume that we missed the ownership change message, so update the object's
-          //   ownership and then update the object.
+          //   ownership and then update the object. Except on the host, which decides the ownership changes (see below).
           if (
             behavior.getPlayerObjectOwnership() ===
             gdjs.multiplayer.playerNumber
@@ -741,6 +790,14 @@ namespace gdjs {
           }
 
           if (behavior.getPlayerObjectOwnership() !== ownerPlayerNumber) {
+            if (isInstanceAlreadySynchronizedOnHost) {
+              // The host decides every ownership change, so it can't have missed one:
+              // the update was sent by a previous owner, or by a player whose ownership change was refused.
+              debugLogger.info(
+                `Object ${objectName} with instance network ID ${instanceNetworkId} is owned by ${behavior.getPlayerObjectOwnership()}, ignoring update message from previous owner ${ownerPlayerNumber}.`
+              );
+              return;
+            }
             debugLogger.info(
               `Object ${objectName} with instance network ID ${instanceNetworkId} is owned by ${behavior.getPlayerObjectOwnership()} on our game, changing ownership to ${ownerPlayerNumber} as part of the update event.`
             );
@@ -1160,8 +1217,11 @@ namespace gdjs {
                       return;
                     }
 
-                    // Force the ownership change.
-                    behavior.playerNumber = previousOwner || 0;
+                    // Only revert if the ownership was not changed since: another change
+                    // (for example by another player, relayed by the host) supersedes this one.
+                    if (behavior.playerNumber === originalData.newOwner) {
+                      behavior.playerNumber = previousOwner || 0;
+                    }
                   }
 
                   // VARIABLE OWNER CHANGE:
@@ -1232,8 +1292,13 @@ namespace gdjs {
                       return;
                     }
 
-                    // Force the ownership change.
-                    variable.setPlayerOwnership(previousOwner || 0);
+                    // Only revert if the ownership was not changed since: another change
+                    // (for example by another player, relayed by the host) supersedes this one.
+                    if (
+                      variable.getPlayerOwnership() === originalData.newOwner
+                    ) {
+                      variable.setPlayerOwnership(previousOwner || 0);
+                    }
                   }
                 }
                 delete expectedMessageAcknowledgements[acknowledgemessageName];

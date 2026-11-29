@@ -99,6 +99,38 @@ namespace gdjs {
     // Make the processed messages an LRU cache, so that we can limit the number of messages we keep in memory,
     // as well as keep them in order.
     const processedCustomMessagesCache = new RecentlySeenKeys(500);
+    // Keep track of recently destroyed instances so that late/in-flight update messages
+    // from a previous owner cannot recreate an already destroyed object.
+    const destroyedInstancesCache = new RecentlySeenKeys(500);
+    const getDestroyedInstanceCacheKey = ({
+      sceneNetworkId,
+      instanceNetworkId,
+    }: {
+      sceneNetworkId: string;
+      instanceNetworkId: string;
+    }) => `${sceneNetworkId}#${instanceNetworkId}`;
+    const markInstanceAsDestroyed = ({
+      sceneNetworkId,
+      instanceNetworkId,
+    }: {
+      sceneNetworkId: string;
+      instanceNetworkId: string;
+    }) => {
+      destroyedInstancesCache.add(
+        getDestroyedInstanceCacheKey({ sceneNetworkId, instanceNetworkId })
+      );
+    };
+    const hasInstanceBeenDestroyed = ({
+      sceneNetworkId,
+      instanceNetworkId,
+    }: {
+      sceneNetworkId: string;
+      instanceNetworkId: string;
+    }) => {
+      return destroyedInstancesCache.has(
+        getDestroyedInstanceCacheKey({ sceneNetworkId, instanceNetworkId })
+      );
+    };
 
     let expectedMessageAcknowledgements: {
       [messageName: string]: {
@@ -640,6 +672,18 @@ namespace gdjs {
               `Object ${objectName} is in scene ${sceneNetworkId}, but we are on ${runtimeScene.networkId}. Skipping.`
             );
             // The object is not in the current scene.
+            return;
+          }
+
+          if (
+            hasInstanceBeenDestroyed({
+              sceneNetworkId,
+              instanceNetworkId,
+            })
+          ) {
+            debugLogger.info(
+              `Instance ${objectName} with network ID ${instanceNetworkId} has already been destroyed. Ignoring update message.`
+            );
             return;
           }
 
@@ -1291,6 +1335,11 @@ namespace gdjs {
             );
             return;
           }
+
+          markInstanceAsDestroyed({
+            sceneNetworkId,
+            instanceNetworkId,
+          });
 
           const instance = getInstanceFromNetworkId({
             runtimeScene,
@@ -2442,6 +2491,7 @@ namespace gdjs {
       lastReceivedGameSyncDataUpdates.clear();
       lastReceivedSceneSyncDataUpdates.clear();
       processedCustomMessagesCache.clear();
+      destroyedInstancesCache.clear();
       _playerNumbersWhoJustLeft = [];
       _playerNumbersWhoJustJoined = [];
       expectedMessageAcknowledgements = {};
@@ -2473,6 +2523,7 @@ namespace gdjs {
       createDestroyInstanceMessage,
       createInstanceDestroyedMessageNameFromDestroyInstanceMessage,
       handleDestroyInstanceMessagesReceived,
+      markInstanceAsDestroyed,
       // Variable ownership.
       createChangeVariableOwnerMessage,
       createVariableOwnerChangedMessageNameFromChangeVariableOwnerMessage,

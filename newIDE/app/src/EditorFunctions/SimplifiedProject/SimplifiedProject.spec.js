@@ -1437,6 +1437,39 @@ describe('SimplifiedProject', () => {
     project.delete();
   });
 
+  it('gives the search phrases of a project specific extension and of its behaviors', () => {
+    makeTestExtensions(gd);
+
+    const project = gd.ProjectHelper.createNewGDJSProject();
+    // Mimic the test extension "FakeBehavior" was created from a project extension:
+    const extension = project.insertNewEventsFunctionsExtension(
+      'FakeBehavior',
+      0
+    );
+    extension.getSearchPhrases().push_back('fake things in a game');
+    extension
+      .getEventsBasedBehaviors()
+      .insertNew('FakeBehavior', 0)
+      .getSearchPhrases()
+      .push_back('make an object fake');
+
+    const fakeBehaviorExtensionSummary = makeSimplifiedProjectBuilder(gd)
+      .getProjectSpecificExtensionsSummary(project)
+      .extensionSummaries.find(
+        extensionSummary => extensionSummary.extensionName === 'FakeBehavior'
+      );
+
+    expect(fakeBehaviorExtensionSummary?.searchPhrases).toEqual([
+      'fake things in a game',
+    ]);
+    expect(
+      fakeBehaviorExtensionSummary?.behaviors['FakeBehavior::FakeBehavior']
+        .searchPhrases
+    ).toEqual(['make an object fake']);
+
+    project.delete();
+  });
+
   it('should include summaries of project specific extensions with events based objects', () => {
     makeTestExtensions(gd);
 

@@ -58,4 +58,41 @@ TEST_CASE("EventsFunctionsExtension", "[common]") {
     REQUIRE(freeEventsFunctions2.GetEventsFunction(2).GetName() ==
             "Function3");
   }
+
+  SECTION("Search phrases are serialized, and omitted when empty") {
+    gd::Project project;
+    gd::EventsFunctionsExtension extension;
+    extension.GetSearchPhrases().push_back("minimap in a corner");
+    auto &behavior =
+        extension.GetEventsBasedBehaviors().InsertNew("MinimapMarker", 0);
+    behavior.GetSearchPhrases().push_back("dot on the minimap");
+    behavior.GetSearchPhrases().push_back("radar marker");
+    extension.GetEventsBasedObjects().InsertNew("Minimap", 0);
+
+    gd::SerializerElement element;
+    extension.SerializeTo(element);
+    REQUIRE(element.HasChild("searchPhrases"));
+    REQUIRE(!element.GetChild("eventsBasedObjects")
+                 .GetChild(0)
+                 .HasChild("searchPhrases"));
+
+    gd::EventsFunctionsExtension readExtension;
+    readExtension.UnserializeFrom(project, element);
+    REQUIRE(readExtension.GetSearchPhrases().size() == 1);
+    REQUIRE(readExtension.GetSearchPhrases()[0] == "minimap in a corner");
+    const auto &readBehaviorSearchPhrases =
+        readExtension.GetEventsBasedBehaviors()
+            .Get("MinimapMarker")
+            .GetSearchPhrases();
+    REQUIRE(readBehaviorSearchPhrases.size() == 2);
+    REQUIRE(readBehaviorSearchPhrases[0] == "dot on the minimap");
+    REQUIRE(readBehaviorSearchPhrases[1] == "radar marker");
+    REQUIRE(readExtension.GetEventsBasedObjects()
+                .Get("Minimap")
+                .GetSearchPhrases()
+                .empty());
+
+    gd::EventsFunctionsExtension copiedExtension = readExtension;
+    REQUIRE(copiedExtension.GetSearchPhrases().size() == 1);
+  }
 }

@@ -9,6 +9,7 @@ declare class gdAbstractEventsBasedEntity {
   getPreviewIconUrl(): string;
   getIconUrl(): string;
   getHelpPath(): string;
+  getSearchPhrases(): gdVectorString;
   serializeTo(element: gdSerializerElement): void;
   unserializeFrom(project: gdProject, element: gdSerializerElement): void;
   delete(): void;

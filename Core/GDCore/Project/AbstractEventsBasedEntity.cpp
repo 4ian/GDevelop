@@ -29,6 +29,13 @@ void AbstractEventsBasedEntity::SerializeTo(SerializerElement& element) const {
   element.SetAttribute("previewIconUrl", previewIconUrl);
   element.SetAttribute("iconUrl", iconUrl);
   element.SetAttribute("helpPath", helpPath);
+  if (!searchPhrases.empty()) {
+    auto& searchPhrasesElement = element.AddChild("searchPhrases");
+    searchPhrasesElement.ConsiderAsArray();
+    for (const auto& searchPhrase : searchPhrases) {
+      searchPhrasesElement.AddChild("").SetStringValue(searchPhrase);
+    }
+  }
 
   gd::SerializerElement& eventsFunctionsElement =
       element.AddChild("eventsFunctions");
@@ -51,6 +58,15 @@ void AbstractEventsBasedEntity::UnserializeFrom(
   previewIconUrl = element.GetStringAttribute("previewIconUrl");
   iconUrl = element.GetStringAttribute("iconUrl");
   helpPath = element.GetStringAttribute("helpPath");
+  searchPhrases.clear();
+  if (element.HasChild("searchPhrases")) {
+    auto& searchPhrasesElement = element.GetChild("searchPhrases");
+    searchPhrasesElement.ConsiderAsArray();
+    for (std::size_t i = 0; i < searchPhrasesElement.GetChildrenCount(); ++i) {
+      searchPhrases.push_back(
+          searchPhrasesElement.GetChild(i).GetStringValue());
+    }
+  }
 
   const gd::SerializerElement& eventsFunctionsElement =
       element.GetChild("eventsFunctions");

@@ -107,6 +107,15 @@ class GD_CORE_API EventsFunctionsExtension {
   const std::vector<gd::String>& GetTags() const { return tags; };
   std::vector<gd::String>& GetTags() { return tags; };
 
+  /**
+   * \brief Get the phrases describing when to use the extension, in the words
+   * of a game creator: used to find it when searching.
+   */
+  const std::vector<gd::String>& GetSearchPhrases() const {
+    return searchPhrases;
+  };
+  std::vector<gd::String>& GetSearchPhrases() { return searchPhrases; };
+
   const std::vector<gd::String>& GetAuthorIds() const { return authorIds; };
   std::vector<gd::String>& GetAuthorIds() { return authorIds; };
 
@@ -427,6 +436,7 @@ class GD_CORE_API EventsFunctionsExtension {
   gd::String fullName;
   gd::String category;
   std::vector<gd::String> tags;
+  std::vector<gd::String> searchPhrases;
   std::vector<gd::String> authorIds;
   gd::String author;
   gd::String previewIconUrl;

@@ -43,6 +43,7 @@ void EventsFunctionsExtension::Init(const gd::EventsFunctionsExtension& other) {
   fullName = other.fullName;
   category = other.category;
   tags = other.tags;
+  searchPhrases = other.searchPhrases;
   author = other.author;
   authorIds = other.authorIds;
   previewIconUrl = other.previewIconUrl;
@@ -76,6 +77,13 @@ void EventsFunctionsExtension::SerializeTo(SerializerElement& element, bool isEx
   tagsElement.ConsiderAsArray();
   for (const auto& tag : tags) {
     tagsElement.AddChild("").SetStringValue(tag);
+  }
+  if (!searchPhrases.empty()) {
+    auto& searchPhrasesElement = element.AddChild("searchPhrases");
+    searchPhrasesElement.ConsiderAsArray();
+    for (const auto& searchPhrase : searchPhrases) {
+      searchPhrasesElement.AddChild("").SetStringValue(searchPhrase);
+    }
   }
   auto& authorIdsElement = element.AddChild("authorIds");
   authorIdsElement.ConsiderAsArray();
@@ -184,6 +192,16 @@ void EventsFunctionsExtension::UnserializeExtensionDeclarationFrom(
     tagsElement.ConsiderAsArray();
     for (std::size_t i = 0; i < tagsElement.GetChildrenCount(); ++i) {
       tags.push_back(tagsElement.GetChild(i).GetStringValue());
+    }
+  }
+
+  searchPhrases.clear();
+  if (element.HasChild("searchPhrases")) {
+    auto& searchPhrasesElement = element.GetChild("searchPhrases");
+    searchPhrasesElement.ConsiderAsArray();
+    for (std::size_t i = 0; i < searchPhrasesElement.GetChildrenCount(); ++i) {
+      searchPhrases.push_back(
+          searchPhrasesElement.GetChild(i).GetStringValue());
     }
   }
 

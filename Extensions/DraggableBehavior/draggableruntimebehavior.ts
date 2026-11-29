@@ -195,11 +195,22 @@ namespace gdjs {
         )
       ) {
         return false;
-      } else if (
-        // Not under the interface (like a dialog) drawn above the object.
-        draggableRuntimeBehavior.owner.isCoveredAt(position[0], position[1])
-      ) {
-        return false;
+      } else {
+        const inputFocusManager = instanceContainer
+          .getScene()
+          .getInputFocusManager();
+        if (inputFocusManager.hasPointerBlockingObjects()) {
+          const inputManager = instanceContainer.getGame().getInputManager();
+          if (
+            inputFocusManager.isCoveredAt(
+              draggableRuntimeBehavior.owner,
+              inputManager.getTouchX(this._touchId),
+              inputManager.getTouchY(this._touchId)
+            )
+          ) {
+            return false;
+          }
+        }
       }
       if (this._draggableBehavior) {
         // The previous best object to drag will not be dragged.

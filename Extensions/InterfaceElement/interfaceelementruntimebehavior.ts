@@ -79,7 +79,7 @@ namespace gdjs {
     }
 
     isBlockingPointer(): boolean {
-      return this._blocksPointer;
+      return this.activated() && this._blocksPointer;
     }
 
     /**

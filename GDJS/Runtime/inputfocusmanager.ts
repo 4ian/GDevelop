@@ -17,7 +17,12 @@ namespace gdjs {
    * @category Core Engine > Input
    */
   export class InputFocusManager {
-    private _pointerBlockingObjects = new Set<gdjs.RuntimeObject>();
+    private _pointerBlockingObjectsSet = new Set<gdjs.RuntimeObject>();
+    /**
+     * Objects blocking the pointer, kept in insertion order and iterated from
+     * the end so newly created (typically topmost) dialogs hit first.
+     */
+    private _pointerBlockingObjects: gdjs.RuntimeObject[] = [];
     /** The objects taking the focus while they are visible. */
     private _modalObjects = new Set<gdjs.RuntimeObject>();
     /** The modal objects that were visible at the last update. */
@@ -27,21 +32,33 @@ namespace gdjs {
     private _previousFocusedObject: gdjs.RuntimeObject | null = null;
     private _justFocusedObject: gdjs.RuntimeObject | null = null;
     private _justUnfocusedObject: gdjs.RuntimeObject | null = null;
+    /**
+     * Set when the currently focused object is removed mid-frame so the object
+     * underneath does not also react to the keypress that closed it on the same
+     * frame. Cleared on the next `updateFocus()` (or an explicit `takeFocus`).
+     */
+    private _focusBlockedUntilNextUpdate: boolean = false;
 
     setBlockingPointer(object: gdjs.RuntimeObject, enable: boolean): void {
       if (enable) {
-        this._pointerBlockingObjects.add(object);
-      } else {
-        this._pointerBlockingObjects.delete(object);
+        if (!this._pointerBlockingObjectsSet.has(object)) {
+          this._pointerBlockingObjectsSet.add(object);
+          this._pointerBlockingObjects.push(object);
+        }
+      } else if (this._pointerBlockingObjectsSet.delete(object)) {
+        const index = this._pointerBlockingObjects.indexOf(object);
+        if (index !== -1) {
+          this._pointerBlockingObjects.splice(index, 1);
+        }
       }
     }
 
     isBlockingPointer(object: gdjs.RuntimeObject): boolean {
-      return this._pointerBlockingObjects.has(object);
+      return this._pointerBlockingObjectsSet.has(object);
     }
 
     hasPointerBlockingObjects(): boolean {
-      return this._pointerBlockingObjects.size > 0;
+      return this._pointerBlockingObjects.length > 0;
     }
 
     /**
@@ -63,8 +80,25 @@ namespace gdjs {
      * focus back. Called when it's deleted or its behavior is deactivated.
      */
     removeObject(object: gdjs.RuntimeObject): void {
-      this._pointerBlockingObjects.delete(object);
+      if (
+        this._pointerBlockingObjects.length === 0 &&
+        this._modalObjects.size === 0 &&
+        this._focusStack.length === 0 &&
+        !this._previousFocusedObject &&
+        !this._justFocusedObject &&
+        !this._justUnfocusedObject
+      ) {
+        return;
+      }
+      const wasFocused =
+        !this._focusBlockedUntilNextUpdate &&
+        this._focusStack.length > 0 &&
+        this._focusStack[this._focusStack.length - 1] === object;
+      this.setBlockingPointer(object, false);
       this.setModal(object, false);
+      if (wasFocused) {
+        this._focusBlockedUntilNextUpdate = true;
+      }
       if (this._previousFocusedObject === object) {
         this._previousFocusedObject = null;
       }
@@ -77,13 +111,15 @@ namespace gdjs {
     }
 
     clear(): void {
-      this._pointerBlockingObjects.clear();
+      this._pointerBlockingObjectsSet.clear();
+      this._pointerBlockingObjects.length = 0;
       this._modalObjects.clear();
       this._shownModalObjects.clear();
       this._focusStack.length = 0;
       this._previousFocusedObject = null;
       this._justFocusedObject = null;
       this._justUnfocusedObject = null;
+      this._focusBlockedUntilNextUpdate = false;
     }
 
     /**
@@ -93,17 +129,33 @@ namespace gdjs {
      * frame, before the behaviors and the events.
      */
     updateFocus(): void {
-      // Only the objects that are not visible anymore are removed while
-      // iterating (deleting from a Set while iterating is safe).
-      for (const object of this._modalObjects) {
-        const isShown = isVisible(object);
-        const wasShown = this._shownModalObjects.has(object);
-        if (isShown && !wasShown) {
-          this._shownModalObjects.add(object);
-          this.takeFocus(object);
-        } else if (!isShown && wasShown) {
-          this._shownModalObjects.delete(object);
-          this.releaseFocus(object);
+      this._focusBlockedUntilNextUpdate = false;
+      if (this._modalObjects.size > 0) {
+        let newlyShown: gdjs.RuntimeObject[] | null = null;
+        for (const object of this._modalObjects) {
+          const isShown = isVisible(object);
+          const wasShown = this._shownModalObjects.has(object);
+          if (isShown && !wasShown) {
+            this._shownModalObjects.add(object);
+            if (!newlyShown) {
+              newlyShown = [object];
+            } else {
+              newlyShown.push(object);
+            }
+          } else if (!isShown && wasShown) {
+            this._shownModalObjects.delete(object);
+            this.releaseFocus(object);
+          }
+        }
+        if (newlyShown) {
+          if (newlyShown.length > 1) {
+            // When several modal objects become visible on the same frame
+            // (for example at scene start), the one drawn on top gets focus.
+            newlyShown.sort(compareDrawOrder);
+          }
+          for (let i = 0; i < newlyShown.length; ++i) {
+            this.takeFocus(newlyShown[i]);
+          }
         }
       }
       const focusedObject = this.getFocusedObject();
@@ -128,14 +180,14 @@ namespace gdjs {
       canvasX: float,
       canvasY: float
     ): boolean {
-      for (const blockingObject of this._pointerBlockingObjects) {
+      const blockingObjects = this._pointerBlockingObjects;
+      for (let i = blockingObjects.length - 1; i >= 0; --i) {
+        const blockingObject = blockingObjects[i];
         if (
           blockingObject !== object &&
           isVisible(blockingObject) &&
-          isUnderCanvasPosition(blockingObject, canvasX, canvasY) &&
-          !isAncestorOf(blockingObject, object) &&
-          !isAncestorOf(object, blockingObject) &&
-          isDrawnAbove(blockingObject, object)
+          isDrawnAboveAndUnrelated(blockingObject, object) &&
+          isUnderCanvasPosition(blockingObject, canvasX, canvasY)
         ) {
           return true;
         }
@@ -148,7 +200,9 @@ namespace gdjs {
      * pointer on the canvas.
      */
     isBlockedAt(canvasX: float, canvasY: float): boolean {
-      for (const blockingObject of this._pointerBlockingObjects) {
+      const blockingObjects = this._pointerBlockingObjects;
+      for (let i = blockingObjects.length - 1; i >= 0; --i) {
+        const blockingObject = blockingObjects[i];
         if (
           isVisible(blockingObject) &&
           isUnderCanvasPosition(blockingObject, canvasX, canvasY)
@@ -164,7 +218,7 @@ namespace gdjs {
      * pointer.
      */
     isPointerBlocked(inputManager: gdjs.InputManager): boolean {
-      if (this._pointerBlockingObjects.size === 0) {
+      if (this._pointerBlockingObjects.length === 0) {
         return false;
       }
       if (
@@ -191,6 +245,7 @@ namespace gdjs {
      * took it before.
      */
     takeFocus(object: gdjs.RuntimeObject): void {
+      this._focusBlockedUntilNextUpdate = false;
       this.releaseFocus(object);
       this._focusStack.push(object);
     }
@@ -207,9 +262,10 @@ namespace gdjs {
 
     /** The object having the focus (the last one that took it), if any. */
     getFocusedObject(): gdjs.RuntimeObject | null {
-      return this._focusStack.length === 0
-        ? null
-        : this._focusStack[this._focusStack.length - 1];
+      if (this._focusBlockedUntilNextUpdate || this._focusStack.length === 0) {
+        return null;
+      }
+      return this._focusStack[this._focusStack.length - 1];
     }
 
     /**
@@ -219,13 +275,33 @@ namespace gdjs {
      * dialog, making the whole dialog modal).
      */
     hasFocus(object: gdjs.RuntimeObject): boolean {
+      if (this._focusBlockedUntilNextUpdate) {
+        return false;
+      }
       const focusedObject = this.getFocusedObject();
-      return (
-        !focusedObject ||
-        focusedObject === object ||
-        isAncestorOf(focusedObject, object) ||
-        isAncestorOf(object, focusedObject)
-      );
+      if (focusedObject) {
+        return (
+          focusedObject === object ||
+          isAncestorOf(focusedObject, object) ||
+          isAncestorOf(object, focusedObject)
+        );
+      }
+      // A modal object that was just created or shown has not been pushed by
+      // `updateFocus()` yet: do not let it react on the same frame to the key
+      // that opened it.
+      if (this._modalObjects.size > 0) {
+        for (const modalObject of this._modalObjects) {
+          if (
+            !this._shownModalObjects.has(modalObject) &&
+            (modalObject === object ||
+              isAncestorOf(object, modalObject) ||
+              isAncestorOf(modalObject, object))
+          ) {
+            return false;
+          }
+        }
+      }
+      return true;
     }
 
     /** Check if an object got the focus at the last update. */
@@ -240,6 +316,8 @@ namespace gdjs {
   }
 
   const workingPoint: FloatPoint = [0, 0];
+  const workingAncestorsA: gdjs.RuntimeObject[] = [];
+  const workingAncestorsB: gdjs.RuntimeObject[] = [];
 
   /** The custom object containing an object, if any. */
   const getParentObject = (
@@ -267,16 +345,33 @@ namespace gdjs {
     return false;
   };
 
-  /** Check if an object, its layer and the custom objects containing it are visible. */
+  /**
+   * Check if an object, its layer and the custom objects containing it are
+   * visible and rendered by their layer.
+   */
   const isVisible = (object: gdjs.RuntimeObject): boolean => {
     for (
       let current: gdjs.RuntimeObject | null = object;
       current;
       current = getParentObject(current)
     ) {
+      if (current.isHidden()) {
+        return false;
+      }
+      const layer = current.getInstanceContainer().getLayer(current.getLayer());
+      if (!layer.isVisible()) {
+        return false;
+      }
+      const renderingType = layer.getRenderingType();
       if (
-        current.isHidden() ||
-        !current.getInstanceContainer().getLayer(current.getLayer()).isVisible()
+        renderingType === gdjs.RuntimeLayerRenderingType.THREE_D &&
+        !current.get3DRendererObject()
+      ) {
+        return false;
+      }
+      if (
+        renderingType === gdjs.RuntimeLayerRenderingType.TWO_D &&
+        current.get3DRendererObject()
       ) {
         return false;
       }
@@ -284,7 +379,11 @@ namespace gdjs {
     return true;
   };
 
-  /** Same test as the condition "The cursor/touch is on an object". */
+  /**
+   * Same test as the condition "The cursor/touch is on an object". For a
+   * custom object, checks its visible children after the parent bounding box
+   * fast-reject so empty gaps and hidden children do not block the pointer.
+   */
   const isUnderCanvasPosition = (
     object: gdjs.RuntimeObject,
     canvasX: float,
@@ -294,48 +393,160 @@ namespace gdjs {
       .getInstanceContainer()
       .getLayer(object.getLayer())
       .convertCoords(canvasX, canvasY, 0, workingPoint);
-    return object.insideObject(position[0], position[1]);
+    if (!object.insideObject(position[0], position[1])) {
+      return false;
+    }
+    if (object instanceof gdjs.CustomRuntimeObject) {
+      const children = object
+        .getChildrenContainer()
+        .getAdhocListOfAllInstances();
+      for (let i = 0; i < children.length; ++i) {
+        const child = children[i];
+        if (
+          !child.isHidden() &&
+          child.getInstanceContainer().getLayer(child.getLayer()).isVisible() &&
+          isUnderCanvasPosition(child, canvasX, canvasY)
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+    return true;
   };
 
-  /** The object and the custom objects containing it, from the scene. */
-  const getObjectsFromScene = (
-    object: gdjs.RuntimeObject
-  ): gdjs.RuntimeObject[] => {
-    const objects: gdjs.RuntimeObject[] = [];
+  interface SortableDisplayObject {
+    parent?: { children?: SortableDisplayObject[] } | null;
+    zIndex?: float;
+  }
+
+  /**
+   * Compare the drawing order of two distinct sibling objects in the same
+   * container: layer order, then Z order, then renderer order (matching
+   * Pixi's stable sort on equal Z), falling back to creation order (`id`).
+   */
+  const compareSiblingsDrawOrder = (
+    a: gdjs.RuntimeObject,
+    b: gdjs.RuntimeObject
+  ): float => {
+    const container = a.getInstanceContainer();
+    const layerIndexA = container.getLayerIndex(a.getLayer());
+    const layerIndexB = container.getLayerIndex(b.getLayer());
+    if (layerIndexA !== layerIndexB) {
+      return layerIndexA - layerIndexB;
+    }
+    const zOrderA = a.getZOrder();
+    const zOrderB = b.getZOrder();
+    if (zOrderA !== zOrderB) {
+      return zOrderA - zOrderB;
+    }
+    const rendererA = a.getRendererObject() as SortableDisplayObject | null;
+    const rendererB = b.getRendererObject() as SortableDisplayObject | null;
+    if (
+      rendererA &&
+      rendererB &&
+      rendererA.parent &&
+      rendererA.parent === rendererB.parent &&
+      rendererA.parent.children
+    ) {
+      if (
+        rendererA.zIndex !== undefined &&
+        rendererB.zIndex !== undefined &&
+        rendererA.zIndex !== rendererB.zIndex
+      ) {
+        return rendererA.zIndex - rendererB.zIndex;
+      }
+      return (
+        rendererA.parent.children.indexOf(rendererA) -
+        rendererA.parent.children.indexOf(rendererB)
+      );
+    }
+    return a.id - b.id;
+  };
+
+  /** Fill a reusable array with `object` and its ancestors from leaf to root. */
+  const collectAncestors = (
+    object: gdjs.RuntimeObject,
+    out: gdjs.RuntimeObject[]
+  ): void => {
+    out.length = 0;
     for (
       let current: gdjs.RuntimeObject | null = object;
       current;
       current = getParentObject(current)
     ) {
-      objects.unshift(current);
+      out.push(current);
     }
-    return objects;
   };
 
   /**
-   * Check if an object is drawn above another one (that is neither its
-   * ancestor nor its descendant): compare, in the container where they (or the
-   * custom objects containing them) are siblings, their layers then their
-   * Z orders.
+   * Check if `object` is drawn above `otherObject` and neither is an ancestor
+   * or descendant of the other, in a single zero-allocation pass.
    */
-  const isDrawnAbove = (
+  const isDrawnAboveAndUnrelated = (
     object: gdjs.RuntimeObject,
     otherObject: gdjs.RuntimeObject
   ): boolean => {
-    const objects = getObjectsFromScene(object);
-    const otherObjects = getObjectsFromScene(otherObject);
-    let level = 0;
-    while (objects[level] === otherObjects[level]) {
-      level++;
+    if (object.getInstanceContainer() === otherObject.getInstanceContainer()) {
+      return compareSiblingsDrawOrder(object, otherObject) > 0;
     }
-    const sibling = objects[level];
-    const otherSibling = otherObjects[level];
-    const container = sibling.getInstanceContainer();
-    const layerIndex = container.getLayerIndex(sibling.getLayer());
-    const otherLayerIndex = container.getLayerIndex(otherSibling.getLayer());
-    if (layerIndex !== otherLayerIndex) {
-      return layerIndex > otherLayerIndex;
+    collectAncestors(object, workingAncestorsA);
+    collectAncestors(otherObject, workingAncestorsB);
+    let iA = workingAncestorsA.length - 1;
+    let iB = workingAncestorsB.length - 1;
+    while (
+      iA >= 0 &&
+      iB >= 0 &&
+      workingAncestorsA[iA] === workingAncestorsB[iB]
+    ) {
+      iA--;
+      iB--;
     }
-    return sibling.getZOrder() > otherSibling.getZOrder();
+    // One object is an ancestor or descendant of the other.
+    if (iA < 0 || iB < 0) {
+      return false;
+    }
+    return (
+      compareSiblingsDrawOrder(workingAncestorsA[iA], workingAncestorsB[iB]) > 0
+    );
+  };
+
+  /**
+   * Total drawing order comparator for sorting objects from bottom to top.
+   */
+  const compareDrawOrder = (
+    a: gdjs.RuntimeObject,
+    b: gdjs.RuntimeObject
+  ): float => {
+    if (a === b) {
+      return 0;
+    }
+    if (a.getInstanceContainer() === b.getInstanceContainer()) {
+      return compareSiblingsDrawOrder(a, b);
+    }
+    collectAncestors(a, workingAncestorsA);
+    collectAncestors(b, workingAncestorsB);
+    let iA = workingAncestorsA.length - 1;
+    let iB = workingAncestorsB.length - 1;
+    while (
+      iA >= 0 &&
+      iB >= 0 &&
+      workingAncestorsA[iA] === workingAncestorsB[iB]
+    ) {
+      iA--;
+      iB--;
+    }
+    if (iA < 0) {
+      // `a` is an ancestor of `b`: `b` is drawn above `a`.
+      return -1;
+    }
+    if (iB < 0) {
+      // `b` is an ancestor of `a`: `a` is drawn above `b`.
+      return 1;
+    }
+    return compareSiblingsDrawOrder(
+      workingAncestorsA[iA],
+      workingAncestorsB[iB]
+    );
   };
 }

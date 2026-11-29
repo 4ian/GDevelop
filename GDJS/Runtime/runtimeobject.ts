@@ -3064,9 +3064,14 @@ namespace gdjs {
       workingPoint.length = 2;
       const instanceContainer = this.getInstanceContainer();
       const inputManager = instanceContainer.getGame().getInputManager();
-      const inputFocusManager =
+      const sceneInputFocusManager =
         ignoreCovered === true
           ? this.getRuntimeScene().getInputFocusManager()
+          : null;
+      const inputFocusManager =
+        sceneInputFocusManager &&
+        sceneInputFocusManager.hasPointerBlockingObjects()
+          ? sceneInputFocusManager
           : null;
       const layer = instanceContainer.getLayer(this.layer);
       const mousePos = layer.convertCoords(

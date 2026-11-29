@@ -176,9 +176,9 @@ module.exports = {
         'IsFocused',
         _('Is focused'),
         _(
-          'Check if the object has the keyboard and gamepad focus (it is the last modal object shown, or the last object that took the focus). The objects it contains can check it with the condition "Has the keyboard and gamepad focus".'
+          'Check if this object currently holds keyboard and gamepad focus (it is the last modal object shown, or the last object that took focus). To check if an object inside a dialog can react to input, use "Has keyboard and gamepad focus".'
         ),
-        _('_PARAM0_ has the keyboard and gamepad focus'),
+        _('_PARAM0_ is the focused interface element'),
         _('Keyboard and gamepad focus'),
         'res/conditions/keyboard24.png',
         'res/conditions/keyboard.png'
@@ -191,11 +191,11 @@ module.exports = {
     behavior
       .addScopedCondition(
         'HasJustGainedFocus',
-        _('Just gained the focus'),
+        _('Just gained focus'),
         _(
-          'Check if the object just got the keyboard and gamepad focus: it was shown, or a dialog shown above it was closed. Use it to select the first button of a dialog, or the one that was selected before.'
+          'Check if this object just gained keyboard and gamepad focus (it was shown, or a modal dialog above it closed). Useful to select the first button of a dialog or restore the previous selection.'
         ),
-        _('_PARAM0_ just gained the keyboard and gamepad focus'),
+        _('_PARAM0_ just gained keyboard and gamepad focus'),
         _('Keyboard and gamepad focus'),
         'res/conditions/keyboard24.png',
         'res/conditions/keyboard.png'
@@ -208,11 +208,11 @@ module.exports = {
     behavior
       .addScopedCondition(
         'HasJustLostFocus',
-        _('Just lost the focus'),
+        _('Just lost focus'),
         _(
-          'Check if the object just lost the keyboard and gamepad focus: it was hidden, or a dialog was shown above it.'
+          'Check if this object just lost keyboard and gamepad focus (it was hidden, or a modal dialog opened above it).'
         ),
-        _('_PARAM0_ just lost the keyboard and gamepad focus'),
+        _('_PARAM0_ just lost keyboard and gamepad focus'),
         _('Keyboard and gamepad focus'),
         'res/conditions/keyboard24.png',
         'res/conditions/keyboard.png'

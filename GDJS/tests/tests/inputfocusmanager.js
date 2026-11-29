@@ -107,11 +107,19 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
       inputManager.onMouseMove(75, 50);
       dialog.setZOrder(0);
       expect(button.cursorOnObject(true)).to.be(true);
-      // The same Z order: not covered.
+      // Same Z order: dialog was created after button so it is drawn above it.
       dialog.setZOrder(1);
-      expect(button.cursorOnObject(true)).to.be(true);
+      expect(button.cursorOnObject(true)).to.be(false);
+      // A blocking object created before another at the same Z is drawn under it.
+      const buttonCreatedAfter = createObject(runtimeScene, {
+        x: 50,
+        y: 0,
+        zOrder: 1,
+      });
+      expect(buttonCreatedAfter.cursorOnObject(true)).to.be(true);
       dialog.setZOrder(2);
       expect(button.cursorOnObject(true)).to.be(false);
+      expect(buttonCreatedAfter.cursorOnObject(true)).to.be(false);
 
       // A hidden object, or an object on a hidden layer, doesn't block the
       // pointer.
@@ -143,11 +151,14 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
       expect(button.cursorOnObject(true)).to.be(false);
 
       dialog.activateBehavior('InterfaceElement', false);
+      expect(getBehavior(dialog).isBlockingPointer()).to.be(false);
       expect(button.cursorOnObject(true)).to.be(true);
       // Changing the property of a deactivated behavior doesn't register it.
       getBehavior(dialog).setBlockingPointer(true);
+      expect(getBehavior(dialog).isBlockingPointer()).to.be(false);
       expect(button.cursorOnObject(true)).to.be(true);
       dialog.activateBehavior('InterfaceElement', true);
+      expect(getBehavior(dialog).isBlockingPointer()).to.be(true);
       expect(button.cursorOnObject(true)).to.be(false);
 
       dialog.deleteFromScene();
@@ -413,6 +424,9 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
       expect(leftChild.cursorOnObject(true)).to.be(false);
       rightChild.setZOrder(0);
       expect(leftChild.cursorOnObject(true)).to.be(true);
+      // Equal Z order: rightChild was created after leftChild so it is drawn above.
+      rightChild.setZOrder(1);
+      expect(leftChild.cursorOnObject(true)).to.be(false);
 
       // A hidden custom object doesn't block the pointer with its children.
       rightChild.setZOrder(2);
@@ -449,6 +463,66 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
       expect(rightChild.isCoveredAt(32, 32)).to.be(false);
       customObject.addNewBehavior(interfaceElement({ blocksPointer: true }));
       expect(rightChild.isCoveredAt(96, 32)).to.be(false);
+    });
+
+    it('blocks only over visible children of a custom object, not empty gaps or hidden children', async () => {
+      const { runtimeGame, runtimeScene, customObject, leftChild, rightChild } =
+        await makeCustomObjectWith2Children({ blocksPointer: true });
+      const inputManager = runtimeGame.getInputManager();
+      customObject.setZOrder(5);
+      // Separate the two children to leave an empty gap at x in [64..128].
+      rightChild.setX(128);
+      const objectUnder = createObject(runtimeScene, { x: 0, y: 0 });
+      objectUnder.setCustomWidthAndHeight(200, 100);
+
+      // Over leftChild: covered.
+      inputManager.onMouseMove(32, 32);
+      expect(objectUnder.cursorOnObject(true)).to.be(false);
+      // In the empty gap between leftChild and rightChild: not covered.
+      inputManager.onMouseMove(96, 32);
+      expect(objectUnder.cursorOnObject(true)).to.be(true);
+      // Over rightChild: covered.
+      inputManager.onMouseMove(150, 32);
+      expect(objectUnder.cursorOnObject(true)).to.be(false);
+      // Hiding leftChild unblocks the area over it.
+      leftChild.hide(true);
+      inputManager.onMouseMove(32, 32);
+      expect(objectUnder.cursorOnObject(true)).to.be(true);
+    });
+
+    it('ignores a 2D blocking object placed on a 3D-only layer', () => {
+      const runtimeGame = gdjs.getPixiRuntimeGame();
+      const inputManager = runtimeGame.getInputManager();
+      const runtimeScene = new gdjs.RuntimeScene(runtimeGame);
+      runtimeScene.loadFromScene({
+        // @ts-ignore The other scene properties are not needed.
+        sceneData: {
+          layers: [
+            layer(''),
+            // @ts-ignore renderingType is part of LayerData
+            {
+              name: 'Only3D',
+              visibility: true,
+              effects: [],
+              renderingType: '3d',
+            },
+          ],
+          variables: [],
+          behaviorsSharedData: [],
+          objects: [],
+          instances: [],
+        },
+        usedExtensionsWithVariablesData: [],
+      });
+      const button = createObject(runtimeScene, { x: 0, y: 0 });
+      createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        layer: 'Only3D',
+        blocksPointer: true,
+      });
+      inputManager.onMouseMove(50, 50);
+      expect(button.cursorOnObject(true)).to.be(true);
     });
 
     it('forgets the children of a deleted custom object', async () => {
@@ -550,11 +624,15 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
       // Deleting an object in the middle of the stack.
       middleDialog.deleteFromScene();
       expect(manager.getFocusedObject()).to.be(topDialog);
-      // Deleting the object having the focus.
+      // Deleting the object having the focus: it is forgotten immediately and
+      // the dialog under it waits until the next frame so it does not also
+      // react to the same keypress.
       topDialog.deleteFromScene();
+      expect(manager.getFocusedObject()).to.be(null);
+      expect(dialog.hasInputFocus()).to.be(false);
+      manager.updateFocus();
       expect(manager.getFocusedObject()).to.be(dialog);
       expect(dialog.hasInputFocus()).to.be(true);
-      manager.updateFocus();
       expect(getBehavior(dialog).hasJustGainedFocus()).to.be(true);
       // The deleted object is not remembered as having lost the focus.
       expect(manager.hasJustLostFocus(topDialog)).to.be(false);
@@ -566,6 +644,57 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
       dialog.activateBehavior('InterfaceElement', true);
       manager.updateFocus();
       expect(manager.getFocusedObject()).to.be(dialog);
+    });
+
+    it('does not give focus to a newly created or shown modal on the same frame', () => {
+      const runtimeScene = createSceneWithLayers(runtimeGame);
+      const manager = runtimeScene.getInputFocusManager();
+      const firstDialog = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        isModal: true,
+      });
+      // Created mid-frame: must not react to the key that opened it yet.
+      expect(firstDialog.hasInputFocus()).to.be(false);
+      manager.updateFocus();
+      expect(firstDialog.hasInputFocus()).to.be(true);
+
+      // Hide and show again later: also waits until the next frame.
+      firstDialog.hide(true);
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(null);
+      firstDialog.hide(false);
+      expect(firstDialog.hasInputFocus()).to.be(false);
+      manager.updateFocus();
+      expect(firstDialog.hasInputFocus()).to.be(true);
+    });
+
+    it('gives focus to the topmost drawn modal when several become visible on the same frame', () => {
+      const runtimeScene = createSceneWithLayers(runtimeGame);
+      const manager = runtimeScene.getInputFocusManager();
+      // Created first, but drawn above (higher Z order).
+      const topDialog = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        zOrder: 20,
+        isModal: true,
+      });
+      // Created second, but drawn below (lower Z order).
+      const lowerDialog = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        zOrder: 5,
+        isModal: true,
+      });
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(topDialog);
+      expect(topDialog.hasInputFocus()).to.be(true);
+      expect(lowerDialog.hasInputFocus()).to.be(false);
+
+      // Hiding the top one falls back to the lower one.
+      topDialog.hide(true);
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(lowerDialog);
     });
 
     it('lets the events take and release the focus', () => {
@@ -651,6 +780,56 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
       expect(customObject.hasInputFocus()).to.be(true);
       expect(child.hasInputFocus()).to.be(true);
       expect(otherObject.hasInputFocus()).to.be(false);
+    });
+
+    it('pauses TopDownMovement default keyboard controls while a modal dialog is shown', () => {
+      const runtimeScene = createSceneWithLayers(runtimeGame);
+      const inputManager = runtimeGame.getInputManager();
+      const player = new gdjs.TestRuntimeObject(runtimeScene, {
+        name: 'Player',
+        type: '',
+        behaviors: [
+          {
+            name: 'TopDownMovement',
+            type: 'TopDownMovementBehavior::TopDownMovementBehavior',
+            // @ts-ignore - properties are not typed
+            allowDiagonals: true,
+            acceleration: 1000,
+            maxSpeed: 200,
+            deceleration: 1000,
+            rotateObject: false,
+            angleOffset: 0,
+            ignoreDefaultControls: false,
+            viewpoint: 'TopDown',
+            customIsometryAngle: 30,
+            movementAngleOffset: 0,
+          },
+        ],
+        effects: [],
+        variables: [],
+      });
+      player.setPosition(100, 100);
+      runtimeScene.addObject(player);
+
+      const modalDialog = createObject(runtimeScene, {
+        x: 0,
+        y: 0,
+        isModal: true,
+      });
+
+      // Step once so the modal takes focus.
+      runtimeScene.renderAndStep(1000 / 60);
+      inputManager.onKeyPressed(39); // Right arrow
+      runtimeScene.renderAndStep(1000 / 60);
+      expect(player.getX()).to.be(100);
+
+      // Hide the modal: on the next frame, the player moves again.
+      modalDialog.hide(true);
+      runtimeScene.renderAndStep(1000 / 60);
+      expect(player.getX()).to.be.above(100);
+
+      inputManager.onKeyReleased(39);
+      inputManager.onFrameEnded();
     });
 
     it('forgets everything when the scene is unloaded', () => {

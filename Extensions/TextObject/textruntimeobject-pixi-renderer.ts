@@ -4,6 +4,8 @@ namespace gdjs {
     _fontManager: any;
     _text: PIXI.Text;
     _isPositionDirty: boolean = true;
+    _positionScaleX: float = 1;
+    _positionScaleY: float = 1;
 
     constructor(
       runtimeObject: gdjs.TextRuntimeObject,
@@ -49,8 +51,13 @@ namespace gdjs {
     private _syncTextIfNeeded(): void {
       if (this._isTextDirty()) {
         this._text.updateText(true);
-        this._isPositionDirty = true;
       }
+    }
+
+    private _requestPositionUpdate(): void {
+      this._positionScaleX = this._text.scale.x;
+      this._positionScaleY = this._text.scale.y;
+      this._isPositionDirty = true;
     }
 
     ensureUpToDate() {
@@ -112,7 +119,7 @@ namespace gdjs {
 
       // Prevent spikey outlines by adding a miter limit
       style.miterLimit = 3;
-      this._isPositionDirty = true;
+      this._requestPositionUpdate();
 
       // Manually ask the PIXI object to re-render as we changed a style property
       // see http://www.html5gamedevs.com/topic/16924-change-text-style-post-render/
@@ -121,8 +128,8 @@ namespace gdjs {
     }
 
     updatePosition(): void {
+      this._requestPositionUpdate();
       if (this._isTextDirty()) {
-        this._isPositionDirty = true;
         return;
       }
       this._applyPosition();
@@ -130,9 +137,9 @@ namespace gdjs {
 
     private _applyPosition(): void {
       const textWidth =
-        Math.abs(this._text.scale.x) * this._text.texture.orig.width;
+        Math.abs(this._positionScaleX) * this._text.texture.orig.width;
       const textHeight =
-        Math.abs(this._text.scale.y) * this._text.texture.orig.height;
+        Math.abs(this._positionScaleY) * this._text.texture.orig.height;
       if (this._object.isWrapping() && textWidth !== 0) {
         const alignmentX =
           this._object._textAlign === 'right'
@@ -175,7 +182,7 @@ namespace gdjs {
     updateString(): void {
       this._text.text =
         this._object._str.length === 0 ? ' ' : this._object._str;
-      this._isPositionDirty = true;
+      this._requestPositionUpdate();
     }
 
     getWidth(): float {

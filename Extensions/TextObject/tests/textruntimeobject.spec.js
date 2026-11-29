@@ -153,4 +153,28 @@ describe('gdjs.TextRuntimeObject', function () {
     expect(pixiText.position.y).to.be(120 - height / 2);
     expect(pixiText.anchor.y).to.be(0.5);
   });
+
+  it('positions text with the scale it had when the text was changed, like an immediate update', function () {
+    const runtimeGame = gdjs.getPixiRuntimeGame();
+    const runtimeScene = new gdjs.TestRuntimeScene(runtimeGame);
+    runtimeScene.getLayer('').show(true);
+
+    const text = createTextObject(runtimeScene, { text: '0' });
+    text.setPosition(10, 10);
+    runtimeScene.renderAndStep(1000 / 60);
+
+    // A "score pop": the text is changed, then scaled up in the same frame.
+    text.setText('12345');
+    text.setScale(1.5);
+    runtimeScene.renderAndStep(1000 / 60);
+    // The scale goes back to normal (scaling does not move the text).
+    text.setScale(1);
+    runtimeScene.renderAndStep(1000 / 60);
+
+    const pixiText = text.getRendererObject();
+    const unscaledWidth = text.getWidth();
+    const unscaledHeight = text.getHeight();
+    expect(pixiText.position.x).to.be(10 + unscaledWidth / 2);
+    expect(pixiText.position.y).to.be(10 + unscaledHeight / 2);
+  });
 });

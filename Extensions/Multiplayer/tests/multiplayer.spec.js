@@ -300,6 +300,17 @@ describe('Multiplayer', () => {
       }
     };
 
+    /**
+     * Helper to clear the messages received by a peer, leaving the ones of the other peers
+     * to be processed.
+     * @param {string} peerId
+     */
+    const markPeerMessagesAsProcessed = (peerId) => {
+      for (const messagesList of getPeerMessages(peerId).values()) {
+        messagesList.data = [];
+      }
+    };
+
     const expectNoMessagesToBeProcessed = () => {
       for (const allMessagesList of Object.values(peerAllMessagesMap)) {
         for (const messagesList of allMessagesList.values()) {
@@ -433,6 +444,7 @@ describe('Multiplayer', () => {
       switchToPeer,
       logMessages,
       markAllPeerMessagesAsProcessed,
+      markPeerMessagesAsProcessed,
       expectNoMessagesToBeProcessed,
     };
   };
@@ -2144,6 +2156,142 @@ describe('Multiplayer', () => {
           .getOrCreateMessagesList(messageName)
           .pushMessage(data, sender);
       }
+      p2RuntimeScene.renderAndStep(1000 / 60);
+      expect(p2RuntimeScene.getObjects('MySpriteObject').length).to.be(0);
+    });
+
+    it('does not recreate, on the host and other players, an instance destroyed by the host when in-flight updates arrive from its owner', () => {
+      const {
+        switchToPeer,
+        markAllPeerMessagesAsProcessed,
+        markPeerMessagesAsProcessed,
+        initiateGameWithPlayers,
+      } = createMultiplayerManagersMock();
+
+      const allConnectedPlayers = [
+        { playerNumber: 1, peerId: 'player-1', isHost: true },
+        { playerNumber: 2, peerId: 'player-2' },
+        { playerNumber: 3, peerId: 'player-3' },
+      ];
+      initiateGameWithPlayers(allConnectedPlayers);
+
+      // Player 2 creates an instance it owns, synchronized to the host and player 3.
+      switchToPeer({
+        playerNumber: 2,
+        allConnectedPlayers,
+      });
+      const p2RuntimeScene = makeTestRuntimeSceneWithNetworkId();
+      p2RuntimeScene.createObject('MySpriteObject');
+      const { object: p2SpriteObject, behavior: p2MultiplayerBehavior } =
+        getObjectAndMultiplayerBehaviorsFromScene(
+          p2RuntimeScene,
+          'MySpriteObject'
+        )[0];
+      p2SpriteObject.setX(142);
+      p2SpriteObject.setY(143);
+      p2MultiplayerBehavior.setPlayerObjectOwnership(2);
+      p2RuntimeScene.renderAndStep(1000 / 60);
+
+      switchToPeer({
+        playerNumber: 1,
+        allConnectedPlayers,
+      });
+      const p1RuntimeScene = makeTestRuntimeSceneWithNetworkId();
+      p1RuntimeScene.renderAndStep(1000 / 60);
+      expect(p1RuntimeScene.getObjects('MySpriteObject').length).to.be(1);
+
+      switchToPeer({
+        playerNumber: 3,
+        allConnectedPlayers,
+      });
+      const p3RuntimeScene = makeTestRuntimeSceneWithNetworkId();
+      p3RuntimeScene.renderAndStep(1000 / 60);
+      expect(p3RuntimeScene.getObjects('MySpriteObject').length).to.be(1);
+      markAllPeerMessagesAsProcessed();
+
+      // Player 2 keeps moving its instance: these updates are in flight to the host.
+      // Two of them, because the final update sent by the host when destroying the instance
+      // has the same clock as the first one, so only the second one would be applied by player 3.
+      switchToPeer({
+        playerNumber: 2,
+        allConnectedPlayers,
+      });
+      p2SpriteObject.setX(200);
+      p2RuntimeScene.renderAndStep(1000 / 60);
+      p2SpriteObject.setX(250);
+      p2RuntimeScene.renderAndStep(1000 / 60);
+
+      // Hold the in-flight updates aside before the host processes them.
+      switchToPeer({
+        playerNumber: 1,
+        allConnectedPlayers,
+      });
+      /** @type {Array<{ messageName: string, data: object, sender: string }>} */
+      const inFlightUpdates = [];
+      for (const [messageName, messagesList] of gdjs.multiplayerPeerJsHelper
+        .getAllMessagesMap()
+        .entries()) {
+        if (messageName.startsWith('#updateInstance')) {
+          for (const message of messagesList.getMessages()) {
+            inFlightUpdates.push({
+              messageName,
+              data: message.getData(),
+              sender: message.getSender(),
+            });
+          }
+        }
+      }
+      expect(inFlightUpdates.length).to.be.greaterThan(1);
+      markAllPeerMessagesAsProcessed();
+
+      // The host destroys the instance, even though player 2 owns it.
+      const { object: p1SpriteObject } =
+        getObjectAndMultiplayerBehaviorsFromScene(
+          p1RuntimeScene,
+          'MySpriteObject'
+        )[0];
+      p1SpriteObject.deleteFromScene();
+      p1RuntimeScene.renderAndStep(1000 / 60);
+      expect(p1RuntimeScene.getObjects('MySpriteObject').length).to.be(0);
+
+      // Player 3 receives the destruction relayed by the host.
+      switchToPeer({
+        playerNumber: 3,
+        allConnectedPlayers,
+      });
+      p3RuntimeScene.renderAndStep(1000 / 60);
+      expect(p3RuntimeScene.getObjects('MySpriteObject').length).to.be(0);
+      // Processed messages stay in the mocked lists: the destruction would be processed again
+      // on the next frame of player 3, deleting a wrongly recreated instance.
+      markPeerMessagesAsProcessed('player-3');
+
+      // The in-flight updates of player 2 now arrive on the host.
+      // They must not recreate the instance on the host.
+      switchToPeer({
+        playerNumber: 1,
+        allConnectedPlayers,
+      });
+      for (const { messageName, data, sender } of inFlightUpdates) {
+        gdjs.multiplayerPeerJsHelper
+          .getOrCreateMessagesList(messageName)
+          .pushMessage(data, sender);
+      }
+      p1RuntimeScene.renderAndStep(1000 / 60);
+      expect(p1RuntimeScene.getObjects('MySpriteObject').length).to.be(0);
+
+      // Nor on player 3, through a relay by the host.
+      switchToPeer({
+        playerNumber: 3,
+        allConnectedPlayers,
+      });
+      p3RuntimeScene.renderAndStep(1000 / 60);
+      expect(p3RuntimeScene.getObjects('MySpriteObject').length).to.be(0);
+
+      // Player 2, the owner, receives the destruction from the host.
+      switchToPeer({
+        playerNumber: 2,
+        allConnectedPlayers,
+      });
       p2RuntimeScene.renderAndStep(1000 / 60);
       expect(p2RuntimeScene.getObjects('MySpriteObject').length).to.be(0);
     });

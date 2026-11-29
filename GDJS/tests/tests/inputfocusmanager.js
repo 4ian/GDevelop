@@ -849,6 +849,121 @@ describe('gdjs.InputFocusManager and the Interface element behavior', () => {
       expect(customObject.hasInputFocus()).to.be(false);
     });
 
+    it('keeps a parent custom object modal while at least one child registers it, even if another child is deleted', async () => {
+      const runtimeGame = await gdjs.getPixiRuntimeGameWithAssets({
+        customObjectInstances: [0, 64].map((x) => ({
+          angle: 0,
+          customSize: true,
+          height: 64,
+          layer: '',
+          name: 'MySprite',
+          persistentUuid: '668db48d-4e12-4b6f-aa6b-f73b74bf608e',
+          width: 64,
+          x,
+          y: 0,
+          zOrder: 1,
+          numberProperties: [],
+          stringProperties: [],
+          initialVariables: [],
+          behaviorOverridings: [],
+        })),
+      });
+      const runtimeScene = createSceneWithLayers(runtimeGame);
+      const manager = runtimeScene.getInputFocusManager();
+      const customObject = new gdjs.CustomRuntimeObject2D(runtimeScene, {
+        name: 'MyCustomObject',
+        type: 'MyExtension::MyEventsBasedObject',
+        variant: '',
+        isInnerAreaFollowingParentSize: false,
+        variables: [],
+        behaviors: [],
+        effects: [],
+        content: {},
+      });
+      runtimeScene.addObject(customObject);
+      const children = customObject
+        .getChildrenContainer()
+        .getInstancesOf('MySprite');
+      const panelA = children[0];
+      const panelB = children[1];
+
+      panelA.addNewBehavior(
+        interfaceElement({ isModal: true, focusParentCustomObject: true })
+      );
+      panelB.addNewBehavior(
+        interfaceElement({ isModal: true, focusParentCustomObject: true })
+      );
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(customObject);
+
+      // Deleting one modal child keeps the parent focused via the other child.
+      panelB.deleteFromScene();
+      expect(manager.getFocusedObject()).to.be(customObject);
+      expect(customObject.hasInputFocus()).to.be(true);
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(customObject);
+
+      // Deactivating the last modal child releases the parent's focus.
+      panelA.activateBehavior('InterfaceElement', false);
+      expect(manager.getFocusedObject()).to.be(null);
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(null);
+    });
+
+    it('does not unregister a modal parent when a non-modal child called takeFocus and is deleted', async () => {
+      const runtimeGame = await gdjs.getPixiRuntimeGameWithAssets({
+        customObjectInstances: [0, 64].map((x) => ({
+          angle: 0,
+          customSize: true,
+          height: 64,
+          layer: '',
+          name: 'MySprite',
+          persistentUuid: '668db48d-4e12-4b6f-aa6b-f73b74bf608e',
+          width: 64,
+          x,
+          y: 0,
+          zOrder: 1,
+          numberProperties: [],
+          stringProperties: [],
+          initialVariables: [],
+          behaviorOverridings: [],
+        })),
+      });
+      const runtimeScene = createSceneWithLayers(runtimeGame);
+      const manager = runtimeScene.getInputFocusManager();
+      const customObject = new gdjs.CustomRuntimeObject2D(runtimeScene, {
+        name: 'MyCustomObject',
+        type: 'MyExtension::MyEventsBasedObject',
+        variant: '',
+        isInnerAreaFollowingParentSize: false,
+        variables: [],
+        behaviors: [],
+        effects: [],
+        content: {},
+      });
+      runtimeScene.addObject(customObject);
+      const children = customObject
+        .getChildrenContainer()
+        .getInstancesOf('MySprite');
+      const modalPanel = children[0];
+      const helperChild = children[1];
+
+      modalPanel.addNewBehavior(
+        interfaceElement({ isModal: true, focusParentCustomObject: true })
+      );
+      helperChild.addNewBehavior(
+        interfaceElement({ isModal: false, focusParentCustomObject: true })
+      );
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(customObject);
+
+      getBehavior(helperChild).takeFocus();
+      helperChild.deleteFromScene();
+      expect(manager.getFocusedObject()).to.be(customObject);
+      manager.updateFocus();
+      expect(manager.getFocusedObject()).to.be(customObject);
+    });
+
     it('pauses TopDownMovement default keyboard controls while a modal dialog is shown', () => {
       const runtimeScene = createSceneWithLayers(runtimeGame);
       const inputManager = runtimeGame.getInputManager();

@@ -25,6 +25,11 @@ namespace gdjs {
     private _pointerBlockingObjects: gdjs.RuntimeObject[] = [];
     /** The objects taking the focus while they are visible. */
     private _modalObjects = new Set<gdjs.RuntimeObject>();
+    /**
+     * Number of active modal behaviors targeting each object (several children
+     * can share their parent custom object via `focusParentCustomObject`).
+     */
+    private _modalRegistrationCounts = new Map<gdjs.RuntimeObject, integer>();
     /** The modal objects that were visible at the last update. */
     private _shownModalObjects = new Set<gdjs.RuntimeObject>();
     /** The objects that took the focus, the last one having it. */
@@ -33,9 +38,9 @@ namespace gdjs {
     private _justFocusedObject: gdjs.RuntimeObject | null = null;
     private _justUnfocusedObject: gdjs.RuntimeObject | null = null;
     /**
-     * Set when the currently focused object is removed mid-frame so the object
-     * underneath does not also react to the keypress that closed it on the same
-     * frame. Cleared on the next `updateFocus()` (or an explicit `takeFocus`).
+     * Set when the currently focused object is removed mid-frame so neither
+     * lower dialogs nor default keyboard controls react to the closing key on
+     * the same frame. Cleared on the next `updateFocus()` (or `takeFocus`).
      */
     private _focusBlockedUntilNextUpdate: boolean = false;
 
@@ -62,13 +67,42 @@ namespace gdjs {
     }
 
     /**
+     * Register one modal owner targeting `object`. Reference-counted so
+     * deleting or deactivating one child does not release a parent that
+     * another behavior still marks as modal.
+     */
+    addModalRegistration(object: gdjs.RuntimeObject): void {
+      const count = this._modalRegistrationCounts.get(object) || 0;
+      this._modalRegistrationCounts.set(object, count + 1);
+      this._modalObjects.add(object);
+    }
+
+    /**
+     * Unregister one modal owner targeting `object`, releasing its focus only
+     * when no modal registration remains for it.
+     */
+    removeModalRegistration(object: gdjs.RuntimeObject): void {
+      const count = this._modalRegistrationCounts.get(object) || 0;
+      if (count > 1) {
+        this._modalRegistrationCounts.set(object, count - 1);
+        return;
+      }
+      this._modalRegistrationCounts.delete(object);
+      this.removeFocusObject(object);
+    }
+
+    /**
      * Make an object take the focus when it's shown, and release it when it's
      * hidden (checked at the beginning of each frame).
      */
     setModal(object: gdjs.RuntimeObject, enable: boolean): void {
       if (enable) {
+        if (!this._modalRegistrationCounts.has(object)) {
+          this._modalRegistrationCounts.set(object, 1);
+        }
         this._modalObjects.add(object);
       } else {
+        this._modalRegistrationCounts.delete(object);
         this._modalObjects.delete(object);
         this._shownModalObjects.delete(object);
         this.releaseFocus(object);
@@ -77,7 +111,10 @@ namespace gdjs {
 
     /**
      * Remove an object from modal tracking and the focus stack without touching
-     * its pointer-blocking registration.
+     * its pointer-blocking registration. If the object currently held focus,
+     * focus remains empty until the next `updateFocus()` so lower dialogs and
+     * default keyboard controls do not also react to the closing keypress on
+     * the same frame.
      */
     removeFocusObject(object: gdjs.RuntimeObject): void {
       if (
@@ -123,6 +160,7 @@ namespace gdjs {
       this._pointerBlockingObjectsSet.clear();
       this._pointerBlockingObjects.length = 0;
       this._modalObjects.clear();
+      this._modalRegistrationCounts.clear();
       this._shownModalObjects.clear();
       this._focusStack.length = 0;
       this._previousFocusedObject = null;
@@ -417,15 +455,9 @@ namespace gdjs {
     return true;
   };
 
-  interface SortableDisplayObject {
-    parent?: { children?: SortableDisplayObject[] } | null;
-    zIndex?: float;
-  }
-
   /**
    * Compare the drawing order of two distinct sibling objects in the same
-   * container: layer order, then Z order, then renderer order (matching
-   * Pixi's stable sort on equal Z), falling back to creation order (`id`).
+   * container: layer order, then Z order, then creation order (`id`) in O(1).
    */
   const compareSiblingsDrawOrder = (
     a: gdjs.RuntimeObject,
@@ -441,27 +473,6 @@ namespace gdjs {
     const zOrderB = b.getZOrder();
     if (zOrderA !== zOrderB) {
       return zOrderA - zOrderB;
-    }
-    const rendererA = a.getRendererObject() as SortableDisplayObject | null;
-    const rendererB = b.getRendererObject() as SortableDisplayObject | null;
-    if (
-      rendererA &&
-      rendererB &&
-      rendererA.parent &&
-      rendererA.parent === rendererB.parent &&
-      rendererA.parent.children
-    ) {
-      if (
-        rendererA.zIndex !== undefined &&
-        rendererB.zIndex !== undefined &&
-        rendererA.zIndex !== rendererB.zIndex
-      ) {
-        return rendererA.zIndex - rendererB.zIndex;
-      }
-      return (
-        rendererA.parent.children.indexOf(rendererA) -
-        rendererA.parent.children.indexOf(rendererB)
-      );
     }
     return a.id - b.id;
   };

@@ -284,4 +284,51 @@ describe('gdjs.TextInputRuntimeObject (using a PixiJS RuntimeGame with DOM eleme
     runtimeScene.unloadScene();
     gameDomElementContainer.remove();
   });
+
+  it('disables pointer events while the cursor is over a non-modal blocking object above it', async () => {
+    const { runtimeScene, gameDomElementContainer, object } =
+      await setupObjectAndGetDomElementContainer();
+    document.body.appendChild(gameDomElementContainer);
+    object.setPosition(0, 0);
+    object.setZOrder(1);
+
+    const formElement = gameDomElementContainer.querySelector('form');
+    if (!formElement) throw new Error('Expected form element to be found');
+
+    // A non-modal blocking panel covering the left half (0..150, 0..100).
+    const blockingPanel = new gdjs.TestRuntimeObject(runtimeScene, {
+      name: 'BlockingPanel',
+      type: '',
+      behaviors: [
+        {
+          name: 'InterfaceElement',
+          type: 'InterfaceElement::InterfaceElement',
+          // @ts-ignore - properties are not typed
+          blocksPointer: true,
+          isModal: false,
+        },
+      ],
+      variables: [],
+      effects: [],
+    });
+    blockingPanel.setCustomWidthAndHeight(150, 100);
+    blockingPanel.setPosition(0, 0);
+    blockingPanel.setZOrder(10);
+    runtimeScene.addObject(blockingPanel);
+
+    const inputManager = runtimeScene.getGame().getInputManager();
+    // Cursor over the blocking panel: TextInput cannot be clicked through it.
+    inputManager.onMouseMove(50, 15);
+    runtimeScene.renderAndStep(1000 / 60);
+    expect(formElement.style.pointerEvents).to.be('none');
+
+    // Cursor over the uncovered right half of the TextInput: clickable again.
+    inputManager.onMouseMove(220, 15);
+    runtimeScene.renderAndStep(1000 / 60);
+    expect(formElement.style.pointerEvents).to.be('auto');
+
+    inputManager.onMouseMove(0, 0);
+    runtimeScene.unloadScene();
+    gameDomElementContainer.remove();
+  });
 });

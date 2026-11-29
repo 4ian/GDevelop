@@ -24,7 +24,10 @@ namespace gdjs {
     private _blocksPointer: boolean;
     private _isModal: boolean;
     private _focusParentCustomObject: boolean;
-    private _registeredFocusTarget: gdjs.RuntimeObject | null = null;
+    /** Target currently registered as modal by this behavior instance, if any. */
+    private _registeredModalTarget: gdjs.RuntimeObject | null = null;
+    /** Whether a non-modal `takeFocus()` call was made on `this.owner`. */
+    private _tookManualFocusOnSelf: boolean = false;
     private _manager: gdjs.InputFocusManager;
 
     constructor(
@@ -50,9 +53,9 @@ namespace gdjs {
         behaviorData.focusParentCustomObject !== undefined &&
         behaviorData.focusParentCustomObject !== this._focusParentCustomObject;
       if (focusTargetChanged) {
-        if (this._registeredFocusTarget) {
-          this._manager.removeFocusObject(this._registeredFocusTarget);
-          this._registeredFocusTarget = null;
+        if (this._registeredModalTarget) {
+          this._manager.removeModalRegistration(this._registeredModalTarget);
+          this._registeredModalTarget = null;
         }
         this._focusParentCustomObject = !!behaviorData.focusParentCustomObject;
       }
@@ -63,13 +66,13 @@ namespace gdjs {
         (focusTargetChanged || behaviorData.isModal !== undefined) &&
         this.activated()
       ) {
-        if (this._isModal) {
+        if (this._isModal && !this._registeredModalTarget) {
           const focusTarget = this._getFocusTarget();
-          this._registeredFocusTarget = focusTarget;
-          this._manager.setModal(focusTarget, true);
-        } else if (this._registeredFocusTarget) {
-          this._manager.setModal(this._registeredFocusTarget, false);
-          this._registeredFocusTarget = null;
+          this._registeredModalTarget = focusTarget;
+          this._manager.addModalRegistration(focusTarget);
+        } else if (!this._isModal && this._registeredModalTarget) {
+          this._manager.removeModalRegistration(this._registeredModalTarget);
+          this._registeredModalTarget = null;
         }
       }
       return true;
@@ -87,18 +90,22 @@ namespace gdjs {
 
     private _register() {
       this._manager.setBlockingPointer(this.owner, this._blocksPointer);
-      if (this._isModal) {
+      if (this._isModal && !this._registeredModalTarget) {
         const focusTarget = this._getFocusTarget();
-        this._registeredFocusTarget = focusTarget;
-        this._manager.setModal(focusTarget, true);
+        this._registeredModalTarget = focusTarget;
+        this._manager.addModalRegistration(focusTarget);
       }
     }
 
     private _unregister() {
       this._manager.setBlockingPointer(this.owner, false);
-      if (this._registeredFocusTarget) {
-        this._manager.removeFocusObject(this._registeredFocusTarget);
-        this._registeredFocusTarget = null;
+      if (this._registeredModalTarget) {
+        this._manager.removeModalRegistration(this._registeredModalTarget);
+        this._registeredModalTarget = null;
+      }
+      if (this._tookManualFocusOnSelf) {
+        this._manager.removeFocusObject(this.owner);
+        this._tookManualFocusOnSelf = false;
       }
     }
 
@@ -135,7 +142,9 @@ namespace gdjs {
     takeFocus(): void {
       if (this.activated()) {
         const focusTarget = this._getFocusTarget();
-        this._registeredFocusTarget = focusTarget;
+        if (focusTarget === this.owner) {
+          this._tookManualFocusOnSelf = true;
+        }
         this._manager.takeFocus(focusTarget);
       }
     }

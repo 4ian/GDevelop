@@ -265,16 +265,26 @@ namespace gdjs {
 
       // If another object holds modal focus, blur this input so it doesn't
       // keep trapping keyboard events, and prevent clicks on the modal above
-      // from focusing it through the DOM overlay.
+      // from focusing it through the DOM overlay. Also disable pointer events
+      // while the cursor is over a non-modal blocking object drawn above it.
+      const inputFocusManager = this._instanceContainer
+        .getScene()
+        .getInputFocusManager();
       const isBlockedByModalFocus =
-        !!this._instanceContainer
-          .getScene()
-          .getInputFocusManager()
-          .getFocusedObject() && !this._object.hasInputFocus();
+        !!inputFocusManager.getFocusedObject() && !this._object.hasInputFocus();
       if (isBlockedByModalFocus && document.activeElement === this._input) {
         this._input.blur();
       }
-      this._form.style.pointerEvents = isBlockedByModalFocus ? 'none' : 'auto';
+      const isCoveredAtCursor =
+        !isBlockedByModalFocus &&
+        inputFocusManager.hasPointerBlockingObjects() &&
+        inputFocusManager.isCoveredAt(
+          this._object,
+          runtimeGame.getInputManager().getCursorX(),
+          runtimeGame.getInputManager().getCursorY()
+        );
+      this._form.style.pointerEvents =
+        isBlockedByModalFocus || isCoveredAtCursor ? 'none' : 'auto';
 
       // Display after the object is positioned.
       this._form.style.display = 'initial';

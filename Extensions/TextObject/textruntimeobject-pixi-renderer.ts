@@ -3,7 +3,7 @@ namespace gdjs {
     _object: gdjs.TextRuntimeObject;
     _fontManager: any;
     _text: PIXI.Text;
-    _justCreated: boolean = true;
+    _isPositionDirty: boolean = true;
 
     constructor(
       runtimeObject: gdjs.TextRuntimeObject,
@@ -21,23 +21,45 @@ namespace gdjs {
       this._text.text =
         runtimeObject._str.length === 0 ? ' ' : runtimeObject._str;
 
-      //Work around a PIXI.js bug. See updateTime method.
       this.updateStyle();
-      this.updatePosition();
     }
 
     getRendererObject() {
       return this._text;
     }
 
-    ensureUpToDate() {
-      if (this._justCreated) {
-        //Work around a PIXI.js bug:
-        this._text.updateText(false);
+    private _isVisibleInHierarchy(): boolean {
+      let node: PIXI.DisplayObject | null = this._text;
+      while (node) {
+        if (!node.visible) return false;
+        node = node.parent;
+      }
+      return true;
+    }
 
-        //Width seems not to be correct when text is not rendered yet.
-        this.updatePosition();
-        this._justCreated = false;
+    private _isTextDirty(): boolean {
+      return (
+        // @ts-ignore `dirty` and `localStyleID` are internal to PIXI.Text.
+        this._text.dirty ||
+        // @ts-ignore
+        this._text.localStyleID !== this._text.style.styleID
+      );
+    }
+
+    private _syncTextIfNeeded(): void {
+      if (this._isTextDirty()) {
+        this._text.updateText(true);
+        this._isPositionDirty = true;
+      }
+    }
+
+    ensureUpToDate() {
+      if (!this._isVisibleInHierarchy()) {
+        return;
+      }
+      this._syncTextIfNeeded();
+      if (this._isPositionDirty) {
+        this._applyPosition();
       }
     }
 
@@ -90,7 +112,7 @@ namespace gdjs {
 
       // Prevent spikey outlines by adding a miter limit
       style.miterLimit = 3;
-      this.updatePosition();
+      this._isPositionDirty = true;
 
       // Manually ask the PIXI object to re-render as we changed a style property
       // see http://www.html5gamedevs.com/topic/16924-change-text-style-post-render/
@@ -99,7 +121,19 @@ namespace gdjs {
     }
 
     updatePosition(): void {
-      if (this._object.isWrapping() && this._text.width !== 0) {
+      if (this._isTextDirty()) {
+        this._isPositionDirty = true;
+        return;
+      }
+      this._applyPosition();
+    }
+
+    private _applyPosition(): void {
+      const textWidth =
+        Math.abs(this._text.scale.x) * this._text.texture.orig.width;
+      const textHeight =
+        Math.abs(this._text.scale.y) * this._text.texture.orig.height;
+      if (this._object.isWrapping() && textWidth !== 0) {
         const alignmentX =
           this._object._textAlign === 'right'
             ? 1
@@ -110,12 +144,12 @@ namespace gdjs {
         const width = this._object.getWrappingWidth();
 
         // A vector from the custom size center to the renderer center.
-        const centerToCenterX = (width - this._text.width) * (alignmentX - 0.5);
+        const centerToCenterX = (width - textWidth) * (alignmentX - 0.5);
 
         this._text.position.x = this._object.x + width / 2;
-        this._text.anchor.x = 0.5 - centerToCenterX / this._text.width;
+        this._text.anchor.x = 0.5 - centerToCenterX / textWidth;
       } else {
-        this._text.position.x = this._object.x + this._text.width / 2;
+        this._text.position.x = this._object.x + textWidth / 2;
         this._text.anchor.x = 0.5;
       }
 
@@ -125,9 +159,9 @@ namespace gdjs {
           : this._object._verticalTextAlignment === 'center'
             ? 0.5
             : 0;
-      this._text.position.y =
-        this._object.y + this._text.height * (0.5 - alignmentY);
+      this._text.position.y = this._object.y + textHeight * (0.5 - alignmentY);
       this._text.anchor.y = 0.5;
+      this._isPositionDirty = false;
     }
 
     updateAngle(): void {
@@ -141,17 +175,17 @@ namespace gdjs {
     updateString(): void {
       this._text.text =
         this._object._str.length === 0 ? ' ' : this._object._str;
-
-      //Work around a PIXI.js bug.
-      this._text.updateText(false);
+      this._isPositionDirty = true;
     }
 
     getWidth(): float {
-      return this._text.width;
+      this._syncTextIfNeeded();
+      return Math.abs(this._text.scale.x) * this._text.texture.orig.width;
     }
 
     getHeight(): float {
-      return this._text.height;
+      this._syncTextIfNeeded();
+      return Math.abs(this._text.scale.y) * this._text.texture.orig.height;
     }
 
     _getColorHex() {

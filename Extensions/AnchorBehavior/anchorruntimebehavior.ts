@@ -99,22 +99,32 @@ namespace gdjs {
     }
 
     override doStepPreEvents(instanceContainer: gdjs.RuntimeInstanceContainer) {
+      let drawableX = this.owner.getDrawableX();
+      let drawableY = this.owner.getDrawableY();
+      let width = this.owner.getWidth();
+      let height = this.owner.getHeight();
       if (this._hasJustBeenCreated) {
-        this._initializeAnchorDistances(instanceContainer);
+        this._initializeAnchorDistances(
+          instanceContainer,
+          drawableX,
+          drawableY,
+          width,
+          height
+        );
         this._hasJustBeenCreated = false;
-
-        this._oldDrawableX = this.owner.getDrawableX();
-        this._oldDrawableY = this.owner.getDrawableY();
-        this._oldWidth = this.owner.getWidth();
-        this._oldHeight = this.owner.getHeight();
+      } else {
+        this._updateAnchorDistances(drawableX, drawableY, width, height);
       }
-      this._updateAnchorDistances(instanceContainer);
-      this._followAnchor(instanceContainer);
-
-      this._oldDrawableX = this.owner.getDrawableX();
-      this._oldDrawableY = this.owner.getDrawableY();
-      this._oldWidth = this.owner.getWidth();
-      this._oldHeight = this.owner.getHeight();
+      if (this._followAnchor(instanceContainer)) {
+        drawableX = this.owner.getDrawableX();
+        drawableY = this.owner.getDrawableY();
+        width = this.owner.getWidth();
+        height = this.owner.getHeight();
+      }
+      this._oldDrawableX = drawableX;
+      this._oldDrawableY = drawableY;
+      this._oldWidth = width;
+      this._oldHeight = height;
     }
 
     /**
@@ -124,7 +134,11 @@ namespace gdjs {
      * The camera is taken into account.
      */
     private _initializeAnchorDistances(
-      instanceContainer: gdjs.RuntimeInstanceContainer
+      instanceContainer: gdjs.RuntimeInstanceContainer,
+      drawableX: float,
+      drawableY: float,
+      width: float,
+      height: float
     ) {
       const workingPoint: FloatPoint = gdjs.staticArray(
         gdjs.AnchorRuntimeBehavior.prototype.doStepPreEvents
@@ -160,8 +174,8 @@ namespace gdjs {
       const topLeftPixel = this._convertInverseCoords(
         instanceContainer,
         layer,
-        this.owner.getDrawableX(),
-        this.owner.getDrawableY(),
+        drawableX,
+        drawableY,
         workingPoint
       );
 
@@ -191,8 +205,8 @@ namespace gdjs {
       const bottomRightPixel = this._convertInverseCoords(
         instanceContainer,
         layer,
-        this.owner.getDrawableX() + this.owner.getWidth(),
-        this.owner.getDrawableY() + this.owner.getHeight(),
+        drawableX + width,
+        drawableY + height,
         workingPoint
       );
 
@@ -229,16 +243,16 @@ namespace gdjs {
      * not shift the anchored object on screen.
      */
     private _updateAnchorDistances(
-      instanceContainer: gdjs.RuntimeInstanceContainer
+      drawableX: float,
+      drawableY: float,
+      width: float,
+      height: float
     ) {
-      if (
-        this._oldDrawableX !== this.owner.getDrawableX() ||
-        this._oldWidth !== this.owner.getWidth()
-      ) {
+      if (this._oldDrawableX !== drawableX || this._oldWidth !== width) {
         const parentOldWidth = this._parentOldMaxX - this._parentOldMinX;
 
         // Left edge
-        const deltaMinX = this.owner.getDrawableX() - this._oldDrawableX;
+        const deltaMinX = drawableX - this._oldDrawableX;
         if (this._leftEdgeAnchor === HorizontalAnchor.Proportional) {
           this._leftEdgeDistance += deltaMinX / parentOldWidth;
         } else {
@@ -246,21 +260,18 @@ namespace gdjs {
         }
 
         // Right edge
-        const deltaMaxX = deltaMinX + this.owner.getWidth() - this._oldWidth;
+        const deltaMaxX = deltaMinX + width - this._oldWidth;
         if (this._rightEdgeAnchor === HorizontalAnchor.Proportional) {
           this._rightEdgeDistance += deltaMaxX / parentOldWidth;
         } else {
           this._rightEdgeDistance += deltaMaxX;
         }
       }
-      if (
-        this._oldDrawableY !== this.owner.getDrawableY() ||
-        this._oldHeight !== this.owner.getHeight()
-      ) {
+      if (this._oldDrawableY !== drawableY || this._oldHeight !== height) {
         const parentOldHeight = this._parentOldMaxY - this._parentOldMinY;
 
         // Top edge
-        const deltaMinY = this.owner.getDrawableY() - this._oldDrawableY;
+        const deltaMinY = drawableY - this._oldDrawableY;
         if (this._topEdgeAnchor === VerticalAnchor.Proportional) {
           this._topEdgeDistance += deltaMinY / parentOldHeight;
         } else {
@@ -268,7 +279,7 @@ namespace gdjs {
         }
 
         // Bottom edge
-        const deltaMaxY = deltaMinY + this.owner.getHeight() - this._oldHeight;
+        const deltaMaxY = deltaMinY + height - this._oldHeight;
         if (this._bottomEdgeAnchor === VerticalAnchor.Proportional) {
           this._bottomEdgeDistance += deltaMaxY / parentOldHeight;
         } else {
@@ -282,8 +293,11 @@ namespace gdjs {
      * anchor distances.
      *
      * The camera is taken into account.
+     * @returns true if the parent viewport changed and the object was updated.
      */
-    private _followAnchor(instanceContainer: gdjs.RuntimeInstanceContainer) {
+    private _followAnchor(
+      instanceContainer: gdjs.RuntimeInstanceContainer
+    ): boolean {
       let parentMinX = instanceContainer.getUnrotatedViewportMinX();
       let parentMinY = instanceContainer.getUnrotatedViewportMinY();
       let parentMaxX = instanceContainer.getUnrotatedViewportMaxX();
@@ -295,7 +309,7 @@ namespace gdjs {
         this._parentOldMaxX === parentMaxX &&
         this._parentOldMaxY === parentMaxY
       ) {
-        return;
+        return false;
       }
 
       const workingPoint: FloatPoint = gdjs.staticArray(
@@ -466,6 +480,7 @@ namespace gdjs {
       this._parentOldMinY = instanceContainer.getUnrotatedViewportMinY();
       this._parentOldMaxX = instanceContainer.getUnrotatedViewportMaxX();
       this._parentOldMaxY = instanceContainer.getUnrotatedViewportMaxY();
+      return true;
     }
 
     doStepPostEvents(instanceContainer: gdjs.RuntimeInstanceContainer) {

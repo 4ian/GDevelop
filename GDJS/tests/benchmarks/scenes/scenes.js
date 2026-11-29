@@ -305,7 +305,7 @@ describe('Scene benchmarks', function () {
             gridColor: 0,
             gridAlpha: 1,
             snap: false,
-        windowMask: false,
+            windowMask: false,
           },
         },
       ],
@@ -1030,6 +1030,193 @@ describe('Scene benchmarks', function () {
             .setString('Unit ' + gdjs.evtTools.common.toString(unit.id));
         }
       },
+    });
+  });
+
+  it('benchmark heavy scrolling dialog', async function () {
+    this.timeout(120000);
+    registerCustomObjectType('DialogItem', {});
+    registerCustomObjectType('Dialog', {});
+
+    const anchorBehavior = {
+      name: 'Anchor',
+      type: 'AnchorBehavior::AnchorBehavior',
+      relativeToOriginalWindowSize: true,
+      leftEdgeAnchor: 1,
+      rightEdgeAnchor: 2,
+      topEdgeAnchor: 1,
+      bottomEdgeAnchor: 0,
+      useLegacyBottomAndRightAnchors: false,
+    };
+    const itemTextData = {
+      ...createTextObjectData('Label'),
+      behaviors: [anchorBehavior],
+    };
+    const dialogItemData = /** @type {EventsBasedObjectData} */ ({
+      name: 'DialogItem',
+      isInnerAreaFollowingParentSize: false,
+      objects: [
+        createSpriteObjectData('Icon'),
+        itemTextData,
+        createTextObjectData('Price'),
+      ],
+      objectsGroups: [],
+      instances: [
+        createInstance('Icon', { x: 2, y: 2, width: 16, height: 16 }),
+        createInstance('Label', { x: 22, y: 2, width: 80, height: 12 }),
+        createInstance('Price', { x: 22, y: 14, width: 40, height: 10 }),
+      ],
+      layers: [],
+      variables: [],
+      usedResources: [{ name: imageResourceName }],
+      editionSettings: {
+        grid: false,
+        gridType: 'rectangular',
+        gridWidth: 10,
+        gridHeight: 10,
+        gridOffsetX: 0,
+        gridOffsetY: 0,
+        gridColor: 0,
+        gridAlpha: 1,
+        snap: false,
+        windowMask: false,
+      },
+      areaMinX: 0,
+      areaMinY: 0,
+      areaMinZ: 0,
+      areaMaxX: 110,
+      areaMaxY: 26,
+      areaMaxZ: 0,
+      _initialInnerArea: null,
+      variants: [],
+    });
+
+    const itemInstances = [];
+    for (let i = 0; i < 100; i++) {
+      itemInstances.push(
+        createInstance('Item', {
+          x: (i % 2) * 120,
+          y: Math.floor(i / 2) * 30,
+          width: 110,
+          height: 26,
+        })
+      );
+    }
+    const dialogData = /** @type {EventsBasedObjectData} */ ({
+      name: 'Dialog',
+      isInnerAreaFollowingParentSize: false,
+      objects: [createCustomObjectData('Item', {})],
+      objectsGroups: [],
+      instances: itemInstances,
+      layers: [],
+      variables: [],
+      usedResources: [{ name: imageResourceName }],
+      editionSettings: {
+        grid: false,
+        gridType: 'rectangular',
+        gridWidth: 10,
+        gridHeight: 10,
+        gridOffsetX: 0,
+        gridOffsetY: 0,
+        gridColor: 0,
+        gridAlpha: 1,
+        snap: false,
+        windowMask: false,
+      },
+      areaMinX: 0,
+      areaMinY: 0,
+      areaMinZ: 0,
+      areaMaxX: 250,
+      areaMaxY: 200,
+      areaMaxZ: 0,
+      _initialInnerArea: null,
+      variants: [],
+    });
+    // Point the child object type at DialogItem.
+    dialogData.objects[0].type = customObjectsExtensionName + '::DialogItem';
+
+    let scroll = 0;
+    await runSceneBenchmark({
+      name: 'Heavy scrolling dialog (100 custom object items)',
+      objects: [createCustomObjectData('Dialog', {})],
+      eventsBasedObjects: [dialogItemData, dialogData],
+      instances: [
+        createInstance('Dialog', { x: 30, y: 20, width: 250, height: 200 }),
+      ],
+      eventsFunction: (runtimeScene) => {
+        scroll = (scroll + 2) % 600;
+        const dialog = /** @type {gdjs.CustomRuntimeObject2D} */ (
+          getObjects(runtimeScene, 'Dialog')[0]
+        );
+        const items = dialog.getChildrenContainer().getObjects('Item') || [];
+        for (let i = 0; i < items.length; i++) {
+          const item = /** @type {gdjs.CustomRuntimeObject2D} */ (items[i]);
+          const y = Math.floor(i / 2) * 30 - scroll;
+          item.setPosition((i % 2) * 120, y);
+          const isVisible = y > -26 && y < 200;
+          item.hide(!isVisible);
+          const itemContainer = item.getChildrenContainer();
+          const icon = /** @type {gdjs.SpriteRuntimeObject} */ (
+            (itemContainer.getObjects('Icon') || [])[0]
+          );
+          if (icon) icon.setAnimationName('Idle');
+          const price = /** @type {gdjs.TextRuntimeObject} */ (
+            (itemContainer.getObjects('Price') || [])[0]
+          );
+          if (price) price.setText('$' + gdjs.evtTools.common.toString(i * 10));
+        }
+      },
+      warmupFrames: 20,
+      frames: 100,
+    });
+  });
+
+  it('benchmark hidden text objects creation and updates', async function () {
+    this.timeout(120000);
+    await runSceneBenchmark({
+      name: 'Hidden text objects creation and updates (40 per frame)',
+      objects: [createTextObjectData('HiddenLabel')],
+      instances: [],
+      eventsFunction: (runtimeScene) => {
+        const frame = Math.floor(
+          runtimeScene.getTimeManager().getTimeFromStart() / 16
+        );
+        for (let i = 0; i < 40; i++) {
+          const text = /** @type {gdjs.TextRuntimeObject | null} */ (
+            runtimeScene.createObject('HiddenLabel')
+          );
+          if (text) {
+            text.hide(true);
+            text.extraInitializationFromInitialInstance({
+              angle: 0,
+              customSize: true,
+              width: 120,
+              height: 20,
+              layer: '',
+              name: 'HiddenLabel',
+              persistentUuid: '',
+              x: 10,
+              y: 10,
+              zOrder: 1,
+              numberProperties: [],
+              stringProperties: [],
+              initialVariables: [],
+            });
+            text.setText(
+              'Item ' + gdjs.evtTools.common.toString(frame * 40 + i)
+            );
+            text.setColor('255;255;255');
+          }
+        }
+        const texts = getObjects(runtimeScene, 'HiddenLabel');
+        if (texts.length > 200) {
+          for (const text of texts.slice(0, 40)) {
+            text.deleteFromScene();
+          }
+        }
+      },
+      warmupFrames: 10,
+      frames: 50,
     });
   });
 });

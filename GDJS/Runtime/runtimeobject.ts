@@ -2991,16 +2991,12 @@ namespace gdjs {
      *
      */
     insideObject(x: float, y: float): boolean {
-      if (this.hitBoxesDirty) {
-        this.updateHitBoxes();
-        this.updateAABB();
-        this.hitBoxesDirty = false;
-      }
+      const aabb = this.getAABB();
       return (
-        this.aabb.min[0] <= x &&
-        this.aabb.max[0] >= x &&
-        this.aabb.min[1] <= y &&
-        this.aabb.max[1] >= y
+        aabb.min[0] <= x &&
+        aabb.max[0] >= x &&
+        aabb.min[1] <= y &&
+        aabb.max[1] >= y
       );
     }
 

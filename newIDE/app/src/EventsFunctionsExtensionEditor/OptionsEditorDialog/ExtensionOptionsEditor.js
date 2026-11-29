@@ -16,6 +16,7 @@ import { UsersAutocomplete } from '../../Profile/UsersAutocomplete';
 import SelectOption from '../../UI/SelectOption';
 import SemiControlledAutoComplete from '../../UI/SemiControlledAutoComplete';
 import { CompactIconField } from './CompactIconField';
+import SearchPhrasesField from '../SearchPhrasesField';
 import CompactPropertiesEditorRowField from '../../CompactPropertiesEditor/CompactPropertiesEditorRowField';
 import CompactTextField from '../../UI/CompactTextField';
 import { CompactTextAreaField } from '../../UI/CompactTextAreaField';
@@ -147,6 +148,11 @@ export const ExtensionOptionsEditor = ({
               t`Explain and give some examples of what can be achieved with this extension.`
             )}
             rows={6}
+          />
+          <SearchPhrasesField
+            key={eventsFunctionsExtension.ptr}
+            searchPhrases={eventsFunctionsExtension.getSearchPhrases()}
+            onChange={forceUpdate}
           />
           <CompactPropertiesEditorRowField
             label={i18n._(t`Version`)}

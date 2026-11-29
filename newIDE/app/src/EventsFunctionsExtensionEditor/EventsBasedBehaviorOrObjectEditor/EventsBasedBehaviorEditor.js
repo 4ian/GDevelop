@@ -18,6 +18,7 @@ import { CompactTextAreaField } from '../../UI/CompactTextAreaField';
 import CompactSemiControlledTextField from '../../UI/CompactSemiControlledTextField';
 import { CompactToggleField } from '../../UI/CompactToggleField';
 import { CompactIconField } from '../OptionsEditorDialog/CompactIconField';
+import SearchPhrasesField from '../SearchPhrasesField';
 
 const gd: libGDevelop = global.gd;
 
@@ -109,6 +110,11 @@ export default function EventsBasedBehaviorEditor({
               eventsBasedBehavior.setDescription(text);
               onChange();
             }}
+          />
+          <SearchPhrasesField
+            key={eventsBasedBehavior.ptr}
+            searchPhrases={eventsBasedBehavior.getSearchPhrases()}
+            onChange={onChange}
           />
           <CompactIconField
             onLoadChange={setIsLoading}

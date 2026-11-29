@@ -18,6 +18,7 @@ declare class gdEventsFunctionsExtension {
   setCategory(category: string): gdEventsFunctionsExtension;
   getCategory(): string;
   getTags(): gdVectorString;
+  getSearchPhrases(): gdVectorString;
   getAuthorIds(): gdVectorString;
   setAuthor(author: string): gdEventsFunctionsExtension;
   getAuthor(): string;

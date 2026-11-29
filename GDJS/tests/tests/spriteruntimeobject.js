@@ -433,5 +433,39 @@ describe('gdjs.SpriteRuntimeObject', () => {
 
       expect(object.getAnimationElapsedTime()).to.not.be(0);
     });
+
+    it('should not invalidate hitboxes or reset elapsed time when setting the current animation name', () => {
+      const runtimeGame = gdjs.getPixiRuntimeGame();
+      const runtimeScene = new gdjs.TestRuntimeScene(runtimeGame);
+      const stepDurationInMilliseconds = 1000 / 60;
+      runtimeScene._timeManager.getElapsedTime = function () {
+        return stepDurationInMilliseconds;
+      };
+
+      const object = createObjectWithAnimationInScene(runtimeScene);
+      runtimeScene.addObject(object);
+
+      runtimeScene.renderAndStep(stepDurationInMilliseconds);
+      // Force hitboxes to be up to date.
+      object.getAABB();
+      const elapsedTimeBefore = object.getAnimationElapsedTime();
+      expect(elapsedTimeBefore).to.not.be(0);
+
+      const invalidateSpy = sinon.spy(object, 'invalidateHitboxes');
+      try {
+        // Setting the already active animation name is a no-op.
+        object.setAnimationName('firstAnimation');
+        expect(invalidateSpy.callCount).to.be(0);
+        expect(object.getAnimationElapsedTime()).to.be(elapsedTimeBefore);
+
+        // Setting a different animation name switches animation and invalidates hitboxes.
+        object.setAnimationName('secondAnimation');
+        expect(invalidateSpy.callCount).to.be(1);
+        expect(object.getAnimationName()).to.be('secondAnimation');
+        expect(object.getAnimationElapsedTime()).to.be(0);
+      } finally {
+        invalidateSpy.restore();
+      }
+    });
   });
 });

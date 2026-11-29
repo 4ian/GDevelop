@@ -472,6 +472,22 @@ namespace gdjs {
       return !this._customCenter && !this._innerArea;
     }
 
+    override getAABB(): AABB {
+      if (this.hitBoxesDirty) {
+        if (this._innerArea && this.getAngle() === 0) {
+          // When the object is not rotated and has an explicit inner area,
+          // updateAABB() only uses the inner area (not the children hitboxes).
+          // Keep hitBoxesDirty true so getHitBoxes() still updates them lazily.
+          this.updateAABB();
+          return this.aabb;
+        }
+        this.updateHitBoxes();
+        this.updateAABB();
+        this.hitBoxesDirty = false;
+      }
+      return this.aabb;
+    }
+
     override updateHitBoxes(): void {
       if (this._isUntransformedHitBoxesDirty) {
         this._updateUntransformedHitBoxes();

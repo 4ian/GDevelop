@@ -1101,5 +1101,48 @@ describe('gdjs.CustomRuntimeObject', function () {
         ).to.eql([0, 0]);
       });
     });
+
+    describe('AABB without rebuilding child hitboxes', function () {
+      it('computes getAABB and insideObject without calling updateHitBoxes when unrotated with an inner area', async () => {
+        const { customObject, leftSprite } =
+          await makeCustomObjectWith2Children();
+        customObject.setPosition(100, 50);
+
+        const initialAABB = customObject.getAABB();
+        const expectedAABB = {
+          min: [...initialAABB.min],
+          max: [...initialAABB.max],
+        };
+
+        // Move a child: this invalidates the parent hitboxes.
+        leftSprite.setPosition(10, 20);
+
+        const updateHitBoxesSpy = sinon.spy(customObject, 'updateHitBoxes');
+        try {
+          const aabb = customObject.getAABB();
+          expect(aabb.min).to.eql(expectedAABB.min);
+          expect(aabb.max).to.eql(expectedAABB.max);
+          expect(customObject.insideObject(110, 60)).to.be(true);
+          expect(customObject.insideObject(-10, 0)).to.be(false);
+          expect(updateHitBoxesSpy.callCount).to.be(0);
+
+          // Querying actual hitboxes still rebuilds them lazily with the moved child.
+          const hitBoxes = customObject.getHitBoxes();
+          expect(updateHitBoxesSpy.callCount).to.be(1);
+          expect(hitBoxes[0].vertices).to.eql([
+            [174, 134],
+            [110, 134],
+            [174, 70],
+          ]);
+
+          // When rotated, getAABB still rebuilds hitboxes so the rotated AABB is exact.
+          customObject.setAngle(45);
+          customObject.getAABB();
+          expect(updateHitBoxesSpy.callCount).to.be(2);
+        } finally {
+          updateHitBoxesSpy.restore();
+        }
+      });
+    });
   });
 });

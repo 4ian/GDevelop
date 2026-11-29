@@ -31,6 +31,9 @@ module.exports = {
         'Interface objects blocking the clicks and touches, and dialogs taking the keyboard and gamepad focus.'
       )
       .setCategory('User interface')
+      .setExtensionHelpPath(
+        '/objects/custom-objects-prefab-template/interface-elements'
+      )
       .setTags('interface, dialog, button, focus, click, touch');
 
     const interfaceElementBehavior = new gd.BehaviorJsImplementation();
@@ -45,21 +48,26 @@ module.exports = {
         propertyName === 'focusParentCustomObject'
       ) {
         behaviorContent
-          .getChild(propertyName)
+          .getOrCreateChild(propertyName)
           .setBoolValue(newValue === '1' || newValue === 'true');
         return true;
       }
       return false;
     };
     interfaceElementBehavior.getProperties = function (behaviorContent) {
+      // A property can be missing in content saved before it existed: use
+      // the same default as the game.
+      const getBoolValue = (
+        /** @type {string} */ name,
+        /** @type {boolean} */ defaultValue
+      ) =>
+        behaviorContent.hasChild(name)
+          ? behaviorContent.getChild(name).getBoolValue()
+          : defaultValue;
       const behaviorProperties = new gd.MapStringPropertyDescriptor();
       behaviorProperties
         .getOrCreate('blocksPointer')
-        .setValue(
-          behaviorContent.getChild('blocksPointer').getBoolValue()
-            ? 'true'
-            : 'false'
-        )
+        .setValue(getBoolValue('blocksPointer', true) ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Block the pointer'))
         .setDescription(
@@ -69,9 +77,7 @@ module.exports = {
         );
       behaviorProperties
         .getOrCreate('isModal')
-        .setValue(
-          behaviorContent.getChild('isModal').getBoolValue() ? 'true' : 'false'
-        )
+        .setValue(getBoolValue('isModal', false) ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Modal (takes the keyboard and gamepad focus)'))
         .setDescription(
@@ -82,9 +88,7 @@ module.exports = {
       behaviorProperties
         .getOrCreate('focusParentCustomObject')
         .setValue(
-          behaviorContent.getChild('focusParentCustomObject').getBoolValue()
-            ? 'true'
-            : 'false'
+          getBoolValue('focusParentCustomObject', false) ? 'true' : 'false'
         )
         .setType('boolean')
         .setLabel(_('Give focus to the parent custom object'))

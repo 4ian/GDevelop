@@ -40,6 +40,7 @@ namespace gdjs {
     _lastId: integer = 0;
     _name: string = '';
     _timeManager: TimeManager;
+    private _inputFocusManager = new gdjs.InputFocusManager();
     _gameStopRequested: boolean = false;
     _requestedScene: string = '';
     _resourcesUnloading: 'at-scene-exit' | 'never' | 'inherit' = 'inherit';
@@ -357,6 +358,7 @@ namespace gdjs {
       >();
       this._initialBehaviorSharedData = new Hashtable();
       this._eventsFunction = null;
+      this._inputFocusManager.clear();
       this._lastId = 0;
       this.networkId = null;
     }
@@ -421,6 +423,7 @@ namespace gdjs {
       if (this._profiler) {
         this._profiler.end('asynchronous actions (wait action, etc...)');
       }
+      this._inputFocusManager.updateFocus();
       if (this._profiler) {
         this._profiler.begin('objects (pre-events)');
       }
@@ -770,6 +773,14 @@ namespace gdjs {
      */
     getTimeManager(): gdjs.TimeManager {
       return this._timeManager;
+    }
+
+    /**
+     * Get the manager of the objects blocking the pointer and of the keyboard
+     * and gamepad focus.
+     */
+    getInputFocusManager(): gdjs.InputFocusManager {
+      return this._inputFocusManager;
     }
 
     /**

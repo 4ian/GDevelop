@@ -796,6 +796,36 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
       .AddParameter("object", _("Object"))
       .MarkAsSimple();
 
+  obj.AddCondition(
+         "HasInputFocus",
+         _("Has the keyboard and gamepad focus"),
+         _("Check if the object can react to the keyboard and the gamepad: no "
+           "modal object (like a dialog with the \"Interface element\" "
+           "behavior) has the focus, or the object having it is this object or "
+           "contains it (like the buttons of a dialog)."),
+         _("_PARAM0_ has the keyboard and gamepad focus"),
+         _("Keyboard and gamepad focus"),
+         "res/conditions/keyboard24.png",
+         "res/conditions/keyboard.png")
+      .AddParameter("object", _("Object"))
+      .MarkAsAdvanced();
+
+  obj.AddCondition(
+         "IsCoveredAt",
+         _("Covered by the interface at a position"),
+         _("Check if a position (on the layer of the object, like the "
+           "position of a touch) is covered by a visible object blocking the "
+           "pointer (with the \"Interface element\" behavior) drawn above the "
+           "object. The objects containing it or inside it don't cover it."),
+         _("_PARAM0_ is covered by the interface at _PARAM1_; _PARAM2_"),
+         _("Mouse and touch"),
+         "res/conditions/surObjet24.png",
+         "res/conditions/surObjet.png")
+      .AddParameter("object", _("Object"))
+      .AddParameter("expression", _("X position"))
+      .AddParameter("expression", _("Y position"))
+      .MarkAsAdvanced();
+
   obj.AddCondition("Invisible",
                    "Invisibility of an object",
                    "Check if an object is hidden.",
@@ -1274,21 +1304,46 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
       .MarkAsSimple();
 
   extension
-      .AddCondition("IsCursorOnObject",
-                    _("The cursor/touch is on an object"),
-                    _("Test if the cursor is over an object, or if the object "
-                      "is being touched."),
-                    _("The cursor/touch is on _PARAM0_"),
-                    _("Mouse and touch"),
-                    "res/conditions/surObjet24.png",
-                    "res/conditions/surObjet.png")
+      .AddCondition(
+          "IsCursorOnObject",
+          _("The cursor/touch is on an object"),
+          _("Test if the cursor is over an object, or if the object is being "
+            "touched. By default, the object is not counted where an object "
+            "blocking the pointer (like a dialog with the \"Interface "
+            "element\" behavior) is drawn above it."),
+          _("The cursor/touch is on _PARAM0_"),
+          _("Mouse and touch"),
+          "res/conditions/surObjet24.png",
+          "res/conditions/surObjet.png")
 
       .AddParameter("objectList", _("Object"))
       .AddCodeOnlyParameter("currentScene", "")
       .AddParameter("yesorno", _("Accurate test (yes by default)"), "", true)
       .SetDefaultValue("yes")
       .AddCodeOnlyParameter("conditionInverted", "")
+      .AddParameter(
+          "yesorno", _("Ignore the parts covered by the interface"), "", true)
+      .SetParameterLongDescription(
+          _("If yes, the object is not counted where an object blocking the "
+            "pointer (with the \"Interface element\" behavior) is drawn "
+            "above it."))
+      .SetDefaultValue("yes")
       .MarkAsSimple();
+
+  extension
+      .AddCondition(
+          "IsCursorOnPointerBlockingObject",
+          _("The cursor/touch is on an object blocking the pointer"),
+          _("Check if the cursor, or a touch, is on a visible object blocking "
+            "the pointer (with the \"Interface element\" behavior), like a "
+            "button or a dialog. Use it to ignore the clicks and touches on "
+            "the interface in the gameplay events."),
+          _("The cursor/touch is on an object blocking the pointer"),
+          _("Mouse and touch"),
+          "res/conditions/surObjet24.png",
+          "res/conditions/surObjet.png")
+      .AddCodeOnlyParameter("currentScene", "")
+      .MarkAsAdvanced();
 
   // Compatibility with GD <= 5.6.251
   extension.AddDuplicatedCondition("SourisSurObjet", "IsCursorOnObject")

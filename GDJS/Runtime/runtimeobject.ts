@@ -852,6 +852,7 @@ namespace gdjs {
       }
       this.destroyCallbacks.forEach((c) => c());
       this.clearEffects();
+      this.getRuntimeScene().getInputFocusManager().removeObject(this);
     }
 
     /**
@@ -3016,17 +3017,61 @@ namespace gdjs {
     }
 
     /**
+     * Return true if the object can react to the keyboard and the gamepad: no
+     * modal object has the focus, or the object having it is this object or
+     * contains it (like a dialog containing its buttons).
+     */
+    hasInputFocus(): boolean {
+      return this.getRuntimeScene().getInputFocusManager().hasFocus(this);
+    }
+
+    /**
+     * Return true if a position (in the coordinates of the layer of the
+     * object, like the position of a touch on this layer) is covered by a
+     * visible object blocking the pointer and drawn above this object.
+     */
+    isCoveredAt(x: float, y: float): boolean {
+      const inputFocusManager = this.getRuntimeScene().getInputFocusManager();
+      if (!inputFocusManager.hasPointerBlockingObjects()) {
+        return false;
+      }
+      const workingPoint: FloatPoint = gdjs.staticArray(
+        RuntimeObject.prototype.isCoveredAt
+      ) as FloatPoint;
+      workingPoint.length = 2;
+      const canvasPosition = this.getInstanceContainer()
+        .getLayer(this.layer)
+        .convertInverseCoords(x, y, 0, workingPoint);
+      return inputFocusManager.isCoveredAt(
+        this,
+        canvasPosition[0],
+        canvasPosition[1]
+      );
+    }
+
+    /**
      * Return true if the cursor, or any touch, is on the object.
      *
+     * @param ignoreCovered If true, the cursor or a touch is not counted where
+     * the object is covered by an object blocking the pointer.
      * @return true if the cursor, or any touch, is on the object.
      */
-    cursorOnObject(): boolean {
+    cursorOnObject(ignoreCovered: boolean = false): boolean {
       const workingPoint: FloatPoint = gdjs.staticArray(
         RuntimeObject.prototype.cursorOnObject
       ) as FloatPoint;
       workingPoint.length = 2;
       const instanceContainer = this.getInstanceContainer();
       const inputManager = instanceContainer.getGame().getInputManager();
+      const sceneInputFocusManager =
+        ignoreCovered === true
+          ? this.getRuntimeScene().getInputFocusManager()
+          : null;
+      const inputFocusManager =
+        sceneInputFocusManager &&
+        sceneInputFocusManager.hasPointerBlockingObjects()
+          ? sceneInputFocusManager
+          : null;
       const layer = instanceContainer.getLayer(this.layer);
       const mousePos = layer.convertCoords(
         inputManager.getCursorX(),
@@ -3034,18 +3079,27 @@ namespace gdjs {
         0,
         workingPoint
       );
-      if (this.insideObject(mousePos[0], mousePos[1])) {
+      if (
+        this.insideObject(mousePos[0], mousePos[1]) &&
+        (!inputFocusManager ||
+          !inputFocusManager.isCoveredAt(
+            this,
+            inputManager.getCursorX(),
+            inputManager.getCursorY()
+          ))
+      ) {
         return true;
       }
       const touchIds = inputManager.getAllTouchIdentifiers();
       for (let i = 0; i < touchIds.length; ++i) {
-        const touchPos = layer.convertCoords(
-          inputManager.getTouchX(touchIds[i]),
-          inputManager.getTouchY(touchIds[i]),
-          0,
-          workingPoint
-        );
-        if (this.insideObject(touchPos[0], touchPos[1])) {
+        const touchX = inputManager.getTouchX(touchIds[i]);
+        const touchY = inputManager.getTouchY(touchIds[i]);
+        const touchPos = layer.convertCoords(touchX, touchY, 0, workingPoint);
+        if (
+          this.insideObject(touchPos[0], touchPos[1]) &&
+          (!inputFocusManager ||
+            !inputFocusManager.isCoveredAt(this, touchX, touchY))
+        ) {
           return true;
         }
       }

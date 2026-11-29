@@ -263,6 +263,33 @@ namespace gdjs {
           runtimeGameRenderer.getCanvasToDomElementContainerHeightScale() +
         'px';
 
+      // The input is a DOM element drawn above the canvas. If another object
+      // has the keyboard and gamepad focus, blur it. If it has the focus, or an
+      // object blocking the pointer is drawn above any part of it, let the
+      // clicks and touches go through to the canvas (and to the interface
+      // drawn above it). The game doesn't see the pointer over the input, so
+      // this is decided from the area of the input, not from the cursor.
+      const inputFocusManager = this._instanceContainer
+        .getScene()
+        .getInputFocusManager();
+      const isBlockedByModalFocus =
+        !!inputFocusManager.getFocusedObject() && !this._object.hasInputFocus();
+      if (isBlockedByModalFocus && document.activeElement === this._input) {
+        this._input.blur();
+      }
+      const isCovered =
+        !isBlockedByModalFocus &&
+        inputFocusManager.hasPointerBlockingObjects() &&
+        inputFocusManager.isAreaCovered(
+          this._object,
+          Math.min(canvasLeft, canvasRight),
+          Math.min(canvasTop, canvasBottom),
+          Math.max(canvasLeft, canvasRight),
+          Math.max(canvasTop, canvasBottom)
+        );
+      this._form.style.pointerEvents =
+        isBlockedByModalFocus || isCovered ? 'none' : 'auto';
+
       // Display after the object is positioned.
       this._form.style.display = 'initial';
     }

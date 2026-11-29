@@ -2943,13 +2943,20 @@ namespace gdjs {
       const touchIds = getCurrentTouchIdentifiers(inputManager);
       const hasMultipleTouches = touchIds.length >= 2;
 
-      if (
+      const canSelectionBoxBeUsed =
         inputManager.isMouseButtonPressed(0) &&
         !this._isLeftMouseButtonCaptured &&
         !this._selectionControls.shouldDragSelectedObject() &&
         !isSpacePressed(inputManager) &&
-        !hasMultipleTouches
+        !hasMultipleTouches;
+      if (
+        !canSelectionBoxBeUsed ||
+        this._draggedNewObject ||
+        inputManager.wasKeyJustPressed(ESC_KEY)
       ) {
+        this._abortSelectionBox();
+      }
+      if (inputManager.isMouseButtonPressed(0) && canSelectionBoxBeUsed) {
         if (this._wasMouseLeftButtonPressed && this._selectionBox) {
           this._selectionBox.endPoint.set(
             this._getNormalizedScreenX(cursorX),
@@ -3066,13 +3073,20 @@ namespace gdjs {
         } else {
           // Selection rectangle was discarded.
         }
-        this._selectionBox = null;
-        const domElementContainer = runtimeGame
-          .getRenderer()
-          .getDomElementContainer();
-        if (domElementContainer) {
-          domElementContainer.removeChild(this._selectionBoxElement);
-        }
+        this._abortSelectionBox();
+      }
+    }
+
+    private _abortSelectionBox() {
+      if (!this._selectionBox) {
+        return;
+      }
+      this._selectionBox = null;
+      const domElementContainer = this._runtimeGame
+        .getRenderer()
+        .getDomElementContainer();
+      if (domElementContainer) {
+        domElementContainer.removeChild(this._selectionBoxElement);
       }
     }
 

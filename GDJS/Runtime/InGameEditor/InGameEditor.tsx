@@ -2943,13 +2943,20 @@ namespace gdjs {
       const touchIds = getCurrentTouchIdentifiers(inputManager);
       const hasMultipleTouches = touchIds.length >= 2;
 
-      if (
+      const canSelectionBoxBeUsed =
         inputManager.isMouseButtonPressed(0) &&
         !this._isLeftMouseButtonCaptured &&
         !this._selectionControls.shouldDragSelectedObject() &&
         !isSpacePressed(inputManager) &&
-        !hasMultipleTouches
+        !hasMultipleTouches;
+      if (
+        !canSelectionBoxBeUsed ||
+        this._draggedNewObject ||
+        inputManager.wasKeyJustPressed(ESC_KEY)
       ) {
+        this._abortSelectionBox();
+      }
+      if (inputManager.isMouseButtonPressed(0) && canSelectionBoxBeUsed) {
         if (this._wasMouseLeftButtonPressed && this._selectionBox) {
           this._selectionBox.endPoint.set(
             this._getNormalizedScreenX(cursorX),
@@ -3066,13 +3073,20 @@ namespace gdjs {
         } else {
           // Selection rectangle was discarded.
         }
-        this._selectionBox = null;
-        const domElementContainer = runtimeGame
-          .getRenderer()
-          .getDomElementContainer();
-        if (domElementContainer) {
-          domElementContainer.removeChild(this._selectionBoxElement);
-        }
+        this._abortSelectionBox();
+      }
+    }
+
+    private _abortSelectionBox() {
+      if (!this._selectionBox) {
+        return;
+      }
+      this._selectionBox = null;
+      const domElementContainer = this._runtimeGame
+        .getRenderer()
+        .getDomElementContainer();
+      if (domElementContainer) {
+        domElementContainer.removeChild(this._selectionBoxElement);
       }
     }
 
@@ -3263,7 +3277,8 @@ namespace gdjs {
         objectUnderCursor &&
         !this._selectionBoxes.has(objectUnderCursor) &&
         !this.isInstanceSealed(objectUnderCursor) &&
-        !this._selectionControls.isHovered()
+        !this._selectionControls.isHovered() &&
+        !this._draggedNewObject
       ) {
         this._createBoundingBoxIfNeeded(objectUnderCursor);
       }
@@ -3954,16 +3969,11 @@ namespace gdjs {
             const closestIntersect = this._getClosestIntersectionUnderCursor({
               excludedObjects: [this._draggedNewObject],
             });
-            if (closestIntersect && !is3D(this._draggedNewObject)) {
-              // Avoid to create a 2D object hidden under a 3D one.
-              this.cancelDragNewInstance();
-              return;
-            }
 
             let cursorX: float;
             let cursorY: float;
             let cursorZ: float;
-            if (closestIntersect) {
+            if (closestIntersect && is3D(this._draggedNewObject)) {
               cursorX = closestIntersect.point.x;
               cursorY = -closestIntersect.point.y;
               cursorZ = closestIntersect.point.z;

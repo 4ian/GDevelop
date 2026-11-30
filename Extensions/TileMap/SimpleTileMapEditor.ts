@@ -37,7 +37,6 @@ namespace gdjs {
         0xffd200,
         1
       );
-      this.cursor.setStrokeColor;
 
       if (gdjs.registerInGameEditorPostStepCallback) {
         gdjs.registerInGameEditorPostStepCallback((editor) =>
@@ -336,7 +335,8 @@ namespace gdjs {
         const hasCursorMoved =
           cursorTileX !== this.oldCursorTileX ||
           cursorTileY !== this.oldCursorTileY;
-        const isLeftMouseButtonPressed = inputManager.isMouseButtonPressed(0);
+        const isLeftMouseButtonPressed =
+          editor.isCapturedLeftMouseButtonPressed();
         const isLeftMouseButtonReleased = inputManager.isMouseButtonReleased(0);
 
         this.tileMapEditor.setCursorPosition(
@@ -505,7 +505,8 @@ namespace gdjs {
         const hasCursorMoved =
           cursorTileX !== this.oldCursorTileX ||
           cursorTileY !== this.oldCursorTileY;
-        const isLeftMouseButtonPressed = inputManager.isMouseButtonPressed(0);
+        const isLeftMouseButtonPressed =
+          editor.isCapturedLeftMouseButtonPressed();
         const isLeftMouseButtonReleased = inputManager.isMouseButtonReleased(0);
 
         this.setCursorPosition(cursorTileX, cursorTileY);
@@ -794,6 +795,10 @@ namespace gdjs {
           }
 
           tileMap.setTile(tileX, tileY, 0, newTileId);
+          if (tileMap.getTileId(tileX, tileY, 0) !== newTileId) {
+            // Avoid an infinite loop if setTile failed for some reason.
+            break;
+          }
           tileMap.flipTileOnX(
             tileX,
             tileY,
@@ -916,7 +921,8 @@ namespace gdjs {
         let [cursorTileX, cursorTileY] =
           object.getGridCoordinatesFromSceneCoordinates(cursorX, cursorY);
 
-        const isLeftMouseButtonPressed = inputManager.isMouseButtonPressed(0);
+        const isLeftMouseButtonPressed =
+          editor.isCapturedLeftMouseButtonPressed();
         const isLeftMouseButtonReleased = inputManager.isMouseButtonReleased(0);
 
         this.setCursorPosition(cursorTileX, cursorTileY);

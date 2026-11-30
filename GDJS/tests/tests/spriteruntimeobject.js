@@ -467,5 +467,39 @@ describe('gdjs.SpriteRuntimeObject', () => {
         invalidateSpy.restore();
       }
     });
+
+    it('skips animator stepping when paused, static (timeBetweenFrames=0), or finished', () => {
+      const runtimeGame = gdjs.getPixiRuntimeGame();
+      const runtimeScene = new gdjs.TestRuntimeScene(runtimeGame);
+      const stepDurationInMilliseconds = 1000 / 60;
+      runtimeScene._timeManager.getElapsedTime = () =>
+        stepDurationInMilliseconds;
+
+      const object = createObjectWithAnimationInScene(runtimeScene);
+      runtimeScene.addObject(object);
+
+      const stepSpy = sinon.spy(object._animator, 'step');
+      try {
+        object.pauseAnimation();
+        runtimeScene.renderAndStep(stepDurationInMilliseconds);
+        expect(stepSpy.callCount).to.be(0);
+
+        object.resumeAnimation();
+        runtimeScene.renderAndStep(stepDurationInMilliseconds);
+        expect(stepSpy.callCount).to.be(1);
+
+        // Run a 1-frame non-looping animation to completion and verify hasAnimationEnded().
+        object.setAnimationName('secondAnimation');
+        for (let i = 0; i < 40; i++) {
+          runtimeScene.renderAndStep(stepDurationInMilliseconds);
+        }
+        expect(object.hasAnimationEnded()).to.be(true);
+        const callsAtEnd = stepSpy.callCount;
+        runtimeScene.renderAndStep(stepDurationInMilliseconds);
+        expect(stepSpy.callCount).to.be(callsAtEnd);
+      } finally {
+        stepSpy.restore();
+      }
+    });
   });
 });

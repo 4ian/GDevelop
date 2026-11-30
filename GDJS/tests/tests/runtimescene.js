@@ -187,5 +187,89 @@ describe('gdjs.RuntimeScene integration tests', function () {
       expect(runtimeScene.hasLayer('MyLayer')).to.be(false);
       expect(runtimeScene.hasLayer('MyOtherLayer')).to.be(true);
     });
+
+    it('invalidates layer and elapsed time caches on addLayer, setLayer, and setTimeScale', () => {
+      const runtimeGame = gdjs.getPixiRuntimeGame();
+      const runtimeScene = new gdjs.TestRuntimeScene(runtimeGame);
+      runtimeScene.loadFromScene({
+        sceneData: {
+          layers: [
+            {
+              name: '',
+              visibility: true,
+              cameras: [],
+              effects: [],
+              ambientLightColorR: 127,
+              ambientLightColorB: 127,
+              ambientLightColorG: 127,
+              isLightingLayer: false,
+              followBaseLayerCamera: false,
+            },
+          ],
+          variables: [],
+          r: 0,
+          v: 0,
+          b: 0,
+          mangledName: 'Scene1',
+          name: 'Scene1',
+          stopSoundsOnStartup: false,
+          title: '',
+          renderer3DWorldScale: 100,
+          behaviorsSharedData: [],
+          objects: [
+            {
+              type: 'Sprite',
+              name: 'MyObject',
+              behaviors: [],
+              effects: [],
+              // @ts-expect-error ts-migrate(2322)
+              animations: [],
+              updateIfNotVisible: false,
+            },
+          ],
+          instances: [],
+        },
+        usedExtensionsWithVariablesData: [],
+      });
+
+      const stepMs = 1000 / 60;
+      runtimeScene._timeManager.getElapsedTime = () => stepMs;
+
+      const obj = runtimeScene.createObject('MyObject');
+      if (!obj) {
+        throw new Error('object should have been created');
+      }
+      // Assign to a layer before it exists (falls back to base layer).
+      obj.setLayer('LateLayer');
+      runtimeScene.renderAndStep(stepMs);
+      expect(obj.getElapsedTime()).to.be(stepMs);
+
+      // Adding the layer later must invalidate the object's cached layer.
+      runtimeScene.addLayer({
+        name: 'LateLayer',
+        visibility: true,
+        cameras: [],
+        effects: [],
+        isLightingLayer: false,
+        followBaseLayerCamera: false,
+        ambientLightColorR: 128,
+        ambientLightColorG: 128,
+        ambientLightColorB: 128,
+      });
+      const lateLayer = runtimeScene.getLayer('LateLayer');
+      lateLayer.setTimeScale(0.5);
+
+      runtimeScene.renderAndStep(stepMs);
+      expect(obj.getElapsedTime()).to.be(stepMs * 0.5);
+
+      // Changing time scale mid-frame is reflected immediately.
+      lateLayer.setTimeScale(2);
+      expect(obj.getElapsedTime()).to.be(stepMs * 2);
+      expect(lateLayer.getElapsedTime()).to.be(stepMs * 2);
+
+      // Switching back to base layer updates elapsed time immediately.
+      obj.setLayer('');
+      expect(obj.getElapsedTime()).to.be(stepMs);
+    });
   });
 });

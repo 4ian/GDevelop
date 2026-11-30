@@ -293,6 +293,9 @@ namespace gdjs {
     readonly id: integer;
     private destroyCallbacks = new Set<() => void>();
     _runtimeScene: gdjs.RuntimeInstanceContainer;
+    private _cachedLayer: gdjs.RuntimeLayer | null = null;
+    private _cachedLayerName: string = '';
+    private _cachedLayerVersion: integer = -1;
 
     /**
      * An optional UUID associated to the object to be used
@@ -529,6 +532,7 @@ namespace gdjs {
       this._timers.clear();
 
       this.destroyCallbacks.clear();
+      this._cachedLayer = null;
 
       this.invalidateHitboxes();
     }
@@ -551,6 +555,22 @@ namespace gdjs {
       }
     }
 
+    private _getRuntimeLayer(): gdjs.RuntimeLayer {
+      const container = this._runtimeScene;
+      const layerName = this.layer;
+      const version = container._layerCacheVersion || 0;
+      if (
+        !this._cachedLayer ||
+        this._cachedLayerName !== layerName ||
+        this._cachedLayerVersion !== version
+      ) {
+        this._cachedLayer = container.getLayer(layerName);
+        this._cachedLayerName = layerName;
+        this._cachedLayerVersion = version;
+      }
+      return this._cachedLayer;
+    }
+
     /**
      * Return the time elapsed since the last frame,
      * in milliseconds, for the object.
@@ -558,8 +578,19 @@ namespace gdjs {
      * Objects can have different elapsed time if they are on layers with different time scales.
      */
     getElapsedTime(): float {
-      const theLayer = this._runtimeScene.getLayer(this.layer);
-      return theLayer.getElapsedTime();
+      const container = this._runtimeScene;
+      const cachedLayer = this._getRuntimeLayer();
+      if (container._frameStamp > 0) {
+        if (cachedLayer._frameElapsedTimeStamp === container._frameStamp) {
+          return cachedLayer._frameElapsedTime;
+        }
+        const cachedContainerDt = container._getCachedFrameElapsedTime();
+        if (cachedContainerDt !== null) {
+          const ts = cachedLayer._timeScale;
+          return ts === 1 ? cachedContainerDt : cachedContainerDt * ts;
+        }
+      }
+      return cachedLayer.getElapsedTime();
     }
 
     /**
@@ -1142,9 +1173,10 @@ namespace gdjs {
       if (layer === this.layer) {
         return;
       }
-      const oldLayer = this._runtimeScene.getLayer(this.layer);
+      const oldLayer = this._getRuntimeLayer();
       this.layer = layer;
-      const newLayer = this._runtimeScene.getLayer(this.layer);
+      this._cachedLayer = null;
+      const newLayer = this._getRuntimeLayer();
       const rendererObject = this.getRendererObject();
       if (rendererObject) {
         oldLayer.getRenderer().removeRendererObject(rendererObject);
@@ -1188,7 +1220,7 @@ namespace gdjs {
       this.zOrder = z;
       const rendererObject = this.getRendererObject();
       if (rendererObject) {
-        const theLayer = this._runtimeScene.getLayer(this.layer);
+        const theLayer = this._getRuntimeLayer();
         theLayer.getRenderer().changeRendererObjectZOrder(rendererObject, z);
       }
     }
@@ -2053,6 +2085,24 @@ namespace gdjs {
     updateHitBoxes(): void {
       this.hitBoxes = this._defaultHitBoxes;
       if (this.hitBoxes.length === 0) return;
+      if (this.getAngle() === 0) {
+        const vertices = this.hitBoxes[0].vertices;
+        if (vertices.length >= 4) {
+          const x = this.getDrawableX();
+          const y = this.getDrawableY();
+          const right = x + this.getWidth();
+          const bottom = y + this.getHeight();
+          vertices[0][0] = x;
+          vertices[0][1] = y;
+          vertices[1][0] = right;
+          vertices[1][1] = y;
+          vertices[2][0] = right;
+          vertices[2][1] = bottom;
+          vertices[3][0] = x;
+          vertices[3][1] = bottom;
+          return;
+        }
+      }
       const width = this.getWidth();
       const height = this.getHeight();
       const centerX = this.getCenterX();

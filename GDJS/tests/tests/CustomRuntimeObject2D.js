@@ -1144,5 +1144,44 @@ describe('gdjs.CustomRuntimeObject', function () {
         }
       });
     });
+
+    describe('Elapsed time caching', function () {
+      it('invalidates child elapsed time when parent layer timeScale or custom object layer changes', async () => {
+        const runtimeGame = await gdjs.getPixiRuntimeGameWithAssets();
+        const runtimeScene = createSceneWithLayer(runtimeGame);
+        runtimeScene.addLayer({
+          name: 'SlowLayer',
+          visibility: true,
+          cameras: [],
+          effects: [],
+          ambientLightColorR: 0,
+          ambientLightColorG: 0,
+          ambientLightColorB: 0,
+          isLightingLayer: false,
+          followBaseLayerCamera: false,
+        });
+        const slowLayer = runtimeScene.getLayer('SlowLayer');
+        slowLayer.setTimeScale(0.25);
+
+        const stepMs = 16;
+        runtimeScene._timeManager.getElapsedTime = () => stepMs;
+
+        const customObject = createCustomObject(runtimeScene);
+        const child = createSpriteObject(customObject.getChildrenContainer());
+
+        runtimeScene.renderAndStep(stepMs);
+        expect(child.getElapsedTime()).to.be(stepMs);
+
+        // Moving the custom object onto SlowLayer mid-frame invalidates child cache.
+        customObject.setLayer('SlowLayer');
+        expect(child.getElapsedTime()).to.be(stepMs * 0.25);
+
+        // Changing SlowLayer timeScale mid-frame invalidates child cache via _timeScaleVersion.
+        runtimeScene.renderAndStep(stepMs);
+        expect(child.getElapsedTime()).to.be(stepMs * 0.25);
+        slowLayer.setTimeScale(2);
+        expect(child.getElapsedTime()).to.be(stepMs * 2);
+      });
+    });
   });
 });

@@ -384,7 +384,23 @@ namespace gdjs {
       super.onDestroyed();
     }
 
+    override setLayer(layer: string): void {
+      super.setLayer(layer);
+      this._instanceContainer._frameStamp = 0;
+    }
+
     override update(parent: gdjs.RuntimeInstanceContainer): void {
+      const rootScene = this._instanceContainer._runtimeScene;
+      const rootStamp = rootScene._frameStamp;
+      if (rootStamp > 0) {
+        this._instanceContainer._frameElapsedTime = this.getElapsedTime();
+        this._instanceContainer._frameStamp = rootStamp;
+        this._instanceContainer._frameTimeScaleVersion =
+          rootScene._timeScaleVersion;
+      } else {
+        this._instanceContainer._frameStamp = 0;
+      }
+
       this._instanceContainer._updateObjectsPreEvents();
 
       this.doStepPreEvents(this._instanceContainer);

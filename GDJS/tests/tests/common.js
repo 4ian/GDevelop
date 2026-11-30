@@ -185,3 +185,86 @@ describe('gdjs.evtTools.object.pickNearestObject', function() {
 		expect(list1[0]).to.be(obj1C);
 	});
 });
+
+describe('gdjs.OnceTriggers', function () {
+	it('triggers once per consecutive sequence and survives JSON network sync', function () {
+		const triggers = new gdjs.OnceTriggers();
+
+		// Idle frame should be a safe no-op.
+		triggers.startNewFrame();
+		expect(triggers.triggerOnce(1)).to.be(true);
+		// Second call in same frame still sees last frame empty.
+		expect(triggers.triggerOnce(1)).to.be(true);
+
+		// Next frame: trigger 1 was active last frame -> false.
+		triggers.startNewFrame();
+		expect(triggers.triggerOnce(1)).to.be(false);
+		expect(triggers.triggerOnce(2)).to.be(true);
+
+		// JSON roundtrip (keys become strings in JSON).
+		const serialized = JSON.parse(JSON.stringify(triggers.getNetworkSyncData()));
+		const restored = new gdjs.OnceTriggers();
+		restored.updateNetworkSyncData(serialized);
+		restored.startNewFrame();
+		expect(restored.triggerOnce(1)).to.be(false);
+		expect(restored.triggerOnce(2)).to.be(false);
+		expect(restored.triggerOnce(3)).to.be(true);
+
+		// Idle frame clears previous triggers so trigger 1 can fire again.
+		restored.startNewFrame();
+		restored.startNewFrame();
+		expect(restored.triggerOnce(1)).to.be(true);
+	});
+});
+
+describe('Hashtable', function () {
+	it('clears cleanly and supports null-prototype backing objects', function () {
+		const map = new Hashtable();
+		map.clear();
+		map.put('a', 1);
+		map.put('b', 2);
+		expect(map.containsKey('a')).to.be(true);
+		map.clear();
+		expect(map.containsKey('a')).to.be(false);
+		expect(map.firstKey()).to.be(null);
+
+		const keys = [];
+		const values = [];
+		map.keys(keys);
+		map.values(values);
+		expect(keys).to.eql([]);
+		expect(values).to.eql([]);
+
+		map.put('c', 3);
+		expect(map.get('c')).to.be(3);
+
+		const nullProto = Object.create(null);
+		nullProto.x = 42;
+		const nullProtoMap = Hashtable.newFrom(nullProto);
+		expect(nullProtoMap.containsKey('x')).to.be(true);
+		expect(nullProtoMap.firstKey()).to.be('x');
+		nullProtoMap.keys(keys);
+		nullProtoMap.values(values);
+		expect(keys).to.eql(['x']);
+		expect(values).to.eql([42]);
+		nullProtoMap.clear();
+		expect(nullProtoMap.containsKey('x')).to.be(false);
+	});
+});
+
+describe('gdjs.copyArray', function () {
+	it('copies 0, 1, and multiple elements and adjusts length', function () {
+		const dst = [1, 2, 3];
+		gdjs.copyArray([], dst);
+		expect(dst).to.eql([]);
+
+		gdjs.copyArray(['only'], dst);
+		expect(dst).to.eql(['only']);
+
+		gdjs.copyArray(['a', 'b', 'c'], dst);
+		expect(dst).to.eql(['a', 'b', 'c']);
+
+		gdjs.copyArray(['x', 'y'], dst);
+		expect(dst).to.eql(['x', 'y']);
+	});
+});

@@ -5,6 +5,7 @@
  */
 namespace gdjs {
   const logger = new gdjs.Logger('RuntimeInstanceContainer');
+  const hasOwn = Object.prototype.hasOwnProperty;
 
   /**
    * The type of the placeholder object registered by the in-game editor, used
@@ -57,6 +58,10 @@ namespace gdjs {
     _layers: Hashtable<RuntimeLayer>;
     _orderedLayers: RuntimeLayer[]; // TODO: should this be a single structure with _layers, to enforce its usage?
     _layersCameraCoordinates: Record<string, [float, float, float, float]> = {};
+    _baseLayer: RuntimeLayer | null = null;
+    _layerCacheVersion: integer = 0;
+    _frameStamp: integer = 0;
+    _frameElapsedTime: float = 0;
 
     // Options for the debug draw:
     _debugDrawEnabled: boolean = false;
@@ -85,6 +90,14 @@ namespace gdjs {
         this.registerObject(unknownObjectData);
       }
       this._onceTriggers = new gdjs.OnceTriggers();
+    }
+
+    /**
+     * Return the cached elapsed time for the current pre-events frame, or `null`
+     * if no valid frame cache is active.
+     */
+    _getCachedFrameElapsedTime(): float | null {
+      return null;
     }
 
     /**
@@ -768,16 +781,35 @@ namespace gdjs {
       return;
     }
 
+    protected _invalidateLayerCache(): void {
+      this._baseLayer = null;
+      this._layerCacheVersion++;
+    }
+
     /**
      * Get the layer with the given name
      * @param name The name of the layer
      * @returns The layer, or the base layer if not found
      */
     getLayer(name: string): gdjs.RuntimeLayer {
-      if (this._layers.containsKey(name)) {
-        return this._layers.get(name);
+      const items = this._layers.items;
+      if (name === '') {
+        if (this._baseLayer) {
+          return this._baseLayer;
+        }
+        const baseLayer = hasOwn.call(items, '') ? items[''] : undefined;
+        if (baseLayer !== undefined) {
+          this._baseLayer = baseLayer;
+        }
+        return baseLayer!;
       }
-      return this._layers.get('');
+      if (hasOwn.call(items, name)) {
+        return items[name];
+      }
+      if (!this._baseLayer && hasOwn.call(items, '')) {
+        this._baseLayer = items[''];
+      }
+      return this._baseLayer!;
     }
 
     /**
@@ -821,6 +853,7 @@ namespace gdjs {
         }
       }
       this._layers.remove(layerName);
+      this._invalidateLayerCache();
       const layerIndex = this._orderedLayers.indexOf(existingLayer);
       this._orderedLayers.splice(layerIndex, 1);
     }
@@ -902,6 +935,9 @@ namespace gdjs {
       // It should not be necessary to reset these variables, but this help
       // ensuring that all memory related to the container is released immediately.
       this._layers = new Hashtable();
+      this._invalidateLayerCache();
+      this._frameStamp = 0;
+      this._frameElapsedTime = 0;
       this._orderedLayers = [];
       this._objects = new Hashtable();
       this._instances = new Hashtable();

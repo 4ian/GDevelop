@@ -296,9 +296,14 @@ class GD_CORE_API ObjectMetadata : public InstructionOrExpressionContainerMetada
   ObjectMetadata& SetIncludeFile(const gd::String& includeFile) override;
 
   /**
-   * \brief Add a file to the already existing include files.
+   * \brief Add a file to the include files.
    */
   ObjectMetadata& AddIncludeFile(const gd::String& includeFile) override;
+
+  /**
+   * \brief Add a file to the include files only for the in-game editor.
+   */
+  ObjectMetadata& AddInGameEditorIncludeFile(const gd::String& includeFile);
 
   /**
    * \brief Return a reference to a map containing the names of the actions
@@ -405,6 +410,8 @@ class GD_CORE_API ObjectMetadata : public InstructionOrExpressionContainerMetada
   std::map<gd::String, gd::ExpressionMetadata> strExpressionsInfos;
 
   std::vector<gd::String> includeFiles;
+  std::vector<gd::String> inGameEditorIncludeFiles;
+  
   gd::String className;
   CreateFunPtr createFunPtr = nullptr;
 

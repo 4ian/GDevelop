@@ -2292,6 +2292,7 @@ interface ObjectMetadata {
 
     [Ref] ObjectMetadata SetIncludeFile([Const] DOMString includeFile);
     [Ref] ObjectMetadata AddIncludeFile([Const] DOMString includeFile);
+    [Ref] ObjectMetadata AddInGameEditorIncludeFile([Const] DOMString includeFile);
 
     [Const, Ref] SetString GetDefaultBehaviors();
     boolean HasDefaultBehavior([Const] DOMString behaviorType);

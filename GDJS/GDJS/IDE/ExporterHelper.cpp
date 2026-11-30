@@ -198,6 +198,12 @@ bool ExporterHelper::ExportProjectForPixiPreview(
     for (const auto &includeFile : usedExtensionsResult.GetUsedIncludeFiles()) {
       InsertUnique(includesFiles, includeFile);
     }
+    if (options.isInGameEdition) {
+      for (const auto &includeFile :
+           usedExtensionsResult.GetUsedInGameEditorIncludeFiles()) {
+        InsertUnique(includesFiles, includeFile);
+      }
+    }
     // Gameplay tests can only be run when a debugger client is included
     // (see `AddLibsInclude`): then, include the files adding helpers to the
     // gameplay test harness, for the extensions used by the project.

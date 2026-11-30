@@ -1142,8 +1142,8 @@ const defineSimpleTileMap = function (extension, _, gd) {
     .addIncludeFile('Extensions/TileMap/collision/TransformedTileMap.js')
     .addIncludeFile('Extensions/TileMap/pako/dist/pako.min.js')
     .addIncludeFile('Extensions/TileMap/helper/TileMapHelper.js')
-    // TODO Only export it for the editor
-    .addIncludeFile('Extensions/TileMap/SimpleTileMapEditor.js');
+
+    .addInGameEditorIncludeFile('Extensions/TileMap/SimpleTileMapEditor.js');
 
   object
     .addExpression(

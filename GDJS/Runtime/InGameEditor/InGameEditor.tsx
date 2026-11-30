@@ -3969,16 +3969,11 @@ namespace gdjs {
             const closestIntersect = this._getClosestIntersectionUnderCursor({
               excludedObjects: [this._draggedNewObject],
             });
-            if (closestIntersect && !is3D(this._draggedNewObject)) {
-              // Avoid to create a 2D object hidden under a 3D one.
-              this.cancelDragNewInstance();
-              return;
-            }
 
             let cursorX: float;
             let cursorY: float;
             let cursorZ: float;
-            if (closestIntersect) {
+            if (closestIntersect && is3D(this._draggedNewObject)) {
               cursorX = closestIntersect.point.x;
               cursorY = -closestIntersect.point.y;
               cursorZ = closestIntersect.point.z;

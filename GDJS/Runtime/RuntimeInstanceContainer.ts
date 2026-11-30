@@ -936,6 +936,8 @@ namespace gdjs {
       // ensuring that all memory related to the container is released immediately.
       this._layers = new Hashtable();
       this._invalidateLayerCache();
+      this._frameStamp = 0;
+      this._frameElapsedTime = 0;
       this._orderedLayers = [];
       this._objects = new Hashtable();
       this._instances = new Hashtable();

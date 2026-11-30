@@ -497,6 +497,51 @@ describe('gdjs.SpriteRuntimeObject', () => {
         const callsAtEnd = stepSpy.callCount;
         runtimeScene.renderAndStep(stepDurationInMilliseconds);
         expect(stepSpy.callCount).to.be(callsAtEnd);
+
+        // Static animation (timeBetweenFrames === 0) also skips stepping.
+        const staticObject = new gdjs.SpriteRuntimeObject(runtimeScene, {
+          name: 'staticObj',
+          type: '',
+          updateIfNotVisible: true,
+          variables: [],
+          behaviors: [],
+          effects: [],
+          animations: [
+            {
+              name: 'static',
+              useMultipleDirections: false,
+              directions: [
+                {
+                  timeBetweenFrames: 0,
+                  looping: false,
+                  sprites: [
+                    {
+                      image: 'base/tests-utils/assets/64x64.jpg',
+                      originPoint: { name: 'Origin', x: 0, y: 0 },
+                      centerPoint: {
+                        name: 'Center',
+                        x: 32,
+                        y: 32,
+                        automatic: true,
+                      },
+                      points: [],
+                      hasCustomCollisionMask: false,
+                      customCollisionMask: [],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+        runtimeScene.addObject(staticObject);
+        const staticStepSpy = sinon.spy(staticObject._animator, 'step');
+        try {
+          runtimeScene.renderAndStep(stepDurationInMilliseconds);
+          expect(staticStepSpy.callCount).to.be(0);
+        } finally {
+          staticStepSpy.restore();
+        }
       } finally {
         stepSpy.restore();
       }

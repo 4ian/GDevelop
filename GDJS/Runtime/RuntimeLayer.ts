@@ -884,7 +884,7 @@ namespace gdjs {
      */
     getElapsedTime(instanceContainer?: gdjs.RuntimeInstanceContainer): float {
       const container = this._runtimeScene;
-      if (instanceContainer !== undefined && instanceContainer !== container) {
+      if (instanceContainer && instanceContainer !== container) {
         return instanceContainer.getElapsedTime() * this._timeScale;
       }
       if (container._frameStamp > 0) {

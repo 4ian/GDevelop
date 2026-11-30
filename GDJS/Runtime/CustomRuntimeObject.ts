@@ -385,8 +385,12 @@ namespace gdjs {
     }
 
     override setLayer(layer: string): void {
+      const previousLayer = this.layer;
       super.setLayer(layer);
-      this._instanceContainer._frameStamp = 0;
+      if (layer !== previousLayer) {
+        this._instanceContainer._frameStamp = 0;
+        this._instanceContainer._runtimeScene._timeScaleVersion++;
+      }
     }
 
     override update(parent: gdjs.RuntimeInstanceContainer): void {

@@ -15,20 +15,16 @@ namespace gdjs {
     lastFrameOnceTriggers: Record<integer, boolean>;
   };
 
-  type OnceTriggerId = integer | string;
-
-  const setToSyncRecord = (
-    set: Set<OnceTriggerId>
-  ): Record<integer, boolean> => {
+  const setToSyncRecord = (set: Set<integer>): Record<integer, boolean> => {
     const result: Record<integer, boolean> = {};
     set.forEach((key) => {
-      result[key as any] = true;
+      result[key] = true;
     });
     return result;
   };
 
   const populateSetFromSyncRecord = (
-    target: Set<OnceTriggerId>,
+    target: Set<integer>,
     record: Record<integer, boolean> | undefined | null
   ): void => {
     target.clear();
@@ -42,14 +38,8 @@ namespace gdjs {
         continue;
       }
       const asNumber = Number(key);
-      if (
-        key.length > 0 &&
-        Number.isFinite(asNumber) &&
-        String(asNumber) === key
-      ) {
+      if (key.length > 0 && Number.isFinite(asNumber)) {
         target.add(asNumber);
-      } else {
-        target.add(key);
       }
     }
   };
@@ -58,8 +48,8 @@ namespace gdjs {
    * @category Core Engine > Events interfacing
    */
   export class OnceTriggers {
-    _onceTriggers: Set<OnceTriggerId> = new Set();
-    _lastFrameOnceTrigger: Set<OnceTriggerId> = new Set();
+    _onceTriggers: Set<integer> = new Set();
+    _lastFrameOnceTrigger: Set<integer> = new Set();
 
     /**
      * To be called when events begin so that "Trigger once" conditions
@@ -81,7 +71,7 @@ namespace gdjs {
      * this method was not called with the same identifier during the last frame.
      * @param triggerId The identifier of the "Trigger once" condition.
      */
-    triggerOnce(triggerId: OnceTriggerId): boolean {
+    triggerOnce(triggerId: integer): boolean {
       this._onceTriggers.add(triggerId);
       return !this._lastFrameOnceTrigger.has(triggerId);
     }

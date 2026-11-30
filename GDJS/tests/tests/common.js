@@ -221,6 +221,7 @@ describe('Hashtable', function () {
 	it('clears cleanly and supports null-prototype backing objects', function () {
 		const map = new Hashtable();
 		map.clear();
+		expect(map.firstKey()).to.be(null);
 		map.put('a', 1);
 		map.put('b', 2);
 		expect(map.containsKey('a')).to.be(true);

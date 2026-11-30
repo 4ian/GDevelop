@@ -611,5 +611,19 @@ describe('gdjs.RuntimeObject', () => {
     object.setAngle(90);
     const rotated = object.getHitBoxes();
     expect(rotated[0].vertices[0][0]).to.be.within(114.999, 115.001);
+
+    object.setAngle(0);
+    object.setPosition(-12.5, -20.25);
+    object.setCustomWidthAndHeight(15, 25);
+    expect(object.getHitBoxes()[0].vertices).to.eql([
+      [-12.5, -20.25],
+      [2.5, -20.25],
+      [2.5, 4.75],
+      [-12.5, 4.75],
+    ]);
+
+    object.setAngle(90);
+    const rotatedFractional = object.getHitBoxes();
+    expect(rotatedFractional[0].vertices[0][0]).to.be.within(2.499, 2.501);
   });
 });

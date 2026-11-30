@@ -1181,6 +1181,18 @@ describe('gdjs.CustomRuntimeObject', function () {
         expect(child.getElapsedTime()).to.be(stepMs * 0.25);
         slowLayer.setTimeScale(2);
         expect(child.getElapsedTime()).to.be(stepMs * 2);
+
+        // Moving an outer custom object onto another layer mid-frame invalidates nested custom objects.
+        const innerCustomObject = createCustomObject(
+          customObject.getChildrenContainer()
+        );
+        const nestedChild = createSpriteObject(
+          innerCustomObject.getChildrenContainer()
+        );
+        runtimeScene.renderAndStep(stepMs);
+        expect(nestedChild.getElapsedTime()).to.be(stepMs * 2);
+        customObject.setLayer('');
+        expect(nestedChild.getElapsedTime()).to.be(stepMs);
       });
     });
   });

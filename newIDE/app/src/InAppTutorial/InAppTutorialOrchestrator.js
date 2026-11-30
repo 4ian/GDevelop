@@ -252,11 +252,12 @@ const interpolateElementId = ({
       selectorInterpolationProjectDataAccessors.sceneInProjectManager
     )
   ) {
-    const splittedElementId = elementId.split(':');
-    const sceneKey = splittedElementId[1];
+    // An optional selector can follow the scene key, to check the state of
+    // the scene item (e.g. `sceneInProjectManager:startScene:[data-default="true"]`).
+    const [, sceneKey, ...suffixParts] = elementId.split(':');
     return `div[role="presentation"][data-open="true"] #project-manager [id^="scene-item"][data-scene="${
       data[sceneKey]
-    }"]`;
+    }"]${suffixParts.join(':')}`;
   } else if (
     elementId.startsWith(
       selectorInterpolationProjectDataAccessors.objectInObjectOrResourceSelector

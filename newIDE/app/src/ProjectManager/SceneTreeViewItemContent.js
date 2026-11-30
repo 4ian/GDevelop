@@ -152,6 +152,7 @@ export class SceneTreeViewItemContent implements TreeViewItemContent {
   getDataSet(): ?HTMLDataset {
     return {
       scene: this.scene.getName(),
+      default: this._isFirstScene() ? 'true' : undefined,
     };
   }
 

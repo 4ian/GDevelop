@@ -69,12 +69,14 @@ type Props = {|
         | 'scene'
         | 'events'
         | 'none',
+      +selectedObjectName?: ?string,
     |}
   ) => void,
   onOpenCustomObjectEditor?: (
     eventsFunctionsExtension: gdEventsFunctionsExtension,
     eventsBasedObject: gdEventsBasedObject,
-    variantName: string
+    variantName: string,
+    options?: {| +selectedObjectName?: ?string |}
   ) => void,
 |};
 

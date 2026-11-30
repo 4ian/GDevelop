@@ -188,6 +188,9 @@ export type SceneEditorsDisplayInterface = {|
   forceUpdateInstancesList: () => void,
   forceUpdatePropertiesEditor: () => void,
   forceUpdateObjectsList: () => void,
+  scrollObjectsListToObjectFolderOrObject: (
+    objectFolderOrObjectWithContext: ObjectFolderOrObjectWithContext
+  ) => void,
   forceUpdateObjectGroupsList: () => void,
   scrollObjectGroupsListToObjectGroup: (objectGroup: gdObjectGroup) => void,
   forceUpdateLayersList: () => void,

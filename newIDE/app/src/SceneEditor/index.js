@@ -1193,6 +1193,26 @@ export default class SceneEditor extends React.Component<Props, State> {
       this.editorDisplay.ensureEditorVisible('properties');
   };
 
+  selectObjectByName = (objectName: string) => {
+    const objectFolderOrObjectWithContext = getObjectFolderOrObjectWithContextFromObjectName(
+      this.props.globalObjectsContainer,
+      this.props.objectsContainer,
+      objectName
+    );
+    if (!objectFolderOrObjectWithContext) return;
+
+    this._onObjectFolderOrObjectsWithContextSelected([
+      objectFolderOrObjectWithContext,
+    ]);
+    const editorDisplay = this.editorDisplay;
+    if (editorDisplay) {
+      editorDisplay.ensureEditorVisible('objects-list');
+      editorDisplay.scrollObjectsListToObjectFolderOrObject(
+        objectFolderOrObjectWithContext
+      );
+    }
+  };
+
   _editObjectGroup = (
     group: gdObjectGroup,
     initialTab: ?ObjectGroupEditorTab

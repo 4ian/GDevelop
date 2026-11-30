@@ -1,0 +1,219 @@
+/**
+ * @flow
+ * @jest-environment jsdom
+ */
+import * as React from 'react';
+import { createRoot } from 'react-dom/client';
+import { act } from 'react-dom/test-utils';
+import { I18nProvider } from '@lingui/react';
+import { ResourceUsagesList } from './ResourceUsagesList';
+
+jest.mock('../../ObjectsRendering/ObjectsRenderingService', () => ({
+  __esModule: true,
+  default: {
+    getThumbnail: () => 'fake-thumbnail.png',
+  },
+}));
+
+const gd: libGDevelop = global.gd;
+
+const addNewAnimationWithImageToSpriteObject = (
+  object: gdObject,
+  imageName: string
+) => {
+  const spriteObject = gd.asSpriteConfiguration(object.getConfiguration());
+  const animations = spriteObject.getAnimations();
+
+  const animation = new gd.Animation();
+  animation.setDirectionsCount(1);
+  const sprite = new gd.Sprite();
+  sprite.setImageName(imageName);
+  animation.getDirection(0).addSprite(sprite);
+  animations.addAnimation(animation);
+};
+
+describe('ResourceUsagesList', () => {
+  let container: ?HTMLDivElement = null;
+  let root: any = null;
+
+  beforeEach(() => {
+    const newContainer = document.createElement('div');
+    if (document.body) {
+      document.body.appendChild(newContainer);
+    }
+    container = newContainer;
+    root = createRoot(newContainer);
+  });
+
+  afterEach(() => {
+    const currentContainer = container;
+    const currentRoot = root;
+    if (currentRoot) {
+      act(() => {
+        currentRoot.unmount();
+      });
+      root = null;
+    }
+    if (currentContainer) {
+      currentContainer.remove();
+      container = null;
+    }
+  });
+
+  it('is collapsed by default, shows the item count in the header, and selects the target object when navigating', () => {
+    const project = gd.ProjectHelper.createNewGDJSProject();
+    const resource = new gd.ImageResource();
+    resource.setName('hero.png');
+    resource.setFile('hero.png');
+    project.getResourcesManager().addResource(resource);
+    resource.delete();
+    const projectResource = project
+      .getResourcesManager()
+      .getResource('hero.png');
+
+    const globalHero = project
+      .getObjects()
+      .insertNewObject(project, 'Sprite', 'GlobalHero', 0);
+    addNewAnimationWithImageToSpriteObject(globalHero, 'hero.png');
+
+    const scene = project.insertNewLayout('Level1', 0);
+    const scenePlayer = scene
+      .getObjects()
+      .insertNewObject(project, 'Sprite', 'Player', 0);
+    addNewAnimationWithImageToSpriteObject(scenePlayer, 'hero.png');
+
+    const extension = project.insertNewEventsFunctionsExtension('MyExt', 0);
+    extension.setFullName('My Extension');
+    const customObject = extension
+      .getEventsBasedObjects()
+      .insertNew('HeroButton', 0);
+    customObject.setFullName('Hero Button');
+    const darkVariant = customObject
+      .getVariants()
+      .insertNewVariant('DarkTheme', 0);
+    const variantChild = darkVariant
+      .getObjects()
+      .insertNewObject(project, 'Sprite', 'DarkIconSprite', 0);
+    addNewAnimationWithImageToSpriteObject(variantChild, 'hero.png');
+
+    const onOpenLayout: JestMockFn<any, any> = jest.fn();
+    const onOpenCustomObjectEditor: JestMockFn<any, any> = jest.fn();
+
+    if (!container) throw new Error('Missing test container.');
+    const rootContainer = container;
+
+    act(() => {
+      root.render(
+        <I18nProvider language="en" catalogs={{ en: { messages: {} } }}>
+          <ResourceUsagesList
+            project={project}
+            resources={[projectResource]}
+            onOpenLayout={onOpenLayout}
+            onOpenCustomObjectEditor={onOpenCustomObjectEditor}
+          />
+        </I18nProvider>
+      );
+    });
+
+    const summaryButton = rootContainer.querySelector(
+      '[role="button"][aria-expanded]'
+    );
+    expect(summaryButton).not.toBeNull();
+    if (!summaryButton) throw new Error('Missing accordion summary.');
+
+    // Collapsed by default, with count visible without expanding
+    expect(summaryButton.getAttribute('aria-expanded')).toBe('false');
+    expect(summaryButton.textContent).toContain('Objects using this resource');
+    expect(summaryButton.textContent).toContain('3');
+    expect(rootContainer.textContent).not.toContain('Player');
+
+    // Expand section
+    act(() => {
+      summaryButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(summaryButton.getAttribute('aria-expanded')).toBe('true');
+    expect(rootContainer.textContent).toContain('GlobalHero');
+    expect(rootContainer.textContent).toContain('Player');
+    expect(rootContainer.textContent).toContain('DarkIconSprite');
+
+    // Click scene object usage -> navigates to scene and selects Player
+    const listItems = Array.from(
+      rootContainer.querySelectorAll('.MuiListItem-button')
+    );
+    const playerItem = listItems.find(item =>
+      item.textContent.includes('Player')
+    );
+    expect(playerItem).toBeDefined();
+    act(() => {
+      if (playerItem) {
+        playerItem.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      }
+    });
+    expect(onOpenLayout).toHaveBeenCalledWith('Level1', {
+      openEventsEditor: false,
+      openSceneEditor: true,
+      focusWhenOpened: 'scene',
+      selectedObjectName: 'Player',
+    });
+
+    // Click custom object usage -> navigates to custom object variant and selects DarkIconSprite
+    const customObjectItem = listItems.find(item =>
+      item.textContent.includes('DarkIconSprite')
+    );
+    expect(customObjectItem).toBeDefined();
+    act(() => {
+      if (customObjectItem) {
+        customObjectItem.dispatchEvent(
+          new MouseEvent('click', { bubbles: true })
+        );
+      }
+    });
+    expect(onOpenCustomObjectEditor).toHaveBeenCalledWith(
+      extension,
+      customObject,
+      'DarkTheme',
+      { selectedObjectName: 'DarkIconSprite' }
+    );
+
+    project.delete();
+  });
+
+  it('shows 0 in the collapsed header when no object uses the resource', () => {
+    const project = gd.ProjectHelper.createNewGDJSProject();
+    const resource = new gd.ImageResource();
+    resource.setName('unused.png');
+    resource.setFile('unused.png');
+    project.getResourcesManager().addResource(resource);
+    resource.delete();
+    const projectResource = project
+      .getResourcesManager()
+      .getResource('unused.png');
+
+    if (!container) throw new Error('Missing test container.');
+    const rootContainer = container;
+
+    act(() => {
+      root.render(
+        <I18nProvider language="en" catalogs={{ en: { messages: {} } }}>
+          <ResourceUsagesList project={project} resources={[projectResource]} />
+        </I18nProvider>
+      );
+    });
+
+    const summaryButton = rootContainer.querySelector(
+      '[role="button"][aria-expanded]'
+    );
+    expect(summaryButton).not.toBeNull();
+    if (!summaryButton) throw new Error('Missing accordion summary.');
+
+    expect(summaryButton.getAttribute('aria-expanded')).toBe('false');
+    expect(summaryButton.textContent).toContain('0');
+
+    act(() => {
+      summaryButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(rootContainer.textContent).toContain('Not used by any object.');
+
+    project.delete();
+  });
+});

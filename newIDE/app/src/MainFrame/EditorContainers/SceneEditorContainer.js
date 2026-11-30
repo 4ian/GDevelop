@@ -212,6 +212,12 @@ export class SceneEditorContainer extends React.Component<RenderEditorContainerP
     // No thing to be done.
   }
 
+  selectObjectByName(objectName: string) {
+    if (this.editor) {
+      this.editor.selectObjectByName(objectName);
+    }
+  }
+
   onInstancesModifiedOutsideEditor(changes: InstancesOutsideEditorChanges) {
     if (changes.externalLayout || changes.scene !== this.getLayout()) {
       return;

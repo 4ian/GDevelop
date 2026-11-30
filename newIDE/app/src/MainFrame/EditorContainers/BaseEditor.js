@@ -99,6 +99,7 @@ export type RenderEditorContainerProps = {|
         | 'scene'
         | 'events'
         | 'none',
+      +selectedObjectName?: ?string,
     |}
   ) => void,
   onOpenEvents: (sceneName: string) => void,
@@ -107,7 +108,8 @@ export type RenderEditorContainerProps = {|
   onOpenCustomObjectEditor: (
     gdEventsFunctionsExtension,
     gdEventsBasedObject,
-    variantName: string
+    variantName: string,
+    options?: {| +selectedObjectName?: ?string |}
   ) => void,
   onOpenEventsFunctionsExtension: (
     extensionName: string,

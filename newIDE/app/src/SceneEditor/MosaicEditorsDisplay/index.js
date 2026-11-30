@@ -13,6 +13,7 @@ import LayersList, { type LayersListInterface } from '../../LayersList';
 import FullSizeInstancesEditorWithScrollbars from '../../InstancesEditor/FullSizeInstancesEditorWithScrollbars';
 import CloseButton from '../../UI/EditorMosaic/CloseButton';
 import ObjectsList, { type ObjectsListInterface } from '../../ObjectsList';
+import { type ObjectFolderOrObjectWithContext } from '../../ObjectsList/EnumerateObjectFolderOrObject';
 import ObjectGroupsList, {
   type ObjectGroupsListInterface,
 } from '../../ObjectGroupsList';
@@ -132,6 +133,18 @@ const MosaicEditorsDisplay: React.ComponentType<{
     const forceUpdateObjectsList = React.useCallback(() => {
       if (objectsListRef.current) objectsListRef.current.forceUpdateList();
     }, []);
+    const scrollObjectsListToObjectFolderOrObject = React.useCallback(
+      (objectFolderOrObjectWithContext: ObjectFolderOrObjectWithContext) => {
+        objectsListDoNowOrAfterRender((objectsList: ?ObjectsListInterface) => {
+          if (objectsList) {
+            objectsList.scrollToObjectFolderOrObject(
+              objectFolderOrObjectWithContext
+            );
+          }
+        });
+      },
+      [objectsListDoNowOrAfterRender]
+    );
     const forceUpdateObjectGroupsList = React.useCallback(() => {
       if (objectGroupsListRef.current)
         objectGroupsListRef.current.forceUpdate();
@@ -220,6 +233,7 @@ const MosaicEditorsDisplay: React.ComponentType<{
         forceUpdateInstancesList,
         forceUpdatePropertiesEditor,
         forceUpdateObjectsList,
+        scrollObjectsListToObjectFolderOrObject,
         forceUpdateObjectGroupsList,
         scrollObjectGroupsListToObjectGroup,
         forceUpdateLayersList,

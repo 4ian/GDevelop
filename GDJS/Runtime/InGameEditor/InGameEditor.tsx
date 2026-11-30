@@ -3277,7 +3277,8 @@ namespace gdjs {
         objectUnderCursor &&
         !this._selectionBoxes.has(objectUnderCursor) &&
         !this.isInstanceSealed(objectUnderCursor) &&
-        !this._selectionControls.isHovered()
+        !this._selectionControls.isHovered() &&
+        !this._draggedNewObject
       ) {
         this._createBoundingBoxIfNeeded(objectUnderCursor);
       }

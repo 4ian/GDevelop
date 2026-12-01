@@ -25,6 +25,8 @@ void ResourceExposer::ExposeWholeProjectResources(
   // See also gd::ProjectBrowserHelper::ExposeProjectEvents for a method that
   // traverse the whole project (this time for events) and ExposeProjectEffects
   // (this time for effects).
+  // gd::ResourceUsagesFinder browses the same places to tell where a resource
+  // is used: update it when exposing resources from a new place.
 
   // Expose any project resources as files.
   worker.ExposeResources();

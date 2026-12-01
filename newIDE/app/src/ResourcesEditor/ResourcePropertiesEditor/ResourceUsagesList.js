@@ -12,10 +12,10 @@ import { LineStackLayout } from '../../UI/Layout';
 import ObjectsRenderingService from '../../ObjectsRendering/ObjectsRenderingService';
 import type { NavigateToEventFromGlobalSearchParams } from '../../Utils/Search';
 import {
-  findResourceEventsUsages,
-  findResourceObjectUsages,
+  findResourceUsages,
   type ResourceEventsUsage,
   type ResourceObjectUsage,
+  type ResourceOtherUsage,
 } from './ResourceUsagesFinder';
 
 const styles = {
@@ -49,6 +49,7 @@ export type ResourceUsagesNavigationProps = {|
   onNavigateToEventFromGlobalSearch?: (
     params: NavigateToEventFromGlobalSearchParams
   ) => void,
+  onOpenEventsFunctionsExtension?: (extensionName: string) => void,
 |};
 
 type Props = {|
@@ -111,7 +112,7 @@ const UsageListItem = ({
   icon,
   onOpen,
 }: {|
-  primaryText: string,
+  primaryText: React.Node,
   secondaryText: React.Node,
   icon?: React.Node,
   onOpen: ?() => void,
@@ -193,18 +194,62 @@ const renderEventsUsageSecondaryText = (
   return <Trans>Extension function ({eventsCount})</Trans>;
 };
 
+const getOtherUsageKey = (usage: ResourceOtherUsage): string => {
+  if (usage.kind === 'layer-effect') {
+    return `layer-effect:${usage.sceneName}:${usage.layerName}:${
+      usage.effectName
+    }`;
+  }
+  if (usage.kind === 'extension-source-file') {
+    return `extension-source-file:${usage.extensionName}`;
+  }
+  return usage.kind;
+};
+
+const renderOtherUsagePrimaryText = (usage: ResourceOtherUsage): React.Node => {
+  if (usage.kind === 'layer-effect') return usage.effectName;
+  if (usage.kind === 'platform-specific-assets') {
+    return <Trans>Project icons</Trans>;
+  }
+  if (usage.kind === 'loading-screen') return <Trans>Loading screen</Trans>;
+  return usage.extensionName;
+};
+
+const renderOtherUsageSecondaryText = (
+  usage: ResourceOtherUsage
+): React.Node => {
+  if (usage.kind === 'layer-effect') {
+    const { sceneName, layerName } = usage;
+    if (!layerName) {
+      return <Trans>Effect of the base layer of the scene {sceneName}</Trans>;
+    }
+    return (
+      <Trans>
+        Effect of the layer {layerName} of the scene {sceneName}
+      </Trans>
+    );
+  }
+  if (usage.kind === 'extension-source-file') {
+    return <Trans>Extension JavaScript file</Trans>;
+  }
+  return <Trans>Project properties</Trans>;
+};
+
 export const ResourceUsagesList = ({
   project,
   resources,
   onOpenLayout,
   onOpenCustomObjectEditor,
   onNavigateToEventFromGlobalSearch,
+  onOpenEventsFunctionsExtension,
 }: Props): null | React.Node => {
   if (resources.length !== 1) return null;
 
   const resourceName = resources[0].getName();
-  const objectUsages = findResourceObjectUsages(project, resourceName);
-  const eventsUsages = findResourceEventsUsages(project, resourceName);
+  const { objectUsages, eventsUsages, otherUsages } = findResourceUsages(
+    project,
+    resourceName
+  );
   const eventsCount = eventsUsages.reduce(
     (count, usage) => count + usage.eventPaths.length,
     0
@@ -266,6 +311,26 @@ export const ResourceUsagesList = ({
       });
   };
 
+  const getOpenOtherUsageHandler = (usage: ResourceOtherUsage): ?() => void => {
+    if (usage.kind === 'layer-effect' && onOpenLayout) {
+      const { sceneName } = usage;
+      return () =>
+        onOpenLayout(sceneName, {
+          openEventsEditor: false,
+          openSceneEditor: true,
+          focusWhenOpened: 'scene',
+        });
+    }
+    if (
+      usage.kind === 'extension-source-file' &&
+      onOpenEventsFunctionsExtension
+    ) {
+      const { extensionName } = usage;
+      return () => onOpenEventsFunctionsExtension(extensionName);
+    }
+    return null;
+  };
+
   return (
     <>
       <UsagesAccordion
@@ -308,6 +373,22 @@ export const ResourceUsagesList = ({
           );
         })}
       </UsagesAccordion>
+      {otherUsages.length > 0 && (
+        <UsagesAccordion
+          title={<Trans>Other usages</Trans>}
+          count={otherUsages.length}
+          emptyText={null}
+        >
+          {otherUsages.map(usage => (
+            <UsageListItem
+              key={getOtherUsageKey(usage)}
+              primaryText={renderOtherUsagePrimaryText(usage)}
+              secondaryText={renderOtherUsageSecondaryText(usage)}
+              onOpen={getOpenOtherUsageHandler(usage)}
+            />
+          ))}
+        </UsagesAccordion>
+      )}
     </>
   );
 };

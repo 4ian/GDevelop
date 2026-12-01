@@ -1,24 +1,37 @@
 // @flow
-import {
-  findResourceEventsUsages,
-  findResourceObjectUsages,
-} from './ResourceUsagesFinder';
+import { findResourceUsages } from './ResourceUsagesFinder';
 
 const gd: libGDevelop = global.gd;
+
+const addImageResource = (project: gdProject, name: string) => {
+  const resource = new gd.ImageResource();
+  resource.setName(name);
+  resource.setFile(name);
+  project.getResourcesManager().addResource(resource);
+  resource.delete();
+};
+
+const addAudioResource = (project: gdProject, name: string) => {
+  const resource = new gd.AudioResource();
+  resource.setName(name);
+  resource.setFile(name);
+  project.getResourcesManager().addResource(resource);
+  resource.delete();
+};
 
 const addNewAnimationWithImageToSpriteObject = (
   object: gdObject,
   imageName: string
 ) => {
   const spriteObject = gd.asSpriteConfiguration(object.getConfiguration());
-  const animations = spriteObject.getAnimations();
-
   const animation = new gd.Animation();
   animation.setDirectionsCount(1);
   const sprite = new gd.Sprite();
   sprite.setImageName(imageName);
   animation.getDirection(0).addSprite(sprite);
-  animations.addAnimation(animation);
+  spriteObject.getAnimations().addAnimation(animation);
+  sprite.delete();
+  animation.delete();
 };
 
 const addPlaySoundEvent = (
@@ -44,43 +57,51 @@ const addPlaySoundEvent = (
   return event;
 };
 
-describe('ResourceUsagesFinder', () => {
-  it('returns an empty list when no object uses the resource', () => {
-    const project = gd.ProjectHelper.createNewGDJSProject();
-    const resource = new gd.ImageResource();
-    resource.setName('unused.png');
-    resource.setFile('unused.png');
-    project.getResourcesManager().addResource(resource);
-    resource.delete();
+const declareEffectWithResource = () => {
+  const extension = new gd.PlatformExtension();
+  extension.setExtensionInformation(
+    'ResourceUsagesTestEffects',
+    'Resource usages test effects',
+    '',
+    '',
+    'MIT'
+  );
+  extension
+    .addEffect('EffectWithTexture')
+    .getProperties()
+    .getOrCreate('texture')
+    .setType('resource')
+    .addExtraInfo('image');
+  gd.JsPlatform.get().addNewExtension(extension);
+  extension.delete();
+};
 
+describe('ResourceUsagesFinder', () => {
+  it('finds nothing for an unused resource or an empty name', () => {
+    const project = gd.ProjectHelper.createNewGDJSProject();
+    addImageResource(project, 'unused.png');
     const scene = project.insertNewLayout('MainScene', 0);
     const otherSprite = scene
       .getObjects()
       .insertNewObject(project, 'Sprite', 'OtherObject', 0);
     addNewAnimationWithImageToSpriteObject(otherSprite, 'other.png');
 
-    expect(findResourceObjectUsages(project, 'unused.png')).toEqual([]);
-    expect(findResourceObjectUsages(project, '')).toEqual([]);
+    const emptyUsages = { objectUsages: [], eventsUsages: [], otherUsages: [] };
+    expect(findResourceUsages(project, 'unused.png')).toEqual(emptyUsages);
+    expect(findResourceUsages(project, '')).toEqual(emptyUsages);
 
     project.delete();
   });
 
-  it('finds usages across global objects, scenes, and custom objects (default and named variants)', () => {
+  it('finds objects across global objects, scenes, and custom objects (default and named variants)', () => {
     const project = gd.ProjectHelper.createNewGDJSProject();
+    addImageResource(project, 'hero.png');
 
-    const sharedImage = new gd.ImageResource();
-    sharedImage.setName('hero.png');
-    sharedImage.setFile('hero.png');
-    project.getResourcesManager().addResource(sharedImage);
-    sharedImage.delete();
-
-    // Global object using hero.png
     const globalHero = project
       .getObjects()
       .insertNewObject(project, 'Sprite', 'GlobalHero', 0);
     addNewAnimationWithImageToSpriteObject(globalHero, 'hero.png');
 
-    // Scene 1 with two objects (only one using hero.png)
     const scene1 = project.insertNewLayout('Level1', 0);
     const level1Player = scene1
       .getObjects()
@@ -91,26 +112,16 @@ describe('ResourceUsagesFinder', () => {
       .insertNewObject(project, 'Sprite', 'Enemy', 1);
     addNewAnimationWithImageToSpriteObject(level1Enemy, 'enemy.png');
 
-    // Scene 2 with another object using hero.png
-    const scene2 = project.insertNewLayout('Level2', 1);
-    const level2Avatar = scene2
-      .getObjects()
-      .insertNewObject(project, 'Sprite', 'Avatar', 0);
-    addNewAnimationWithImageToSpriteObject(level2Avatar, 'hero.png');
-
-    // Custom object with default variant and a named variant
     const extension = project.insertNewEventsFunctionsExtension('MyExt', 0);
     extension.setFullName('My Extension');
     const customObject = extension
       .getEventsBasedObjects()
       .insertNew('HeroButton', 0);
     customObject.setFullName('Hero Button');
-
     const defaultChild = customObject
       .getObjects()
       .insertNewObject(project, 'Sprite', 'IconSprite', 0);
     addNewAnimationWithImageToSpriteObject(defaultChild, 'hero.png');
-
     const darkVariant = customObject
       .getVariants()
       .insertNewVariant('DarkTheme', 0);
@@ -119,34 +130,16 @@ describe('ResourceUsagesFinder', () => {
       .insertNewObject(project, 'Sprite', 'DarkIconSprite', 0);
     addNewAnimationWithImageToSpriteObject(variantChild, 'hero.png');
 
-    const usages = findResourceObjectUsages(project, 'hero.png');
+    const { objectUsages } = findResourceUsages(project, 'hero.png');
 
-    expect(
-      usages.map(usage => {
-        if (usage.kind === 'global') {
-          return { kind: usage.kind, objectName: usage.objectName };
-        }
-        if (usage.kind === 'scene') {
-          return {
-            kind: usage.kind,
-            sceneName: usage.sceneName,
-            objectName: usage.objectName,
-          };
-        }
-        return {
-          kind: usage.kind,
-          extensionName: usage.extensionName,
-          extensionFullName: usage.extensionFullName,
-          eventsBasedObjectName: usage.eventsBasedObjectName,
-          eventsBasedObjectFullName: usage.eventsBasedObjectFullName,
-          variantName: usage.variantName,
-          objectName: usage.objectName,
-        };
-      })
-    ).toEqual([
-      { kind: 'global', objectName: 'GlobalHero' },
-      { kind: 'scene', sceneName: 'Level1', objectName: 'Player' },
-      { kind: 'scene', sceneName: 'Level2', objectName: 'Avatar' },
+    expect(objectUsages).toEqual([
+      { kind: 'global', objectName: 'GlobalHero', object: globalHero },
+      {
+        kind: 'scene',
+        sceneName: 'Level1',
+        objectName: 'Player',
+        object: level1Player,
+      },
       {
         kind: 'custom-object',
         extensionName: 'MyExt',
@@ -155,6 +148,7 @@ describe('ResourceUsagesFinder', () => {
         eventsBasedObjectFullName: 'Hero Button',
         variantName: '',
         objectName: 'IconSprite',
+        object: defaultChild,
       },
       {
         kind: 'custom-object',
@@ -164,14 +158,17 @@ describe('ResourceUsagesFinder', () => {
         eventsBasedObjectFullName: 'Hero Button',
         variantName: 'DarkTheme',
         objectName: 'DarkIconSprite',
+        object: variantChild,
       },
     ]);
 
     project.delete();
   });
 
-  it('finds events using a resource in scenes, external events and extension functions', () => {
+  it('groups events by scene, external events and extension function', () => {
     const project = gd.ProjectHelper.createNewGDJSProject();
+    addAudioResource(project, 'jump.ogg');
+    addAudioResource(project, 'other.ogg');
 
     const scene = project.insertNewLayout('Level1', 0);
     addPlaySoundEvent(project, scene.getEvents(), 0, {
@@ -193,21 +190,41 @@ describe('ResourceUsagesFinder', () => {
     });
 
     const externalEvents = project.insertNewExternalEvents('Common', 0);
+    externalEvents.setAssociatedLayout('Level1');
     addPlaySoundEvent(project, externalEvents.getEvents(), 0, {
       soundResourceName: 'jump.ogg',
       volume: '100',
     });
 
     const extension = project.insertNewEventsFunctionsExtension('MyExt', 0);
-    const eventsFunction = extension
+    const freeFunction = extension
       .getEventsFunctions()
       .insertNewEventsFunction('PlayJump', 0);
-    addPlaySoundEvent(project, eventsFunction.getEvents(), 0, {
+    addPlaySoundEvent(project, freeFunction.getEvents(), 0, {
+      soundResourceName: 'jump.ogg',
+      volume: '100',
+    });
+    const behaviorFunction = extension
+      .getEventsBasedBehaviors()
+      .insertNew('Jumper', 0)
+      .getEventsFunctions()
+      .insertNewEventsFunction('DoJump', 0);
+    addPlaySoundEvent(project, behaviorFunction.getEvents(), 0, {
+      soundResourceName: 'jump.ogg',
+      volume: '100',
+    });
+    const objectFunction = extension
+      .getEventsBasedObjects()
+      .insertNew('Button', 0)
+      .getEventsFunctions()
+      .insertNewEventsFunction('OnClick', 0);
+    addPlaySoundEvent(project, objectFunction.getEvents(), 0, {
       soundResourceName: 'jump.ogg',
       volume: '100',
     });
 
-    expect(findResourceEventsUsages(project, 'jump.ogg')).toEqual([
+    const { eventsUsages } = findResourceUsages(project, 'jump.ogg');
+    expect(eventsUsages).toEqual([
       {
         locationType: 'layout',
         name: 'Level1',
@@ -227,9 +244,67 @@ describe('ResourceUsagesFinder', () => {
         objectName: undefined,
         eventPaths: [[0]],
       },
+      {
+        locationType: 'extension',
+        name: 'MyExt',
+        extensionName: 'MyExt',
+        functionName: 'DoJump',
+        behaviorName: 'Jumper',
+        objectName: undefined,
+        eventPaths: [[0]],
+      },
+      {
+        locationType: 'extension',
+        name: 'MyExt',
+        extensionName: 'MyExt',
+        functionName: 'OnClick',
+        behaviorName: undefined,
+        objectName: 'Button',
+        eventPaths: [[0]],
+      },
     ]);
-    expect(findResourceEventsUsages(project, 'unused.ogg')).toEqual([]);
-    expect(findResourceEventsUsages(project, '')).toEqual([]);
+
+    project.delete();
+  });
+
+  it('finds layer effects, project icons, the loading screen and extension source files', () => {
+    declareEffectWithResource();
+    const project = gd.ProjectHelper.createNewGDJSProject();
+    addImageResource(project, 'texture.png');
+    const scriptResource = new gd.JavaScriptResource();
+    scriptResource.setName('script.js');
+    scriptResource.setFile('script.js');
+    project.getResourcesManager().addResource(scriptResource);
+    scriptResource.delete();
+
+    const scene = project.insertNewLayout('Level1', 0);
+    scene.insertNewLayer('Background', 0);
+    const effect = scene
+      .getLayer('Background')
+      .getEffects()
+      .insertNewEffect('Waves', 0);
+    effect.setEffectType('ResourceUsagesTestEffects::EffectWithTexture');
+    effect.setStringParameter('texture', 'texture.png');
+    project
+      .getPlatformSpecificAssets()
+      .set('desktop', 'icon-512', 'texture.png');
+    project.getLoadingScreen().setBackgroundImageResourceName('texture.png');
+    const extension = project.insertNewEventsFunctionsExtension('MyExt', 0);
+    extension.addSourceFile().setResourceName('script.js');
+
+    expect(findResourceUsages(project, 'texture.png').otherUsages).toEqual([
+      { kind: 'platform-specific-assets' },
+      {
+        kind: 'layer-effect',
+        sceneName: 'Level1',
+        layerName: 'Background',
+        effectName: 'Waves',
+      },
+      { kind: 'loading-screen' },
+    ]);
+    expect(findResourceUsages(project, 'script.js').otherUsages).toEqual([
+      { kind: 'extension-source-file', extensionName: 'MyExt' },
+    ]);
 
     project.delete();
   });

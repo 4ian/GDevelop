@@ -63,6 +63,7 @@
 #include <GDCore/IDE/Project/ProjectResourcesAdder.h>
 #include <GDCore/IDE/Project/ProjectResourcesCopier.h>
 #include <GDCore/IDE/Project/ResourcesInUseHelper.h>
+#include <GDCore/IDE/Project/ResourceUsagesFinder.h>
 #include <GDCore/IDE/Project/ResourcesMergingHelper.h>
 #include <GDCore/IDE/Project/ResourcesRenamer.h>
 #include <GDCore/IDE/Project/EventsBasedObjectDependencyFinder.h>
@@ -492,6 +493,7 @@ typedef std::vector<Point> VectorPoint;
 typedef std::vector<Polygon2d> VectorPolygon2d;
 typedef std::vector<gd::Vector2f> VectorVector2f;
 typedef std::vector<EventsSearchResult> VectorEventsSearchResult;
+typedef std::vector<gd::ResourceUsage> VectorResourceUsage;
 typedef std::vector<gd::DependencyMetadata> VectorDependencyMetadata;
 typedef std::vector<gd::SourceFileMetadata> VectorSourceFileMetadata;
 typedef std::vector<gd::EventsFunction> VectorEventsFunction;
@@ -629,6 +631,7 @@ typedef std::vector<gd::PropertyDescriptorChoice> VectorPropertyDescriptorChoice
 #define STATIC_ConvertPropertyTypeToValueType ConvertPropertyTypeToValueType
 #define STATIC_Get Get
 #define STATIC_GetAllUseless GetAllUseless
+#define STATIC_FindResourceUsages FindResourceUsages
 #define STATIC_RemoveAllUseless RemoveAllUseless
 #define STATIC_MakeNewObjectsContainersListForProjectAndLayout \
   MakeNewObjectsContainersListForProjectAndLayout

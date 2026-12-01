@@ -199,6 +199,7 @@ const ResourcePropertiesEditor: React.ComponentType<{
       onOpenLayout,
       onOpenCustomObjectEditor,
       onNavigateToEventFromGlobalSearch,
+      onOpenEventsFunctionsExtension,
     },
     ref
   ) => {
@@ -432,6 +433,7 @@ const ResourcePropertiesEditor: React.ComponentType<{
               onNavigateToEventFromGlobalSearch={
                 onNavigateToEventFromGlobalSearch
               }
+              onOpenEventsFunctionsExtension={onOpenEventsFunctionsExtension}
             />
           </ColumnStackLayout>
         </ScrollView>

@@ -297,4 +297,128 @@ describe('ResourceUsagesList', () => {
 
     project.delete();
   });
+
+  it('shows the other usages and navigates to them', () => {
+    const extension = new gd.PlatformExtension();
+    extension.setExtensionInformation(
+      'ResourceUsagesListTestEffects',
+      'Resource usages list test effects',
+      '',
+      '',
+      'MIT'
+    );
+    extension
+      .addEffect('EffectWithTexture')
+      .getProperties()
+      .getOrCreate('texture')
+      .setType('resource')
+      .addExtraInfo('image');
+    gd.JsPlatform.get().addNewExtension(extension);
+    extension.delete();
+
+    const project = gd.ProjectHelper.createNewGDJSProject();
+    const resource = new gd.ImageResource();
+    resource.setName('texture.png');
+    resource.setFile('texture.png');
+    project.getResourcesManager().addResource(resource);
+    resource.delete();
+    const projectResource = project
+      .getResourcesManager()
+      .getResource('texture.png');
+    const scene = project.insertNewLayout('Level1', 0);
+    const effect = scene
+      .getLayer('')
+      .getEffects()
+      .insertNewEffect('Waves', 0);
+    effect.setEffectType('ResourceUsagesListTestEffects::EffectWithTexture');
+    effect.setStringParameter('texture', 'texture.png');
+    project.getLoadingScreen().setBackgroundImageResourceName('texture.png');
+
+    const onOpenLayout: JestMockFn<any, any> = jest.fn();
+    if (!container) throw new Error('Missing test container.');
+    const rootContainer = container;
+
+    act(() => {
+      root.render(
+        <I18nProvider language="en" catalogs={{ en: { messages: {} } }}>
+          <ResourceUsagesList
+            project={project}
+            resources={[projectResource]}
+            onOpenLayout={onOpenLayout}
+          />
+        </I18nProvider>
+      );
+    });
+
+    const otherUsagesSummaryButton = Array.from(
+      rootContainer.querySelectorAll('[role="button"][aria-expanded]')
+    ).find(button => button.textContent.includes('Other usages'));
+    if (!otherUsagesSummaryButton)
+      throw new Error('Missing other usages accordion.');
+    expect(otherUsagesSummaryButton.textContent).toContain('2');
+
+    act(() => {
+      otherUsagesSummaryButton.dispatchEvent(
+        new MouseEvent('click', { bubbles: true })
+      );
+    });
+    expect(rootContainer.textContent).toContain(
+      'Effect of the base layer of the scene Level1'
+    );
+    expect(rootContainer.textContent).toContain('Loading screen');
+    // Only the layer effect is linked to an editor, not the loading screen.
+    const linkButtons = rootContainer.querySelectorAll(
+      '[aria-label="open link"]'
+    );
+    expect(linkButtons.length).toBe(1);
+    const layerEffectItem = Array.from(
+      rootContainer.querySelectorAll('.MuiListItem-container')
+    ).find(item => item.textContent.includes('Waves'));
+    if (!layerEffectItem) throw new Error('Missing layer effect item.');
+
+    const layerEffectLinkButton = layerEffectItem.querySelector(
+      '[aria-label="open link"]'
+    );
+    if (!layerEffectLinkButton) throw new Error('Missing layer effect link.');
+    act(() => {
+      layerEffectLinkButton.dispatchEvent(
+        new MouseEvent('click', { bubbles: true })
+      );
+    });
+    expect(onOpenLayout).toHaveBeenCalledWith('Level1', {
+      openEventsEditor: false,
+      openSceneEditor: true,
+      focusWhenOpened: 'scene',
+    });
+
+    project.delete();
+  });
+
+  it('does not show other usages when there are none', () => {
+    const project = gd.ProjectHelper.createNewGDJSProject();
+    const resource = new gd.ImageResource();
+    resource.setName('unused.png');
+    resource.setFile('unused.png');
+    project.getResourcesManager().addResource(resource);
+    resource.delete();
+    const projectResource = project
+      .getResourcesManager()
+      .getResource('unused.png');
+
+    if (!container) throw new Error('Missing test container.');
+    const rootContainer = container;
+    act(() => {
+      root.render(
+        <I18nProvider language="en" catalogs={{ en: { messages: {} } }}>
+          <ResourceUsagesList project={project} resources={[projectResource]} />
+        </I18nProvider>
+      );
+    });
+
+    expect(rootContainer.textContent).toContain('Objects using this resource');
+    expect(rootContainer.textContent).toContain('Events using this resource');
+    expect(rootContainer.textContent).not.toContain('Other usages');
+
+    project.delete();
+  });
 });

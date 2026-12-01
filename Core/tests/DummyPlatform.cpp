@@ -458,6 +458,17 @@ void SetupProjectWithDummyPlatform(gd::Project& project,
       .SetFunctionName("doSomethingWithResources");
 
   extension
+      ->AddAction("DoSomethingWithJsonResource",
+                  "Do something with a JSON resource",
+                  "This does something with a JSON resource",
+                  "Do something with a JSON resource please",
+                  "",
+                  "",
+                  "")
+      .AddParameter("jsonResource", "Parameter 1 (a JSON resource)")
+      .SetFunctionName("doSomethingWithJsonResource");
+
+  extension
       ->AddAction("DoSomethingWithAnyVariable",
                   "Do something with variables",
                   "This does something with variables",

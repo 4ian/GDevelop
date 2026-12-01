@@ -35,6 +35,9 @@ export const UsedImageResource = (): React.Node => (
           onNavigateToEventFromGlobalSearch={action(
             'onNavigateToEventFromGlobalSearch'
           )}
+          onOpenEventsFunctionsExtension={action(
+            'onOpenEventsFunctionsExtension'
+          )}
         />
       </FixedHeightFlexContainer>
     )}
@@ -61,6 +64,9 @@ export const UnusedImageResource = (): React.Node => (
           onNavigateToEventFromGlobalSearch={action(
             'onNavigateToEventFromGlobalSearch'
           )}
+          onOpenEventsFunctionsExtension={action(
+            'onOpenEventsFunctionsExtension'
+          )}
         />
       </FixedHeightFlexContainer>
     )}
@@ -82,6 +88,9 @@ export const Empty = (): React.Node => (
           onOpenCustomObjectEditor={action('onOpenCustomObjectEditor')}
           onNavigateToEventFromGlobalSearch={action(
             'onNavigateToEventFromGlobalSearch'
+          )}
+          onOpenEventsFunctionsExtension={action(
+            'onOpenEventsFunctionsExtension'
           )}
         />
       </FixedHeightFlexContainer>

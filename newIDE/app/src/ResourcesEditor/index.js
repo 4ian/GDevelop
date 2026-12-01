@@ -360,6 +360,9 @@ export default class ResourcesEditor extends React.Component<Props, State> {
                 onNavigateToEventFromGlobalSearch={
                   this.props.onNavigateToEventFromGlobalSearch
                 }
+                onOpenEventsFunctionsExtension={
+                  this.props.onOpenEventsFunctionsExtension
+                }
               />
             )}
           </I18n>

@@ -129,7 +129,6 @@ void ArbitraryResourceWorker::ExposeEmbeddeds(gd::String& resourceName) {
             child.second->GetValue().GetString();
 
         if (resourcesManager->HasResource(targetResourceName)) {
-          std::cout << targetResourceName << std::endl;
           gd::Resource& targetResource =
               resourcesManager->GetResource(targetResourceName);
 

@@ -3838,6 +3838,149 @@ describe('libGD.js', function () {
     });
   });
 
+  describe('gd.ResourceUsagesFinder', function () {
+    const addImageResource = (project, name) => {
+      const resource = new gd.ImageResource();
+      resource.setName(name);
+      resource.setFile(name + '.png');
+      project.getResourcesManager().addResource(resource);
+      resource.delete();
+    };
+
+    const addPlaySoundEvent = (project, eventsList, position, soundName) => {
+      const event = eventsList.insertNewEvent(
+        project,
+        'BuiltinCommonInstructions::Standard',
+        position
+      );
+      const action = new gd.Instruction();
+      action.setType('PlaySound');
+      action.setParametersCount(5);
+      action.setParameter(1, soundName);
+      gd.asStandardEvent(event).getActions().insert(action, 0);
+      action.delete();
+      return event;
+    };
+
+    const findResourceUsages = (project, resourceName) => {
+      const usages = gd.ResourceUsagesFinder.findResourceUsages(
+        project,
+        resourceName
+      );
+      const result = mapFor(0, usages.size(), (i) => {
+        const usage = usages.at(i);
+        const eventPath = usage.getEventPath();
+        return {
+          kind: usage.getKind(),
+          sceneName: usage.getSceneName(),
+          externalEventsName: usage.getExternalEventsName(),
+          extensionName: usage.getExtensionName(),
+          eventsBasedBehaviorName: usage.getEventsBasedBehaviorName(),
+          eventsBasedObjectName: usage.getEventsBasedObjectName(),
+          variantName: usage.getVariantName(),
+          functionName: usage.getFunctionName(),
+          objectName: usage.getObjectName(),
+          layerName: usage.getLayerName(),
+          effectName: usage.getEffectName(),
+          eventPath: mapFor(0, eventPath.size(), (j) => eventPath.at(j)),
+        };
+      });
+      // The returned vector is owned by GDevelop.js: it must not be deleted.
+      return result;
+    };
+
+    const emptyUsage = {
+      sceneName: '',
+      externalEventsName: '',
+      extensionName: '',
+      eventsBasedBehaviorName: '',
+      eventsBasedObjectName: '',
+      variantName: '',
+      functionName: '',
+      objectName: '',
+      layerName: '',
+      effectName: '',
+      eventPath: [],
+    };
+
+    it('finds the objects, events and project settings using a resource', function () {
+      const project = gd.ProjectHelper.createNewGDJSProject();
+      addImageResource(project, 'Image1');
+      addImageResource(project, 'Unused');
+      const audioResource = new gd.AudioResource();
+      audioResource.setName('Sound1');
+      audioResource.setFile('Sound1.mp3');
+      project.getResourcesManager().addResource(audioResource);
+      audioResource.delete();
+
+      const layout = project.insertNewLayout('Scene', 0);
+      const object = layout
+        .getObjects()
+        .insertNewObject(project, 'Sprite', 'MyObject', 0);
+      const sprite = new gd.Sprite();
+      sprite.setImageName('Image1');
+      const animation = new gd.Animation();
+      animation.setDirectionsCount(1);
+      animation.getDirection(0).addSprite(sprite);
+      gd.asSpriteConfiguration(object.getConfiguration())
+        .getAnimations()
+        .addAnimation(animation);
+      animation.delete();
+      sprite.delete();
+      project.getLoadingScreen().setBackgroundImageResourceName('Image1');
+
+      addPlaySoundEvent(project, layout.getEvents(), 0, 'Unused');
+      const parentEvent = addPlaySoundEvent(
+        project,
+        layout.getEvents(),
+        1,
+        'Sound1'
+      );
+      addPlaySoundEvent(project, parentEvent.getSubEvents(), 0, 'Sound1');
+      const extension = project.insertNewEventsFunctionsExtension('MyExt', 0);
+      const eventsBasedBehavior = extension
+        .getEventsBasedBehaviors()
+        .insertNew('MyBehavior', 0);
+      const behaviorFunction = eventsBasedBehavior
+        .getEventsFunctions()
+        .insertNewEventsFunction('MyFunction', 0);
+      addPlaySoundEvent(project, behaviorFunction.getEvents(), 0, 'Sound1');
+
+      expect(findResourceUsages(project, 'Image1')).toEqual([
+        {
+          ...emptyUsage,
+          kind: 'object',
+          sceneName: 'Scene',
+          objectName: 'MyObject',
+        },
+        { ...emptyUsage, kind: 'loading-screen' },
+      ]);
+      expect(findResourceUsages(project, 'Sound1')).toEqual([
+        { ...emptyUsage, kind: 'events', sceneName: 'Scene', eventPath: [1] },
+        {
+          ...emptyUsage,
+          kind: 'events',
+          sceneName: 'Scene',
+          eventPath: [1, 0],
+        },
+        {
+          ...emptyUsage,
+          kind: 'events',
+          extensionName: 'MyExt',
+          eventsBasedBehaviorName: 'MyBehavior',
+          functionName: 'MyFunction',
+          eventPath: [0],
+        },
+      ]);
+      expect(findResourceUsages(project, 'Unused')).toEqual([]);
+      expect(
+        gd.ProjectResourcesAdder.getAllUseless(project, 'image').toJSArray()
+      ).toEqual(['Unused']);
+
+      project.delete();
+    });
+  });
+
   describe('gd.ResourcesMergingHelper (and gd.AbstractFileSystemJS)', function () {
     it('should export files of the project', function () {
       // Create a project with a mix of resources

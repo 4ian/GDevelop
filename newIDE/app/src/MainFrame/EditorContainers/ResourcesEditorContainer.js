@@ -134,6 +134,9 @@ export class ResourcesEditorContainer extends React.Component<RenderEditorContai
         onNavigateToEventFromGlobalSearch={
           this.props.onNavigateToEventFromGlobalSearch
         }
+        onOpenEventsFunctionsExtension={
+          this.props.onOpenEventsFunctionsExtension
+        }
       />
     );
   }

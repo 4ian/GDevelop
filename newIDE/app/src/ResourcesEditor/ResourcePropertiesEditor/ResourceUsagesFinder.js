@@ -1,6 +1,6 @@
 // @flow
 import { mapFor } from '../../Utils/MapFor';
-import { buildEventPtrToPathMap, type EventPath } from '../../Utils/EventPath';
+import type { EventPath } from '../../Utils/EventPath';
 import type { LocationType } from '../../Utils/Search';
 const gd: libGDevelop = global.gd;
 
@@ -27,8 +27,7 @@ export type ResourceObjectUsage =
       object: gdObject,
     |};
 
-/** The events of a scene, external events or extension function using a resource. */
-export type ResourceEventsUsage = {|
+type ResourceEventsLocation = {|
   locationType: LocationType,
   /** The scene, external events or extension name. */
   name: string,
@@ -36,238 +35,171 @@ export type ResourceEventsUsage = {|
   functionName?: string,
   behaviorName?: string,
   objectName?: string,
+|};
+
+/** The events of a scene, external events or extension function using a resource. */
+export type ResourceEventsUsage = {|
+  ...ResourceEventsLocation,
   eventPaths: Array<EventPath>,
 |};
 
-const getObjectNamesUsingResourceInContainer = (
-  resourcesManager: gdResourcesContainer,
-  objectsContainer: gdObjectsContainer,
-  resourceName: string
-): Array<string> => {
-  const objectsCollector = new gd.ObjectsUsingResourceCollector(
-    resourcesManager,
-    resourceName
-  );
-  try {
-    objectsCollector.launch(objectsContainer);
-    return objectsCollector.getObjectNames().toJSArray();
-  } finally {
-    objectsCollector.delete();
-  }
-};
+export type ResourceOtherUsage =
+  | {|
+      kind: 'layer-effect',
+      sceneName: string,
+      layerName: string,
+      effectName: string,
+    |}
+  | {| kind: 'platform-specific-assets' |}
+  | {| kind: 'loading-screen' |}
+  | {| kind: 'extension-source-file', extensionName: string |};
 
-export const findResourceObjectUsages = (
+export type ResourceUsages = {|
+  objectUsages: Array<ResourceObjectUsage>,
+  eventsUsages: Array<ResourceEventsUsage>,
+  otherUsages: Array<ResourceOtherUsage>,
+|};
+
+const getObjectUsage = (
   project: gdProject,
-  resourceName: string
-): Array<ResourceObjectUsage> => {
-  if (!resourceName) return [];
-
-  const resourcesManager = project.getResourcesManager();
-  const usages: Array<ResourceObjectUsage> = [];
-  const addUsagesInContainer = (
-    objectsContainer: gdObjectsContainer,
-    makeUsage: (objectName: string, object: gdObject) => ResourceObjectUsage
-  ) => {
-    getObjectNamesUsingResourceInContainer(
-      resourcesManager,
-      objectsContainer,
-      resourceName
-    ).forEach(objectName => {
-      usages.push(
-        makeUsage(objectName, objectsContainer.getObject(objectName))
-      );
-    });
-  };
-
-  addUsagesInContainer(project.getObjects(), (objectName, object) => ({
-    kind: 'global',
-    objectName,
-    object,
-  }));
-
-  mapFor(0, project.getLayoutsCount(), i => {
-    const layout = project.getLayoutAt(i);
-    const sceneName = layout.getName();
-    addUsagesInContainer(layout.getObjects(), (objectName, object) => ({
+  usage: gdResourceUsage
+): ?ResourceObjectUsage => {
+  const objectName = usage.getObjectName();
+  const sceneName = usage.getSceneName();
+  const extensionName = usage.getExtensionName();
+  if (extensionName) {
+    if (!project.hasEventsFunctionsExtensionNamed(extensionName)) return null;
+    const extension = project.getEventsFunctionsExtension(extensionName);
+    const eventsBasedObjectName = usage.getEventsBasedObjectName();
+    const eventsBasedObjects = extension.getEventsBasedObjects();
+    if (!eventsBasedObjects.has(eventsBasedObjectName)) return null;
+    const eventsBasedObject = eventsBasedObjects.get(eventsBasedObjectName);
+    const variantName = usage.getVariantName();
+    const variants = eventsBasedObject.getVariants();
+    // The default variant objects are stored in the events-based object.
+    const objects = variantName
+      ? variants.hasVariantNamed(variantName)
+        ? variants.getVariant(variantName).getObjects()
+        : null
+      : eventsBasedObject.getObjects();
+    if (!objects || !objects.hasObjectNamed(objectName)) return null;
+    return {
+      kind: 'custom-object',
+      extensionName,
+      extensionFullName: extension.getFullName() || extensionName,
+      eventsBasedObjectName,
+      eventsBasedObjectFullName:
+        eventsBasedObject.getFullName() || eventsBasedObjectName,
+      variantName,
+      objectName,
+      object: objects.getObject(objectName),
+    };
+  }
+  if (sceneName) {
+    if (!project.hasLayoutNamed(sceneName)) return null;
+    const objects = project.getLayout(sceneName).getObjects();
+    if (!objects.hasObjectNamed(objectName)) return null;
+    return {
       kind: 'scene',
       sceneName,
       objectName,
-      object,
-    }));
-  });
-
-  mapFor(0, project.getEventsFunctionsExtensionsCount(), i => {
-    const extension = project.getEventsFunctionsExtensionAt(i);
-    const extensionName = extension.getName();
-    const extensionFullName = extension.getFullName() || extensionName;
-    const eventsBasedObjects = extension.getEventsBasedObjects();
-
-    mapFor(0, eventsBasedObjects.getCount(), j => {
-      const eventsBasedObject = eventsBasedObjects.getAt(j);
-      const eventsBasedObjectName = eventsBasedObject.getName();
-      const eventsBasedObjectFullName =
-        eventsBasedObject.getFullName() || eventsBasedObjectName;
-      const addVariantUsages = (
-        objectsContainer: gdObjectsContainer,
-        variantName: string
-      ) =>
-        addUsagesInContainer(objectsContainer, (objectName, object) => ({
-          kind: 'custom-object',
-          extensionName,
-          extensionFullName,
-          eventsBasedObjectName,
-          eventsBasedObjectFullName,
-          variantName,
-          objectName,
-          object,
-        }));
-
-      // The default variant objects are stored in the events-based object.
-      addVariantUsages(eventsBasedObject.getObjects(), '');
-      const variants = eventsBasedObject.getVariants();
-      mapFor(0, variants.getVariantsCount(), k => {
-        const variant = variants.getVariantAt(k);
-        addVariantUsages(variant.getObjects(), variant.getName());
-      });
-    });
-  });
-
-  return usages;
+      object: objects.getObject(objectName),
+    };
+  }
+  const objects = project.getObjects();
+  if (!objects.hasObjectNamed(objectName)) return null;
+  return { kind: 'global', objectName, object: objects.getObject(objectName) };
 };
 
-const isInstructionUsingResource = (
-  instruction: gdInstruction,
-  isCondition: boolean,
-  resourceName: string
-): boolean => {
-  // Compare the values first to only fetch the metadata of the few
-  // instructions having a parameter equal to the resource name.
-  const matchingParameterIndices = mapFor(
-    0,
-    instruction.getParametersCount(),
-    index => index
-  ).filter(
-    index => instruction.getParameter(index).getPlainString() === resourceName
-  );
-  if (matchingParameterIndices.length === 0) return false;
-
-  const platform = gd.JsPlatform.get();
-  const metadata = isCondition
-    ? gd.MetadataProvider.getConditionMetadata(platform, instruction.getType())
-    : gd.MetadataProvider.getActionMetadata(platform, instruction.getType());
-  return matchingParameterIndices.some(
-    index =>
-      index < metadata.getParametersCount() &&
-      metadata
-        .getParameter(index)
-        .getValueTypeMetadata()
-        .isResource()
-  );
-};
-
-const getEventsLocation = (
-  projectScopedContainers: gdProjectScopedContainers
-): {|
-  locationType: LocationType,
-  name: string,
-  extensionName?: string,
-  functionName?: string,
-  behaviorName?: string,
-  objectName?: string,
-|} => {
-  const extensionName = projectScopedContainers.getScopeExtensionName();
+const getEventsLocation = (usage: gdResourceUsage): ResourceEventsLocation => {
+  const extensionName = usage.getExtensionName();
   if (extensionName) {
     return {
       locationType: 'extension',
       name: extensionName,
       extensionName,
-      functionName: projectScopedContainers.getScopeFunctionName(),
-      behaviorName: projectScopedContainers.getScopeBehaviorName() || undefined,
-      objectName: projectScopedContainers.getScopeObjectName() || undefined,
+      functionName: usage.getFunctionName(),
+      behaviorName: usage.getEventsBasedBehaviorName() || undefined,
+      objectName: usage.getEventsBasedObjectName() || undefined,
     };
   }
-  const externalEventsName = projectScopedContainers.getScopeExternalEventsName();
+  const externalEventsName = usage.getExternalEventsName();
   if (externalEventsName) {
     return { locationType: 'external-events', name: externalEventsName };
   }
-  return {
-    locationType: 'layout',
-    name: projectScopedContainers.getScopeSceneName(),
-  };
+  return { locationType: 'layout', name: usage.getSceneName() };
 };
 
-export const findResourceEventsUsages = (
+const getOtherUsage = (usage: gdResourceUsage): ?ResourceOtherUsage => {
+  const kind = usage.getKind();
+  if (kind === 'layer-effect') {
+    return {
+      kind,
+      sceneName: usage.getSceneName(),
+      layerName: usage.getLayerName(),
+      effectName: usage.getEffectName(),
+    };
+  }
+  if (kind === 'platform-specific-assets') return { kind };
+  if (kind === 'loading-screen') return { kind };
+  if (kind === 'extension-source-file') {
+    return { kind, extensionName: usage.getExtensionName() };
+  }
+  return null;
+};
+
+/**
+ * Find where a resource is used, in the same places as the ones checked to
+ * remove unused resources.
+ */
+export const findResourceUsages = (
   project: gdProject,
   resourceName: string
-): Array<ResourceEventsUsage> => {
-  if (!resourceName) return [];
+): ResourceUsages => {
+  const objectUsages: Array<ResourceObjectUsage> = [];
+  const eventsUsagesByLocation = new Map<string, ResourceEventsUsage>();
+  const otherUsages: Array<ResourceOtherUsage> = [];
 
-  const usagesByLocation = new Map<string, ResourceEventsUsage>();
-  let eventPtrToPathMap = new Map<number, EventPath>();
-  let currentEventPath: ?EventPath = null;
-
-  const worker = new gd.ReadOnlyArbitraryEventsWorkerWithContextJS();
-  // $FlowFixMe[incompatible-type] - overriding C++ method:
-  // $FlowFixMe[cannot-write]
-  worker.doOnLaunch = (events: gdEventsList) => {
-    eventPtrToPathMap = buildEventPtrToPathMap(events);
-  };
-  // $FlowFixMe[incompatible-type] - overriding C++ method:
-  // $FlowFixMe[cannot-write]
-  worker.doVisitEvent = (event: gdBaseEvent) => {
-    // $FlowFixMe[incompatible-type] - ptr is a number identifying the C++ object
-    currentEventPath = eventPtrToPathMap.get(event.ptr);
-  };
-  // $FlowFixMe[incompatible-type] - overriding C++ method:
-  // $FlowFixMe[cannot-write]
-  worker.doVisitInstruction = (
-    instruction: gdInstruction,
-    isCondition: boolean,
-    projectScopedContainers: gdProjectScopedContainers
-  ) => {
-    const eventPath = currentEventPath;
-    if (
-      !eventPath ||
-      !isInstructionUsingResource(instruction, isCondition, resourceName)
-    ) {
-      return;
+  // The returned vector is owned by GDevelop.js: it must not be deleted.
+  const usages = gd.ResourceUsagesFinder.findResourceUsages(
+    project,
+    resourceName
+  );
+  mapFor(0, usages.size(), index => {
+    const usage = usages.at(index);
+    const kind = usage.getKind();
+    if (kind === 'object') {
+      const objectUsage = getObjectUsage(project, usage);
+      if (objectUsage) objectUsages.push(objectUsage);
+    } else if (kind === 'events') {
+      const location = getEventsLocation(usage);
+      const cppEventPath = usage.getEventPath();
+      const eventPath = mapFor(0, cppEventPath.size(), i => cppEventPath.at(i));
+      const locationKey = [
+        location.locationType,
+        location.name,
+        location.functionName,
+        location.behaviorName,
+        location.objectName,
+      ].join('/');
+      const eventsUsage = eventsUsagesByLocation.get(locationKey);
+      if (eventsUsage) {
+        eventsUsage.eventPaths.push(eventPath);
+      } else {
+        eventsUsagesByLocation.set(locationKey, {
+          ...location,
+          eventPaths: [eventPath],
+        });
+      }
+    } else {
+      const otherUsage = getOtherUsage(usage);
+      if (otherUsage) otherUsages.push(otherUsage);
     }
+  });
 
-    const location = getEventsLocation(projectScopedContainers);
-    const locationKey = [
-      location.locationType,
-      location.name,
-      location.functionName,
-      location.behaviorName,
-      location.objectName,
-    ].join('/');
-    const usage = usagesByLocation.get(locationKey);
-    if (!usage) {
-      usagesByLocation.set(locationKey, {
-        ...location,
-        eventPaths: [eventPath],
-      });
-    } else if (!usage.eventPaths.includes(eventPath)) {
-      // Several instructions of the same event can use the resource.
-      usage.eventPaths.push(eventPath);
-    }
+  return {
+    objectUsages,
+    eventsUsages: Array.from(eventsUsagesByLocation.values()),
+    otherUsages,
   };
-
-  try {
-    gd.ProjectBrowserHelper.exposeProjectEventsWithoutExtensions(
-      project,
-      worker
-    );
-    mapFor(0, project.getEventsFunctionsExtensionsCount(), i => {
-      gd.ProjectBrowserHelper.exposeEventsFunctionsExtensionEvents(
-        project,
-        project.getEventsFunctionsExtensionAt(i),
-        worker
-      );
-    });
-  } finally {
-    worker.delete();
-  }
-
-  return Array.from(usagesByLocation.values());
 };

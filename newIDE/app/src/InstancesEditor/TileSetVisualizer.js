@@ -943,6 +943,8 @@ const TileSetVisualizer = ({
             );
             onSelectTileMapTile(newSelection);
             previousToolRef.current = null;
+          } else if (message.command === 'setTool') {
+            onSelectTileMapTile({ kind: message.payload.tool || null });
           }
         },
       });

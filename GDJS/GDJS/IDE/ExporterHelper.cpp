@@ -1160,6 +1160,9 @@ bool ExporterHelper::ExportElectronFiles(const gd::Project &project,
             .FindAndReplace(
                 "600 /*GDJS_WINDOW_HEIGHT*/",
                 gd::String::From<int>(project.GetGameResolutionHeight()))
+            .FindAndReplace(
+                "false /*GDJS_WINDOW_FULLSCREEN*/",
+                project.GetStartDesktopAppInFullscreen() ? "true" : "false")
             .FindAndReplace("'GDJS_GAME_NAME'", jsonName);
 
     if (!fs.WriteToFile(exportDir + "/main.js", str)) {

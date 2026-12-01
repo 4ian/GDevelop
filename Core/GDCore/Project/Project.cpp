@@ -54,6 +54,7 @@ Project::Project()
       windowWidth(800), windowHeight(600), maxFPS(60), minFPS(20),
       verticalSync(false), scaleMode("linear"), pixelsRounding(false),
       adaptGameResolutionAtRuntime(true), sizeOnStartupMode("adaptWidth"),
+      startDesktopAppInFullscreen(false),
       antialiasingMode("MSAA"), isAntialisingEnabledOnMobile(false),
       projectUuid(""), useDeprecatedZeroAsDefaultZOrder(false),
       useDeprecatedZeroAsDefaultStringVariable(false),
@@ -740,6 +741,8 @@ void Project::UnserializeFrom(const SerializerElement& element) {
   SetAdaptGameResolutionAtRuntime(
       propElement.GetBoolAttribute("adaptGameResolutionAtRuntime", false));
   SetSizeOnStartupMode(propElement.GetStringAttribute("sizeOnStartupMode", ""));
+  SetStartDesktopAppInFullscreen(
+      propElement.GetBoolAttribute("startDesktopAppInFullscreen", false));
   SetAntialiasingMode(
       propElement.GetStringAttribute("antialiasingMode", "MSAA"));
   SetAntialisingEnabledOnMobile(
@@ -1151,6 +1154,8 @@ void Project::SerializeTo(SerializerElement& element) const {
   propElement.SetAttribute("adaptGameResolutionAtRuntime",
                            adaptGameResolutionAtRuntime);
   propElement.SetAttribute("sizeOnStartupMode", sizeOnStartupMode);
+  if (startDesktopAppInFullscreen)
+    propElement.SetAttribute("startDesktopAppInFullscreen", true);
   propElement.SetAttribute("antialiasingMode", antialiasingMode);
   propElement.SetAttribute("antialisingEnabledOnMobile",
                            isAntialisingEnabledOnMobile);
@@ -1353,6 +1358,7 @@ void Project::Init(const gd::Project& game) {
   pixelsRounding = game.pixelsRounding;
   adaptGameResolutionAtRuntime = game.adaptGameResolutionAtRuntime;
   sizeOnStartupMode = game.sizeOnStartupMode;
+  startDesktopAppInFullscreen = game.startDesktopAppInFullscreen;
   antialiasingMode = game.antialiasingMode;
   isAntialisingEnabledOnMobile = game.isAntialisingEnabledOnMobile;
   projectUuid = game.projectUuid;

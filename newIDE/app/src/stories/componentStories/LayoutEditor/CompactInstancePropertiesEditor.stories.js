@@ -43,6 +43,7 @@ export const InstanceSprite2d = (): React.Node => (
             tileMapTileSelection={null}
             onSelectTileMapTile={() => {}}
             resourceManagementProps={fakeResourceManagementProps}
+            previewDebuggerServer={null}
           />
         </SerializedObjectDisplay>
       )}
@@ -74,6 +75,7 @@ export const InstanceCube3d = (): React.Node => (
             tileMapTileSelection={null}
             onSelectTileMapTile={() => {}}
             resourceManagementProps={fakeResourceManagementProps}
+            previewDebuggerServer={null}
           />
         </SerializedObjectDisplay>
       )}
@@ -105,6 +107,7 @@ export const InstanceTextInput = (): React.Node => (
             tileMapTileSelection={null}
             onSelectTileMapTile={() => {}}
             resourceManagementProps={fakeResourceManagementProps}
+            previewDebuggerServer={null}
           />
         </SerializedObjectDisplay>
       )}

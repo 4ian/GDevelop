@@ -21,6 +21,7 @@ import { ProjectScopedContainersAccessor } from '../InstructionOrExpression/Even
 import { type TileMapTileSelection } from '../InstancesEditor/TileSetVisualizer';
 import { type EditorViewPosition2D } from '../InstancesEditor';
 import { type ObjectGroupEditorTab } from '../ObjectGroupEditor/EditedObjectGroupEditorDialog';
+import { type PreviewDebuggerServer } from '../ExportAndShare/PreviewLauncher.flow';
 
 export type LastSelectionType = 'instance' | 'object' | 'layer' | 'objectGroup';
 
@@ -181,6 +182,7 @@ export type SceneEditorsDisplayProps = {|
     eventsBasedObject: gdEventsBasedObject,
     options?: {| editedObject?: ?gdObject, hasResourceChanged?: boolean |}
   ) => void,
+  previewDebuggerServer: ?PreviewDebuggerServer,
 |};
 
 export type SceneEditorsDisplayInterface = {|

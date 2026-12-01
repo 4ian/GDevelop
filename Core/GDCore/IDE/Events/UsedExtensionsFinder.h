@@ -42,6 +42,14 @@ public:
   }
 
   /**
+   * The include files used at runtime by the project (or part of it) for the
+   * in-game editor only.
+   */
+  const std::set<gd::String> &GetUsedInGameEditorIncludeFiles() const {
+    return usedInGameEditorIncludeFiles;
+  }
+
+  /**
    * The additional files required at runtime by the project (or part of it).
    */
   const std::set<gd::String> &GetUsedRequiredFiles() const {
@@ -66,6 +74,7 @@ public:
   void AddUsedExtension(const gd::PlatformExtension& extension);
   void AddUsedBuiltinExtension(const gd::Project& project, const gd::String& extensionName);
   void AddUsedIncludeFiles(const gd::String& includeFile) { usedIncludeFiles.insert(includeFile); }
+  void AddUsedInGameEditorIncludeFiles(const gd::String& includeFile) { usedInGameEditorIncludeFiles.insert(includeFile); }
   void AddUsedRequiredFiles(const gd::String& requiredFile) { usedRequiredFiles.insert(requiredFile); }
   void AddUsedInGameEditorResource(const gd::InGameEditorResourceMetadata& inGameEditorResource) {
     usedInGameEditorResources.push_back(inGameEditorResource);
@@ -80,6 +89,7 @@ private:
   std::set<gd::String> usedIncludeFiles;
   std::set<gd::String> usedRequiredFiles;
   std::vector<gd::SourceFileMetadata> usedSourceFiles;
+  std::set<gd::String> usedInGameEditorIncludeFiles;
   std::vector<gd::InGameEditorResourceMetadata> usedInGameEditorResources;
   bool has3DObjects = false;
 };

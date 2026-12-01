@@ -1777,6 +1777,7 @@ namespace gdjs {
     private _extensionToolbars = new Map<string, ExtensionToolbar>();
     private _extensionToolbarsContainer: HTMLElement | null = null;
     private _isEditing2DCustomObject = false;
+    private _isSelectionHidden = false;
 
     constructor(
       game: RuntimeGame,
@@ -3314,6 +3315,9 @@ namespace gdjs {
     }
 
     private _createBoundingBoxIfNeeded(object: RuntimeObject): void {
+      if (this._isSelectionHidden) {
+        return;
+      }
       {
         const objectBoxHelper = this._selectionBoxes.get(object);
         if (objectBoxHelper) {
@@ -3331,6 +3335,18 @@ namespace gdjs {
           : new ObjectSelectionBoxHelper3D(this, object);
       objectBoxHelper.setVisible(true);
       this._selectionBoxes.set(object, objectBoxHelper);
+    }
+
+    setSelectionVisible(visible: boolean) {
+      this._isSelectionHidden = !visible;
+      if (!visible) {
+        // Cleanup selection boxes
+        this._selectionBoxes.forEach((box) => {
+          box.setVisible(false);
+        });
+        this._selectionBoxes.clear();
+        this._selectionControls.remove();
+      }
     }
 
     activate(enable: boolean) {
@@ -3481,7 +3497,11 @@ namespace gdjs {
         flippedZ: oldData ? oldData.flippedZ : undefined,
         // TODO: how to transmit/should we transmit other properties?
         numberProperties: [],
-        stringProperties: [],
+        //@ts-ignore
+        stringProperties: runtimeObject.getStringProperties
+          ? //@ts-ignore
+            runtimeObject.getStringProperties()
+          : [],
         initialVariables: [],
         // @ts-ignore
         defaultWidth,
@@ -4148,7 +4168,9 @@ namespace gdjs {
           }
         });
       this._updateInstances(instances);
-      this._selectionControls.forceUpdate();
+      if (!this._isSelectionHidden) {
+        this._selectionControls.forceUpdate();
+      }
     }
 
     addInstances(instances: Array<InstanceData>) {
@@ -4687,6 +4709,49 @@ namespace gdjs {
       this._getEditorCamera().restoreCameraState(editorCamera3D);
     }
 
+    getZoomFactor(): number {
+      const currentScene = this.getCurrentScene();
+      if (!currentScene) {
+        return 1;
+      }
+      const topVisibleLayer = this.getTopVisibleLayer();
+      if (!topVisibleLayer) {
+        return 1;
+      }
+      const game = this.getRuntimeGame();
+      let cameraCenter: FloatPoint | null = [
+        game.getGameResolutionWidth() / 2,
+        game.getGameResolutionHeight() / 2,
+      ];
+      cameraCenter = this._getProjectedPoint(cameraCenter);
+      // Allow a stable grid divisions count when orbitting the camera in 3D.
+      const cameraZ = gdjs.scene3d.camera.getCameraZ(currentScene, '', 0);
+      const cameraDistance = cameraCenter
+        ? Math.hypot(
+            topVisibleLayer.getCameraX() - cameraCenter[0],
+            topVisibleLayer.getCameraY() - cameraCenter[1],
+            cameraZ
+          )
+        : Math.abs(cameraZ);
+      return Math.min(
+        Number.MAX_SAFE_INTEGER,
+        (0.5 * topVisibleLayer.getHeight()) /
+          (cameraDistance *
+            Math.tan(
+              0.5 * gdjs.toRad(topVisibleLayer.getCamera3DFieldOfView())
+            ))
+      );
+    }
+
+    getCameraCenterFor2D(): FloatPoint | null {
+      const game = this.getRuntimeGame();
+      let cameraCenter: FloatPoint | null = [
+        game.getGameResolutionWidth() / 2,
+        game.getGameResolutionHeight() / 2,
+      ];
+      return this._getProjectedPoint(cameraCenter);
+    }
+
     private _handleTransformControlsMode() {
       const inputManager = this._runtimeGame.getInputManager();
       if (
@@ -4809,7 +4874,9 @@ namespace gdjs {
       this._capturedLeftMouseButton.update(inputManager);
       this._handleTransformControlsMode();
       this._handleCameraMovement();
-      this._selectionControls.step();
+      if (!this._isSelectionHidden) {
+        this._selectionControls.step();
+      }
       this._updateSelectionBox();
       this._handleSelection({ objectUnderCursor });
       this._updateSelectionOutline({ objectUnderCursor });
@@ -4820,7 +4887,7 @@ namespace gdjs {
       // they will be at (0; 0; 0) during the 1st step.
       // When they are selected and `switchToSceneOrVariant` has just been
       // called, it avoid to put the control at (0; 0; 0).
-      if (!this._isFirstFrame) {
+      if (!this._isFirstFrame && !this._isSelectionHidden) {
         this._selectionControls.update();
       }
       this._updateInnerAreaOutline();
@@ -7396,16 +7463,22 @@ namespace gdjs {
   class ObjectSelectionBoxHelper2D implements ObjectSelectionBoxHelper {
     editor: gdjs.InGameEditor;
     object: gdjs.RuntimeObject;
-    area: ThreeSquare;
+    area: gdjs.InGameEditor.ThreeSquare;
     isVisible: boolean = false;
 
     constructor(editor: gdjs.InGameEditor, object: gdjs.RuntimeObject) {
       this.editor = editor;
       this.object = object;
-      this.area = new ThreeSquare(0x6868e8, 0.3, 0x6868e8, 0.8);
+      this.area = new gdjs.InGameEditor.ThreeSquare(
+        0x6868e8,
+        0.3,
+        0x6868e8,
+        0.8
+      );
     }
 
     update(): void {
+      // Is it usefull?
       const worldScale = this.object
         .getRuntimeScene()
         .getRenderer3DWorldScale();
@@ -8407,33 +8480,13 @@ namespace gdjs {
       const editorGrid = this.editor.getEditorGrid();
       editorGrid.setNormal('Z');
       const game = this.editor.getRuntimeGame();
-      let cameraCenter: FloatPoint | null = [
-        game.getGameResolutionWidth() / 2,
-        game.getGameResolutionHeight() / 2,
-      ];
-      cameraCenter = this.editor._getProjectedPoint(cameraCenter);
+      const cameraCenter = this.editor.getCameraCenterFor2D();
       if (cameraCenter) {
         editorGrid.setPosition(cameraCenter[0], cameraCenter[1], 0);
       }
       editorGrid.setTreeScene(threeScene);
       editorGrid.setVisible(true);
-      // Allow a stable grid divisions count when orbitting the camera in 3D.
-      const cameraZ = gdjs.scene3d.camera.getCameraZ(currentScene, '', 0);
-      const cameraDistance = cameraCenter
-        ? Math.hypot(
-            topVisibleLayer.getCameraX() - cameraCenter[0],
-            topVisibleLayer.getCameraY() - cameraCenter[1],
-            cameraZ
-          )
-        : Math.abs(cameraZ);
-      const zoomFactor = Math.min(
-        Number.MAX_SAFE_INTEGER,
-        (0.5 * topVisibleLayer.getHeight()) /
-          (cameraDistance *
-            Math.tan(
-              0.5 * gdjs.toRad(topVisibleLayer.getCamera3DFieldOfView())
-            ))
-      );
+      const zoomFactor = this.editor.getZoomFactor();
       editorGrid.setDivisionsCount(
         Math.floor(
           Math.max(
@@ -8499,17 +8552,6 @@ namespace gdjs {
     ButtonLocation.BottomLeft,
   ];
 
-  // class SelectionHandleButton2D {
-  //   buttonLocation: ButtonLocation;
-  //   threeObject: ThreeSquare;
-
-  //   constructor (buttonLocation: ButtonLocation,
-  //   threeObject: ThreeSquare) {
-  //     this.buttonLocation = buttonLocation;
-  //     this.threeObject = threeObject;
-  //   }
-  // }
-
   const areAnyInstancesNotStraight = (objects: gdjs.RuntimeObject[]) => {
     for (const object of objects) {
       if (object.getAngle() % 90 !== 0) {
@@ -8520,7 +8562,7 @@ namespace gdjs {
   };
 
   class SelectionHandle2D extends THREE.Object3D {
-    buttons: Array<ThreeSquare> = [];
+    buttons: Array<gdjs.InGameEditor.ThreeSquare> = [];
     rotationButton: ThreeCircle;
 
     state: 'idle' | 'resizing' | 'panning' | 'rotating' = 'idle';
@@ -8538,7 +8580,12 @@ namespace gdjs {
       this._objectMover = objectMover;
 
       for (const buttonLocation of buttonLocations) {
-        const button = new ThreeSquare(0xffffff, 1, 0x6868e8, 1);
+        const button = new gdjs.InGameEditor.ThreeSquare(
+          0xffffff,
+          1,
+          0x6868e8,
+          1
+        );
         this.buttons[buttonLocation] = button;
         this.add(button);
       }
@@ -9110,149 +9157,151 @@ namespace gdjs {
     }
   }
 
-  class ThreeSquare extends THREE.Object3D {
-    private contourLine: THREE.LineSegments<
-      THREE.BufferGeometry,
-      THREE.LineBasicMaterial
-    > | null = null;
-    private fillMesh: THREE.Mesh<
-      THREE.PlaneGeometry,
-      THREE.MeshBasicMaterial,
-      THREE.Object3DEventMap
-    > | null = null;
-
-    constructor(
-      fillColor: THREE.ColorRepresentation | null,
-      fillOpacity: number,
-      strokeColor: THREE.ColorRepresentation | null,
-      strokeOpacity: number
-    ) {
-      super();
-
-      if (fillColor) {
-        this.fillMesh = this.getOrCreateFillMesh(fillColor, fillOpacity);
-      }
-      if (strokeColor) {
-        this.contourLine = this.getOrCreateCountourLine(
-          strokeColor,
-          strokeOpacity
-        );
-      }
-    }
-
-    private getOrCreateFillMesh(
-      fillColor: THREE.ColorRepresentation | null = null,
-      fillOpacity: float = 0
-    ): THREE.Mesh<
-      THREE.PlaneGeometry,
-      THREE.MeshBasicMaterial,
-      THREE.Object3DEventMap
-    > {
-      if (this.fillMesh) {
-        return this.fillMesh;
-      }
-      const fillMesh = new THREE.Mesh(
-        new THREE.PlaneGeometry(),
-        new THREE.MeshBasicMaterial({
-          color: fillColor || new THREE.Color(1, 1, 1),
-          opacity: fillOpacity,
-          toneMapped: false,
-          depthTest: false,
-          transparent: true,
-        })
-      );
-      fillMesh.renderOrder = Number.MAX_SAFE_INTEGER;
-      this.add(fillMesh);
-      return fillMesh;
-    }
-
-    private getOrCreateCountourLine(
-      strokeColor: THREE.ColorRepresentation | null = null,
-      strokeOpacity: float = 0
-    ): THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial> {
-      if (this.contourLine) {
-        return this.contourLine;
-      }
-      const indices = new Uint16Array([0, 1, 1, 2, 2, 3, 3, 0]);
-      const positions = new Float32Array([
-        -0.5,
-        -0.5,
-        0, //
-        0.5,
-        -0.5,
-        0, //
-        0.5,
-        0.5,
-        0, //
-        -0.5,
-        0.5,
-        0, //
-      ]);
-
-      const geometry = new THREE.BufferGeometry();
-      geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-      geometry.setAttribute(
-        'position',
-        new THREE.BufferAttribute(positions, 3)
-      );
-
-      const contourLine = new THREE.LineSegments<
+  export namespace InGameEditor {
+    export class ThreeSquare extends THREE.Object3D {
+      private contourLine: THREE.LineSegments<
         THREE.BufferGeometry,
         THREE.LineBasicMaterial
-      >(
-        geometry,
-        new THREE.LineBasicMaterial({
-          color: strokeColor || new THREE.Color(1, 1, 1),
-          opacity: strokeOpacity,
-          toneMapped: false,
-          depthTest: false,
-          transparent: true,
-        })
-      );
+      > | null = null;
+      private fillMesh: THREE.Mesh<
+        THREE.PlaneGeometry,
+        THREE.MeshBasicMaterial,
+        THREE.Object3DEventMap
+      > | null = null;
 
-      contourLine.renderOrder = Number.MAX_SAFE_INTEGER;
-      this.add(contourLine);
-      return contourLine;
-    }
+      constructor(
+        fillColor: THREE.ColorRepresentation | null,
+        fillOpacity: number,
+        strokeColor: THREE.ColorRepresentation | null,
+        strokeOpacity: number
+      ) {
+        super();
 
-    setStrokeColor(strokeColor: THREE.ColorRepresentation | null): void {
-      if (!strokeColor) {
-        if (this.contourLine) {
-          this.contourLine.material.dispose();
-          this.contourLine.removeFromParent();
-          this.contourLine = null;
+        if (fillColor) {
+          this.fillMesh = this.getOrCreateFillMesh(fillColor, fillOpacity);
         }
-        return;
+        if (strokeColor) {
+          this.contourLine = this.getOrCreateCountourLine(
+            strokeColor,
+            strokeOpacity
+          );
+        }
       }
-      const contourLine = this.getOrCreateCountourLine();
-      contourLine.material.color = new THREE.Color(strokeColor);
-      contourLine.material.needsUpdate = true;
-    }
 
-    setStrokeOpacity(strokeOpacity: float): void {
-      const contourLine = this.getOrCreateCountourLine();
-      contourLine.material.opacity = strokeOpacity;
-      contourLine.material.needsUpdate = true;
-    }
-
-    setFillColor(fillColor: THREE.ColorRepresentation | null): void {
-      if (!fillColor) {
+      private getOrCreateFillMesh(
+        fillColor: THREE.ColorRepresentation | null = null,
+        fillOpacity: float = 0
+      ): THREE.Mesh<
+        THREE.PlaneGeometry,
+        THREE.MeshBasicMaterial,
+        THREE.Object3DEventMap
+      > {
         if (this.fillMesh) {
-          this.fillMesh.material.dispose();
-          this.fillMesh.removeFromParent();
-          this.fillMesh = null;
+          return this.fillMesh;
         }
-        return;
+        const fillMesh = new THREE.Mesh(
+          new THREE.PlaneGeometry(),
+          new THREE.MeshBasicMaterial({
+            color: fillColor || new THREE.Color(1, 1, 1),
+            opacity: fillOpacity,
+            toneMapped: false,
+            depthTest: false,
+            transparent: true,
+          })
+        );
+        fillMesh.renderOrder = Number.MAX_SAFE_INTEGER;
+        this.add(fillMesh);
+        return fillMesh;
       }
-      const fillMesh = this.getOrCreateFillMesh();
-      fillMesh.material.color = new THREE.Color(fillColor);
-      fillMesh.material.needsUpdate = true;
-    }
 
-    setFillOpacity(fillOpacity: float): void {
-      const fillMesh = this.getOrCreateFillMesh();
-      fillMesh.material.opacity = fillOpacity;
-      fillMesh.material.needsUpdate = true;
+      private getOrCreateCountourLine(
+        strokeColor: THREE.ColorRepresentation | null = null,
+        strokeOpacity: float = 0
+      ): THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial> {
+        if (this.contourLine) {
+          return this.contourLine;
+        }
+        const indices = new Uint16Array([0, 1, 1, 2, 2, 3, 3, 0]);
+        const positions = new Float32Array([
+          -0.5,
+          -0.5,
+          0, //
+          0.5,
+          -0.5,
+          0, //
+          0.5,
+          0.5,
+          0, //
+          -0.5,
+          0.5,
+          0, //
+        ]);
+
+        const geometry = new THREE.BufferGeometry();
+        geometry.setIndex(new THREE.BufferAttribute(indices, 1));
+        geometry.setAttribute(
+          'position',
+          new THREE.BufferAttribute(positions, 3)
+        );
+
+        const contourLine = new THREE.LineSegments<
+          THREE.BufferGeometry,
+          THREE.LineBasicMaterial
+        >(
+          geometry,
+          new THREE.LineBasicMaterial({
+            color: strokeColor || new THREE.Color(1, 1, 1),
+            opacity: strokeOpacity,
+            toneMapped: false,
+            depthTest: false,
+            transparent: true,
+          })
+        );
+
+        contourLine.renderOrder = Number.MAX_SAFE_INTEGER;
+        this.add(contourLine);
+        return contourLine;
+      }
+
+      setStrokeColor(strokeColor: THREE.ColorRepresentation | null): void {
+        if (!strokeColor) {
+          if (this.contourLine) {
+            this.contourLine.material.dispose();
+            this.contourLine.removeFromParent();
+            this.contourLine = null;
+          }
+          return;
+        }
+        const contourLine = this.getOrCreateCountourLine();
+        contourLine.material.color = new THREE.Color(strokeColor);
+        contourLine.material.needsUpdate = true;
+      }
+
+      setStrokeOpacity(strokeOpacity: float): void {
+        const contourLine = this.getOrCreateCountourLine();
+        contourLine.material.opacity = strokeOpacity;
+        contourLine.material.needsUpdate = true;
+      }
+
+      setFillColor(fillColor: THREE.ColorRepresentation | null): void {
+        if (!fillColor) {
+          if (this.fillMesh) {
+            this.fillMesh.material.dispose();
+            this.fillMesh.removeFromParent();
+            this.fillMesh = null;
+          }
+          return;
+        }
+        const fillMesh = this.getOrCreateFillMesh();
+        fillMesh.material.color = new THREE.Color(fillColor);
+        fillMesh.material.needsUpdate = true;
+      }
+
+      setFillOpacity(fillOpacity: float): void {
+        const fillMesh = this.getOrCreateFillMesh();
+        fillMesh.material.opacity = fillOpacity;
+        fillMesh.material.needsUpdate = true;
+      }
     }
   }
 

@@ -44,6 +44,8 @@ type Props = {|
   onResourcePathUpdated: () => void,
   resourceManagementProps: ResourceManagementProps,
   i18n: I18nType,
+  areResourceUsagesExpanded?: boolean,
+  onResourceUsagesExpandedChange?: (expanded: boolean) => void,
   ...ResourceUsagesNavigationProps,
 |};
 
@@ -200,6 +202,8 @@ const ResourcePropertiesEditor: React.ComponentType<{
       onOpenCustomObjectEditor,
       onNavigateToEventFromGlobalSearch,
       onOpenEventsFunctionsExtension,
+      areResourceUsagesExpanded,
+      onResourceUsagesExpandedChange,
     },
     ref
   ) => {
@@ -434,6 +438,8 @@ const ResourcePropertiesEditor: React.ComponentType<{
                 onNavigateToEventFromGlobalSearch
               }
               onOpenEventsFunctionsExtension={onOpenEventsFunctionsExtension}
+              areResourceUsagesExpanded={areResourceUsagesExpanded}
+              onResourceUsagesExpandedChange={onResourceUsagesExpandedChange}
             />
           </ColumnStackLayout>
         </ScrollView>

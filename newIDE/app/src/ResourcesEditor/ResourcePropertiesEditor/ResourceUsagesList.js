@@ -8,7 +8,7 @@ import { List, ListItem } from '../../UI/List';
 import ListIcon from '../../UI/ListIcon';
 import Text from '../../UI/Text';
 import { textEllipsisStyle } from '../../UI/TextEllipsis';
-import { LineStackLayout } from '../../UI/Layout';
+import { ColumnStackLayout, LineStackLayout } from '../../UI/Layout';
 import ObjectsRenderingService from '../../ObjectsRendering/ObjectsRenderingService';
 import EventsIcon from '../../UI/CustomSvgIcons/Events';
 import ExternalEventsIcon from '../../UI/CustomSvgIcons/ExternalEvents';
@@ -52,10 +52,12 @@ export type ResourceUsagesNavigationProps = {|
 type Props = {|
   project: gdProject,
   resources: Array<gdResource>,
+  areResourceUsagesExpanded?: boolean,
+  onResourceUsagesExpandedChange?: (expanded: boolean) => void,
   ...ResourceUsagesNavigationProps,
 |};
 
-const UsagesAccordion = ({
+const UsagesSection = ({
   title,
   count,
   emptyText,
@@ -66,41 +68,35 @@ const UsagesAccordion = ({
   emptyText: React.Node,
   children: React.Node,
 |}) => (
-  <Accordion defaultExpanded={false} noMargin costlyBody>
-    <AccordionHeader>
-      <LineStackLayout
-        noMargin
-        expand
-        alignItems="center"
-        justifyContent="space-between"
-      >
-        <Text size="sub-title" noMargin style={textEllipsisStyle}>
-          {title}
+  <Column expand noMargin>
+    <LineStackLayout
+      noMargin
+      expand
+      alignItems="center"
+      justifyContent="space-between"
+    >
+      <Text size="body" noMargin style={textEllipsisStyle}>
+        {title}
+      </Text>
+      <Chip
+        size="small"
+        variant="outlined"
+        color="secondary"
+        label={count.toString()}
+        style={styles.countChip}
+        disableAutoTranslate
+      />
+    </LineStackLayout>
+    {count === 0 ? (
+      <Line>
+        <Text size="body-small" color="secondary" noMargin>
+          {emptyText}
         </Text>
-        <Chip
-          size="small"
-          variant="outlined"
-          color="secondary"
-          label={count.toString()}
-          style={styles.countChip}
-          disableAutoTranslate
-        />
-      </LineStackLayout>
-    </AccordionHeader>
-    <AccordionBody disableGutters>
-      <Column expand>
-        {count === 0 ? (
-          <Line>
-            <Text size="body-small" color="secondary" noMargin>
-              {emptyText}
-            </Text>
-          </Line>
-        ) : (
-          <List style={{ padding: 0 }}>{children}</List>
-        )}
-      </Column>
-    </AccordionBody>
-  </Accordion>
+      </Line>
+    ) : (
+      <List style={{ padding: 0 }}>{children}</List>
+    )}
+  </Column>
 );
 
 const UsageListItem = ({
@@ -294,17 +290,18 @@ const renderOtherUsageSecondaryText = (
   return <Trans>Project properties</Trans>;
 };
 
-export const ResourceUsagesList = ({
+const ResourceUsages = ({
   project,
-  resources,
+  resourceName,
   onOpenLayout,
   onOpenCustomObjectEditor,
   onNavigateToEventFromGlobalSearch,
   onOpenEventsFunctionsExtension,
-}: Props): null | React.Node => {
-  if (resources.length !== 1) return null;
-
-  const resourceName = resources[0].getName();
+}: {|
+  project: gdProject,
+  resourceName: string,
+  ...ResourceUsagesNavigationProps,
+|}): React.Node => {
   const { objectUsages, eventsUsages, otherUsages } = findResourceUsages(
     project,
     resourceName
@@ -412,8 +409,8 @@ export const ResourceUsagesList = ({
   };
 
   return (
-    <>
-      <UsagesAccordion
+    <ColumnStackLayout noMargin expand>
+      <UsagesSection
         title={<Trans>Objects using this resource</Trans>}
         count={objectUsages.length}
         emptyText={<Trans>Not used by any object.</Trans>}
@@ -435,8 +432,8 @@ export const ResourceUsagesList = ({
             onOpen={getOpenObjectUsageHandler(usage)}
           />
         ))}
-      </UsagesAccordion>
-      <UsagesAccordion
+      </UsagesSection>
+      <UsagesSection
         title={<Trans>Events using this resource</Trans>}
         count={eventsCount}
         emptyText={<Trans>Not used in any event.</Trans>}
@@ -459,9 +456,9 @@ export const ResourceUsagesList = ({
             />
           );
         })}
-      </UsagesAccordion>
+      </UsagesSection>
       {otherUsages.length > 0 && (
-        <UsagesAccordion
+        <UsagesSection
           title={<Trans>Other usages</Trans>}
           count={otherUsages.length}
           emptyText={null}
@@ -475,8 +472,43 @@ export const ResourceUsagesList = ({
               onOpen={getOpenOtherUsageHandler(usage)}
             />
           ))}
-        </UsagesAccordion>
+        </UsagesSection>
       )}
-    </>
+    </ColumnStackLayout>
+  );
+};
+
+/**
+ * Show where a resource is used. Usages are only searched while the section
+ * is expanded, as it browses the whole project.
+ */
+export const ResourceUsagesList = ({
+  resources,
+  areResourceUsagesExpanded,
+  onResourceUsagesExpandedChange,
+  ...otherProps
+}: Props): null | React.Node => {
+  if (resources.length !== 1) return null;
+
+  return (
+    <Accordion
+      expanded={areResourceUsagesExpanded}
+      onChange={(event, expanded) => {
+        if (onResourceUsagesExpandedChange) {
+          onResourceUsagesExpandedChange(expanded);
+        }
+      }}
+      noMargin
+      costlyBody
+    >
+      <AccordionHeader>
+        <Text size="sub-title" noMargin style={textEllipsisStyle}>
+          <Trans>Usages of this resource</Trans>
+        </Text>
+      </AccordionHeader>
+      <AccordionBody>
+        <ResourceUsages resourceName={resources[0].getName()} {...otherProps} />
+      </AccordionBody>
+    </Accordion>
   );
 };

@@ -60,7 +60,7 @@ describe('ResourceUsagesList', () => {
     }
   });
 
-  it('is collapsed by default, shows the item count in the header, and selects the target object when navigating', () => {
+  it('searches usages only once expanded, and selects the target object when navigating', () => {
     const project = gd.ProjectHelper.createNewGDJSProject();
     const resource = new gd.ImageResource();
     resource.setName('hero.png');
@@ -98,6 +98,10 @@ describe('ResourceUsagesList', () => {
 
     const onOpenLayout: JestMockFn<any, any> = jest.fn();
     const onOpenCustomObjectEditor: JestMockFn<any, any> = jest.fn();
+    const findResourceUsagesSpy = jest.spyOn(
+      gd.ResourceUsagesFinder,
+      'findResourceUsages'
+    );
 
     if (!container) throw new Error('Missing test container.');
     const rootContainer = container;
@@ -121,17 +125,19 @@ describe('ResourceUsagesList', () => {
     expect(summaryButton).not.toBeNull();
     if (!summaryButton) throw new Error('Missing accordion summary.');
 
-    // Collapsed by default, with count visible without expanding
+    // Collapsed by default, without searching the usages.
     expect(summaryButton.getAttribute('aria-expanded')).toBe('false');
-    expect(summaryButton.textContent).toContain('Objects using this resource');
-    expect(summaryButton.textContent).toContain('3');
+    expect(summaryButton.textContent).toContain('Usages of this resource');
     expect(rootContainer.textContent).not.toContain('Player');
+    expect(findResourceUsagesSpy).not.toHaveBeenCalled();
 
-    // Expand section
     act(() => {
       summaryButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(summaryButton.getAttribute('aria-expanded')).toBe('true');
+    expect(findResourceUsagesSpy).toHaveBeenCalledWith(project, 'hero.png');
+    findResourceUsagesSpy.mockRestore();
+    expect(rootContainer.textContent).toContain('Objects using this resource3');
     expect(rootContainer.textContent).toContain('GlobalHero');
     expect(rootContainer.textContent).toContain('Player');
     expect(rootContainer.textContent).toContain('DarkIconSprite');
@@ -197,7 +203,7 @@ describe('ResourceUsagesList', () => {
     project.delete();
   });
 
-  it('shows 0 in the collapsed header when no object uses the resource', () => {
+  it('lets the parent control whether usages are expanded', () => {
     const project = gd.ProjectHelper.createNewGDJSProject();
     const resource = new gd.ImageResource();
     resource.setName('unused.png');
@@ -207,31 +213,39 @@ describe('ResourceUsagesList', () => {
     const projectResource = project
       .getResourcesManager()
       .getResource('unused.png');
+    const onResourceUsagesExpandedChange: JestMockFn<any, any> = jest.fn();
 
     if (!container) throw new Error('Missing test container.');
     const rootContainer = container;
+    const render = (areResourceUsagesExpanded: boolean) =>
+      act(() => {
+        root.render(
+          <I18nProvider language="en" catalogs={{ en: { messages: {} } }}>
+            <ResourceUsagesList
+              project={project}
+              resources={[projectResource]}
+              areResourceUsagesExpanded={areResourceUsagesExpanded}
+              onResourceUsagesExpandedChange={onResourceUsagesExpandedChange}
+            />
+          </I18nProvider>
+        );
+      });
 
-    act(() => {
-      root.render(
-        <I18nProvider language="en" catalogs={{ en: { messages: {} } }}>
-          <ResourceUsagesList project={project} resources={[projectResource]} />
-        </I18nProvider>
-      );
-    });
-
+    render(false);
     const summaryButton = rootContainer.querySelector(
       '[role="button"][aria-expanded]'
     );
-    expect(summaryButton).not.toBeNull();
     if (!summaryButton) throw new Error('Missing accordion summary.');
-
-    expect(summaryButton.getAttribute('aria-expanded')).toBe('false');
-    expect(summaryButton.textContent).toContain('0');
-
     act(() => {
       summaryButton.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
+    expect(onResourceUsagesExpandedChange).toHaveBeenCalledWith(true);
+    expect(rootContainer.textContent).not.toContain('Not used by any object.');
+
+    render(true);
     expect(rootContainer.textContent).toContain('Not used by any object.');
+    expect(rootContainer.textContent).toContain('Not used in any event.');
+    expect(rootContainer.textContent).not.toContain('Other usages');
 
     project.delete();
   });
@@ -274,22 +288,13 @@ describe('ResourceUsagesList', () => {
             onNavigateToEventFromGlobalSearch={
               onNavigateToEventFromGlobalSearch
             }
+            areResourceUsagesExpanded
           />
         </I18nProvider>
       );
     });
 
-    const eventsSummaryButton = Array.from(
-      rootContainer.querySelectorAll('[role="button"][aria-expanded]')
-    ).find(button => button.textContent.includes('Events using this resource'));
-    if (!eventsSummaryButton) throw new Error('Missing events accordion.');
-    expect(eventsSummaryButton.textContent).toContain('1');
-
-    act(() => {
-      eventsSummaryButton.dispatchEvent(
-        new MouseEvent('click', { bubbles: true })
-      );
-    });
+    expect(rootContainer.textContent).toContain('Events using this resource1');
     const sceneEventsItem = Array.from(
       rootContainer.querySelectorAll('.MuiListItem-button')
     ).find(item => item.textContent.includes('Level1'));
@@ -364,23 +369,13 @@ describe('ResourceUsagesList', () => {
             project={project}
             resources={[projectResource]}
             onOpenLayout={onOpenLayout}
+            areResourceUsagesExpanded
           />
         </I18nProvider>
       );
     });
 
-    const otherUsagesSummaryButton = Array.from(
-      rootContainer.querySelectorAll('[role="button"][aria-expanded]')
-    ).find(button => button.textContent.includes('Other usages'));
-    if (!otherUsagesSummaryButton)
-      throw new Error('Missing other usages accordion.');
-    expect(otherUsagesSummaryButton.textContent).toContain('2');
-
-    act(() => {
-      otherUsagesSummaryButton.dispatchEvent(
-        new MouseEvent('click', { bubbles: true })
-      );
-    });
+    expect(rootContainer.textContent).toContain('Other usages2');
     expect(rootContainer.textContent).toContain(
       'Effect of the base layer of the scene Level1'
     );
@@ -409,34 +404,6 @@ describe('ResourceUsagesList', () => {
       openSceneEditor: true,
       focusWhenOpened: 'scene',
     });
-
-    project.delete();
-  });
-
-  it('does not show other usages when there are none', () => {
-    const project = gd.ProjectHelper.createNewGDJSProject();
-    const resource = new gd.ImageResource();
-    resource.setName('unused.png');
-    resource.setFile('unused.png');
-    project.getResourcesManager().addResource(resource);
-    resource.delete();
-    const projectResource = project
-      .getResourcesManager()
-      .getResource('unused.png');
-
-    if (!container) throw new Error('Missing test container.');
-    const rootContainer = container;
-    act(() => {
-      root.render(
-        <I18nProvider language="en" catalogs={{ en: { messages: {} } }}>
-          <ResourceUsagesList project={project} resources={[projectResource]} />
-        </I18nProvider>
-      );
-    });
-
-    expect(rootContainer.textContent).toContain('Objects using this resource');
-    expect(rootContainer.textContent).toContain('Events using this resource');
-    expect(rootContainer.textContent).not.toContain('Other usages');
 
     project.delete();
   });

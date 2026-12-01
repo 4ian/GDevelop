@@ -46,6 +46,8 @@ const styles = {
 
 type State = {|
   selectedResources: Array<gdResource>,
+  // Kept here so that the usages stay shown when selecting other resources.
+  areResourceUsagesExpanded: boolean,
 |};
 
 type Props = {|
@@ -84,6 +86,7 @@ export default class ResourcesEditor extends React.Component<Props, State> {
   resourcesLoader = ResourcesLoader;
   state: State = {
     selectedResources: [],
+    areResourceUsagesExpanded: false,
   };
 
   componentDidMount() {
@@ -362,6 +365,10 @@ export default class ResourcesEditor extends React.Component<Props, State> {
                 }
                 onOpenEventsFunctionsExtension={
                   this.props.onOpenEventsFunctionsExtension
+                }
+                areResourceUsagesExpanded={this.state.areResourceUsagesExpanded}
+                onResourceUsagesExpandedChange={areResourceUsagesExpanded =>
+                  this.setState({ areResourceUsagesExpanded })
                 }
               />
             )}

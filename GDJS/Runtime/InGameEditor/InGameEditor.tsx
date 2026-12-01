@@ -1769,6 +1769,7 @@ namespace gdjs {
     private _inGameEditorSettings: InGameEditorSettings;
     private _shortcuts: InGameEditorShortcuts = new InGameEditorShortcuts();
     private _isLeftMouseButtonCaptured = false;
+    private _isCustomEditorCapturingInputs = false;
     private _capturedLeftMouseButton = new CapturedLeftMouseButton();
     private _requestedExtensionToolbars = new Map<
       string,
@@ -2634,6 +2635,19 @@ namespace gdjs {
      * Call it at every frame while the tool is used (for example from a
      * callback registered with `gdjs.registerInGameEditorPostStepCallback`).
      */
+    captureInputsForCustomEditor(): void {
+      this._isCustomEditorCapturingInputs = true;
+      this.captureLeftMouseButton();
+    }
+
+    /**
+     * Let a tool from an extension (for example, a terrain brush) use the left
+     * mouse button during the next frame: clicks and drags won't select,
+     * box-select or move instances. Camera controls and shortcuts still work.
+     *
+     * Call it at every frame while the tool is used (for example from a
+     * callback registered with `gdjs.registerInGameEditorPostStepCallback`).
+     */
     captureLeftMouseButton(): void {
       this._isLeftMouseButtonCaptured = true;
     }
@@ -3114,7 +3128,10 @@ namespace gdjs {
         }
       }
 
-      if (inputManager.wasKeyJustPressed(ESC_KEY)) {
+      if (
+        inputManager.wasKeyJustPressed(ESC_KEY) &&
+        !this._isCustomEditorCapturingInputs
+      ) {
         this._selection.clear();
         this._sendSelectionUpdate();
       }
@@ -4910,6 +4927,7 @@ namespace gdjs {
       this._previousCursorY = inputManager.getMouseY();
       // Tools capture the button again at each frame if they still need it.
       this._isLeftMouseButtonCaptured = false;
+      this._isCustomEditorCapturingInputs = false;
 
       if (this._currentScene) {
         this._currentScene._updateObjectsForInGameEditor();

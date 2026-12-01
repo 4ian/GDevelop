@@ -2,7 +2,7 @@
 // Scanner for validation errors in events (missing instructions, invalid parameters)
 import { mapFor } from './MapFor';
 import { getFunctionNameFromType } from '../EventsFunctionsExtensionsLoader';
-import type { EventPath } from './EventPath';
+import { buildEventPtrToPathMap, type EventPath } from './EventPath';
 import { renderInstructionSentenceAsPlainText } from '../EventsSheet/EventsTree/TextRenderer';
 
 const gd: libGDevelop = global.gd;
@@ -72,32 +72,6 @@ const getValidationErrorLocationInformationFromProjectScopedContainers = (
       locationName: sceneName,
     };
   }
-};
-
-/**
- * Build a map from event pointer to its path in the events list.
- * This allows us to track event paths when using the C++ worker.
- */
-const buildEventPtrToPathMap = (
-  eventsList: gdEventsList,
-  parentPath: EventPath = []
-): Map<number, EventPath> => {
-  const map = new Map<number, EventPath>();
-  mapFor(0, eventsList.getEventsCount(), index => {
-    const event = eventsList.getEventAt(index);
-    const currentPath = [...parentPath, index];
-    // $FlowFixMe[incompatible-type] - ptr is a number identifying the C++ object
-    map.set(event.ptr, currentPath);
-
-    if (event.canHaveSubEvents()) {
-      const subEventsMap = buildEventPtrToPathMap(
-        event.getSubEvents(),
-        currentPath
-      );
-      subEventsMap.forEach((path, ptr) => map.set(ptr, path));
-    }
-  });
-  return map;
 };
 
 /**

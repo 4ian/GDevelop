@@ -1,5 +1,8 @@
 // @flow
-import { findResourceObjectUsages } from './ResourceUsagesFinder';
+import {
+  findResourceEventsUsages,
+  findResourceObjectUsages,
+} from './ResourceUsagesFinder';
 
 const gd: libGDevelop = global.gd;
 
@@ -16,6 +19,29 @@ const addNewAnimationWithImageToSpriteObject = (
   sprite.setImageName(imageName);
   animation.getDirection(0).addSprite(sprite);
   animations.addAnimation(animation);
+};
+
+const addPlaySoundEvent = (
+  project: gdProject,
+  eventsList: gdEventsList,
+  position: number,
+  { soundResourceName, volume }: {| soundResourceName: string, volume: string |}
+): gdBaseEvent => {
+  const event = eventsList.insertNewEvent(
+    project,
+    'BuiltinCommonInstructions::Standard',
+    position
+  );
+  const action = new gd.Instruction();
+  action.setType('PlaySound');
+  action.setParametersCount(5);
+  action.setParameter(1, soundResourceName);
+  action.setParameter(3, volume);
+  gd.asStandardEvent(event)
+    .getActions()
+    .insert(action, 0);
+  action.delete();
+  return event;
 };
 
 describe('ResourceUsagesFinder', () => {
@@ -140,6 +166,70 @@ describe('ResourceUsagesFinder', () => {
         objectName: 'DarkIconSprite',
       },
     ]);
+
+    project.delete();
+  });
+
+  it('finds events using a resource in scenes, external events and extension functions', () => {
+    const project = gd.ProjectHelper.createNewGDJSProject();
+
+    const scene = project.insertNewLayout('Level1', 0);
+    addPlaySoundEvent(project, scene.getEvents(), 0, {
+      soundResourceName: 'other.ogg',
+      volume: '100',
+    });
+    const parentEvent = addPlaySoundEvent(project, scene.getEvents(), 1, {
+      soundResourceName: 'jump.ogg',
+      volume: '100',
+    });
+    addPlaySoundEvent(project, parentEvent.getSubEvents(), 0, {
+      soundResourceName: 'jump.ogg',
+      volume: '50',
+    });
+    // The resource name in a parameter which is not a resource is ignored.
+    addPlaySoundEvent(project, scene.getEvents(), 2, {
+      soundResourceName: 'other.ogg',
+      volume: 'jump.ogg',
+    });
+
+    const externalEvents = project.insertNewExternalEvents('Common', 0);
+    addPlaySoundEvent(project, externalEvents.getEvents(), 0, {
+      soundResourceName: 'jump.ogg',
+      volume: '100',
+    });
+
+    const extension = project.insertNewEventsFunctionsExtension('MyExt', 0);
+    const eventsFunction = extension
+      .getEventsFunctions()
+      .insertNewEventsFunction('PlayJump', 0);
+    addPlaySoundEvent(project, eventsFunction.getEvents(), 0, {
+      soundResourceName: 'jump.ogg',
+      volume: '100',
+    });
+
+    expect(findResourceEventsUsages(project, 'jump.ogg')).toEqual([
+      {
+        locationType: 'layout',
+        name: 'Level1',
+        eventPaths: [[1], [1, 0]],
+      },
+      {
+        locationType: 'external-events',
+        name: 'Common',
+        eventPaths: [[0]],
+      },
+      {
+        locationType: 'extension',
+        name: 'MyExt',
+        extensionName: 'MyExt',
+        functionName: 'PlayJump',
+        behaviorName: undefined,
+        objectName: undefined,
+        eventPaths: [[0]],
+      },
+    ]);
+    expect(findResourceEventsUsages(project, 'unused.ogg')).toEqual([]);
+    expect(findResourceEventsUsages(project, '')).toEqual([]);
 
     project.delete();
   });

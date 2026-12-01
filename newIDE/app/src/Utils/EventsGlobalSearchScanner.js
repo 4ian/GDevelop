@@ -1,6 +1,6 @@
 // @flow
 import { renderInstructionSentenceAsPlainText } from '../EventsSheet/EventsTree/TextRenderer';
-import type { EventPath } from './EventPath';
+import { buildEventPtrToPathMap, type EventPath } from './EventPath';
 
 import { mapFor } from './MapFor';
 import type { SearchFilterParams } from './Search';
@@ -56,27 +56,6 @@ export type GlobalSearchInputs = {|
   searchText: string,
   searchFilterParams: Required<SearchFilterParams>,
 |};
-
-const buildEventPtrToPathMap = (
-  eventsList: gdEventsList,
-  parentPath: EventPath = []
-): Map<number, EventPath> => {
-  const map = new Map<number, EventPath>();
-  mapFor(0, eventsList.getEventsCount(), index => {
-    const event = eventsList.getEventAt(index);
-    const currentPath = [...parentPath, index];
-    map.set(event.ptr, currentPath);
-
-    if (event.canHaveSubEvents()) {
-      const subEventsMap = buildEventPtrToPathMap(
-        event.getSubEvents(),
-        currentPath
-      );
-      subEventsMap.forEach((path, ptr) => map.set(ptr, path));
-    }
-  });
-  return map;
-};
 
 const getEventAtPath = (
   eventsList: gdEventsList,

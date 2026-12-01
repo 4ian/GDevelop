@@ -32,6 +32,9 @@ export const UsedImageResource = (): React.Node => (
           resourceManagementProps={fakeResourceManagementProps}
           onOpenLayout={action('onOpenLayout')}
           onOpenCustomObjectEditor={action('onOpenCustomObjectEditor')}
+          onNavigateToEventFromGlobalSearch={action(
+            'onNavigateToEventFromGlobalSearch'
+          )}
         />
       </FixedHeightFlexContainer>
     )}
@@ -55,6 +58,9 @@ export const UnusedImageResource = (): React.Node => (
           resourceManagementProps={fakeResourceManagementProps}
           onOpenLayout={action('onOpenLayout')}
           onOpenCustomObjectEditor={action('onOpenCustomObjectEditor')}
+          onNavigateToEventFromGlobalSearch={action(
+            'onNavigateToEventFromGlobalSearch'
+          )}
         />
       </FixedHeightFlexContainer>
     )}
@@ -74,6 +80,9 @@ export const Empty = (): React.Node => (
           resourceManagementProps={fakeResourceManagementProps}
           onOpenLayout={action('onOpenLayout')}
           onOpenCustomObjectEditor={action('onOpenCustomObjectEditor')}
+          onNavigateToEventFromGlobalSearch={action(
+            'onNavigateToEventFromGlobalSearch'
+          )}
         />
       </FixedHeightFlexContainer>
     )}

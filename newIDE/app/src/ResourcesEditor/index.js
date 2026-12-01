@@ -4,6 +4,7 @@ import { t } from '@lingui/macro';
 import * as React from 'react';
 import { I18n } from '@lingui/react';
 import ResourcesList, { type ResourcesListInterface } from '../ResourcesList';
+import { type ResourceUsagesNavigationProps } from './ResourcePropertiesEditor/ResourceUsagesList';
 import ResourcePropertiesEditor, {
   type ResourcePropertiesEditorInterface,
 } from './ResourcePropertiesEditor';
@@ -59,25 +60,7 @@ type Props = {|
   resourceManagementProps: ResourceManagementProps,
   fileMetadata: ?FileMetadata,
   storageProvider: StorageProvider,
-  onOpenLayout?: (
-    sceneName: string,
-    options?: {|
-      openEventsEditor: boolean,
-      openSceneEditor: boolean,
-      focusWhenOpened:
-        | 'scene-or-events-otherwise'
-        | 'scene'
-        | 'events'
-        | 'none',
-      +selectedObjectName?: ?string,
-    |}
-  ) => void,
-  onOpenCustomObjectEditor?: (
-    eventsFunctionsExtension: gdEventsFunctionsExtension,
-    eventsBasedObject: gdEventsBasedObject,
-    variantName: string,
-    options?: {| +selectedObjectName?: ?string |}
-  ) => void,
+  ...ResourceUsagesNavigationProps,
 |};
 
 const initialMosaicEditorNodes = {
@@ -374,6 +357,9 @@ export default class ResourcesEditor extends React.Component<Props, State> {
                 i18n={i18n}
                 onOpenLayout={this.props.onOpenLayout}
                 onOpenCustomObjectEditor={this.props.onOpenCustomObjectEditor}
+                onNavigateToEventFromGlobalSearch={
+                  this.props.onNavigateToEventFromGlobalSearch
+                }
               />
             )}
           </I18n>

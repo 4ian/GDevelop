@@ -10,8 +10,11 @@ import Text from '../../UI/Text';
 import { textEllipsisStyle } from '../../UI/TextEllipsis';
 import { LineStackLayout } from '../../UI/Layout';
 import ObjectsRenderingService from '../../ObjectsRendering/ObjectsRenderingService';
+import type { NavigateToEventFromGlobalSearchParams } from '../../Utils/Search';
 import {
+  findResourceEventsUsages,
   findResourceObjectUsages,
+  type ResourceEventsUsage,
   type ResourceObjectUsage,
 } from './ResourceUsagesFinder';
 
@@ -23,26 +26,120 @@ const styles = {
   },
 };
 
-type OpenLayoutOptions = {|
-  openEventsEditor: boolean,
-  openSceneEditor: boolean,
-  focusWhenOpened: 'scene-or-events-otherwise' | 'scene' | 'events' | 'none',
-  +selectedObjectName?: ?string,
-|};
-
-type Props = {|
-  project: gdProject,
-  resources: Array<gdResource>,
-  onOpenLayout?: (sceneName: string, options?: OpenLayoutOptions) => void,
+export type ResourceUsagesNavigationProps = {|
+  onOpenLayout?: (
+    sceneName: string,
+    options?: {|
+      openEventsEditor: boolean,
+      openSceneEditor: boolean,
+      focusWhenOpened:
+        | 'scene-or-events-otherwise'
+        | 'scene'
+        | 'events'
+        | 'none',
+      +selectedObjectName?: ?string,
+    |}
+  ) => void,
   onOpenCustomObjectEditor?: (
     eventsFunctionsExtension: gdEventsFunctionsExtension,
     eventsBasedObject: gdEventsBasedObject,
     variantName: string,
     options?: {| +selectedObjectName?: ?string |}
   ) => void,
+  onNavigateToEventFromGlobalSearch?: (
+    params: NavigateToEventFromGlobalSearchParams
+  ) => void,
 |};
 
-const getUsageKey = (usage: ResourceObjectUsage): string => {
+type Props = {|
+  project: gdProject,
+  resources: Array<gdResource>,
+  ...ResourceUsagesNavigationProps,
+|};
+
+const UsagesAccordion = ({
+  title,
+  count,
+  emptyText,
+  children,
+}: {|
+  title: React.Node,
+  count: number,
+  emptyText: React.Node,
+  children: React.Node,
+|}) => (
+  <Accordion defaultExpanded={false} noMargin costlyBody>
+    <AccordionHeader>
+      <LineStackLayout
+        noMargin
+        expand
+        alignItems="center"
+        justifyContent="space-between"
+      >
+        <Text size="sub-title" noMargin style={textEllipsisStyle}>
+          {title}
+        </Text>
+        <Chip
+          size="small"
+          variant="outlined"
+          color="secondary"
+          label={count.toString()}
+          style={styles.countChip}
+          disableAutoTranslate
+        />
+      </LineStackLayout>
+    </AccordionHeader>
+    <AccordionBody disableGutters>
+      <Column expand>
+        {count === 0 ? (
+          <Line>
+            <Text size="body-small" color="secondary" noMargin>
+              {emptyText}
+            </Text>
+          </Line>
+        ) : (
+          <List style={{ padding: 0 }}>{children}</List>
+        )}
+      </Column>
+    </AccordionBody>
+  </Accordion>
+);
+
+const UsageListItem = ({
+  primaryText,
+  secondaryText,
+  icon,
+  onOpen,
+}: {|
+  primaryText: string,
+  secondaryText: React.Node,
+  icon?: React.Node,
+  onOpen: ?() => void,
+|}) =>
+  onOpen ? (
+    <ListItem
+      primaryText={primaryText}
+      secondaryText={secondaryText}
+      secondaryTextSize="body-small"
+      disableAutoTranslate
+      leftIcon={icon}
+      noPadding
+      onClick={onOpen}
+      displayLinkButton
+      onOpenLink={onOpen}
+    />
+  ) : (
+    <ListItem
+      primaryText={primaryText}
+      secondaryText={secondaryText}
+      secondaryTextSize="body-small"
+      disableAutoTranslate
+      leftIcon={icon}
+      noPadding
+    />
+  );
+
+const getObjectUsageKey = (usage: ResourceObjectUsage): string => {
   if (usage.kind === 'global') {
     return `global:${usage.objectName}`;
   }
@@ -54,7 +151,9 @@ const getUsageKey = (usage: ResourceObjectUsage): string => {
   }:${usage.objectName}`;
 };
 
-const renderUsageSecondaryText = (usage: ResourceObjectUsage): React.Node => {
+const renderObjectUsageSecondaryText = (
+  usage: ResourceObjectUsage
+): React.Node => {
   if (usage.kind === 'global') {
     return <Trans>Global object</Trans>;
   }
@@ -74,18 +173,46 @@ const renderUsageSecondaryText = (usage: ResourceObjectUsage): React.Node => {
   return <Trans>Custom object: {customObjectPath}</Trans>;
 };
 
+const getEventsUsagePrimaryText = (usage: ResourceEventsUsage): string =>
+  usage.locationType === 'extension'
+    ? [usage.name, usage.behaviorName || usage.objectName, usage.functionName]
+        .filter(Boolean)
+        .join(' / ')
+    : usage.name;
+
+const renderEventsUsageSecondaryText = (
+  usage: ResourceEventsUsage
+): React.Node => {
+  const eventsCount = usage.eventPaths.length;
+  if (usage.locationType === 'layout') {
+    return <Trans>Scene events ({eventsCount})</Trans>;
+  }
+  if (usage.locationType === 'external-events') {
+    return <Trans>External events ({eventsCount})</Trans>;
+  }
+  return <Trans>Extension function ({eventsCount})</Trans>;
+};
+
 export const ResourceUsagesList = ({
   project,
   resources,
   onOpenLayout,
   onOpenCustomObjectEditor,
+  onNavigateToEventFromGlobalSearch,
 }: Props): null | React.Node => {
   if (resources.length !== 1) return null;
 
   const resourceName = resources[0].getName();
-  const usages = findResourceObjectUsages(project, resourceName);
+  const objectUsages = findResourceObjectUsages(project, resourceName);
+  const eventsUsages = findResourceEventsUsages(project, resourceName);
+  const eventsCount = eventsUsages.reduce(
+    (count, usage) => count + usage.eventPaths.length,
+    0
+  );
 
-  const getOpenUsageHandler = (usage: ResourceObjectUsage): ?() => void => {
+  const getOpenObjectUsageHandler = (
+    usage: ResourceObjectUsage
+  ): ?() => void => {
     if (usage.kind === 'scene' && onOpenLayout) {
       const { sceneName, objectName } = usage;
       return () => {
@@ -118,81 +245,69 @@ export const ResourceUsagesList = ({
     return null;
   };
 
-  return (
-    <Accordion defaultExpanded={false} noMargin costlyBody>
-      <AccordionHeader>
-        <LineStackLayout
-          noMargin
-          expand
-          alignItems="center"
-          justifyContent="space-between"
-        >
-          <Text size="sub-title" noMargin style={textEllipsisStyle}>
-            <Trans>Objects using this resource</Trans>
-          </Text>
-          <Chip
-            size="small"
-            variant="outlined"
-            color="secondary"
-            label={usages.length.toString()}
-            style={styles.countChip}
-            disableAutoTranslate
-          />
-        </LineStackLayout>
-      </AccordionHeader>
-      <AccordionBody disableGutters>
-        <Column expand>
-          {usages.length === 0 ? (
-            <Line>
-              <Text size="body-small" color="secondary" noMargin>
-                <Trans>Not used by any object.</Trans>
-              </Text>
-            </Line>
-          ) : (
-            <List style={{ padding: 0 }}>
-              {usages.map(usage => {
-                const icon = (
-                  <ListIcon
-                    iconSize={24}
-                    src={ObjectsRenderingService.getThumbnail(
-                      project,
-                      usage.object.getConfiguration()
-                    )}
-                  />
-                );
-                const onOpenUsage = getOpenUsageHandler(usage);
-                const key = getUsageKey(usage);
-                const secondaryText = renderUsageSecondaryText(usage);
+  const getOpenEventsUsageHandler = (
+    usage: ResourceEventsUsage
+  ): ?() => void => {
+    if (!onNavigateToEventFromGlobalSearch) return null;
+    const { eventPaths, ...location } = usage;
+    return () =>
+      onNavigateToEventFromGlobalSearch({
+        ...location,
+        eventPath: eventPaths[0],
+        highlightedEventPaths: eventPaths,
+        searchText: resourceName,
+        searchFilterParams: {
+          matchCase: true,
+          searchInConditions: true,
+          searchInActions: true,
+          searchInEventStrings: false,
+          searchInInstructionNames: false,
+        },
+      });
+  };
 
-                return onOpenUsage ? (
-                  <ListItem
-                    key={key}
-                    primaryText={usage.objectName}
-                    secondaryText={secondaryText}
-                    secondaryTextSize="body-small"
-                    disableAutoTranslate
-                    leftIcon={icon}
-                    noPadding
-                    onClick={onOpenUsage}
-                    displayLinkButton
-                    onOpenLink={onOpenUsage}
-                  />
-                ) : (
-                  <ListItem
-                    key={key}
-                    primaryText={usage.objectName}
-                    secondaryText={secondaryText}
-                    secondaryTextSize="body-small"
-                    disableAutoTranslate
-                    leftIcon={icon}
-                    noPadding
-                  />
-                );
-              })}
-            </List>
-          )}
-        </Column>
-      </AccordionBody>
-    </Accordion>
+  return (
+    <>
+      <UsagesAccordion
+        title={<Trans>Objects using this resource</Trans>}
+        count={objectUsages.length}
+        emptyText={<Trans>Not used by any object.</Trans>}
+      >
+        {objectUsages.map(usage => (
+          <UsageListItem
+            key={getObjectUsageKey(usage)}
+            primaryText={usage.objectName}
+            secondaryText={renderObjectUsageSecondaryText(usage)}
+            icon={
+              <ListIcon
+                iconSize={24}
+                src={ObjectsRenderingService.getThumbnail(
+                  project,
+                  usage.object.getConfiguration()
+                )}
+              />
+            }
+            onOpen={getOpenObjectUsageHandler(usage)}
+          />
+        ))}
+      </UsagesAccordion>
+      <UsagesAccordion
+        title={<Trans>Events using this resource</Trans>}
+        count={eventsCount}
+        emptyText={<Trans>Not used in any event.</Trans>}
+      >
+        {eventsUsages.map(usage => {
+          const primaryText = getEventsUsagePrimaryText(usage);
+          return (
+            <UsageListItem
+              key={`${usage.locationType}:${primaryText}`}
+              primaryText={primaryText}
+              secondaryText={renderEventsUsageSecondaryText(usage)}
+              onOpen={getOpenEventsUsageHandler(usage)}
+            />
+          );
+        })}
+      </UsagesAccordion>
+    </>
   );
 };

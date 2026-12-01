@@ -216,4 +216,85 @@ describe('ResourceUsagesList', () => {
 
     project.delete();
   });
+
+  it('shows the events using the resource and navigates to them', () => {
+    const project = gd.ProjectHelper.createNewGDJSProject();
+    const resource = new gd.AudioResource();
+    resource.setName('jump.ogg');
+    resource.setFile('jump.ogg');
+    project.getResourcesManager().addResource(resource);
+    resource.delete();
+    const projectResource = project
+      .getResourcesManager()
+      .getResource('jump.ogg');
+
+    const scene = project.insertNewLayout('Level1', 0);
+    const event = scene
+      .getEvents()
+      .insertNewEvent(project, 'BuiltinCommonInstructions::Standard', 0);
+    const action = new gd.Instruction();
+    action.setType('PlaySound');
+    action.setParametersCount(5);
+    action.setParameter(1, 'jump.ogg');
+    gd.asStandardEvent(event)
+      .getActions()
+      .insert(action, 0);
+    action.delete();
+
+    const onNavigateToEventFromGlobalSearch: JestMockFn<any, any> = jest.fn();
+
+    if (!container) throw new Error('Missing test container.');
+    const rootContainer = container;
+
+    act(() => {
+      root.render(
+        <I18nProvider language="en" catalogs={{ en: { messages: {} } }}>
+          <ResourceUsagesList
+            project={project}
+            resources={[projectResource]}
+            onNavigateToEventFromGlobalSearch={
+              onNavigateToEventFromGlobalSearch
+            }
+          />
+        </I18nProvider>
+      );
+    });
+
+    const eventsSummaryButton = Array.from(
+      rootContainer.querySelectorAll('[role="button"][aria-expanded]')
+    ).find(button => button.textContent.includes('Events using this resource'));
+    if (!eventsSummaryButton) throw new Error('Missing events accordion.');
+    expect(eventsSummaryButton.textContent).toContain('1');
+
+    act(() => {
+      eventsSummaryButton.dispatchEvent(
+        new MouseEvent('click', { bubbles: true })
+      );
+    });
+    const sceneEventsItem = Array.from(
+      rootContainer.querySelectorAll('.MuiListItem-button')
+    ).find(item => item.textContent.includes('Level1'));
+    if (!sceneEventsItem) throw new Error('Missing scene events item.');
+    expect(sceneEventsItem.textContent).toContain('Scene events (1)');
+
+    act(() => {
+      sceneEventsItem.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    expect(onNavigateToEventFromGlobalSearch).toHaveBeenCalledWith({
+      locationType: 'layout',
+      name: 'Level1',
+      eventPath: [0],
+      highlightedEventPaths: [[0]],
+      searchText: 'jump.ogg',
+      searchFilterParams: {
+        matchCase: true,
+        searchInConditions: true,
+        searchInActions: true,
+        searchInEventStrings: false,
+        searchInInstructionNames: false,
+      },
+    });
+
+    project.delete();
+  });
 });

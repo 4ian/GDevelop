@@ -156,6 +156,25 @@ describe('ResourceUsagesList', () => {
       selectedObjectName: 'Player',
     });
 
+    // Click global object usage -> navigates to the first scene and selects GlobalHero
+    const globalHeroItem = listItems.find(item =>
+      item.textContent.includes('GlobalHero')
+    );
+    expect(globalHeroItem).toBeDefined();
+    act(() => {
+      if (globalHeroItem) {
+        globalHeroItem.dispatchEvent(
+          new MouseEvent('click', { bubbles: true })
+        );
+      }
+    });
+    expect(onOpenLayout).toHaveBeenCalledWith('Level1', {
+      openEventsEditor: false,
+      openSceneEditor: true,
+      focusWhenOpened: 'scene',
+      selectedObjectName: 'GlobalHero',
+    });
+
     // Click custom object usage -> navigates to custom object variant and selects DarkIconSprite
     const customObjectItem = listItems.find(item =>
       item.textContent.includes('DarkIconSprite')

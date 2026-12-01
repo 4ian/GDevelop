@@ -267,7 +267,7 @@ describe('ResourceUsagesFinder', () => {
     project.delete();
   });
 
-  it('finds layer effects, project icons, the loading screen and extension source files', () => {
+  it('finds layer effects of scenes and custom objects, project icons, the loading screen and extension source files', () => {
     declareEffectWithResource();
     const project = gd.ProjectHelper.createNewGDJSProject();
     addImageResource(project, 'texture.png');
@@ -290,7 +290,21 @@ describe('ResourceUsagesFinder', () => {
       .set('desktop', 'icon-512', 'texture.png');
     project.getLoadingScreen().setBackgroundImageResourceName('texture.png');
     const extension = project.insertNewEventsFunctionsExtension('MyExt', 0);
+    extension.setFullName('My Extension');
     extension.addSourceFile().setResourceName('script.js');
+    const customObject = extension
+      .getEventsBasedObjects()
+      .insertNew('Button', 0);
+    customObject.setFullName('Fancy Button');
+    const variantEffect = customObject
+      .getVariants()
+      .insertNewVariant('Dark', 0)
+      .getLayers()
+      .getLayer('')
+      .getEffects()
+      .insertNewEffect('Glow', 0);
+    variantEffect.setEffectType('ResourceUsagesTestEffects::EffectWithTexture');
+    variantEffect.setStringParameter('texture', 'texture.png');
 
     expect(findResourceUsages(project, 'texture.png').otherUsages).toEqual([
       { kind: 'platform-specific-assets' },
@@ -300,10 +314,24 @@ describe('ResourceUsagesFinder', () => {
         layerName: 'Background',
         effectName: 'Waves',
       },
+      {
+        kind: 'custom-object-layer-effect',
+        extensionName: 'MyExt',
+        extensionFullName: 'My Extension',
+        eventsBasedObjectName: 'Button',
+        eventsBasedObjectFullName: 'Fancy Button',
+        variantName: 'Dark',
+        layerName: '',
+        effectName: 'Glow',
+      },
       { kind: 'loading-screen' },
     ]);
     expect(findResourceUsages(project, 'script.js').otherUsages).toEqual([
-      { kind: 'extension-source-file', extensionName: 'MyExt' },
+      {
+        kind: 'extension-source-file',
+        extensionName: 'MyExt',
+        extensionFullName: 'My Extension',
+      },
     ]);
 
     project.delete();

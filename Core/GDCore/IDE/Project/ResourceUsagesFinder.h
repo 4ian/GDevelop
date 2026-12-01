@@ -23,7 +23,8 @@ namespace gd {
  *   The object is global when there is no scene and no extension name, in a
  *   scene when there is a scene name, or a child of a custom object when there
  *   is an extension name (the variant name is empty for the default variant).
- * - "layer-effect": an effect of a layer of a scene.
+ * - "layer-effect": an effect of a layer of a scene, or of a custom object
+ *   (with the extension and variant names, like for "object").
  * - "events": an event of a scene, of external events or of an extension
  *   function (with the events-based behavior or object name for their
  *   functions). The event is given by its path in the events tree.

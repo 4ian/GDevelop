@@ -50,9 +50,23 @@ export type ResourceOtherUsage =
       layerName: string,
       effectName: string,
     |}
+  | {|
+      kind: 'custom-object-layer-effect',
+      extensionName: string,
+      extensionFullName: string,
+      eventsBasedObjectName: string,
+      eventsBasedObjectFullName: string,
+      variantName: string,
+      layerName: string,
+      effectName: string,
+    |}
   | {| kind: 'platform-specific-assets' |}
   | {| kind: 'loading-screen' |}
-  | {| kind: 'extension-source-file', extensionName: string |};
+  | {|
+      kind: 'extension-source-file',
+      extensionName: string,
+      extensionFullName: string,
+    |};
 
 export type ResourceUsages = {|
   objectUsages: Array<ResourceObjectUsage>,
@@ -60,21 +74,49 @@ export type ResourceUsages = {|
   otherUsages: Array<ResourceOtherUsage>,
 |};
 
+const getCustomObject = (
+  project: gdProject,
+  usage: gdResourceUsage
+): ?{|
+  extensionName: string,
+  extensionFullName: string,
+  eventsBasedObjectName: string,
+  eventsBasedObjectFullName: string,
+  eventsBasedObject: gdEventsBasedObject,
+  variantName: string,
+|} => {
+  const extensionName = usage.getExtensionName();
+  if (!project.hasEventsFunctionsExtensionNamed(extensionName)) return null;
+  const extension = project.getEventsFunctionsExtension(extensionName);
+  const eventsBasedObjectName = usage.getEventsBasedObjectName();
+  const eventsBasedObjects = extension.getEventsBasedObjects();
+  if (!eventsBasedObjects.has(eventsBasedObjectName)) return null;
+  const eventsBasedObject = eventsBasedObjects.get(eventsBasedObjectName);
+  return {
+    extensionName,
+    extensionFullName: extension.getFullName() || extensionName,
+    eventsBasedObjectName,
+    eventsBasedObjectFullName:
+      eventsBasedObject.getFullName() || eventsBasedObjectName,
+    eventsBasedObject,
+    variantName: usage.getVariantName(),
+  };
+};
+
 const getObjectUsage = (
   project: gdProject,
   usage: gdResourceUsage
 ): ?ResourceObjectUsage => {
   const objectName = usage.getObjectName();
   const sceneName = usage.getSceneName();
-  const extensionName = usage.getExtensionName();
-  if (extensionName) {
-    if (!project.hasEventsFunctionsExtensionNamed(extensionName)) return null;
-    const extension = project.getEventsFunctionsExtension(extensionName);
-    const eventsBasedObjectName = usage.getEventsBasedObjectName();
-    const eventsBasedObjects = extension.getEventsBasedObjects();
-    if (!eventsBasedObjects.has(eventsBasedObjectName)) return null;
-    const eventsBasedObject = eventsBasedObjects.get(eventsBasedObjectName);
-    const variantName = usage.getVariantName();
+  if (usage.getExtensionName()) {
+    const customObject = getCustomObject(project, usage);
+    if (!customObject) return null;
+    const {
+      eventsBasedObject,
+      variantName,
+      ...customObjectNames
+    } = customObject;
     const variants = eventsBasedObject.getVariants();
     // The default variant objects are stored in the events-based object.
     const objects = variantName
@@ -85,11 +127,7 @@ const getObjectUsage = (
     if (!objects || !objects.hasObjectNamed(objectName)) return null;
     return {
       kind: 'custom-object',
-      extensionName,
-      extensionFullName: extension.getFullName() || extensionName,
-      eventsBasedObjectName,
-      eventsBasedObjectFullName:
-        eventsBasedObject.getFullName() || eventsBasedObjectName,
+      ...customObjectNames,
       variantName,
       objectName,
       object: objects.getObject(objectName),
@@ -130,20 +168,38 @@ const getEventsLocation = (usage: gdResourceUsage): ResourceEventsLocation => {
   return { locationType: 'layout', name: usage.getSceneName() };
 };
 
-const getOtherUsage = (usage: gdResourceUsage): ?ResourceOtherUsage => {
+const getOtherUsage = (
+  project: gdProject,
+  usage: gdResourceUsage
+): ?ResourceOtherUsage => {
   const kind = usage.getKind();
   if (kind === 'layer-effect') {
+    const layerName = usage.getLayerName();
+    const effectName = usage.getEffectName();
+    if (!usage.getExtensionName()) {
+      return { kind, sceneName: usage.getSceneName(), layerName, effectName };
+    }
+    const customObject = getCustomObject(project, usage);
+    if (!customObject) return null;
+    const { eventsBasedObject, ...customObjectNames } = customObject;
     return {
-      kind,
-      sceneName: usage.getSceneName(),
-      layerName: usage.getLayerName(),
-      effectName: usage.getEffectName(),
+      kind: 'custom-object-layer-effect',
+      ...customObjectNames,
+      layerName,
+      effectName,
     };
   }
   if (kind === 'platform-specific-assets') return { kind };
   if (kind === 'loading-screen') return { kind };
   if (kind === 'extension-source-file') {
-    return { kind, extensionName: usage.getExtensionName() };
+    const extensionName = usage.getExtensionName();
+    if (!project.hasEventsFunctionsExtensionNamed(extensionName)) return null;
+    const extension = project.getEventsFunctionsExtension(extensionName);
+    return {
+      kind,
+      extensionName,
+      extensionFullName: extension.getFullName() || extensionName,
+    };
   }
   return null;
 };
@@ -192,7 +248,7 @@ export const findResourceUsages = (
         });
       }
     } else {
-      const otherUsage = getOtherUsage(usage);
+      const otherUsage = getOtherUsage(project, usage);
       if (otherUsage) otherUsages.push(otherUsage);
     }
   });

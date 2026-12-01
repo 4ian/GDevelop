@@ -256,11 +256,16 @@ bool ResourceWorkerInEventsWorker::DoVisitInstruction(gd::Instruction& instructi
           gd::String updatedParameterValue = parameterValue;
           worker.ExposeFont(updatedParameterValue);
           instruction.SetParameter(parameterIndex, updatedParameterValue);
-        } else if (parameterMetadata.GetType() == "soundfile" ||
-                    parameterMetadata.GetType() ==
-                        "musicfile") {  // Should be renamed audioResource
+        } else if (parameterMetadata.GetType() == "audioResource" ||
+                   // Deprecated, old parameter types:
+                   parameterMetadata.GetType() == "soundfile" ||
+                   parameterMetadata.GetType() == "musicfile") {
           gd::String updatedParameterValue = parameterValue;
           worker.ExposeAudio(updatedParameterValue);
+          instruction.SetParameter(parameterIndex, updatedParameterValue);
+        } else if (parameterMetadata.GetType() == "videoResource") {
+          gd::String updatedParameterValue = parameterValue;
+          worker.ExposeVideo(updatedParameterValue);
           instruction.SetParameter(parameterIndex, updatedParameterValue);
         } else if (parameterMetadata.GetType() == "bitmapFontResource") {
           gd::String updatedParameterValue = parameterValue;

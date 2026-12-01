@@ -18,6 +18,7 @@
 #include "GDCore/Project/EventsBasedObjectVariant.h"
 #include "GDCore/Project/EventsFunctionsExtension.h"
 #include "GDCore/Project/Layer.h"
+#include "GDCore/Project/LayersContainer.h"
 #include "GDCore/Project/Layout.h"
 #include "GDCore/Project/LoadingScreen.h"
 #include "GDCore/Project/Object.h"
@@ -142,7 +143,8 @@ class ResourceUsagesInEventsWorker : public gd::ResourceWorkerInEventsWorker {
       usage.extensionName = projectScopedContainers.GetScopeExtensionName();
       usage.eventsBasedBehaviorName =
           projectScopedContainers.GetScopeBehaviorName();
-      usage.eventsBasedObjectName = projectScopedContainers.GetScopeObjectName();
+      usage.eventsBasedObjectName =
+          projectScopedContainers.GetScopeObjectName();
       usage.functionName = projectScopedContainers.GetScopeFunctionName();
     } else if (!projectScopedContainers.GetScopeExternalEventsName().empty()) {
       // External events also have the name of their associated scene.
@@ -279,21 +281,45 @@ std::vector<gd::ResourceUsage> ResourceUsagesFinder::FindResourceUsages(
     }
   }
 
-  for (std::size_t i = 0; i < project.GetLayoutsCount(); i++) {
-    auto &layout = project.GetLayout(i);
-    for (std::size_t j = 0; j < layout.GetLayersCount(); j++) {
-      auto &layer = layout.GetLayer(j);
+  // Same layers as ResourceExposer::ExposeWholeProjectResources.
+  auto addLayerEffectUsages = [&](gd::LayersContainer &layers,
+                                  const gd::ResourceUsage &layersUsage) {
+    for (std::size_t i = 0; i < layers.GetLayersCount(); i++) {
+      auto &layer = layers.GetLayer(i);
       auto &effects = layer.GetEffects();
-      for (std::size_t k = 0; k < effects.GetEffectsCount(); k++) {
-        auto &effect = effects.GetEffect(k);
-        gd::ResourceUsage layerEffectUsage("layer-effect");
-        layerEffectUsage.sceneName = layout.GetName();
+      for (std::size_t j = 0; j < effects.GetEffectsCount(); j++) {
+        auto &effect = effects.GetEffect(j);
+        gd::ResourceUsage layerEffectUsage = layersUsage;
         layerEffectUsage.layerName = layer.GetName();
         layerEffectUsage.effectName = effect.GetName();
         addUsageIfExposed(layerEffectUsage, [&]() {
           gd::ResourceExposer::ExposeEffectResources(
               project.GetCurrentPlatform(), effect, matcher);
         });
+      }
+    }
+  };
+  for (std::size_t i = 0; i < project.GetLayoutsCount(); i++) {
+    auto &layout = project.GetLayout(i);
+    gd::ResourceUsage sceneLayersUsage("layer-effect");
+    sceneLayersUsage.sceneName = layout.GetName();
+    addLayerEffectUsages(layout.GetLayers(), sceneLayersUsage);
+  }
+  for (std::size_t i = 0; i < project.GetEventsFunctionsExtensionsCount();
+       i++) {
+    auto &extension = project.GetEventsFunctionsExtension(i);
+    for (auto &&eventsBasedObject :
+         extension.GetEventsBasedObjects().GetInternalVector()) {
+      gd::ResourceUsage customObjectLayersUsage("layer-effect");
+      customObjectLayersUsage.extensionName = extension.GetName();
+      customObjectLayersUsage.eventsBasedObjectName =
+          eventsBasedObject->GetName();
+      addLayerEffectUsages(eventsBasedObject->GetLayers(),
+                           customObjectLayersUsage);
+      for (auto &&variant :
+           eventsBasedObject->GetVariants().GetInternalVector()) {
+        customObjectLayersUsage.variantName = variant->GetName();
+        addLayerEffectUsages(variant->GetLayers(), customObjectLayersUsage);
       }
     }
   }

@@ -10,7 +10,16 @@ import Text from '../../UI/Text';
 import { textEllipsisStyle } from '../../UI/TextEllipsis';
 import { LineStackLayout } from '../../UI/Layout';
 import ObjectsRenderingService from '../../ObjectsRendering/ObjectsRenderingService';
+import EventsIcon from '../../UI/CustomSvgIcons/Events';
+import ExternalEventsIcon from '../../UI/CustomSvgIcons/ExternalEvents';
+import ExtensionIcon from '../../UI/CustomSvgIcons/Extension';
+import LayersIcon from '../../UI/CustomSvgIcons/Layers';
+import SettingsIcon from '../../UI/CustomSvgIcons/Settings';
 import type { NavigateToEventFromGlobalSearchParams } from '../../Utils/Search';
+import type {
+  OpenLayoutOptions,
+  OpenCustomObjectEditorOptions,
+} from '../../MainFrame/EditorContainers/BaseEditor';
 import {
   findResourceUsages,
   type ResourceEventsUsage,
@@ -27,24 +36,12 @@ const styles = {
 };
 
 export type ResourceUsagesNavigationProps = {|
-  onOpenLayout?: (
-    sceneName: string,
-    options?: {|
-      openEventsEditor: boolean,
-      openSceneEditor: boolean,
-      focusWhenOpened:
-        | 'scene-or-events-otherwise'
-        | 'scene'
-        | 'events'
-        | 'none',
-      +selectedObjectName?: ?string,
-    |}
-  ) => void,
+  onOpenLayout?: (sceneName: string, options?: OpenLayoutOptions) => void,
   onOpenCustomObjectEditor?: (
     eventsFunctionsExtension: gdEventsFunctionsExtension,
     eventsBasedObject: gdEventsBasedObject,
     variantName: string,
-    options?: {| +selectedObjectName?: ?string |}
+    options?: OpenCustomObjectEditorOptions
   ) => void,
   onNavigateToEventFromGlobalSearch?: (
     params: NavigateToEventFromGlobalSearchParams
@@ -174,12 +171,36 @@ const renderObjectUsageSecondaryText = (
   return <Trans>Custom object: {customObjectPath}</Trans>;
 };
 
-const getEventsUsagePrimaryText = (usage: ResourceEventsUsage): string =>
-  usage.locationType === 'extension'
-    ? [usage.name, usage.behaviorName || usage.objectName, usage.functionName]
-        .filter(Boolean)
-        .join(' / ')
-    : usage.name;
+const getEventsUsagePrimaryText = (
+  project: gdProject,
+  usage: ResourceEventsUsage
+): string => {
+  const { name, behaviorName, objectName, functionName } = usage;
+  if (usage.locationType !== 'extension') return name;
+  if (!project.hasEventsFunctionsExtensionNamed(name)) return name;
+
+  const extension = project.getEventsFunctionsExtension(name);
+  const eventsBasedBehaviors = extension.getEventsBasedBehaviors();
+  const eventsBasedObjects = extension.getEventsBasedObjects();
+  const ownerFullName =
+    behaviorName && eventsBasedBehaviors.has(behaviorName)
+      ? eventsBasedBehaviors.get(behaviorName).getFullName() || behaviorName
+      : objectName && eventsBasedObjects.has(objectName)
+      ? eventsBasedObjects.get(objectName).getFullName() || objectName
+      : null;
+  return [extension.getFullName() || name, ownerFullName, functionName]
+    .filter(Boolean)
+    .join(' / ');
+};
+
+const renderEventsUsageIcon = (usage: ResourceEventsUsage): React.Node =>
+  usage.locationType === 'layout' ? (
+    <EventsIcon />
+  ) : usage.locationType === 'external-events' ? (
+    <ExternalEventsIcon />
+  ) : (
+    <ExtensionIcon />
+  );
 
 const renderEventsUsageSecondaryText = (
   usage: ResourceEventsUsage
@@ -200,6 +221,11 @@ const getOtherUsageKey = (usage: ResourceOtherUsage): string => {
       usage.effectName
     }`;
   }
+  if (usage.kind === 'custom-object-layer-effect') {
+    return `custom-object-layer-effect:${usage.extensionName}:${
+      usage.eventsBasedObjectName
+    }:${usage.variantName}:${usage.layerName}:${usage.effectName}`;
+  }
   if (usage.kind === 'extension-source-file') {
     return `extension-source-file:${usage.extensionName}`;
   }
@@ -207,13 +233,28 @@ const getOtherUsageKey = (usage: ResourceOtherUsage): string => {
 };
 
 const renderOtherUsagePrimaryText = (usage: ResourceOtherUsage): React.Node => {
-  if (usage.kind === 'layer-effect') return usage.effectName;
+  if (
+    usage.kind === 'layer-effect' ||
+    usage.kind === 'custom-object-layer-effect'
+  ) {
+    return usage.effectName;
+  }
   if (usage.kind === 'platform-specific-assets') {
     return <Trans>Project icons</Trans>;
   }
   if (usage.kind === 'loading-screen') return <Trans>Loading screen</Trans>;
-  return usage.extensionName;
+  return usage.extensionFullName;
 };
+
+const renderOtherUsageIcon = (usage: ResourceOtherUsage): React.Node =>
+  usage.kind === 'layer-effect' ||
+  usage.kind === 'custom-object-layer-effect' ? (
+    <LayersIcon />
+  ) : usage.kind === 'extension-source-file' ? (
+    <ExtensionIcon />
+  ) : (
+    <SettingsIcon />
+  );
 
 const renderOtherUsageSecondaryText = (
   usage: ResourceOtherUsage
@@ -226,6 +267,24 @@ const renderOtherUsageSecondaryText = (
     return (
       <Trans>
         Effect of the layer {layerName} of the scene {sceneName}
+      </Trans>
+    );
+  }
+  if (usage.kind === 'custom-object-layer-effect') {
+    const { layerName, variantName } = usage;
+    const customObjectPath = `${usage.extensionFullName} / ${
+      usage.eventsBasedObjectFullName
+    }${variantName ? ` (${variantName})` : ''}`;
+    if (!layerName) {
+      return (
+        <Trans>
+          Effect of the base layer of the custom object {customObjectPath}
+        </Trans>
+      );
+    }
+    return (
+      <Trans>
+        Effect of the layer {layerName} of the custom object {customObjectPath}
       </Trans>
     );
   }
@@ -255,39 +314,59 @@ export const ResourceUsagesList = ({
     0
   );
 
+  const getOpenSceneHandler = (
+    sceneName: string,
+    selectedObjectName?: string
+  ): ?() => void => {
+    if (!onOpenLayout) return null;
+    return () =>
+      onOpenLayout(sceneName, {
+        openEventsEditor: false,
+        openSceneEditor: true,
+        focusWhenOpened: 'scene',
+        selectedObjectName,
+      });
+  };
+
+  const getOpenCustomObjectHandler = (
+    extensionName: string,
+    eventsBasedObjectName: string,
+    variantName: string,
+    selectedObjectName?: string
+  ): ?() => void => {
+    if (!onOpenCustomObjectEditor) return null;
+    return () => {
+      if (!project.hasEventsFunctionsExtensionNamed(extensionName)) return;
+      const extension = project.getEventsFunctionsExtension(extensionName);
+      const eventsBasedObjects = extension.getEventsBasedObjects();
+      if (!eventsBasedObjects.has(eventsBasedObjectName)) return;
+      const eventsBasedObject = eventsBasedObjects.get(eventsBasedObjectName);
+      onOpenCustomObjectEditor(extension, eventsBasedObject, variantName, {
+        selectedObjectName,
+      });
+    };
+  };
+
   const getOpenObjectUsageHandler = (
     usage: ResourceObjectUsage
   ): ?() => void => {
-    if (usage.kind === 'scene' && onOpenLayout) {
-      const { sceneName, objectName } = usage;
-      return () => {
-        onOpenLayout(sceneName, {
-          openEventsEditor: false,
-          openSceneEditor: true,
-          focusWhenOpened: 'scene',
-          selectedObjectName: objectName,
-        });
-      };
+    if (usage.kind === 'global') {
+      // Global objects are in the objects list of any scene.
+      if (project.getLayoutsCount() === 0) return null;
+      return getOpenSceneHandler(
+        project.getLayoutAt(0).getName(),
+        usage.objectName
+      );
     }
-    if (usage.kind === 'custom-object' && onOpenCustomObjectEditor) {
-      const {
-        extensionName,
-        eventsBasedObjectName,
-        variantName,
-        objectName,
-      } = usage;
-      return () => {
-        if (!project.hasEventsFunctionsExtensionNamed(extensionName)) return;
-        const extension = project.getEventsFunctionsExtension(extensionName);
-        const eventsBasedObjects = extension.getEventsBasedObjects();
-        if (!eventsBasedObjects.has(eventsBasedObjectName)) return;
-        const eventsBasedObject = eventsBasedObjects.get(eventsBasedObjectName);
-        onOpenCustomObjectEditor(extension, eventsBasedObject, variantName, {
-          selectedObjectName: objectName,
-        });
-      };
+    if (usage.kind === 'scene') {
+      return getOpenSceneHandler(usage.sceneName, usage.objectName);
     }
-    return null;
+    return getOpenCustomObjectHandler(
+      usage.extensionName,
+      usage.eventsBasedObjectName,
+      usage.variantName,
+      usage.objectName
+    );
   };
 
   const getOpenEventsUsageHandler = (
@@ -312,14 +391,15 @@ export const ResourceUsagesList = ({
   };
 
   const getOpenOtherUsageHandler = (usage: ResourceOtherUsage): ?() => void => {
-    if (usage.kind === 'layer-effect' && onOpenLayout) {
-      const { sceneName } = usage;
-      return () =>
-        onOpenLayout(sceneName, {
-          openEventsEditor: false,
-          openSceneEditor: true,
-          focusWhenOpened: 'scene',
-        });
+    if (usage.kind === 'layer-effect') {
+      return getOpenSceneHandler(usage.sceneName);
+    }
+    if (usage.kind === 'custom-object-layer-effect') {
+      return getOpenCustomObjectHandler(
+        usage.extensionName,
+        usage.eventsBasedObjectName,
+        usage.variantName
+      );
     }
     if (
       usage.kind === 'extension-source-file' &&
@@ -362,12 +442,19 @@ export const ResourceUsagesList = ({
         emptyText={<Trans>Not used in any event.</Trans>}
       >
         {eventsUsages.map(usage => {
-          const primaryText = getEventsUsagePrimaryText(usage);
+          const primaryText = getEventsUsagePrimaryText(project, usage);
           return (
             <UsageListItem
-              key={`${usage.locationType}:${primaryText}`}
+              key={[
+                usage.locationType,
+                usage.name,
+                usage.behaviorName,
+                usage.objectName,
+                usage.functionName,
+              ].join(':')}
               primaryText={primaryText}
               secondaryText={renderEventsUsageSecondaryText(usage)}
+              icon={renderEventsUsageIcon(usage)}
               onOpen={getOpenEventsUsageHandler(usage)}
             />
           );
@@ -384,6 +471,7 @@ export const ResourceUsagesList = ({
               key={getOtherUsageKey(usage)}
               primaryText={renderOtherUsagePrimaryText(usage)}
               secondaryText={renderOtherUsageSecondaryText(usage)}
+              icon={renderOtherUsageIcon(usage)}
               onOpen={getOpenOtherUsageHandler(usage)}
             />
           ))}

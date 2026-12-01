@@ -300,6 +300,26 @@ TEST_CASE("ResourceUsagesFinder", "[common][resources]") {
             }));
   }
 
+  SECTION("Finds events using audio and video resource parameters") {
+    gd::Platform platform;
+    gd::Project project;
+    SetupProjectWithDummyPlatform(project, platform);
+    AddResources(project);
+    project.GetResourcesManager().AddResource("video1", "video1.mp4", "video");
+    auto &layout = project.InsertNewLayout("Scene", 0);
+    gd::Instruction action;
+    action.SetType("MyExtension::DoSomethingWithAudioAndVideoResources");
+    action.SetParametersCount(2);
+    action.SetParameter(0, "audio1");
+    action.SetParameter(1, "video1");
+    InsertEventWithAction(layout.GetEvents(), action);
+
+    REQUIRE(FindUsageDescriptions(project, "audio1") ==
+            (std::vector<gd::String>{"events scene=Scene path=0"}));
+    REQUIRE(FindUsageDescriptions(project, "video1") ==
+            (std::vector<gd::String>{"events scene=Scene path=0"}));
+  }
+
   SECTION("Ignores function parameters named like the resource") {
     gd::Platform platform;
     gd::Project project;
@@ -357,7 +377,7 @@ TEST_CASE("ResourceUsagesFinder", "[common][resources]") {
             (std::vector<gd::String>{"events scene=Scene path=0"}));
   }
 
-  SECTION("Finds layer effects") {
+  SECTION("Finds layer effects of scenes and custom objects") {
     gd::Platform platform;
     gd::Project project;
     SetupProjectWithDummyPlatform(project, platform);
@@ -371,9 +391,31 @@ TEST_CASE("ResourceUsagesFinder", "[common][resources]") {
     effect.SetEffectType("MyExtension::EffectWithResource");
     effect.SetStringParameter("texture", "image1");
 
+    auto &extension =
+        project.InsertNewEventsFunctionsExtension("MyEventsExtension", 0);
+    auto &eventsBasedObject =
+        extension.GetEventsBasedObjects().InsertNew("MyCustomObject", 0);
+    auto &defaultVariantEffect =
+        eventsBasedObject.GetLayers().GetLayer("").GetEffects().InsertNewEffect(
+            "DefaultVariantEffect", 0);
+    defaultVariantEffect.SetEffectType("MyExtension::EffectWithResource");
+    defaultVariantEffect.SetStringParameter("texture", "image1");
+    auto &variant =
+        eventsBasedObject.GetVariants().InsertNewVariant("MyVariant", 0);
+    auto &variantEffect =
+        variant.GetLayers().GetLayer("").GetEffects().InsertNewEffect(
+            "VariantEffect", 0);
+    variantEffect.SetEffectType("MyExtension::EffectWithResource");
+    variantEffect.SetStringParameter("texture", "image1");
+
     REQUIRE(FindUsageDescriptions(project, "image1") ==
             (std::vector<gd::String>{
-                "layer-effect scene=Scene layer=MyLayer effect=MyEffect"}));
+                "layer-effect scene=Scene layer=MyLayer effect=MyEffect",
+                "layer-effect extension=MyEventsExtension "
+                "eventsBasedObject=MyCustomObject effect=DefaultVariantEffect",
+                "layer-effect extension=MyEventsExtension "
+                "eventsBasedObject=MyCustomObject variant=MyVariant "
+                "effect=VariantEffect"}));
   }
 
   SECTION("Finds project icons, the loading screen and extension source "
@@ -430,9 +472,26 @@ TEST_CASE("ResourceUsagesFinder", "[common][resources]") {
     auto &extension =
         project.InsertNewEventsFunctionsExtension("MyEventsExtension", 0);
     extension.AddSourceFile().SetResourceName("script1");
+    resourcesManager.AddResource("image7", "image7.png", "image");
+    auto &customObjectEffect = extension.GetEventsBasedObjects()
+                                   .InsertNew("MyCustomObject", 0)
+                                   .GetLayers()
+                                   .GetLayer("")
+                                   .GetEffects()
+                                   .InsertNewEffect("MyEffect", 0);
+    customObjectEffect.SetEffectType("MyExtension::EffectWithResource");
+    customObjectEffect.SetStringParameter("texture", "image7");
+    resourcesManager.AddResource("video1", "video1.mp4", "video");
+    gd::Instruction audioAndVideoAction;
+    audioAndVideoAction.SetType(
+        "MyExtension::DoSomethingWithAudioAndVideoResources");
+    audioAndVideoAction.SetParametersCount(2);
+    audioAndVideoAction.SetParameter(0, "audio2");
+    audioAndVideoAction.SetParameter(1, "video1");
+    InsertEventWithAction(layout.GetEvents(), audioAndVideoAction);
 
     for (const gd::String &resourceKind :
-         {"image", "audio", "bitmapFont", "javascript", "json"}) {
+         {"image", "audio", "video", "bitmapFont", "javascript", "json"}) {
       std::vector<gd::String> unusedResourceNames =
           gd::ProjectResourcesAdder::GetAllUseless(project, resourceKind);
       for (const gd::String &resourceName :
@@ -454,6 +513,8 @@ TEST_CASE("ResourceUsagesFinder", "[common][resources]") {
     REQUIRE(gd::ProjectResourcesAdder::GetAllUseless(project, "image") ==
             (std::vector<gd::String>{"image3"}));
     REQUIRE(gd::ProjectResourcesAdder::GetAllUseless(project, "audio") ==
-            (std::vector<gd::String>{"audio1", "audio2"}));
+            (std::vector<gd::String>{"audio1"}));
+    REQUIRE(
+        gd::ProjectResourcesAdder::GetAllUseless(project, "video").empty());
   }
 }

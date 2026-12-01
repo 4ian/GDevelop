@@ -3,11 +3,11 @@ import {
   getGameAnalytics,
   getGameVersionAnalytics,
   getGameSourceAnalytics,
+  getGameCountryAnalytics,
 } from './GameAnalyticsEvaluator';
 import {
   type GameMetrics,
-  type GameVersionMetrics,
-  type GameSourceMetrics,
+  type GameMetricsBreakdown,
 } from '../Utils/GDevelopServices/Analytics';
 
 const todayDate = new Date('2026-11-20T10:00:00Z');
@@ -49,6 +49,33 @@ const createFakeGameMetrics = (
     d6RetainedPlayers: 0,
     d7RetainedPlayers: 0,
   },
+});
+
+const createFakeGameMetricsBreakdown = (
+  value: string,
+  playersCount: number,
+  bouncedPlayersCount: number
+): GameMetricsBreakdown => ({
+  value,
+  d0Players: playersCount,
+  d0SessionsDurationTotal: playersCount * 120,
+  d0PlayersWithDuration: playersCount,
+  d0PlayersBelow60s: bouncedPlayersCount,
+});
+
+const createFakeGameMetricsWithBreakdowns = (
+  date: string,
+  gameMetricsBreakdowns: Array<GameMetricsBreakdown>
+): GameMetrics => ({
+  ...createFakeGameMetrics(date, {
+    playersCount: 0,
+    newPlayersCount: 0,
+    bouncedPlayersCount: 0,
+    d1RetainedPlayersCount: 0,
+  }),
+  versions: gameMetricsBreakdowns,
+  sources: gameMetricsBreakdowns,
+  countries: gameMetricsBreakdowns,
 });
 
 describe('GameAnalyticsEvaluator', () => {
@@ -343,29 +370,23 @@ describe('GameAnalyticsEvaluator', () => {
   });
 
   it('compares the versions played during the period, the latest first', () => {
-    const createFakeGameVersionMetrics = (
-      date: string,
-      version: string,
-      playersCount: number,
-      bouncedPlayersCount: number
-    ): GameVersionMetrics => ({
-      gameId: 'fake-game-id',
-      date,
-      version,
-      d0Players: playersCount,
-      d0SessionsDurationTotal: playersCount * 120,
-      d0PlayersBelow60s: bouncedPlayersCount,
-    });
-
     expect(
       getGameVersionAnalytics(
         [
           // Before the period: it only tells this version is the oldest.
-          createFakeGameVersionMetrics('2026-10-01', '1.0.0', 50, 25),
-          createFakeGameVersionMetrics('2026-11-18', '1.0.0', 30, 15),
-          createFakeGameVersionMetrics('2026-11-19', '1.0.0', 10, 5),
-          createFakeGameVersionMetrics('2026-11-19', '1.1.0', 100, 20),
-          createFakeGameVersionMetrics('2026-11-20', '1.2.0', 5, 5),
+          createFakeGameMetricsWithBreakdowns('2026-10-01', [
+            createFakeGameMetricsBreakdown('1.0.0', 50, 25),
+          ]),
+          createFakeGameMetricsWithBreakdowns('2026-11-18', [
+            createFakeGameMetricsBreakdown('1.0.0', 30, 15),
+          ]),
+          createFakeGameMetricsWithBreakdowns('2026-11-19', [
+            createFakeGameMetricsBreakdown('1.0.0', 10, 5),
+            createFakeGameMetricsBreakdown('1.1.0', 100, 20),
+          ]),
+          createFakeGameMetricsWithBreakdowns('2026-11-20', [
+            createFakeGameMetricsBreakdown('1.2.0', 5, 5),
+          ]),
         ],
         'week',
         todayDate
@@ -393,28 +414,20 @@ describe('GameAnalyticsEvaluator', () => {
   });
 
   it('lists where the game was played during the period, the most played first', () => {
-    const createFakeGameSourceMetrics = (
-      date: string,
-      source: string,
-      playersCount: number,
-      bouncedPlayersCount: number
-    ): GameSourceMetrics => ({
-      gameId: 'fake-game-id',
-      date,
-      source,
-      d0Players: playersCount,
-      d0SessionsDurationTotal: playersCount * 120,
-      d0PlayersBelow60s: bouncedPlayersCount,
-    });
-
     expect(
       getGameSourceAnalytics(
         [
-          createFakeGameSourceMetrics('2026-10-01', 'itch.io', 500, 100),
-          createFakeGameSourceMetrics('2026-11-18', 'itch.io', 5, 1),
-          createFakeGameSourceMetrics('2026-11-18', 'gd.games', 30, 15),
-          createFakeGameSourceMetrics('2026-11-19', 'gd.games', 10, 5),
-          createFakeGameSourceMetrics('2026-11-19', 'android-app', 100, 20),
+          createFakeGameMetricsWithBreakdowns('2026-10-01', [
+            createFakeGameMetricsBreakdown('itch.io', 500, 100),
+          ]),
+          createFakeGameMetricsWithBreakdowns('2026-11-18', [
+            createFakeGameMetricsBreakdown('itch.io', 5, 1),
+            createFakeGameMetricsBreakdown('gd.games', 30, 15),
+          ]),
+          createFakeGameMetricsWithBreakdowns('2026-11-19', [
+            createFakeGameMetricsBreakdown('gd.games', 10, 5),
+            createFakeGameMetricsBreakdown('android-app', 100, 20),
+          ]),
         ],
         'week',
         todayDate
@@ -437,6 +450,40 @@ describe('GameAnalyticsEvaluator', () => {
         playersCount: 5,
         bounceRatePercent: null,
         playedDurationPerPlayerInSeconds: null,
+      },
+    ]);
+  });
+
+  it('lists the countries where the game was played during the period, the most played first', () => {
+    expect(
+      getGameCountryAnalytics(
+        [
+          createFakeGameMetricsWithBreakdowns('2026-10-01', [
+            createFakeGameMetricsBreakdown('FR', 500, 100),
+          ]),
+          createFakeGameMetricsWithBreakdowns('2026-11-18', [
+            createFakeGameMetricsBreakdown('FR', 30, 15),
+          ]),
+          createFakeGameMetricsWithBreakdowns('2026-11-19', [
+            createFakeGameMetricsBreakdown('FR', 10, 5),
+            createFakeGameMetricsBreakdown('BR', 100, 20),
+          ]),
+        ],
+        'week',
+        todayDate
+      )
+    ).toEqual([
+      {
+        name: 'BR',
+        playersCount: 100,
+        bounceRatePercent: 20,
+        playedDurationPerPlayerInSeconds: 120,
+      },
+      {
+        name: 'FR',
+        playersCount: 40,
+        bounceRatePercent: 50,
+        playedDurationPerPlayerInSeconds: 120,
       },
     ]);
   });

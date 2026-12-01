@@ -16,13 +16,9 @@ import Text from '../UI/Text';
 import Paper from '../UI/Paper';
 import {
   type GameMetrics,
-  type GameVersionMetrics,
-  type GameSourceMetrics,
   type GameMetricsBenchmarks,
   getGameMetricsFrom,
   getGameMetricsBenchmarks,
-  listGameVersionMetricsFrom,
-  listGameSourceMetricsFrom,
 } from '../Utils/GDevelopServices/Analytics';
 import {
   Table,
@@ -47,6 +43,7 @@ import {
   defaultGameMetricsBenchmarks,
   getGameVersionAnalytics,
   getGameSourceAnalytics,
+  getGameCountryAnalytics,
   type GameBreakdownAnalytics,
   type GameAnalyticsPeriod,
 } from './GameAnalyticsEvaluator';
@@ -287,6 +284,20 @@ const ChartBlock = ({
   </Paper>
 );
 
+const formatCountry = (i18n: I18nType, country: string): string => {
+  if (country === 'unknown') return i18n._(t`Unknown`);
+  if (country === 'other') return i18n._(t`Other countries`);
+  try {
+    // $FlowFixMe[prop-missing] - Intl.DisplayNames is not known by Flow.
+    const regionNames = new Intl.DisplayNames([i18n.language], {
+      type: 'region',
+    });
+    return regionNames.of(country) || country;
+  } catch (error) {
+    return country;
+  }
+};
+
 const appSources = ['android-app', 'ios-app', 'desktop-app'];
 
 const formatSource = (i18n: I18nType, source: string): string =>
@@ -298,7 +309,12 @@ const formatSource = (i18n: I18nType, source: string): string =>
     ? i18n._(t`Desktop app`)
     : source === 'unknown'
     ? i18n._(t`Unknown`)
+    : source === 'other'
+    ? i18n._(t`Others`)
     : source;
+
+// Less padding than the default, so the 4 columns fit on a phone.
+const breakdownCellStyle = { paddingLeft: 0, paddingRight: 8 };
 
 const BreakdownTable = ({
   i18n,
@@ -314,14 +330,16 @@ const BreakdownTable = ({
   <Table>
     <TableHeader>
       <TableRow>
-        <TableHeaderColumn>{nameTitle}</TableHeaderColumn>
-        <TableHeaderColumn>
+        <TableHeaderColumn style={{ ...breakdownCellStyle }}>
+          {nameTitle}
+        </TableHeaderColumn>
+        <TableHeaderColumn style={{ ...breakdownCellStyle }}>
           <Trans>Players</Trans>
         </TableHeaderColumn>
-        <TableHeaderColumn>
+        <TableHeaderColumn style={{ ...breakdownCellStyle }}>
           <Trans>Left in the first minute</Trans>
         </TableHeaderColumn>
-        <TableHeaderColumn>
+        <TableHeaderColumn style={{ ...breakdownCellStyle }}>
           <Trans>Average play time</Trans>
         </TableHeaderColumn>
       </TableRow>
@@ -335,14 +353,18 @@ const BreakdownTable = ({
           playedDurationPerPlayerInSeconds,
         }) => (
           <TableRow key={name}>
-            <TableRowColumn>{formatName(name)}</TableRowColumn>
-            <TableRowColumn>{formatCount(playersCount)}</TableRowColumn>
-            <TableRowColumn>
+            <TableRowColumn style={{ ...breakdownCellStyle }}>
+              {formatName(name)}
+            </TableRowColumn>
+            <TableRowColumn style={{ ...breakdownCellStyle }}>
+              {formatCount(playersCount)}
+            </TableRowColumn>
+            <TableRowColumn style={{ ...breakdownCellStyle }}>
               {bounceRatePercent !== null
                 ? `${Math.round(bounceRatePercent)}%`
                 : '–'}
             </TableRowColumn>
-            <TableRowColumn>
+            <TableRowColumn style={{ ...breakdownCellStyle }}>
               {playedDurationPerPlayerInSeconds !== null
                 ? formatDuration(i18n, playedDurationPerPlayerInSeconds)
                 : '–'}
@@ -398,19 +420,17 @@ export const GameAnalyticsPanel = ({
     [gameRollingMetrics, period, gameFeaturings, builds, gameMetricsBenchmarks]
   );
 
-  const [gameVersionMetrics, setGameVersionMetrics] = React.useState<
-    Array<GameVersionMetrics>
-  >([]);
   const gameVersionAnalytics = React.useMemo(
-    () => getGameVersionAnalytics(gameVersionMetrics, period),
-    [gameVersionMetrics, period]
+    () => getGameVersionAnalytics(gameRollingMetrics, period),
+    [gameRollingMetrics, period]
   );
-  const [gameSourceMetrics, setGameSourceMetrics] = React.useState<
-    Array<GameSourceMetrics>
-  >([]);
   const gameSourceAnalytics = React.useMemo(
-    () => getGameSourceAnalytics(gameSourceMetrics, period),
-    [gameSourceMetrics, period]
+    () => getGameSourceAnalytics(gameRollingMetrics, period),
+    [gameRollingMetrics, period]
+  );
+  const gameCountryAnalytics = React.useMemo(
+    () => getGameCountryAnalytics(gameRollingMetrics, period),
+    [gameRollingMetrics, period]
   );
 
   const [gameRollingMetricsError, setGameMetricsError] = React.useState<?Error>(
@@ -440,27 +460,6 @@ export const GameAnalyticsPanel = ({
       } catch (err) {
         console.error(`Unable to load game rolling metrics:`, err);
         setGameMetricsError(err);
-      }
-      // The rest of the analytics is shown even without the versions and the sources.
-      try {
-        setGameSourceMetrics(
-          await listGameSourceMetricsFrom(
-            getAuthorizationHeader,
-            id,
-            game.id,
-            lastYearIsoDate
-          )
-        );
-        setGameVersionMetrics(
-          await listGameVersionMetricsFrom(
-            getAuthorizationHeader,
-            id,
-            game.id,
-            lastYearIsoDate
-          )
-        );
-      } catch (err) {
-        console.error(`Unable to load game version or source metrics:`, err);
       }
       setIsGameMetricsLoading(false);
     },
@@ -896,8 +895,36 @@ export const GameAnalyticsPanel = ({
                   </ChartBlock>
                 </Grid>
               )}
+              {gameCountryAnalytics.length > 0 && (
+                <Grid
+                  item
+                  xs={12}
+                  md={gameVersionAnalytics.length > 1 ? 6 : 12}
+                >
+                  <ChartBlock
+                    title={<Trans>Countries</Trans>}
+                    description={
+                      <Trans>
+                        The countries with the most players. A player is counted
+                        in the country they first played from in a day.
+                      </Trans>
+                    }
+                  >
+                    <BreakdownTable
+                      i18n={i18n}
+                      nameTitle={<Trans>Country</Trans>}
+                      breakdownAnalytics={gameCountryAnalytics}
+                      formatName={country => formatCountry(i18n, country)}
+                    />
+                  </ChartBlock>
+                </Grid>
+              )}
               {gameVersionAnalytics.length > 1 && (
-                <Grid item xs={12}>
+                <Grid
+                  item
+                  xs={12}
+                  md={gameCountryAnalytics.length > 0 ? 6 : 12}
+                >
                   <ChartBlock
                     title={<Trans>Versions</Trans>}
                     description={
@@ -912,7 +939,11 @@ export const GameAnalyticsPanel = ({
                       i18n={i18n}
                       nameTitle={<Trans>Version</Trans>}
                       breakdownAnalytics={gameVersionAnalytics}
-                      formatName={version => version || i18n._(t`No version`)}
+                      formatName={version =>
+                        version === 'other'
+                          ? i18n._(t`Other versions`)
+                          : version || i18n._(t`No version`)
+                      }
                     />
                   </ChartBlock>
                 </Grid>

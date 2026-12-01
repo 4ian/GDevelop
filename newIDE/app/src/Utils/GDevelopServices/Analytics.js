@@ -4,9 +4,27 @@ import { GDevelopAnalyticsApi } from './ApiConfigs';
 import {
   ensureIsNullOrObjectHasProperty,
   ensureIsArrayOrNull,
-  ensureIsArray,
   ensureIsObject,
 } from '../DataValidator';
+
+/** The part of the players of a game for a day having the same version, source or country. */
+export type GameMetricsBreakdown = {|
+  /**
+   * - For a version: the version set in the game properties, empty when the game has none.
+   * - For a source: `android-app`, `ios-app`, `desktop-app`, `unknown`, a game portal (like `itch.io`) or the hostname of a website.
+   * - For a country: its 2 letters code (ISO 3166-1), or `unknown`.
+   *
+   * `other` when there are too many values for this day.
+   */
+  value: string,
+  /** Number of players for this day whose first session of the day had this value. */
+  d0Players: number,
+  d0SessionsDurationTotal: number,
+  /** Number of these players whose played duration is known for this day. */
+  d0PlayersWithDuration: number,
+  /** Number of these players who played the game less than 1 minute for this day. */
+  d0PlayersBelow60s: number,
+|};
 
 export type GameMetrics = {
   date: string,
@@ -62,6 +80,13 @@ export type GameMetrics = {
     /** Number of players for this day on a device with a touch screen (mostly phones and tablets). */
     d0TouchPlayers?: ?number,
   },
+
+  /** The players of this day for each version of the game. Not set for the days before it was counted (2026-12). */
+  versions?: ?Array<GameMetricsBreakdown>,
+  /** The same for each place the game is played from. */
+  sources?: ?Array<GameMetricsBreakdown>,
+  /** The same for each country. */
+  countries?: ?Array<GameMetricsBreakdown>,
 };
 
 // $FlowFixMe[cannot-resolve-name]
@@ -121,86 +146,6 @@ export const getGameMetricsFrom = async (
   return ensureIsArrayOrNull({
     data: response.data,
     endpointName: '/game-metrics of Analytics API',
-  });
-};
-
-/** The metrics of the players of a version of a game for a day. */
-export type GameVersionMetrics = {|
-  gameId: string,
-  date: string,
-  /** The version set in the game properties. Empty when the game has none. */
-  version: string,
-  /** Number of players for this day whose first session of the day was on this version. */
-  d0Players: number,
-  d0SessionsDurationTotal: number,
-  /** Number of these players whose played duration is known for this day. Not set before it was counted. */
-  d0PlayersWithDuration?: ?number,
-  /** Number of these players who played the game less than 1 minute for this day. */
-  d0PlayersBelow60s: number,
-|};
-
-export const listGameVersionMetricsFrom = async (
-  getAuthorizationHeader: () => Promise<string>,
-  userId: string,
-  gameId: string,
-  firstDayIsoDate: string
-): Promise<Array<GameVersionMetrics>> => {
-  const authorizationHeader = await getAuthorizationHeader();
-
-  const response = await client.get(`/game-version-metrics`, {
-    params: {
-      userId,
-      gameId,
-      firstDayIsoDate,
-    },
-    headers: {
-      Authorization: authorizationHeader,
-    },
-  });
-
-  return ensureIsArray({
-    data: response.data,
-    endpointName: '/game-version-metrics of Analytics API',
-  });
-};
-
-/** The metrics of the players of a game coming from a source for a day. */
-export type GameSourceMetrics = {|
-  gameId: string,
-  date: string,
-  /** Where the game is played: `android-app`, `ios-app`, `desktop-app`, `unknown`, a game portal (like `itch.io`) or the hostname of a website. */
-  source: string,
-  /** Number of players for this day whose first session of the day was on this source. */
-  d0Players: number,
-  d0SessionsDurationTotal: number,
-  /** Number of these players whose played duration is known for this day. Not set before it was counted. */
-  d0PlayersWithDuration?: ?number,
-  /** Number of these players who played the game less than 1 minute for this day. */
-  d0PlayersBelow60s: number,
-|};
-
-export const listGameSourceMetricsFrom = async (
-  getAuthorizationHeader: () => Promise<string>,
-  userId: string,
-  gameId: string,
-  firstDayIsoDate: string
-): Promise<Array<GameSourceMetrics>> => {
-  const authorizationHeader = await getAuthorizationHeader();
-
-  const response = await client.get(`/game-source-metrics`, {
-    params: {
-      userId,
-      gameId,
-      firstDayIsoDate,
-    },
-    headers: {
-      Authorization: authorizationHeader,
-    },
-  });
-
-  return ensureIsArray({
-    data: response.data,
-    endpointName: '/game-source-metrics of Analytics API',
   });
 };
 

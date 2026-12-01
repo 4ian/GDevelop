@@ -1,8 +1,7 @@
 // @flow
 import {
   type GameMetrics,
-  type GameVersionMetrics,
-  type GameSourceMetrics,
+  type GameMetricsBreakdown,
   type GameMetricsBenchmarks,
 } from '../Utils/GDevelopServices/Analytics';
 import { type GameFeaturing } from '../Utils/GDevelopServices/Game';
@@ -423,18 +422,9 @@ export type GameBreakdownAnalytics = {|
   playedDurationPerPlayerInSeconds: number | null,
 |};
 
-type BreakdownMetrics = {
-  +date: string,
-  +d0Players: number,
-  +d0SessionsDurationTotal: number,
-  +d0PlayersWithDuration?: ?number,
-  +d0PlayersBelow60s: number,
-  ...
-};
-
-const getGameBreakdownAnalytics = <Metrics: BreakdownMetrics>(
-  metricsArray: Array<Metrics>,
-  getName: Metrics => string,
+const getGameBreakdownAnalytics = (
+  gameMetricsArray: ?Array<GameMetrics>,
+  getGameMetricsBreakdowns: GameMetrics => ?Array<GameMetricsBreakdown>,
   period: GameAnalyticsPeriod,
   todayDate: ?Date
 ): Array<{| ...GameBreakdownAnalytics, firstIsoDay: string |}> => {
@@ -456,27 +446,31 @@ const getGameBreakdownAnalytics = <Metrics: BreakdownMetrics>(
       playedDurationInSeconds: number,
     |},
   } = {};
-  metricsArray.forEach(metrics => {
-    const name = getName(metrics);
-    const isoDay = metrics.date.substring(0, 10);
-    if (!firstIsoDayByName[name] || isoDay < firstIsoDayByName[name])
-      firstIsoDayByName[name] = isoDay;
-    if (!isoDays.has(isoDay)) return;
+  (gameMetricsArray || []).forEach(gameMetrics => {
+    const isoDay = gameMetrics.date.substring(0, 10);
+    (getGameMetricsBreakdowns(gameMetrics) || []).forEach(
+      gameMetricsBreakdown => {
+        const name = gameMetricsBreakdown.value;
+        if (!firstIsoDayByName[name] || isoDay < firstIsoDayByName[name])
+          firstIsoDayByName[name] = isoDay;
+        if (!isoDays.has(isoDay)) return;
 
-    const periodMetrics = periodMetricsByName[name] || {
-      playersCount: 0,
-      playersWithDurationCount: 0,
-      bouncedPlayersCount: 0,
-      playedDurationInSeconds: 0,
-    };
-    periodMetrics.playersCount += metrics.d0Players;
-    periodMetrics.playersWithDurationCount +=
-      metrics.d0PlayersWithDuration != null
-        ? metrics.d0PlayersWithDuration
-        : metrics.d0Players;
-    periodMetrics.bouncedPlayersCount += metrics.d0PlayersBelow60s;
-    periodMetrics.playedDurationInSeconds += metrics.d0SessionsDurationTotal;
-    periodMetricsByName[name] = periodMetrics;
+        const periodMetrics = periodMetricsByName[name] || {
+          playersCount: 0,
+          playersWithDurationCount: 0,
+          bouncedPlayersCount: 0,
+          playedDurationInSeconds: 0,
+        };
+        periodMetrics.playersCount += gameMetricsBreakdown.d0Players;
+        periodMetrics.playersWithDurationCount +=
+          gameMetricsBreakdown.d0PlayersWithDuration;
+        periodMetrics.bouncedPlayersCount +=
+          gameMetricsBreakdown.d0PlayersBelow60s;
+        periodMetrics.playedDurationInSeconds +=
+          gameMetricsBreakdown.d0SessionsDurationTotal;
+        periodMetricsByName[name] = periodMetrics;
+      }
+    );
   });
 
   return Object.keys(periodMetricsByName).map(name => {
@@ -506,13 +500,13 @@ const getGameBreakdownAnalytics = <Metrics: BreakdownMetrics>(
  * @returns the versions played during the period, the most recently released first.
  */
 export const getGameVersionAnalytics = (
-  gameVersionMetricsArray: Array<GameVersionMetrics>,
+  gameMetricsArray: ?Array<GameMetrics>,
   period: GameAnalyticsPeriod,
   todayDate?: Date
 ): Array<GameBreakdownAnalytics> =>
   getGameBreakdownAnalytics(
-    gameVersionMetricsArray,
-    gameVersionMetrics => gameVersionMetrics.version,
+    gameMetricsArray,
+    gameMetrics => gameMetrics.versions,
     period,
     todayDate
   )
@@ -527,19 +521,39 @@ const maxGameSourcesCount = 10;
  * @returns where the game was played during the period, the sources with the most players first.
  */
 export const getGameSourceAnalytics = (
-  gameSourceMetricsArray: Array<GameSourceMetrics>,
+  gameMetricsArray: ?Array<GameMetrics>,
   period: GameAnalyticsPeriod,
   todayDate?: Date
 ): Array<GameBreakdownAnalytics> =>
   getGameBreakdownAnalytics(
-    gameSourceMetricsArray,
-    gameSourceMetrics => gameSourceMetrics.source,
+    gameMetricsArray,
+    gameMetrics => gameMetrics.sources,
     period,
     todayDate
   )
     .sort((source1, source2) => source2.playersCount - source1.playersCount)
     .slice(0, maxGameSourcesCount)
     .map(({ firstIsoDay, ...gameSourceAnalytics }) => gameSourceAnalytics);
+
+const maxGameCountriesCount = 10;
+
+/**
+ * @returns the countries where the game was played during the period, the ones with the most players first.
+ */
+export const getGameCountryAnalytics = (
+  gameMetricsArray: ?Array<GameMetrics>,
+  period: GameAnalyticsPeriod,
+  todayDate?: Date
+): Array<GameBreakdownAnalytics> =>
+  getGameBreakdownAnalytics(
+    gameMetricsArray,
+    gameMetrics => gameMetrics.countries,
+    period,
+    todayDate
+  )
+    .sort((country1, country2) => country2.playersCount - country1.playersCount)
+    .slice(0, maxGameCountriesCount)
+    .map(({ firstIsoDay, ...gameCountryAnalytics }) => gameCountryAnalytics);
 
 export const getGameAnalytics = (
   gameMetricsArray: ?Array<GameMetrics>,

@@ -24,11 +24,7 @@ import {
 import { GDevelopAnalyticsApi } from '../../../Utils/GDevelopServices/ApiConfigs';
 import { client as analyticsApiClient } from '../../../Utils/GDevelopServices/Analytics';
 import MockAdapter from 'axios-mock-adapter';
-import {
-  type GameMetrics,
-  type GameVersionMetrics,
-  type GameSourceMetrics,
-} from '../../../Utils/GDevelopServices/Analytics';
+import { type GameMetrics } from '../../../Utils/GDevelopServices/Analytics';
 import { type GameFeaturing } from '../../../Utils/GDevelopServices/Game';
 import { type Build } from '../../../Utils/GDevelopServices/Build';
 import { defaultGameMetricsBenchmarks } from '../../../GameDashboard/GameAnalyticsEvaluator';
@@ -188,19 +184,11 @@ export const WithAnalyticsAndMarketingPlan = (): React.Node => {
   );
 };
 
-const mockGameMetrics = (
-  gameMetrics: Array<GameMetrics>,
-  gameVersionMetrics: Array<GameVersionMetrics> = [],
-  gameSourceMetrics: Array<GameSourceMetrics> = []
-) => {
+const mockGameMetrics = (gameMetrics: Array<GameMetrics>) => {
   const mock = new MockAdapter(analyticsApiClient);
   mock
     .onGet(`${GDevelopAnalyticsApi.baseUrl}/game-metrics`)
     .reply(200, gameMetrics)
-    .onGet(`${GDevelopAnalyticsApi.baseUrl}/game-version-metrics`)
-    .reply(200, gameVersionMetrics)
-    .onGet(`${GDevelopAnalyticsApi.baseUrl}/game-source-metrics`)
-    .reply(200, gameSourceMetrics)
     .onGet(`${GDevelopAnalyticsApi.baseUrl}/game-metrics-benchmarks`)
     .reply(200, defaultGameMetricsBenchmarks)
     .onAny()
@@ -255,13 +243,94 @@ export const WithVersionsAndSources = (): React.Node => {
     new Date(Date.now() - daysCountBeforeToday * oneDayInMs)
       .toISOString()
       .substring(0, 10);
+  const versions = [
+    {
+      date: getIsoDay(20),
+      value: '1.0.0',
+      d0Players: 900,
+      d0SessionsDurationTotal: 900 * 150,
+      d0PlayersBelow60s: 380,
+    },
+    {
+      date: getIsoDay(3),
+      value: '1.0.0',
+      d0Players: 120,
+      d0SessionsDurationTotal: 120 * 140,
+      d0PlayersBelow60s: 52,
+    },
+    {
+      date: getIsoDay(3),
+      value: '1.1.0',
+      d0Players: 640,
+      d0SessionsDurationTotal: 640 * 260,
+      d0PlayersBelow60s: 150,
+    },
+    {
+      date: getIsoDay(1),
+      value: '1.2.0',
+      d0Players: 12,
+      d0SessionsDurationTotal: 12 * 300,
+      d0PlayersBelow60s: 2,
+    },
+  ];
+  const sources = [
+    ...[
+      ['android-app', 2400, 700],
+      ['gd.games', 1300, 480],
+      ['itch.io', 900, 190],
+      ['poki.com', 640, 90],
+      ['ios-app', 310, 80],
+      ['desktop-app', 85, 9],
+      ['my-own-website.com', 14, 6],
+    ].map(([source, playersCount, bouncedPlayersCount]) => ({
+      date: getIsoDay(2),
+      value: source,
+      d0Players: playersCount,
+      d0SessionsDurationTotal:
+        playersCount * (source === 'poki.com' ? 420 : 200),
+      d0PlayersBelow60s: bouncedPlayersCount,
+    })),
+  ];
+  const countries = [
+    ['BR', 1900, 520],
+    ['US', 1500, 380],
+    ['FR', 820, 210],
+    ['IN', 640, 260],
+    ['DE', 410, 90],
+    ['unknown', 16, 4],
+  ].map(([country, playersCount, bouncedPlayersCount]) => ({
+    date: getIsoDay(2),
+    value: country,
+    d0Players: playersCount,
+    d0SessionsDurationTotal: playersCount * (country === 'DE' ? 420 : 200),
+    d0PlayersBelow60s: bouncedPlayersCount,
+  }));
   mockGameMetrics(
     gameRollingMetricsFor364Days.map(gameMetrics => {
       const { sessions } = gameMetrics;
+      const isoDay = gameMetrics.date.substring(0, 10);
+      const getDayBreakdowns = (
+        dayBreakdowns: Array<{
+          date: string,
+          value: string,
+          d0Players: number,
+          d0SessionsDurationTotal: number,
+          d0PlayersBelow60s: number,
+        }>
+      ) =>
+        dayBreakdowns
+          .filter(({ date }) => date === isoDay)
+          .map(({ date, ...breakdown }) => ({
+            ...breakdown,
+            d0PlayersWithDuration: breakdown.d0Players,
+          }));
       if (!sessions) return gameMetrics;
       const loadedSessionsCount = Math.round(sessions.d0Sessions * 0.93);
       return {
         ...gameMetrics,
+        versions: getDayBreakdowns(versions),
+        sources: getDayBreakdowns(sources),
+        countries: getDayBreakdowns(countries),
         sessions: {
           ...sessions,
           d0SessionsMeasuringLoading: sessions.d0Sessions,
@@ -269,60 +338,7 @@ export const WithVersionsAndSources = (): React.Node => {
           d0LoadingDurationTotal: loadedSessionsCount * 4.2,
         },
       };
-    }),
-    [
-      {
-        gameId: game1.id,
-        date: getIsoDay(20),
-        version: '1.0.0',
-        d0Players: 900,
-        d0SessionsDurationTotal: 900 * 150,
-        d0PlayersBelow60s: 380,
-      },
-      {
-        gameId: game1.id,
-        date: getIsoDay(3),
-        version: '1.0.0',
-        d0Players: 120,
-        d0SessionsDurationTotal: 120 * 140,
-        d0PlayersBelow60s: 52,
-      },
-      {
-        gameId: game1.id,
-        date: getIsoDay(3),
-        version: '1.1.0',
-        d0Players: 640,
-        d0SessionsDurationTotal: 640 * 260,
-        d0PlayersBelow60s: 150,
-      },
-      {
-        gameId: game1.id,
-        date: getIsoDay(1),
-        version: '1.2.0',
-        d0Players: 12,
-        d0SessionsDurationTotal: 12 * 300,
-        d0PlayersBelow60s: 2,
-      },
-    ],
-    [
-      ...[
-        ['android-app', 2400, 700],
-        ['gd.games', 1300, 480],
-        ['itch.io', 900, 190],
-        ['poki.com', 640, 90],
-        ['ios-app', 310, 80],
-        ['desktop-app', 85, 9],
-        ['my-own-website.com', 14, 6],
-      ].map(([source, playersCount, bouncedPlayersCount]) => ({
-        gameId: game1.id,
-        date: getIsoDay(2),
-        source,
-        d0Players: playersCount,
-        d0SessionsDurationTotal:
-          playersCount * (source === 'poki.com' ? 420 : 200),
-        d0PlayersBelow60s: bouncedPlayersCount,
-      })),
-    ]
+    })
   );
 
   return (

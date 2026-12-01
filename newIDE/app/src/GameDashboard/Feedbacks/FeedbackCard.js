@@ -179,7 +179,7 @@ const FeedbackCard = ({
                   >
                     <IconButton
                       size="small"
-                      tooltip={t`Rank this comment as great`}
+                      tooltip={t`Very helpful`}
                       onClick={() => setOwnerQualityRating('great', i18n)}
                     >
                       <div style={styles.rateIcon}>
@@ -195,7 +195,7 @@ const FeedbackCard = ({
                     </IconButton>
                     <IconButton
                       size="small"
-                      tooltip={t`Rank this comment as good`}
+                      tooltip={t`Helpful`}
                       onClick={() => setOwnerQualityRating('good', i18n)}
                     >
                       <div style={styles.rateIcon}>
@@ -211,7 +211,7 @@ const FeedbackCard = ({
                     </IconButton>
                     <IconButton
                       size="small"
-                      tooltip={t`Rank this comment as bad`}
+                      tooltip={t`Not helpful`}
                       onClick={() => setOwnerQualityRating('bad', i18n)}
                     >
                       <div style={styles.rateIcon}>
@@ -227,7 +227,7 @@ const FeedbackCard = ({
                     </IconButton>
                     <IconButton
                       size="small"
-                      tooltip={t`Report this comment as abusive, harmful or spam`}
+                      tooltip={t`Generic message, insult or spam`}
                       onClick={() => setOwnerQualityRating('harmful', i18n)}
                     >
                       <div style={styles.rateIcon}>

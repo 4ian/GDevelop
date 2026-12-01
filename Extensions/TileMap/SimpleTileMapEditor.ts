@@ -104,6 +104,7 @@ namespace gdjs {
     ) {
       if (this.currentTool) {
         this.currentTool.onStopBeingUsed();
+        this.tilesRestorer.clear();
         this.setCursorVisible(false);
       }
       this.currentTool = tool;
@@ -382,7 +383,7 @@ namespace gdjs {
             this.displayCursorTiles(cursorTileX, cursorTileY);
           }
           // Avoid to revert the changes when the cursor moves.
-          this.saveTilesUnderCursor(cursorTileX, cursorTileY);
+          this.tileMapEditor.tilesRestorer.clear();
         }
         if (isLeftMouseButtonReleased) {
           const tileMap = object.getTileMap();
@@ -481,6 +482,7 @@ namespace gdjs {
 
       onStopBeingUsed() {
         this.restoreTilesUnderCursor();
+        this.isDrawing = false;
         this.tileMapEditor.trimTileMap();
         this.tileMapEditor.inGameEditor.setSelectionVisible(true);
       }
@@ -522,6 +524,8 @@ namespace gdjs {
           cursorTileY += tileOffsetY;
           this.oldCursorTileX += tileOffsetX;
           this.oldCursorTileY += tileOffsetY;
+          this.startTileX += tileOffsetX;
+          this.startTileY += tileOffsetY;
         }
 
         if (isLeftMouseButtonPressed && !this.wasLeftMouseButtonPressed) {
@@ -536,7 +540,7 @@ namespace gdjs {
         }
         if (isLeftMouseButtonReleased) {
           // Avoid to revert the changes when the cursor moves.
-          this.saveTilesUnderCursor(cursorTileX, cursorTileY);
+          this.tileMapEditor.tilesRestorer.clear();
           this.isDrawing = false;
           const tileMap = object.getTileMap();
           if (tileMap) {
@@ -739,6 +743,7 @@ namespace gdjs {
 
         if (isLeftMouseButtonReleased) {
           this.restoreTilesUnderCursor();
+          this.tileMapEditor.tilesRestorer.clear();
           this.floodFillAt(cursorTileX, cursorTileY);
           const tileMap = object.getTileMap();
           if (tileMap) {
@@ -900,6 +905,7 @@ namespace gdjs {
       }
 
       onStopBeingUsed() {
+        this.isDrawing = false;
         this.tileMapEditor.trimTileMap();
         this.tileMapEditor.inGameEditor.setSelectionVisible(true);
       }
@@ -932,6 +938,8 @@ namespace gdjs {
             this.tileMapEditor.expandTileMapToCamera();
           cursorTileX += tileOffsetX;
           cursorTileY += tileOffsetY;
+          this.startTileX += tileOffsetX;
+          this.startTileY += tileOffsetY;
         }
 
         if (isLeftMouseButtonPressed && !this.wasLeftMouseButtonPressed) {
@@ -939,7 +947,7 @@ namespace gdjs {
           this.startTileX = cursorTileX;
           this.startTileY = cursorTileY;
         }
-        if (isLeftMouseButtonReleased) {
+        if (isLeftMouseButtonReleased && this.isDrawing) {
           this.isDrawing = false;
           const tileMap = object.getTileMap();
           if (tileMap) {
@@ -1044,10 +1052,12 @@ namespace gdjs {
             cursorTileX,
             cursorTileY
           );
-          debuggerClient.sendExtensionMessage('TileMap::SimpleTileMap', {
-            command: 'setPickedTile',
-            payload: { tileId },
-          });
+          if (tileId !== -1) {
+            debuggerClient.sendExtensionMessage('TileMap::SimpleTileMap', {
+              command: 'setPickedTile',
+              payload: { tileId },
+            });
+          }
         }
       }
     }
@@ -1062,6 +1072,10 @@ namespace gdjs {
 
       constructor(tileMapEditor: SimpleTileMapEditor) {
         this.tileMapEditor = tileMapEditor;
+      }
+
+      clear() {
+        this.underCursorTiles.length = 0;
       }
 
       handleTileOffset(tileOffsetX: number, tileOffsetY: number) {
@@ -1124,6 +1138,9 @@ namespace gdjs {
           return;
         }
         const dimX = this.dimX;
+        if (dimX === 0) {
+          return;
+        }
         const dimY = Math.round(this.underCursorTiles.length / dimX);
 
         for (let offsetY = 0; offsetY < dimY; offsetY++) {

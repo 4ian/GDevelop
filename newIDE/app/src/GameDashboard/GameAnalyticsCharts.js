@@ -29,6 +29,8 @@ import {
   type GameAnalyticsPlayedDurationStep,
   type GameAnalyticsPlayerPlatforms,
   type GameAnalyticsRetentionDay,
+  playedDurationsInMinutes,
+  retentionDaysCount,
 } from './GameAnalyticsEvaluator';
 import { type GameMetricsBenchmarks } from '../Utils/GDevelopServices/Analytics';
 
@@ -466,7 +468,8 @@ export const PlayedDurationChart = ({
 type PercentBarsChartProps = {|
   data: Array<{|
     label: string,
-    percent: number,
+    // Null when not known: only the benchmarks are drawn.
+    percent: number | null,
     typicalPercent?: number,
     topPercent?: number,
   |}>,
@@ -534,7 +537,9 @@ const PercentBarsChart = ({
             <LabelList
               dataKey="percent"
               position="top"
-              formatter={formatPercent}
+              formatter={percent =>
+                percent === null ? '' : formatPercent(percent)
+              }
               style={styles.barLabel}
             />
           </Bar>
@@ -604,19 +609,27 @@ export const RetentionChart = ({
   height,
 }: {|
   i18n: I18nType,
-  retentionDays: Array<GameAnalyticsRetentionDay>,
+  retentionDays: Array<GameAnalyticsRetentionDay> | null,
   benchmarks: GameMetricsBenchmarks,
   height: number,
 |}): React.Node => (
   <PercentBarsChart
     name={i18n._(t`New players who came back`)}
     height={height}
-    data={retentionDays.map(({ dayNumber, retentionPercent }) => ({
-      label: i18n._(t`Day ${dayNumber}`),
-      percent: retentionPercent,
-      typicalPercent: benchmarks.retentionPercents.typical[dayNumber - 1],
-      topPercent: benchmarks.retentionPercents.top[dayNumber - 1],
-    }))}
+    data={new Array<number>(retentionDaysCount).fill(0).map((_, index) => {
+      const dayNumber = index + 1;
+      const retentionDay = retentionDays
+        ? retentionDays.find(
+            retentionDay => retentionDay.dayNumber === dayNumber
+          )
+        : null;
+      return {
+        label: i18n._(t`Day ${dayNumber}`),
+        percent: retentionDay ? retentionDay.retentionPercent : null,
+        typicalPercent: benchmarks.retentionPercents.typical[index],
+        topPercent: benchmarks.retentionPercents.top[index],
+      };
+    })}
   />
 );
 
@@ -627,25 +640,24 @@ export const PlayedDurationStepsChart = ({
   height,
 }: {|
   i18n: I18nType,
-  playedDurationSteps: Array<GameAnalyticsPlayedDurationStep>,
+  playedDurationSteps: Array<GameAnalyticsPlayedDurationStep> | null,
   benchmarks: GameMetricsBenchmarks,
   height: number,
 |}): React.Node => (
   <PercentBarsChart
     name={i18n._(t`Players still playing`)}
     height={height}
-    data={playedDurationSteps.map(
-      ({ durationInMinutes, playersPercent }, index) => ({
-        label:
-          durationInMinutes === 0
-            ? i18n._(t`Start`)
-            : i18n._(t`${durationInMinutes} min`),
-        percent: playersPercent,
-        typicalPercent:
-          benchmarks.playersStillPlayingPercents.typical[index - 1],
-        topPercent: benchmarks.playersStillPlayingPercents.top[index - 1],
-      })
-    )}
+    data={[0, ...playedDurationsInMinutes].map((durationInMinutes, index) => ({
+      label:
+        durationInMinutes === 0
+          ? i18n._(t`Start`)
+          : i18n._(t`${durationInMinutes} min`),
+      percent: playedDurationSteps
+        ? playedDurationSteps[index].playersPercent
+        : null,
+      typicalPercent: benchmarks.playersStillPlayingPercents.typical[index - 1],
+      topPercent: benchmarks.playersStillPlayingPercents.top[index - 1],
+    }))}
   />
 );
 

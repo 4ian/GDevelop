@@ -82,7 +82,7 @@ export const minPlayersCountForRates = 20;
 // Retention rates are around 1%: they mean nothing on a few players.
 export const minNewPlayersCountForRetention = 100;
 
-const playedDurationsInMinutes = [1, 3, 5, 10, 15];
+export const playedDurationsInMinutes = [1, 3, 5, 10, 15];
 
 // Used until the ones of the backend are loaded, and if they can't be.
 export const defaultGameMetricsBenchmarks: GameMetricsBenchmarks = {
@@ -312,7 +312,7 @@ const getPlayedDurationSteps = (
   ];
 };
 
-const retentionDaysCount = 7;
+export const retentionDaysCount = 7;
 
 /**
  * The players retained on a day were new players some days earlier: the retention

@@ -238,7 +238,8 @@ export const WithMarketingBoostAndBuilds = (): React.Node => {
   );
 };
 
-export const WithVersionsAndSources = (): React.Node => {
+// All the metrics at once. The suggested marketing plan has its own story.
+export const WithAllMetrics = (): React.Node => {
   const getIsoDay = (daysCountBeforeToday: number) =>
     new Date(Date.now() - daysCountBeforeToday * oneDayInMs)
       .toISOString()
@@ -343,7 +344,11 @@ export const WithVersionsAndSources = (): React.Node => {
 
   return (
     <AuthenticatedUserContext.Provider value={fakeSilverAuthenticatedUser}>
-      <GameAnalyticsPanel game={game1} />
+      <GameAnalyticsPanel
+        game={game1}
+        gameFeaturings={gameFeaturings}
+        builds={builds}
+      />
     </AuthenticatedUserContext.Provider>
   );
 };

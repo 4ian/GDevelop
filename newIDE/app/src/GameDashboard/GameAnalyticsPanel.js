@@ -520,8 +520,15 @@ export const GameAnalyticsPanel = ({
       ? Math.round(playedDurationPerPlayerInSeconds) -
         Math.round(previousPlayedDurationPerPlayerInSeconds)
       : null;
-  const canShowRatesOverTime = !!playedDurationSteps;
   const d1RetentionDay = retentionDays ? retentionDays[0] : null;
+  // The rates of a few players are not meaningful: only the benchmarks are shown.
+  const ratesOverTime = playedDurationSteps
+    ? overTime
+    : overTime.map(point => ({
+        ...point,
+        bounceRatePercent: null,
+        playedDurationPerPlayerInMinutes: null,
+      }));
   const typicalBounceRatePercent =
     gameMetricsBenchmarks.bounceRatePercent.typical;
   const topBounceRatePercent = gameMetricsBenchmarks.bounceRatePercent.top;
@@ -543,8 +550,9 @@ export const GameAnalyticsPanel = ({
     gameSourceAnalytics.length > 0 &&
     gameSourceAnalytics.every(({ name }) => appSources.includes(name));
   const notEnoughPlayersCaption = (
-    <Trans>Shown from {minPlayersCountForRates} players</Trans>
+    <Trans>Shown from {minPlayersCountForRates} players.</Trans>
   );
+  const notEnoughPlayersNote = <> {notEnoughPlayersCaption}</>;
 
   return (
     <I18n>
@@ -649,7 +657,7 @@ export const GameAnalyticsPanel = ({
                       d1RetentionDay ? null : (
                         <Trans>
                           Shown from {minNewPlayersCountForRetention} new
-                          players
+                          players.
                         </Trans>
                       )
                     }
@@ -689,93 +697,105 @@ export const GameAnalyticsPanel = ({
               </Grid>
               <Grid item xs={12} md={9} lg={10}>
                 <Grid container spacing={1} style={{ height: '100%' }}>
-                  {retentionDays && (
-                    <Grid item xs={12} sm={6}>
-                      <ChartBlock
-                        title={<Trans>Player retention</Trans>}
-                        description={
+                  <Grid item xs={12} sm={6}>
+                    <ChartBlock
+                      title={<Trans>Player retention</Trans>}
+                      description={
+                        <>
                           <Trans>
                             Share of new players who played again 1 to 7 days
                             after their first day, over{' '}
                             {getPeriodLabel(i18n, period)}.
                           </Trans>
-                        }
-                        legend={<BenchmarksLegend />}
-                      >
-                        <RetentionChart
-                          i18n={i18n}
-                          benchmarks={gameMetricsBenchmarks}
-                          retentionDays={retentionDays}
-                          height={chartHeight}
-                        />
-                      </ChartBlock>
-                    </Grid>
-                  )}
-                  {canShowRatesOverTime && (
-                    <Grid item xs={12} sm={6}>
-                      <ChartBlock
-                        title={<Trans>Left in the first minute</Trans>}
-                        description={
+                          {!retentionDays && (
+                            <>
+                              {' '}
+                              <Trans>
+                                Shown from {minNewPlayersCountForRetention} new
+                                players.
+                              </Trans>
+                            </>
+                          )}
+                        </>
+                      }
+                      legend={<BenchmarksLegend />}
+                    >
+                      <RetentionChart
+                        i18n={i18n}
+                        benchmarks={gameMetricsBenchmarks}
+                        retentionDays={retentionDays}
+                        height={chartHeight}
+                      />
+                    </ChartBlock>
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <ChartBlock
+                      title={<Trans>Left in the first minute</Trans>}
+                      description={
+                        <>
                           <Trans>
                             Share of players who left before 60 seconds. Lower
                             is better.
                           </Trans>
-                        }
-                        legend={<BenchmarksLegend />}
-                      >
-                        <BounceRateChart
-                          i18n={i18n}
-                          benchmarks={gameMetricsBenchmarks}
-                          overTime={overTime}
-                          height={chartHeight}
-                        />
-                      </ChartBlock>
-                    </Grid>
-                  )}
+                          {!playedDurationSteps && notEnoughPlayersNote}
+                        </>
+                      }
+                      legend={<BenchmarksLegend />}
+                    >
+                      <BounceRateChart
+                        i18n={i18n}
+                        benchmarks={gameMetricsBenchmarks}
+                        overTime={ratesOverTime}
+                        height={chartHeight}
+                      />
+                    </ChartBlock>
+                  </Grid>
                 </Grid>
               </Grid>
               <Grid item xs={12} md={9} lg={10}>
                 <Grid container spacing={1} style={{ height: '100%' }}>
-                  {playedDurationSteps && (
-                    <Grid item xs={12} sm={6}>
-                      <ChartBlock
-                        title={<Trans>How long players stay</Trans>}
-                        description={
+                  <Grid item xs={12} sm={6}>
+                    <ChartBlock
+                      title={<Trans>How long players stay</Trans>}
+                      description={
+                        <>
                           <Trans>
                             Share of players still playing after each duration.
                           </Trans>
-                        }
-                        legend={<BenchmarksLegend />}
-                      >
-                        <PlayedDurationStepsChart
-                          i18n={i18n}
-                          benchmarks={gameMetricsBenchmarks}
-                          playedDurationSteps={playedDurationSteps}
-                          height={chartHeight}
-                        />
-                      </ChartBlock>
-                    </Grid>
-                  )}
-                  {canShowRatesOverTime && (
-                    <Grid item xs={12} sm={6}>
-                      <ChartBlock
-                        title={<Trans>Average play time</Trans>}
-                        description={
+                          {!playedDurationSteps && notEnoughPlayersNote}
+                        </>
+                      }
+                      legend={<BenchmarksLegend />}
+                    >
+                      <PlayedDurationStepsChart
+                        i18n={i18n}
+                        benchmarks={gameMetricsBenchmarks}
+                        playedDurationSteps={playedDurationSteps}
+                        height={chartHeight}
+                      />
+                    </ChartBlock>
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <ChartBlock
+                      title={<Trans>Average play time</Trans>}
+                      description={
+                        <>
                           <Trans>
                             Time a player spends in the game in a day.
                           </Trans>
-                        }
-                        legend={<BenchmarksLegend />}
-                      >
-                        <PlayedDurationChart
-                          i18n={i18n}
-                          benchmarks={gameMetricsBenchmarks}
-                          overTime={overTime}
-                          height={chartHeight}
-                        />
-                      </ChartBlock>
-                    </Grid>
-                  )}
+                          {!playedDurationSteps && notEnoughPlayersNote}
+                        </>
+                      }
+                      legend={<BenchmarksLegend />}
+                    >
+                      <PlayedDurationChart
+                        i18n={i18n}
+                        benchmarks={gameMetricsBenchmarks}
+                        overTime={ratesOverTime}
+                        height={chartHeight}
+                      />
+                    </ChartBlock>
+                  </Grid>
                 </Grid>
               </Grid>
               <Grid item xs={12} md={3} lg={2}>
@@ -946,16 +966,6 @@ export const GameAnalyticsPanel = ({
                       }
                     />
                   </ChartBlock>
-                </Grid>
-              )}
-              {!playedDurationSteps && (
-                <Grid item xs={12}>
-                  <EmptyMessage>
-                    <Trans>
-                      Play time and retention are shown once the game has{' '}
-                      {minPlayersCountForRates} players in the period.
-                    </Trans>
-                  </EmptyMessage>
                 </Grid>
               )}
             </Grid>

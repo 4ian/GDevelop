@@ -600,6 +600,8 @@ interface Project {
     long GetGameResolutionHeight();
     boolean GetAdaptGameResolutionAtRuntime();
     void SetAdaptGameResolutionAtRuntime(boolean adaptGameResolutionAtRuntime);
+    boolean GetStartDesktopAppInFullscreen();
+    void SetStartDesktopAppInFullscreen(boolean enable);
     void SetScaleMode([Const] DOMString scaleMode);
     [Const, Ref] DOMString GetScaleMode();
     void SetPixelsRounding(boolean pixelsRounding);

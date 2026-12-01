@@ -344,6 +344,22 @@ class GD_CORE_API Project {
   }
 
   /**
+   * \brief Returns true if the desktop app (Windows, macOS, Linux) should
+   * open in fullscreen.
+   */
+  bool GetStartDesktopAppInFullscreen() const {
+    return startDesktopAppInFullscreen;
+  }
+
+  /**
+   * \brief Set if the desktop app (Windows, macOS, Linux) should open in
+   * fullscreen.
+   */
+  void SetStartDesktopAppInFullscreen(bool enable) {
+    startDesktopAppInFullscreen = enable;
+  }
+
+  /**
    * Change the default maximum number of frames allowed to be rendered per
    * seconds
    */
@@ -1203,6 +1219,8 @@ class GD_CORE_API Project {
   gd::String
       sizeOnStartupMode;  ///< How to adapt the game size to the screen. Can be
                           ///< "adaptWidth", "adaptHeight" or empty
+  bool startDesktopAppInFullscreen =
+      false;  ///< If true, the desktop app opens in fullscreen.
   gd::String antialiasingMode;
   bool isAntialisingEnabledOnMobile = false;
   gd::String projectUuid;  ///< UUID useful to identify the game in online

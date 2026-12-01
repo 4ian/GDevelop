@@ -77,6 +77,11 @@ namespace gdjs {
         this._marginBottom =
           0;
       this._setupOrientation();
+
+      // The desktop app window can already be in fullscreen when the game starts.
+      if (this.getElectronRemote()) {
+        this._isFullscreen = this.isFullScreen();
+      }
     }
 
     /**

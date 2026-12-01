@@ -611,7 +611,7 @@ namespace gdjs {
           this.startTileX = cursorTileX;
           this.startTileY = cursorTileY;
         }
-        if (isLeftMouseButtonReleased) {
+        if (isLeftMouseButtonReleased && this._isDrawing) {
           // Avoid to revert the changes when the cursor moves.
           this.tileMapEditor.tilesRestorer.clear();
           this._isDrawing = false;

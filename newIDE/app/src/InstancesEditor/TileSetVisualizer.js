@@ -944,7 +944,9 @@ const TileSetVisualizer = ({
             onSelectTileMapTile(newSelection);
             previousToolRef.current = null;
           } else if (message.command === 'setTool') {
-            onSelectTileMapTile({ kind: message.payload.tool || null });
+            onSelectTileMapTile(
+              message.payload.tool ? { kind: message.payload.tool } : null
+            );
           }
         },
       });

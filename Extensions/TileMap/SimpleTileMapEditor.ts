@@ -301,6 +301,7 @@ namespace gdjs {
       private oldCursorTileX: integer = Number.NaN;
       private oldCursorTileY: integer = Number.NaN;
       private wasLeftMouseButtonPressed = false;
+      private drawnTileRestorers: Array<TilesRestorer> = [];
 
       constructor(tileMapEditor: SimpleTileMapEditor) {
         this.tileMapEditor = tileMapEditor;
@@ -312,6 +313,14 @@ namespace gdjs {
 
       onStopBeingUsed() {
         this.restoreTilesUnderCursor();
+        for (
+          let tileRestorer = this.drawnTileRestorers.pop();
+          tileRestorer;
+          tileRestorer = this.drawnTileRestorers.pop()
+        ) {
+          tileRestorer.restoreTilesUnderCursor();
+        }
+        this.drawnTileRestorers.length = 0;
         this.tileMapEditor.trimTileMap();
         this.tileMapEditor.inGameEditor.setSelectionVisible(true);
       }
@@ -358,34 +367,66 @@ namespace gdjs {
           cursorTileY += tileOffsetY;
           this.oldCursorTileX += tileOffsetX;
           this.oldCursorTileY += tileOffsetY;
+          for (const drawnTileRestorer of this.drawnTileRestorers) {
+            drawnTileRestorer.handleTileOffset(tileOffsetX, tileOffsetY);
+          }
         }
-
+        if (isLeftMouseButtonPressed && !this.wasLeftMouseButtonPressed) {
+          this.drawnTileRestorers.length = 0;
+        }
         if (
           isLeftMouseButtonPressed &&
           (!this.wasLeftMouseButtonPressed || hasCursorMoved)
         ) {
+          this.restoreTilesUnderCursor();
+
+          const pickedTilesDimX = this.tileMapEditor.getPickedTilesDimX();
+          const pickedTilesDimY = this.tileMapEditor.getPickedTilesDimY();
+          const tilesRestorer = new gdjs.SimpleTileMapEditor.TilesRestorer(
+            this.tileMapEditor
+          );
           // Paint tiles
           if (this.oldCursorTileY === cursorTileY) {
             const minX = Math.min(this.oldCursorTileX, cursorTileX);
             const maxX = Math.max(this.oldCursorTileX, cursorTileX);
+            tilesRestorer.saveTilesUnderCursor(
+              minX,
+              cursorTileY,
+              pickedTilesDimX + maxX - minX,
+              pickedTilesDimY
+            );
             for (let x = minX; x <= maxX; x++) {
               this.displayCursorTiles(x, cursorTileY);
             }
           } else if (this.oldCursorTileX === cursorTileX) {
             const minY = Math.min(this.oldCursorTileY, cursorTileY);
             const maxY = Math.max(this.oldCursorTileY, cursorTileY);
+            tilesRestorer.saveTilesUnderCursor(
+              cursorTileX,
+              minY,
+              pickedTilesDimX,
+              pickedTilesDimY + maxY - minY
+            );
             for (let y = minY; y <= maxY; y++) {
               // Paint tiles
               this.displayCursorTiles(cursorTileX, y);
             }
           } else {
+            tilesRestorer.saveTilesUnderCursor(
+              cursorTileX,
+              cursorTileY,
+              pickedTilesDimX,
+              pickedTilesDimY
+            );
             // TODO Handle oblique lines.
             this.displayCursorTiles(cursorTileX, cursorTileY);
           }
+          this.drawnTileRestorers.push(tilesRestorer);
           // Avoid to revert the changes when the cursor moves.
           this.tileMapEditor.tilesRestorer.clear();
         }
         if (isLeftMouseButtonReleased) {
+          this.drawnTileRestorers.length = 0;
           const tileMap = object.getTileMap();
           if (tileMap) {
             const [tileOffsetX, tileOffsetY] = this.tileMapEditor.trimTileMap();

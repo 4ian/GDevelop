@@ -71,7 +71,7 @@ export class ResourcesEditorContainer extends React.Component<RenderEditorContai
   }
 
   onSceneEventsModifiedOutsideEditor(changes: SceneEventsOutsideEditorChanges) {
-    // No thing to be done.
+    if (this.editor) this.editor.refreshResourcesList();
   }
 
   selectAllInsideEditor() {
@@ -131,6 +131,12 @@ export class ResourcesEditorContainer extends React.Component<RenderEditorContai
         storageProvider={this.props.storageProvider}
         onOpenLayout={this.props.onOpenLayout}
         onOpenCustomObjectEditor={this.props.onOpenCustomObjectEditor}
+        onNavigateToEventFromGlobalSearch={
+          this.props.onNavigateToEventFromGlobalSearch
+        }
+        onOpenEventsFunctionsExtension={
+          this.props.onOpenEventsFunctionsExtension
+        }
       />
     );
   }

@@ -26,7 +26,10 @@ import {
 } from '../../ResourcesList/ResourceUtils';
 import useForceUpdate from '../../Utils/UseForceUpdate';
 import { EmbeddedResourcesMappingTable } from './EmbeddedResourcesMappingTable';
-import { ResourceUsagesList } from './ResourceUsagesList';
+import {
+  ResourceUsagesList,
+  type ResourceUsagesNavigationProps,
+} from './ResourceUsagesList';
 import { Spacer } from '../../UI/Grid';
 import ScrollView from '../../UI/ScrollView';
 import { ColumnStackLayout } from '../../UI/Layout';
@@ -41,25 +44,9 @@ type Props = {|
   onResourcePathUpdated: () => void,
   resourceManagementProps: ResourceManagementProps,
   i18n: I18nType,
-  onOpenLayout?: (
-    sceneName: string,
-    options?: {|
-      openEventsEditor: boolean,
-      openSceneEditor: boolean,
-      focusWhenOpened:
-        | 'scene-or-events-otherwise'
-        | 'scene'
-        | 'events'
-        | 'none',
-      +selectedObjectName?: ?string,
-    |}
-  ) => void,
-  onOpenCustomObjectEditor?: (
-    eventsFunctionsExtension: gdEventsFunctionsExtension,
-    eventsBasedObject: gdEventsBasedObject,
-    variantName: string,
-    options?: {| +selectedObjectName?: ?string |}
-  ) => void,
+  areResourceUsagesExpanded?: boolean,
+  onResourceUsagesExpandedChange?: (expanded: boolean) => void,
+  ...ResourceUsagesNavigationProps,
 |};
 
 export type ResourcePropertiesEditorInterface = {| forceUpdate: () => void |};
@@ -213,6 +200,10 @@ const ResourcePropertiesEditor: React.ComponentType<{
       i18n,
       onOpenLayout,
       onOpenCustomObjectEditor,
+      onNavigateToEventFromGlobalSearch,
+      onOpenEventsFunctionsExtension,
+      areResourceUsagesExpanded,
+      onResourceUsagesExpandedChange,
     },
     ref
   ) => {
@@ -443,6 +434,12 @@ const ResourcePropertiesEditor: React.ComponentType<{
               resources={resources}
               onOpenLayout={onOpenLayout}
               onOpenCustomObjectEditor={onOpenCustomObjectEditor}
+              onNavigateToEventFromGlobalSearch={
+                onNavigateToEventFromGlobalSearch
+              }
+              onOpenEventsFunctionsExtension={onOpenEventsFunctionsExtension}
+              areResourceUsagesExpanded={areResourceUsagesExpanded}
+              onResourceUsagesExpandedChange={onResourceUsagesExpandedChange}
             />
           </ColumnStackLayout>
         </ScrollView>

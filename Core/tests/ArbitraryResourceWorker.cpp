@@ -422,6 +422,44 @@ TEST_CASE("ArbitraryResourceWorker", "[common][resources]") {
       REQUIRE(worker.images.size() == 1);
       REQUIRE(worker.images[0] == "res1");
     }
+
+    SECTION("Can find resource usages in custom object layer effects") {
+      gd::Project project;
+      gd::Platform platform;
+      SetupProjectWithDummyPlatform(project, platform);
+
+      project.GetResourcesManager().AddResource(
+          "res1", "path/to/file1.png", "image");
+      project.GetResourcesManager().AddResource(
+          "res2", "path/to/file2.png", "image");
+      project.GetResourcesManager().AddResource(
+          "res3", "path/to/file3.png", "image");
+      ArbitraryResourceWorkerTest worker(project.GetResourcesManager());
+
+      auto& extension = project.InsertNewEventsFunctionsExtension("MyExt", 0);
+      auto& customObject =
+          extension.GetEventsBasedObjects().InsertNew("MyCustomObject", 0);
+      auto& defaultLayerEffect = customObject.GetLayers()
+                                     .GetLayer("")
+                                     .GetEffects()
+                                     .InsertNewEffect("DefaultEffect", 0);
+      defaultLayerEffect.SetEffectType("MyExtension::EffectWithResource");
+      defaultLayerEffect.SetStringParameter("texture", "res1");
+
+      auto& variant = customObject.GetVariants().InsertNewVariant("Dark", 0);
+      auto& variantLayerEffect = variant.GetLayers()
+                                     .GetLayer("")
+                                     .GetEffects()
+                                     .InsertNewEffect("VariantEffect", 0);
+      variantLayerEffect.SetEffectType("MyExtension::EffectWithResource");
+      variantLayerEffect.SetStringParameter("texture", "res2");
+
+      gd::ResourceExposer::ExposeWholeProjectResources(project, worker);
+      REQUIRE(worker.files.size() == 3);
+      REQUIRE(worker.images.size() == 2);
+      REQUIRE(worker.images[0] == "res1");
+      REQUIRE(worker.images[1] == "res2");
+    }
   }
 
   SECTION("ExposeLayoutResources") {

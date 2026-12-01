@@ -37,6 +37,10 @@ import {
   type WillDeleteExtensionItemChanges,
 } from '../EditorFunctions/OutsideEditorChanges';
 import { type NavigateToEventFromGlobalSearchParams } from '../Utils/Search';
+import {
+  type OpenLayoutOptions,
+  type OpenCustomObjectEditorOptions,
+} from './EditorContainers/BaseEditor';
 import { type ResourceManagementProps } from '../ResourcesList/ResourceSource';
 import { type HotReloadPreviewButtonProps } from '../HotReload/HotReloadPreviewButton';
 import { type GamesList } from '../GameDashboard/UseGamesList';
@@ -159,19 +163,7 @@ export type EditorTabsPaneCommonProps = {|
     eventsBasedObjectVariantName: string | null,
   |}) => void,
   openExternalEvents: (name: string) => void,
-  openLayout: (
-    name: string,
-    options?: {|
-      openEventsEditor: boolean,
-      openSceneEditor: boolean,
-      focusWhenOpened:
-        | 'scene-or-events-otherwise'
-        | 'scene'
-        | 'events'
-        | 'none',
-      +selectedObjectName?: ?string,
-    |}
-  ) => void,
+  openLayout: (name: string, options?: OpenLayoutOptions) => void,
   openExternalLayout: (name: string) => void,
   openTemplateFromTutorial: (tutorialId: string) => Promise<void>,
   openTemplateFromCourseChapter: (
@@ -194,7 +186,7 @@ export type EditorTabsPaneCommonProps = {|
     eventsFunctionsExtension: gdEventsFunctionsExtension,
     eventsBasedObject: gdEventsBasedObject,
     variantName: string,
-    options?: {| +selectedObjectName?: ?string |}
+    options?: OpenCustomObjectEditorOptions
   ) => void,
   onOpenEventsFunctionsExtension: (
     extensionName: string,

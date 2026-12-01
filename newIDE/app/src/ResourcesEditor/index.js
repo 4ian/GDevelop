@@ -4,6 +4,7 @@ import { t } from '@lingui/macro';
 import * as React from 'react';
 import { I18n } from '@lingui/react';
 import ResourcesList, { type ResourcesListInterface } from '../ResourcesList';
+import { type ResourceUsagesNavigationProps } from './ResourcePropertiesEditor/ResourceUsagesList';
 import ResourcePropertiesEditor, {
   type ResourcePropertiesEditorInterface,
 } from './ResourcePropertiesEditor';
@@ -45,6 +46,8 @@ const styles = {
 
 type State = {|
   selectedResources: Array<gdResource>,
+  // Kept here so that the usages stay shown when selecting other resources.
+  areResourceUsagesExpanded: boolean,
 |};
 
 type Props = {|
@@ -59,25 +62,7 @@ type Props = {|
   resourceManagementProps: ResourceManagementProps,
   fileMetadata: ?FileMetadata,
   storageProvider: StorageProvider,
-  onOpenLayout?: (
-    sceneName: string,
-    options?: {|
-      openEventsEditor: boolean,
-      openSceneEditor: boolean,
-      focusWhenOpened:
-        | 'scene-or-events-otherwise'
-        | 'scene'
-        | 'events'
-        | 'none',
-      +selectedObjectName?: ?string,
-    |}
-  ) => void,
-  onOpenCustomObjectEditor?: (
-    eventsFunctionsExtension: gdEventsFunctionsExtension,
-    eventsBasedObject: gdEventsBasedObject,
-    variantName: string,
-    options?: {| +selectedObjectName?: ?string |}
-  ) => void,
+  ...ResourceUsagesNavigationProps,
 |};
 
 const initialMosaicEditorNodes = {
@@ -101,6 +86,7 @@ export default class ResourcesEditor extends React.Component<Props, State> {
   resourcesLoader = ResourcesLoader;
   state: State = {
     selectedResources: [],
+    areResourceUsagesExpanded: false,
   };
 
   componentDidMount() {
@@ -374,6 +360,16 @@ export default class ResourcesEditor extends React.Component<Props, State> {
                 i18n={i18n}
                 onOpenLayout={this.props.onOpenLayout}
                 onOpenCustomObjectEditor={this.props.onOpenCustomObjectEditor}
+                onNavigateToEventFromGlobalSearch={
+                  this.props.onNavigateToEventFromGlobalSearch
+                }
+                onOpenEventsFunctionsExtension={
+                  this.props.onOpenEventsFunctionsExtension
+                }
+                areResourceUsagesExpanded={this.state.areResourceUsagesExpanded}
+                onResourceUsagesExpandedChange={areResourceUsagesExpanded =>
+                  this.setState({ areResourceUsagesExpanded })
+                }
               />
             )}
           </I18n>

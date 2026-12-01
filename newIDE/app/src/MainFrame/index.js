@@ -64,7 +64,10 @@ import {
 import { renderDebuggerEditorContainer } from './EditorContainers/DebuggerEditorContainer';
 import { renderEventsEditorContainer } from './EditorContainers/EventsEditorContainer';
 import { renderExternalEventsEditorContainer } from './EditorContainers/ExternalEventsEditorContainer';
-import { renderSceneEditorContainer } from './EditorContainers/SceneEditorContainer';
+import {
+  SceneEditorContainer,
+  renderSceneEditorContainer,
+} from './EditorContainers/SceneEditorContainer';
 import { renderExternalLayoutEditorContainer } from './EditorContainers/ExternalLayoutEditorContainer';
 import { renderEventsFunctionsExtensionEditorContainer } from './EditorContainers/EventsFunctionsExtensionEditorContainer';
 import { renderCustomObjectEditorContainer } from './EditorContainers/CustomObjectEditorContainer';
@@ -3494,6 +3497,7 @@ const MainFrame = (props: Props): React.MixedElement => {
           | 'scene'
           | 'events'
           | 'none',
+        +selectedObjectName?: ?string,
       |} = {
         openEventsEditor: true,
         openSceneEditor: true,
@@ -3501,6 +3505,7 @@ const MainFrame = (props: Props): React.MixedElement => {
       },
       editorTabs?: EditorTabsState
     ): void => {
+      const selectedObjectName = options.selectedObjectName;
       setState(state => ({
         ...state,
         editorTabs: getEditorsTabStateWithScene(
@@ -3512,7 +3517,19 @@ const MainFrame = (props: Props): React.MixedElement => {
             focusWhenOpened: options.focusWhenOpened,
           }
         ),
-      }));
+      })).then(newState => {
+        if (!selectedObjectName) return;
+        const openedTab = getEditorTabOpenedWithKey(
+          newState.editorTabs,
+          `layout ${name}`
+        );
+        if (
+          openedTab &&
+          openedTab.editorTab.editorRef instanceof SceneEditorContainer
+        ) {
+          openedTab.editorTab.editorRef.selectObjectByName(selectedObjectName);
+        }
+      });
     },
     [setState, getEditorsTabStateWithScene]
   );
@@ -3782,47 +3799,77 @@ const MainFrame = (props: Props): React.MixedElement => {
     (
       eventsFunctionsExtension: gdEventsFunctionsExtension,
       eventsBasedObject: gdEventsBasedObject,
-      variantName: string
+      variantName: string,
+      options?: {| +selectedObjectName?: ?string |}
     ) => {
       const { currentProject, editorTabs } = state;
       if (!currentProject) return;
 
+      const selectedObjectName = options ? options.selectedObjectName : null;
       const foundTab = getCustomObjectEditor(
         editorTabs,
         eventsFunctionsExtension,
         eventsBasedObject,
         variantName
       );
-      if (foundTab) {
-        setState(state => ({
-          ...state,
-          editorTabs: changeCurrentTab(
-            editorTabs,
-            foundTab.paneIdentifier,
-            foundTab.tabIndex
-          ),
-        }));
-      } else {
-        // Open a new editor for the extension and the given function
-        setState(state => ({
-          ...state,
-          // $FlowFixMe[incompatible-type]
-          editorTabs: openEditorTab(state.editorTabs, {
-            ...getEditorOpeningOptions({
-              kind: 'custom object',
-              name: makeCustomObjectEditorTabName({
-                extensionName: eventsFunctionsExtension.getName(),
-                objectName: eventsBasedObject.getName(),
-                variantName: eventsBasedObject
-                  .getVariants()
-                  .hasVariantNamed(variantName)
-                  ? variantName
-                  : undefined,
+      const stateUpdatePromise = foundTab
+        ? setState(state => ({
+            ...state,
+            editorTabs: changeCurrentTab(
+              editorTabs,
+              foundTab.paneIdentifier,
+              foundTab.tabIndex
+            ),
+          }))
+        : // Open a new editor for the extension and the given function
+          setState(state => ({
+            ...state,
+            // $FlowFixMe[incompatible-type]
+            editorTabs: openEditorTab(state.editorTabs, {
+              ...getEditorOpeningOptions({
+                kind: 'custom object',
+                name: makeCustomObjectEditorTabName({
+                  extensionName: eventsFunctionsExtension.getName(),
+                  objectName: eventsBasedObject.getName(),
+                  variantName: eventsBasedObject
+                    .getVariants()
+                    .hasVariantNamed(variantName)
+                    ? variantName
+                    : undefined,
+                }),
+                project: currentProject,
               }),
-              project: currentProject,
             }),
-          }),
-        }));
+          }));
+
+      if (selectedObjectName) {
+        const extensionName = eventsFunctionsExtension.getName();
+        const eventsBasedObjectName = eventsBasedObject.getName();
+        stateUpdatePromise.then(newState => {
+          const project = newState.currentProject;
+          if (
+            !project ||
+            !project.hasEventsFunctionsExtensionNamed(extensionName)
+          ) {
+            return;
+          }
+          const extension = project.getEventsFunctionsExtension(extensionName);
+          if (!extension.getEventsBasedObjects().has(eventsBasedObjectName)) {
+            return;
+          }
+          const latestEventsBasedObject = extension
+            .getEventsBasedObjects()
+            .get(eventsBasedObjectName);
+          const customObjectEditor = getCustomObjectEditor(
+            newState.editorTabs,
+            extension,
+            latestEventsBasedObject,
+            variantName
+          );
+          if (customObjectEditor) {
+            customObjectEditor.editor.selectObjectByName(selectedObjectName);
+          }
+        });
       }
     },
     [getEditorOpeningOptions, setState, state]

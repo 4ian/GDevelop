@@ -169,6 +169,7 @@ export type EditorTabsPaneCommonProps = {|
         | 'scene'
         | 'events'
         | 'none',
+      +selectedObjectName?: ?string,
     |}
   ) => void,
   openExternalLayout: (name: string) => void,
@@ -192,7 +193,8 @@ export type EditorTabsPaneCommonProps = {|
   onOpenCustomObjectEditor: (
     eventsFunctionsExtension: gdEventsFunctionsExtension,
     eventsBasedObject: gdEventsBasedObject,
-    variantName: string
+    variantName: string,
+    options?: {| +selectedObjectName?: ?string |}
   ) => void,
   onOpenEventsFunctionsExtension: (
     extensionName: string,

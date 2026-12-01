@@ -486,7 +486,8 @@ const CreateSection = ({
         >
           <SectionRow expand>
             <ColumnStackLayout noMargin expand>
-              {hidePerformanceDashboard ? null : hasAProjectOpenedNowOrRecentlyOrGameSaved ? (
+              {hidePerformanceDashboard ||
+              !profile ? null : hasAProjectOpenedNowOrRecentlyOrGameSaved ? (
                 <ColumnStackLayout noMargin>
                   <Grid container spacing={2}>
                     <UserEarningsWidget

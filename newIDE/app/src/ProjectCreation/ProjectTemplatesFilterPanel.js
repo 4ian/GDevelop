@@ -7,6 +7,7 @@ import FlatButton from '../UI/FlatButton';
 import ScrollView from '../UI/ScrollView';
 import { Column, Line } from '../UI/Grid';
 import { ResponsivePaperOrDrawer } from '../UI/ResponsivePaperOrDrawer';
+import { useResponsiveWindowSize } from '../UI/Responsive/ResponsiveWindowMeasurer';
 import { MultipleChoiceFilter } from '../AssetStore/AssetStoreFilterPanel';
 import {
   type TemplateComplexity,
@@ -21,6 +22,8 @@ const styles = {
     alignSelf: 'flex-start',
     position: 'sticky',
     top: 0,
+    // Keep the panel away from the scrollbar of the dialog.
+    marginRight: 12,
   },
 };
 
@@ -67,8 +70,9 @@ const ProjectTemplatesFilterPanel = ({
   dimensions,
   onChangeDimensions,
 }: Props): React.Node => {
+  const { isMobile } = useResponsiveWindowSize();
   return (
-    <div style={styles.stickyContainer}>
+    <div style={isMobile || !open ? undefined : styles.stickyContainer}>
       <ResponsivePaperOrDrawer open={open} onClose={onClose}>
         <ScrollView>
           <Column>

@@ -706,8 +706,8 @@ const NewProjectSetupDialog = ({
                     ASK_AI_STANDALONE_FORM_DISMISSABLE_IDENTIFIER
                   }
                 />
-                <Line alignItems="center">
-                  <Text size="block-title">
+                <Line noMargin alignItems="center">
+                  <Text size="block-title" noMargin>
                     {isAskAiStandAloneFormHidden ? (
                       <Trans>Start from a template</Trans>
                     ) : (

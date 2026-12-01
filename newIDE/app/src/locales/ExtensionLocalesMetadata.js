@@ -53,7 +53,7 @@ module.exports = [
     "languageCode": "da_DK",
     "languageName": "Danish",
     "languageNativeName": "Dansk",
-    "translationRatio": 0.9850430365457881
+    "translationRatio": 0.9849019331169747
   },
   {
     "languageCode": "de_DE",
@@ -101,13 +101,13 @@ module.exports = [
     "languageCode": "fil_PH",
     "languageName": "Filipino",
     "languageNativeName": "Mga Filipino",
-    "translationRatio": 0.9791166925356286
+    "translationRatio": 0.979257795964442
   },
   {
     "languageCode": "fr_FR",
     "languageName": "French",
     "languageNativeName": "Français",
-    "translationRatio": 0.9892761394101877
+    "translationRatio": 0.9906871736983208
   },
   {
     "languageCode": "ha_HG",
@@ -131,7 +131,7 @@ module.exports = [
     "languageCode": "hu_HU",
     "languageName": "Hungarian",
     "languageNativeName": "magyar",
-    "translationRatio": 0.9939325525610272
+    "translationRatio": 0.9947791731339072
   },
   {
     "languageCode": "id_ID",
@@ -209,13 +209,13 @@ module.exports = [
     "languageCode": "nl_NL",
     "languageName": "Dutch",
     "languageNativeName": "Nederlands",
-    "translationRatio": 0.9864540708339212
+    "translationRatio": 0.9865951742627346
   },
   {
     "languageCode": "no_NO",
     "languageName": "Norwegian",
     "languageNativeName": "Norsk",
-    "translationRatio": 0.9916748977000142
+    "translationRatio": 0.9918160011288274
   },
   {
     "languageCode": "pl_PL",
@@ -257,13 +257,13 @@ module.exports = [
     "languageCode": "sk_SK",
     "languageName": "Slovak",
     "languageNativeName": "slovenčina",
-    "translationRatio": 0.9935092422745873
+    "translationRatio": 0.9932270354169607
   },
   {
     "languageCode": "sl_SI",
     "languageName": "Slovenian",
     "languageNativeName": "slovenščina",
-    "translationRatio": 0.9953435868491605
+    "translationRatio": 0.9952024834203471
   },
   {
     "languageCode": "sq_AL",
@@ -275,13 +275,13 @@ module.exports = [
     "languageCode": "sr_CS",
     "languageName": "Serbian (Latin)",
     "languageNativeName": "srpski",
-    "translationRatio": 0.992521518272894
+    "translationRatio": 0.9926626217017074
   },
   {
     "languageCode": "sr_SP",
     "languageName": "Serbian",
     "languageNativeName": "српски језик",
-    "translationRatio": 0.9967546211372936
+    "translationRatio": 0.9970368279949203
   },
   {
     "languageCode": "sv_SE",
@@ -347,6 +347,6 @@ module.exports = [
     "languageCode": "zh_TW",
     "languageName": "Chinese Traditional",
     "languageNativeName": "正體字",
-    "translationRatio": 0.9805277268237618
+    "translationRatio": 0.9949202765627205
   }
 ];

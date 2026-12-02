@@ -27,7 +27,6 @@ import { Column, Line } from '../UI/Grid';
 import Text from '../UI/Text';
 import Paper from '../UI/Paper';
 import BackgroundText from '../UI/BackgroundText';
-import EmptyMessage from '../UI/EmptyMessage';
 import GamesListFilterSelector, {
   type GamesListFilter,
 } from './GamesListFilterSelector';
@@ -58,6 +57,7 @@ const pageSize = 10;
 
 const styles = {
   noGameMessageContainer: { padding: 10 },
+  noProjectsContainer: { paddingTop: 80, paddingBottom: 80 },
   refreshIconContainer: { fontSize: 20, display: 'flex', alignItems: 'center' },
   gameLoadingSkeleton: {
     // Display a skeleton with the same aspect and border as the game card:
@@ -558,6 +558,34 @@ const GamesList = ({
     (!!activeDashboardItems && activeDashboardItems.length > 0) ||
     deletedDashboardItems.length > 0;
 
+  // Without any active project, the buttons are shown in the middle of the list.
+  const hasNoProjects =
+    !!activeDashboardItems &&
+    activeDashboardItems.length === 0 &&
+    filter === 'active' &&
+    !searchText;
+  const createAndOpenButtons = (
+    <>
+      <RaisedButton
+        primary
+        label={
+          isMobile ? <Trans>Create</Trans> : <Trans>Create new game</Trans>
+        }
+        onClick={onOpenNewProjectSetupDialog}
+        icon={<Add fontSize="small" />}
+        id="home-create-project-button"
+        disabled={disabled}
+      />
+      {shouldShowOpenProject && (
+        <TextButton
+          label={isMobile ? <Trans>Open</Trans> : <Trans>Open a project</Trans>}
+          onClick={onChooseProject}
+          disabled={disabled}
+        />
+      )}
+    </>
+  );
+
   return (
     <I18n>
       {({ i18n }) => (
@@ -580,35 +608,11 @@ const GamesList = ({
                 </IconButton>
               )}
             </LineStackLayout>
-            <LineStackLayout noMargin alignItems="center">
-              <RaisedButton
-                primary
-                label={
-                  isMobile ? (
-                    <Trans>Create</Trans>
-                  ) : (
-                    <Trans>Create new game</Trans>
-                  )
-                }
-                onClick={onOpenNewProjectSetupDialog}
-                icon={<Add fontSize="small" />}
-                id="home-create-project-button"
-                disabled={disabled}
-              />
-              {shouldShowOpenProject && (
-                <TextButton
-                  label={
-                    isMobile ? (
-                      <Trans>Open</Trans>
-                    ) : (
-                      <Trans>Open a project</Trans>
-                    )
-                  }
-                  onClick={onChooseProject}
-                  disabled={disabled}
-                />
-              )}
-            </LineStackLayout>
+            {!hasNoProjects && (
+              <LineStackLayout noMargin alignItems="center">
+                {createAndOpenButtons}
+              </LineStackLayout>
+            )}
           </Line>
           {hasDashboardItems && (
             <ResponsiveLineStackLayout
@@ -794,10 +798,22 @@ const GamesList = ({
                 </BackgroundText>
               </Paper>
             </Column>
-          ) : displayedDashboardItems ? (
-            <EmptyMessage>
-              <Trans>Saved projects will be displayed here.</Trans>
-            </EmptyMessage>
+          ) : hasNoProjects ? (
+            <Column expand noMargin alignItems="center" justifyContent="center">
+              <div style={styles.noProjectsContainer}>
+                <ColumnStackLayout noMargin alignItems="center">
+                  <Text size="body-small" color="secondary" noMargin>
+                    <Trans>
+                      Create a project from scratch or use a template to get
+                      started.
+                    </Trans>
+                  </Text>
+                  <LineStackLayout noMargin alignItems="center">
+                    {createAndOpenButtons}
+                  </LineStackLayout>
+                </ColumnStackLayout>
+              </div>
+            </Column>
           ) : null}
         </ColumnStackLayout>
       )}

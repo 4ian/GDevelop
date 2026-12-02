@@ -219,7 +219,8 @@ export default function InstructionsList({
           );
       },
       [onAddInstructionContextMenu, instructionsListContext, addButton]
-    )
+    ),
+    { context: 'events-tree-event-component' }
   );
 
   return (

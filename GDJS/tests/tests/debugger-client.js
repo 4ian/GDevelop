@@ -107,3 +107,38 @@ describe('gdjs.circularSafeStringify', function () {
     expect(root._children.Child0._children.Child1).to.be('[Max depth reached]');
   });
 });
+
+describe('gdjs.AbstractDebuggerClient.sendRuntimeGameDump', function () {
+  it('does not serialize typed arrays and Three.js objects', function () {
+    const runtimeGame = gdjs.getPixiRuntimeGame();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      'position',
+      new THREE.BufferAttribute(new Float32Array(300), 3)
+    );
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(geometry));
+    // @ts-ignore - simulate data attached by an extension.
+    runtimeGame.__terrain = {
+      heights: new Float32Array(1000),
+      size: 10,
+      group,
+      geometry,
+    };
+
+    let message = '';
+    gdjs.AbstractDebuggerClient.prototype.sendRuntimeGameDump.call({
+      _runtimegame: runtimeGame,
+      _sendMessage: (sentMessage) => {
+        message = sentMessage;
+      },
+    });
+
+    expect(JSON.parse(message).payload.__terrain).to.eql({
+      heights: '[Float32Array removed from the debugger]',
+      size: 10,
+      group: '[Three.js object removed from the debugger]',
+      geometry: '[Three.js object removed from the debugger]',
+    });
+  });
+});

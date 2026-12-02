@@ -411,7 +411,7 @@ const GamesList = ({
     filter === 'deleted' ? deletedDashboardItems : activeDashboardItems;
 
   const totalNumberOfPages = allDashboardItems
-    ? Math.ceil(allDashboardItems.length / pageSize)
+    ? Math.max(1, Math.ceil(allDashboardItems.length / pageSize))
     : 1;
   const onCurrentPageChange = React.useCallback(
     (newPage: number) => {
@@ -560,12 +560,12 @@ const GamesList = ({
 
   // Without any active project, the buttons are shown in the middle of the list.
   const hasNoProjects =
-    !!activeDashboardItems &&
-    activeDashboardItems.length === 0 &&
+    !!displayedDashboardItems &&
+    displayedDashboardItems.length === 0 &&
     filter === 'active' &&
     !searchText;
   const createAndOpenButtons = (
-    <>
+    <LineStackLayout noMargin alignItems="center">
       <RaisedButton
         primary
         label={
@@ -583,19 +583,22 @@ const GamesList = ({
           disabled={disabled}
         />
       )}
-    </>
+    </LineStackLayout>
   );
 
   return (
     <I18n>
       {({ i18n }) => (
-        <ColumnStackLayout noMargin expand>
+        // Only take all the height to center the buttons shown without projects.
+        <ColumnStackLayout noMargin expand={hasNoProjects}>
           <Line noMargin justifyContent="space-between">
             <LineStackLayout noMargin alignItems="center">
               <Text size="section-title" noMargin>
                 <Trans>Games</Trans>
               </Text>
-              {hasDashboardItems && (
+              {(hasDashboardItems ||
+                (!!displayedDashboardItems &&
+                  displayedDashboardItems.length > 0)) && (
                 <IconButton
                   size="small"
                   onClick={refreshGamesList}
@@ -608,38 +611,17 @@ const GamesList = ({
                 </IconButton>
               )}
             </LineStackLayout>
-            {!hasNoProjects && (
-              <LineStackLayout noMargin alignItems="center">
-                {createAndOpenButtons}
-              </LineStackLayout>
-            )}
+            {!hasNoProjects && createAndOpenButtons}
           </Line>
           {hasDashboardItems && (
-            <ResponsiveLineStackLayout
-              expand
-              noMargin
-              alignItems="center"
-              noResponsiveLandscape
-            >
-              {!isMobile && (
-                <GamesListFilterSelector
-                  filter={filter}
-                  onFilterChange={setFilter}
-                  orderBy={orderBy}
-                  onOrderByChange={setGamesDashboardOrderBy}
-                />
-              )}
-              <Column noMargin expand>
-                <SearchBar
-                  value={searchText}
-                  onChange={setSearchText}
-                  // Search is triggered on each search text change
-                  onRequestSearch={() => {}}
-                  placeholder={t`Search by name`}
-                />
-              </Column>
-              <Line noMargin justifyContent="space-between">
-                {isMobile && (
+            // A plain container, so that the row never grows vertically.
+            <div>
+              <ResponsiveLineStackLayout
+                noMargin
+                alignItems="center"
+                noResponsiveLandscape
+              >
+                {!isMobile && (
                   <GamesListFilterSelector
                     filter={filter}
                     onFilterChange={setFilter}
@@ -647,42 +629,63 @@ const GamesList = ({
                     onOrderByChange={setGamesDashboardOrderBy}
                   />
                 )}
-                <Line
-                  noMargin
-                  expand
-                  alignItems="center"
-                  justifyContent="flex-end"
-                >
-                  <IconButton
-                    tooltip={t`Previous page`}
-                    onClick={() => onCurrentPageChange(currentPage - 1)}
-                    disabled={!!searchText || currentPage === 1}
-                    size="small"
-                  >
-                    <ChevronArrowLeft />
-                  </IconButton>
-                  <Text
+                <Column noMargin expand>
+                  <SearchBar
+                    value={searchText}
+                    onChange={setSearchText}
+                    // Search is triggered on each search text change
+                    onRequestSearch={() => {}}
+                    placeholder={t`Search by name`}
+                  />
+                </Column>
+                <Line noMargin justifyContent="space-between">
+                  {isMobile && (
+                    <GamesListFilterSelector
+                      filter={filter}
+                      onFilterChange={setFilter}
+                      orderBy={orderBy}
+                      onOrderByChange={setGamesDashboardOrderBy}
+                    />
+                  )}
+                  <Line
                     noMargin
-                    style={{
-                      opacity: searchText ? 0.6 : 1,
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
+                    expand
+                    alignItems="center"
+                    justifyContent="flex-end"
                   >
-                    {searchText || totalNumberOfPages === 1
-                      ? 1
-                      : `${currentPage}/${totalNumberOfPages}`}
-                  </Text>
-                  <IconButton
-                    tooltip={t`Next page`}
-                    onClick={() => onCurrentPageChange(currentPage + 1)}
-                    disabled={!!searchText || currentPage >= totalNumberOfPages}
-                    size="small"
-                  >
-                    <ChevronArrowRight />
-                  </IconButton>
+                    <IconButton
+                      tooltip={t`Previous page`}
+                      onClick={() => onCurrentPageChange(currentPage - 1)}
+                      disabled={!!searchText || currentPage === 1}
+                      size="small"
+                    >
+                      <ChevronArrowLeft />
+                    </IconButton>
+                    <Text
+                      noMargin
+                      style={{
+                        opacity: searchText ? 0.6 : 1,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {searchText || totalNumberOfPages === 1
+                        ? 1
+                        : `${currentPage}/${totalNumberOfPages}`}
+                    </Text>
+                    <IconButton
+                      tooltip={t`Next page`}
+                      onClick={() => onCurrentPageChange(currentPage + 1)}
+                      disabled={
+                        !!searchText || currentPage >= totalNumberOfPages
+                      }
+                      size="small"
+                    >
+                      <ChevronArrowRight />
+                    </IconButton>
+                  </Line>
                 </Line>
-              </Line>
-            </ResponsiveLineStackLayout>
+              </ResponsiveLineStackLayout>
+            </div>
           )}
           {!displayedDashboardItems &&
             Array.from({ length: pageSize }).map((_, i) => (
@@ -808,9 +811,7 @@ const GamesList = ({
                       started.
                     </Trans>
                   </Text>
-                  <LineStackLayout noMargin alignItems="center">
-                    {createAndOpenButtons}
-                  </LineStackLayout>
+                  {createAndOpenButtons}
                 </ColumnStackLayout>
               </div>
             </Column>

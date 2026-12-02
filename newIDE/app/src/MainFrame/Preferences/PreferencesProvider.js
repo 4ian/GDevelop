@@ -8,6 +8,7 @@ import PreferencesContext, {
   type EditorStateForProject,
   type EditorStateForProjectUpdate,
   type EditorStateForPropertyPanel,
+  type ResourcesListViewMode,
 } from './PreferencesContext';
 import optionalRequire from '../../Utils/OptionalRequire';
 import { getIDEVersion } from '../../Version';
@@ -153,6 +154,7 @@ export const getInitialPreferences = (): {
   showJsTypeError: boolean,
   canonicalEventSerialization: boolean,
   showExtensionChangesToKeepOnUpdate: boolean,
+  resourcesListViewMode: ResourcesListViewMode,
   useGDJSDevelopmentWatcher: boolean,
   useShortcutToClosePreviewWindow: boolean,
   userShortcutMap: {},
@@ -467,6 +469,8 @@ export default class PreferencesProvider extends React.Component<Props, State> {
     setShowExtensionChangesToKeepOnUpdate: (this._setShowExtensionChangesToKeepOnUpdate.bind(
       this
     ): any),
+    // $FlowFixMe[method-unbinding]
+    setResourcesListViewMode: (this._setResourcesListViewMode.bind(this): any),
   };
 
   componentDidMount() {
@@ -1410,6 +1414,18 @@ export default class PreferencesProvider extends React.Component<Props, State> {
         values: {
           ...state.values,
           showExtensionChangesToKeepOnUpdate: newValue,
+        },
+      }),
+      () => this._persistValuesToLocalStorage(this.state)
+    );
+  }
+
+  _setResourcesListViewMode(newValue: ResourcesListViewMode) {
+    this.setState(
+      state => ({
+        values: {
+          ...state.values,
+          resourcesListViewMode: newValue,
         },
       }),
       () => this._persistValuesToLocalStorage(this.state)

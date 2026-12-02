@@ -1,4 +1,5 @@
 // @flow
+import { isURL } from './ResourceUtils';
 
 export const filterResourcesList = (
   list: Array<gdResource>,
@@ -9,11 +10,25 @@ export const filterResourcesList = (
   const lowercaseSearchText = searchText.toLowerCase();
 
   return list.filter((resource: gdResource) => {
-    return (
+    if (
       resource
         .getName()
         .toLowerCase()
         .indexOf(lowercaseSearchText) !== -1
-    );
+    ) {
+      return true;
+    }
+
+    const resourceFile = resource.getFile();
+    if (resourceFile && !isURL(resourceFile)) {
+      return (
+        resourceFile
+          .replace(/\\/g, '/')
+          .toLowerCase()
+          .indexOf(lowercaseSearchText) !== -1
+      );
+    }
+
+    return false;
   });
 };

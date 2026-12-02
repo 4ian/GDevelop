@@ -80,6 +80,7 @@ export class LayerTreeViewItemContent implements TreeViewItemContent {
   getDataSet(): ?HTMLDataset {
     return {
       scene: this.layer.getName(),
+      hidden: this._isVisible() ? undefined : 'true',
     };
   }
 

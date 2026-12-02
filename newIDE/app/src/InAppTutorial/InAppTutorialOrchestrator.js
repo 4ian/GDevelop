@@ -252,11 +252,14 @@ const interpolateElementId = ({
       selectorInterpolationProjectDataAccessors.sceneInProjectManager
     )
   ) {
-    const splittedElementId = elementId.split(':');
-    const sceneKey = splittedElementId[1];
-    return `div[role="presentation"][data-open="true"] #project-manager [id^="scene-item"][data-scene="${
+    // An optional selector can follow the scene key, to check the state of
+    // the scene item (e.g. `sceneInProjectManager:startScene:[data-default="true"]`).
+    const [, sceneKey, ...suffixParts] = elementId.split(':');
+    // Drawers don't have a data-open attribute anymore: consider the project
+    // manager open when its drawer is not hidden (like tutorials do).
+    return `div[role="presentation"]:is([data-open=true], :not([aria-hidden=true])) #project-manager [id^="scene-item"][data-scene="${
       data[sceneKey]
-    }"]`;
+    }"]${suffixParts.join(':')}`;
   } else if (
     elementId.startsWith(
       selectorInterpolationProjectDataAccessors.objectInObjectOrResourceSelector

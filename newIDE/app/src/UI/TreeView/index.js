@@ -1,6 +1,7 @@
 // @flow
 
 import * as React from 'react';
+import classNames from 'classnames';
 import { FixedSizeList } from 'react-window';
 import memoizeOne from 'memoize-one';
 import classes from './TreeView.module.css';
@@ -90,6 +91,7 @@ export type ItemData<Item> = {|
     y: number,
   |}) => void,
   renamedItemId: ?string,
+  canDrag?: ?(Item) => boolean,
   canDrop?: ?(Item, where: 'before' | 'inside' | 'after') => boolean,
   onDrop: (Item, where: 'before' | 'inside' | 'after') => void | Promise<void>,
   onEditItem?: Item => void,
@@ -116,6 +118,7 @@ const getItemProps = memoizeOne(
       x: number,
       y: number,
     |}) => void,
+    canDrag?: ?(Item) => boolean,
     canDrop?: ?(Item, where: 'before' | 'inside' | 'after') => boolean,
     onDrop: (
       Item,
@@ -137,6 +140,7 @@ const getItemProps = memoizeOne(
     onEndRenaming,
     renamedItemId,
     onContextMenu,
+    canDrag,
     canDrop,
     onDrop,
     onEditItem,
@@ -193,10 +197,12 @@ type Props<Item> = {|
     destinationItem: Item,
     where: 'before' | 'inside' | 'after'
   ) => void | Promise<void>,
+  canDragItem?: ?(Item) => boolean,
   canMoveSelectionToItem?: ?(
     destinationItem: Item,
     where: 'before' | 'inside' | 'after'
   ) => boolean,
+  getItemErrorStatus?: Item => '' | 'error' | 'warning',
   reactDndType: string,
   forceAllOpened?: boolean,
   initiallyOpenedNodeIds?: string[],
@@ -267,7 +273,9 @@ const InnerTreeView = <Item: ItemBaseAttributes>(
     onRenameItem,
     onCollapseItem,
     onMoveSelectionToItem,
+    canDragItem,
     canMoveSelectionToItem,
+    getItemErrorStatus,
     reactDndType,
     forceAllOpened,
     initiallyOpenedNodeIds,
@@ -337,8 +345,12 @@ const InnerTreeView = <Item: ItemBaseAttributes>(
       const rightComponent = renderRightComponent && renderRightComponent(item);
       const rightButton = getItemRightButton && getItemRightButton(item);
       const dataset = getItemDataset ? getItemDataset(item) : undefined;
-      const extraClass =
-        animatedItemId && id === animatedItemId ? classes.animate : '';
+      const errorStatus = getItemErrorStatus ? getItemErrorStatus(item) : '';
+      const extraClass = classNames({
+        [classes.animate]: !!animatedItemId && id === animatedItemId,
+        [classes.error]: errorStatus === 'error',
+        [classes.warning]: errorStatus === 'warning',
+      });
 
       /*
        * Append node to result if either:
@@ -384,13 +396,15 @@ const InnerTreeView = <Item: ItemBaseAttributes>(
               : collapsed,
             /*
              * Disable opening of the node if:
-             * - the user is searching
-             * - the node has children to be displayed but it's not because the user opened it
+             * - the nodes are force-opened (props)
+             * - the user is searching and the node has children to be displayed
+             *   that are not only shown because the user opened it
              */
             disableCollapse:
-              !!searchText &&
-              flattenedChildren.length > 0 &&
-              !openedDuringSearch,
+              !!forceAllOpened ||
+              (!!searchText &&
+                flattenedChildren.length > 0 &&
+                !openedDuringSearch),
           },
           ...flattenedChildren,
         ];
@@ -407,6 +421,7 @@ const InnerTreeView = <Item: ItemBaseAttributes>(
       renderRightComponent,
       getItemRightButton,
       getItemDataset,
+      getItemErrorStatus,
       animatedItemId,
       getItemThumbnail,
       selectedNodeIds,
@@ -792,6 +807,7 @@ const InnerTreeView = <Item: ItemBaseAttributes>(
     onEndRenaming,
     renamedItemId,
     openContextMenu,
+    canDragItem,
     canMoveSelectionToItem,
     onMoveSelectionToItem,
     onEditItem,

@@ -583,6 +583,8 @@ export class Project extends EmscriptenObject {
   getGameResolutionHeight(): number;
   getAdaptGameResolutionAtRuntime(): boolean;
   setAdaptGameResolutionAtRuntime(adaptGameResolutionAtRuntime: boolean): void;
+  getStartDesktopAppInFullscreen(): boolean;
+  setStartDesktopAppInFullscreen(enable: boolean): void;
   setScaleMode(scaleMode: string): void;
   getScaleMode(): string;
   setPixelsRounding(pixelsRounding: boolean): void;

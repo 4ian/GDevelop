@@ -4,6 +4,7 @@ import { GDevelopAssetApi } from './ApiConfigs';
 import { type Filters } from './Filters';
 import { type UserPublicProfile } from './User';
 import { retryIfFailed } from '../RetryIfFailed';
+import Window from '../Window';
 
 export type ExampleShortHeader = {|
   id: string,
@@ -37,9 +38,7 @@ export const listAllExamples = async (): Promise<AllExamples> => {
   // $FlowFixMe[underconstrained-implicit-instantiation]
   const response = await axios.get(`${GDevelopAssetApi.baseUrl}/example`, {
     params: {
-      // Could be changed according to the editor environment, but keep
-      // reading from the "live" data for now.
-      environment: 'live',
+      environment: Window.isDev() ? 'staging' : 'live',
     },
   });
   const { exampleShortHeadersUrl, filtersUrl } = response.data;

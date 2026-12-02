@@ -29,7 +29,7 @@ import PreferencesContext from '../MainFrame/Preferences/PreferencesContext';
 import useAlertDialog from '../UI/Alert/useAlertDialog';
 import { type EditorTabsState } from '../MainFrame/EditorTabs/EditorTabsHandler';
 import InAppTutorialContext from '../InAppTutorial/InAppTutorialContext';
-import { isStartingPointExampleShortHeader } from '../ProjectCreation/EmptyAndStartingPointProjects';
+import { isStartingPointExampleShortHeader } from '../ProjectCreation/ProjectTemplatesOrdering';
 import {
   getAuthorizationTokenForPrivateGameTemplates,
   type PrivateGameTemplateListingData,

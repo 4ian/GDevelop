@@ -57,6 +57,7 @@ const pageSize = 10;
 
 const styles = {
   noGameMessageContainer: { padding: 10 },
+  noProjectsContainer: { paddingTop: 80, paddingBottom: 80 },
   refreshIconContainer: { fontSize: 20, display: 'flex', alignItems: 'center' },
   gameLoadingSkeleton: {
     // Display a skeleton with the same aspect and border as the game card:
@@ -410,7 +411,7 @@ const GamesList = ({
     filter === 'deleted' ? deletedDashboardItems : activeDashboardItems;
 
   const totalNumberOfPages = allDashboardItems
-    ? Math.ceil(allDashboardItems.length / pageSize)
+    ? Math.max(1, Math.ceil(allDashboardItems.length / pageSize))
     : 1;
   const onCurrentPageChange = React.useCallback(
     (newPage: number) => {
@@ -553,87 +554,74 @@ const GamesList = ({
     // Only show on desktop as otherwise, cloud projects are the only ones that can be opened.
     isDesktop;
 
+  const hasDashboardItems =
+    (!!activeDashboardItems && activeDashboardItems.length > 0) ||
+    deletedDashboardItems.length > 0;
+
+  // Without any active project, the buttons are shown in the middle of the list.
+  const hasNoProjects =
+    !!displayedDashboardItems &&
+    displayedDashboardItems.length === 0 &&
+    filter === 'active' &&
+    !searchText;
+  const createAndOpenButtons = (
+    <LineStackLayout noMargin alignItems="center">
+      <RaisedButton
+        primary
+        label={
+          isMobile ? <Trans>Create</Trans> : <Trans>Create new game</Trans>
+        }
+        onClick={onOpenNewProjectSetupDialog}
+        icon={<Add fontSize="small" />}
+        id="home-create-project-button"
+        disabled={disabled}
+      />
+      {shouldShowOpenProject && (
+        <TextButton
+          label={isMobile ? <Trans>Open</Trans> : <Trans>Open a project</Trans>}
+          onClick={onChooseProject}
+          disabled={disabled}
+        />
+      )}
+    </LineStackLayout>
+  );
+
   return (
     <I18n>
       {({ i18n }) => (
-        <ColumnStackLayout noMargin>
+        // Only take all the height to center the buttons shown without projects.
+        <ColumnStackLayout noMargin expand={hasNoProjects}>
           <Line noMargin justifyContent="space-between">
             <LineStackLayout noMargin alignItems="center">
               <Text size="section-title" noMargin>
                 <Trans>Games</Trans>
               </Text>
-              <IconButton
-                size="small"
-                onClick={refreshGamesList}
-                disabled={
-                  isRefreshing ||
-                  !allDashboardItems ||
-                  !allDashboardItems.length
-                }
-                tooltip={t`Refresh games`}
-              >
-                <div style={styles.refreshIconContainer}>
-                  <Refresh fontSize="inherit" />
-                </div>
-              </IconButton>
-            </LineStackLayout>
-            <LineStackLayout noMargin alignItems="center">
-              <RaisedButton
-                primary
-                label={
-                  isMobile ? (
-                    <Trans>Create</Trans>
-                  ) : (
-                    <Trans>Create new game</Trans>
-                  )
-                }
-                onClick={onOpenNewProjectSetupDialog}
-                icon={<Add fontSize="small" />}
-                id="home-create-project-button"
-                disabled={disabled}
-              />
-              {shouldShowOpenProject && (
-                <TextButton
-                  label={
-                    isMobile ? (
-                      <Trans>Open</Trans>
-                    ) : (
-                      <Trans>Open a project</Trans>
-                    )
-                  }
-                  onClick={onChooseProject}
-                  disabled={disabled}
-                />
+              {(hasDashboardItems ||
+                (!!displayedDashboardItems &&
+                  displayedDashboardItems.length > 0)) && (
+                <IconButton
+                  size="small"
+                  onClick={refreshGamesList}
+                  disabled={isRefreshing}
+                  tooltip={t`Refresh games`}
+                >
+                  <div style={styles.refreshIconContainer}>
+                    <Refresh fontSize="inherit" />
+                  </div>
+                </IconButton>
               )}
             </LineStackLayout>
+            {!hasNoProjects && createAndOpenButtons}
           </Line>
-          {((activeDashboardItems && activeDashboardItems.length > 0) ||
-            deletedDashboardItems.length > 0) && (
-            <ResponsiveLineStackLayout
-              expand
-              noMargin
-              alignItems="center"
-              noResponsiveLandscape
-            >
-              {!isMobile && (
-                <GamesListFilterSelector
-                  filter={filter}
-                  onFilterChange={setFilter}
-                  orderBy={orderBy}
-                  onOrderByChange={setGamesDashboardOrderBy}
-                />
-              )}
-              <Column noMargin expand>
-                <SearchBar
-                  value={searchText}
-                  onChange={setSearchText}
-                  // Search is triggered on each search text change
-                  onRequestSearch={() => {}}
-                  placeholder={t`Search by name`}
-                />
-              </Column>
-              <Line noMargin justifyContent="space-between">
-                {isMobile && (
+          {hasDashboardItems && (
+            // A plain container, so that the row never grows vertically.
+            <div>
+              <ResponsiveLineStackLayout
+                noMargin
+                alignItems="center"
+                noResponsiveLandscape
+              >
+                {!isMobile && (
                   <GamesListFilterSelector
                     filter={filter}
                     onFilterChange={setFilter}
@@ -641,42 +629,63 @@ const GamesList = ({
                     onOrderByChange={setGamesDashboardOrderBy}
                   />
                 )}
-                <Line
-                  noMargin
-                  expand
-                  alignItems="center"
-                  justifyContent="flex-end"
-                >
-                  <IconButton
-                    tooltip={t`Previous page`}
-                    onClick={() => onCurrentPageChange(currentPage - 1)}
-                    disabled={!!searchText || currentPage === 1}
-                    size="small"
-                  >
-                    <ChevronArrowLeft />
-                  </IconButton>
-                  <Text
+                <Column noMargin expand>
+                  <SearchBar
+                    value={searchText}
+                    onChange={setSearchText}
+                    // Search is triggered on each search text change
+                    onRequestSearch={() => {}}
+                    placeholder={t`Search by name`}
+                  />
+                </Column>
+                <Line noMargin justifyContent="space-between">
+                  {isMobile && (
+                    <GamesListFilterSelector
+                      filter={filter}
+                      onFilterChange={setFilter}
+                      orderBy={orderBy}
+                      onOrderByChange={setGamesDashboardOrderBy}
+                    />
+                  )}
+                  <Line
                     noMargin
-                    style={{
-                      opacity: searchText ? 0.6 : 1,
-                      fontVariantNumeric: 'tabular-nums',
-                    }}
+                    expand
+                    alignItems="center"
+                    justifyContent="flex-end"
                   >
-                    {searchText || totalNumberOfPages === 1
-                      ? 1
-                      : `${currentPage}/${totalNumberOfPages}`}
-                  </Text>
-                  <IconButton
-                    tooltip={t`Next page`}
-                    onClick={() => onCurrentPageChange(currentPage + 1)}
-                    disabled={!!searchText || currentPage >= totalNumberOfPages}
-                    size="small"
-                  >
-                    <ChevronArrowRight />
-                  </IconButton>
+                    <IconButton
+                      tooltip={t`Previous page`}
+                      onClick={() => onCurrentPageChange(currentPage - 1)}
+                      disabled={!!searchText || currentPage === 1}
+                      size="small"
+                    >
+                      <ChevronArrowLeft />
+                    </IconButton>
+                    <Text
+                      noMargin
+                      style={{
+                        opacity: searchText ? 0.6 : 1,
+                        fontVariantNumeric: 'tabular-nums',
+                      }}
+                    >
+                      {searchText || totalNumberOfPages === 1
+                        ? 1
+                        : `${currentPage}/${totalNumberOfPages}`}
+                    </Text>
+                    <IconButton
+                      tooltip={t`Next page`}
+                      onClick={() => onCurrentPageChange(currentPage + 1)}
+                      disabled={
+                        !!searchText || currentPage >= totalNumberOfPages
+                      }
+                      size="small"
+                    >
+                      <ChevronArrowRight />
+                    </IconButton>
+                  </Line>
                 </Line>
-              </Line>
-            </ResponsiveLineStackLayout>
+              </ResponsiveLineStackLayout>
+            </div>
           )}
           {!displayedDashboardItems &&
             Array.from({ length: pageSize }).map((_, i) => (
@@ -791,6 +800,20 @@ const GamesList = ({
                   <Trans>You don't have any deleted projects.</Trans>
                 </BackgroundText>
               </Paper>
+            </Column>
+          ) : hasNoProjects ? (
+            <Column expand noMargin alignItems="center" justifyContent="center">
+              <div style={styles.noProjectsContainer}>
+                <ColumnStackLayout noMargin alignItems="center">
+                  <Text size="body-small" color="secondary" noMargin>
+                    <Trans>
+                      Create a project from scratch or use a template to get
+                      started.
+                    </Trans>
+                  </Text>
+                  {createAndOpenButtons}
+                </ColumnStackLayout>
+              </div>
             </Column>
           ) : null}
         </ColumnStackLayout>

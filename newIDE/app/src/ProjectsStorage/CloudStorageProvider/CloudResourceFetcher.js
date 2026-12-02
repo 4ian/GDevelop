@@ -19,6 +19,7 @@ import {
   isBlobURL,
   isURL,
   parseLocalFilePathOrExtensionFromMetadata,
+  getFilenameFromResourceNameAndExtension,
 } from '../../ResourcesList/ResourceUtils';
 import { sanitizeFilename } from '../../Utils/Filename';
 
@@ -82,7 +83,10 @@ export const moveUrlResourcesToCloudFilesIfPrivate = async ({
                 resource,
                 url: resourceFile,
                 filename: sanitizeFilename(
-                  resource.getName() + (extension || '')
+                  getFilenameFromResourceNameAndExtension(
+                    resource.getName(),
+                    extension
+                  )
                 ),
               };
             } else {

@@ -18,6 +18,7 @@ import {
   isBlobURL,
   isURL,
   parseLocalFilePathOrExtensionFromMetadata,
+  getFilenameFromResourceNameAndExtension,
 } from '../../ResourcesList/ResourceUtils';
 import { sanitizeFilename, sanitizeFilePath } from '../../Utils/Filename';
 import { type AuthenticatedUser } from '../../Profile/AuthenticatedUserContext';
@@ -73,7 +74,9 @@ const generateUnusedFilepathFromResourceName = (
   resourceName: string,
   extension: string
 ) => {
-  const filename = sanitizeFilePath(resourceName + (extension || ''));
+  const filename = sanitizeFilePath(
+    getFilenameFromResourceNameAndExtension(resourceName, extension)
+  );
   return generateUnusedFilepath(
     baseAssetsPath,
     alreadyUsedFilePaths,

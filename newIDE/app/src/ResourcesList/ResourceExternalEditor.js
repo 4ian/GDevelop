@@ -144,12 +144,15 @@ export const saveBlobUrlsFromExternalEditorBase64Resources = async ({
         // Insert a new resource.
         // Store the blob url, as well as indication
         // about which extension (for a new file) or filename to use (to overwrite existing file).
-        const name = newNameGenerator(
-          baseNameForNewResources.length === 0
-            ? 'Untitled'
-            : baseNameForNewResources,
-          name => resourcesManager.hasResource(name)
-        );
+        // Name the resource like its file, as for resources added from files.
+        const nameExtension = extension || '';
+        const name =
+          newNameGenerator(
+            baseNameForNewResources.length === 0
+              ? 'Untitled'
+              : baseNameForNewResources,
+            name => resourcesManager.hasResource(name + nameExtension)
+          ) + nameExtension;
         console.info('Creating new resource ' + name + '...');
 
         const newResource = createNewResource(resourceKind);

@@ -8405,9 +8405,20 @@ namespace gdjs {
     private editor: InGameEditor;
     private _isShown = false;
     private selectionHandle: SelectionHandle2D;
+    private _objectMover: ObjectMover2D;
+    private wasLeftKeyPressed = false;
+    private wasRightKeyPressed = false;
+    private wasUpKeyPressed = false;
+    private wasDownKeyPressed = false;
+    private oldDirectionX = 0;
+    private oldDirectionY = 0;
+    private translationX = 0;
+    private translationY = 0;
+    private movingFrames = 0;
 
     constructor(editor: InGameEditor, objectMover2D: ObjectMover2D) {
       this.editor = editor;
+      this._objectMover = objectMover2D;
       this.selectionHandle = new SelectionHandle2D(objectMover2D);
     }
 
@@ -8474,6 +8485,77 @@ namespace gdjs {
       }
       threeScene.add(this.selectionHandle);
       this._isShown = true;
+
+      this.handleArrowKeys();
+    }
+
+    private handleArrowKeys() {
+      const runtimeGame = this.editor.getRuntimeGame();
+      const inputManager = runtimeGame.getInputManager();
+
+      let directionX = this.oldDirectionX;
+      let directionY = this.oldDirectionY;
+      if (inputManager.isKeyPressed(LEFT_KEY) && !this.wasLeftKeyPressed) {
+        directionX = -1;
+      }
+      if (inputManager.isKeyPressed(RIGHT_KEY) && !this.wasRightKeyPressed) {
+        directionX = 1;
+      }
+      if (
+        (!inputManager.isKeyPressed(LEFT_KEY) && this.oldDirectionX === -1) ||
+        (!inputManager.isKeyPressed(RIGHT_KEY) && this.oldDirectionX === 1)
+      ) {
+        directionX = 0;
+      }
+      if (inputManager.isKeyPressed(UP_KEY) && !this.wasUpKeyPressed) {
+        directionY = -1;
+      }
+      if (inputManager.isKeyPressed(DOWN_KEY) && !this.wasDownKeyPressed) {
+        directionY = 1;
+      }
+      if (
+        (!inputManager.isKeyPressed(UP_KEY) && this.oldDirectionY === -1) ||
+        (!inputManager.isKeyPressed(DOWN_KEY) && this.oldDirectionY === 1)
+      ) {
+        directionY = 0;
+      }
+      const isMoving = directionX || directionY;
+      const wasMoving = this.oldDirectionX || this.oldDirectionY;
+      if (isMoving && !wasMoving) {
+        this._objectMover.startMove();
+        this.translationX = 0;
+        this.translationY = 0;
+        this.movingFrames = 0;
+      }
+      if (isMoving) {
+        // Allow to move step by step
+        if (this.movingFrames === 0 || this.movingFrames > 12) {
+          const speed = isShiftPressed(inputManager) ? 5 : 1;
+          this.translationX += directionX * speed;
+          this.translationY += directionY * speed;
+          this._objectMover.translate(
+            this.editor.getSelectedObjects() as Array<gdjs.RuntimeObject>,
+            this.translationX,
+            this.translationY
+          );
+        }
+        this.movingFrames++;
+      }
+      if (!isMoving && wasMoving) {
+        const changeHappened = this._objectMover.endMove();
+        this.editor._sendSelectionUpdate({
+          hasSelectedObjectBeenModified: changeHappened,
+        });
+        this.translationX = 0;
+        this.translationY = 0;
+        this.movingFrames = 0;
+      }
+      this.wasLeftKeyPressed = inputManager.isKeyPressed(LEFT_KEY);
+      this.wasRightKeyPressed = inputManager.isKeyPressed(RIGHT_KEY);
+      this.wasUpKeyPressed = inputManager.isKeyPressed(UP_KEY);
+      this.wasDownKeyPressed = inputManager.isKeyPressed(DOWN_KEY);
+      this.oldDirectionX = directionX;
+      this.oldDirectionY = directionY;
     }
 
     updateGrid(): void {

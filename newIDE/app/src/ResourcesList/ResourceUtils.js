@@ -177,6 +177,20 @@ export const renameResourcesInProject = (
   resourcesRenamer.delete();
 };
 
+/**
+ * Give the filename for a resource to be written, adding the extension
+ * unless the resource name already ends with it.
+ */
+export const getFilenameFromResourceNameAndExtension = (
+  resourceName: string,
+  extension: ?string
+): string => {
+  if (!extension) return resourceName;
+  if (resourceName.toLowerCase().endsWith(extension.toLowerCase()))
+    return resourceName;
+  return resourceName + extension;
+};
+
 export const parseLocalFilePathOrExtensionFromMetadata = (
   resource: gdResource
 ): {|

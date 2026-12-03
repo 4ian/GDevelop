@@ -107,6 +107,7 @@ namespace gdjs {
     private _wasOnFloor: boolean = false;
     private _oldPhysicsPosition: FloatPoint = [0, 0];
     // The shape is offset on Z as Jolt can't move the supporting volume of a character.
+    /** The supporting volume the shape would need, at the character creation. */
     _supportingVolumeConstant: float = 0;
     _shapeOffsetZ: float = 0;
 
@@ -414,22 +415,21 @@ namespace gdjs {
       return result;
     }
 
-    _getSupportingVolumeConstant(): float {
-      const { _slopeMaxAngle, owner3D, _sharedData } = this;
-      const depth = owner3D.getDepth() * _sharedData.worldInvScale;
-      const width = owner3D.getWidth() * _sharedData.worldInvScale;
-      const height = owner3D.getHeight() * _sharedData.worldInvScale;
+    _getSupportingVolumeConstant(
+      halfWidth: float,
+      halfHeight: float,
+      halfDepth: float
+    ): float {
       // Only the bottom of the capsule can make a contact with the floor.
       // It avoids characters from sticking to walls.
-      const capsuleHalfLength = depth / 2;
-      const capsuleRadius = Math.sqrt(width * height) / 2;
+      const capsuleRadius = Math.sqrt(halfWidth * halfHeight);
       // TODO It's strange that the value is positive.
       // Use a big safety margin as the ground normal will be checked anyway.
       // It only avoids to detect walls as ground.
       return (
-        capsuleHalfLength -
+        halfDepth -
         capsuleRadius *
-          (1 - Math.cos(gdjs.toRad(Math.min(_slopeMaxAngle + 20, 70))))
+          (1 - Math.cos(gdjs.toRad(Math.min(this._slopeMaxAngle + 20, 70))))
       );
     }
 
@@ -1626,7 +1626,7 @@ namespace gdjs {
           return null;
         }
         const { behavior } = physics3D;
-        const { _slopeMaxAngle, _sharedData } = this.characterBehavior;
+        const { _slopeMaxAngle, owner3D, _sharedData } = this.characterBehavior;
 
         // Jolt doesn't support center of mass offset for characters.
         const shape = behavior.createShapeWithoutMassCenterOffset();
@@ -1651,11 +1651,19 @@ namespace gdjs {
         //settings.mPenetrationRecoverySpeed = penetrationRecoverySpeed;
         //settings.mPredictiveContactDistance = predictiveContactDistance;
         this.characterBehavior._supportingVolumeConstant =
-          this.characterBehavior._getSupportingVolumeConstant();
+          this.characterBehavior._getSupportingVolumeConstant(
+            behavior._shapeHalfWidth,
+            behavior._shapeHalfHeight,
+            behavior._shapeHalfDepth
+          );
         this.characterBehavior._shapeOffsetZ = 0;
         settings.mSupportingVolume = new Jolt.Plane(
           Jolt.Vec3.prototype.sAxisZ(),
-          this.characterBehavior._supportingVolumeConstant
+          this.characterBehavior._getSupportingVolumeConstant(
+            (owner3D.getWidth() * _sharedData.worldInvScale) / 2,
+            (owner3D.getHeight() * _sharedData.worldInvScale) / 2,
+            (owner3D.getDepth() * _sharedData.worldInvScale) / 2
+          )
         );
         const character = new Jolt.CharacterVirtual(
           settings,
@@ -1892,8 +1900,11 @@ namespace gdjs {
         character.SetMass(shape.GetMassProperties().get_mMass());
         // Keep the supporting volume at the bottom of the new shape.
         this.characterBehavior._shapeOffsetZ =
-          this.characterBehavior._getSupportingVolumeConstant() -
-          this.characterBehavior._supportingVolumeConstant;
+          this.characterBehavior._getSupportingVolumeConstant(
+            behavior._shapeHalfWidth,
+            behavior._shapeHalfHeight,
+            behavior._shapeHalfDepth
+          ) - this.characterBehavior._supportingVolumeConstant;
         character.SetShapeOffset(
           _sharedData.getVec3(0, 0, this.characterBehavior._shapeOffsetZ)
         );

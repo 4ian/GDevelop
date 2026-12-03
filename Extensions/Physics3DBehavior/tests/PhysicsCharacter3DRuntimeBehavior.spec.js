@@ -665,6 +665,28 @@ describe('gdjs.PhysicsCharacter3DRuntimeBehavior', () => {
     expect(physics3D._shapeHalfDepth).to.be(0.5);
   });
 
+  it('stays on the floor when the object is made taller than its custom shape', () => {
+    const { runtimeScene, character, behavior } =
+      createSceneWithCharacterOnPlatform({
+        shapeDimensionA: 25,
+        shapeDimensionB: 100,
+      });
+    /** @type {gdjs.Physics3DRuntimeBehavior} */
+    // @ts-ignore
+    const physics3D = character.getBehavior('Physics3D');
+
+    character.setDepth(300);
+    physics3D.setShapeOffsetX(10);
+    for (let frame = 0; frame < 30; frame++) {
+      runtimeScene.renderAndStep(frameDuration);
+      expect(behavior.isOnFloor()).to.be(true);
+    }
+    expect(character.getZ()).to.be.within(99, 101);
+    behavior.simulateJumpKey();
+    runtimeScene.renderAndStep(frameDuration);
+    expect(behavior.isJumping()).to.be(true);
+  });
+
   it('stays on the floor when made taller under a ceiling and wider next to a wall', () => {
     const { runtimeScene, character, behavior } =
       createSceneWithCharacterOnPlatform();

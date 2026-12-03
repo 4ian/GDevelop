@@ -25,6 +25,7 @@ import Copy from '../../UI/CustomSvgIcons/Copy';
 import { shortenUuidForDisplay } from '../../Utils/GDevelopServices/Play';
 import LinearProgress from '../../UI/LinearProgress';
 import FlatButton from '../../UI/FlatButton';
+import IconButton from '../../UI/IconButton';
 import ShareExternal from '../../UI/CustomSvgIcons/ShareExternal';
 import { Accordion, AccordionHeader, AccordionBody } from '../../UI/Accordion';
 import { buildDetectedErrorsConfig } from './BuildDetectedErrors';
@@ -139,11 +140,13 @@ const BuildProgressAndActions = ({
     if (url) Window.openExternalURL(url);
   };
 
-  const onCopyBuildLink = () => {
-    const url = getBuildArtifactUrl(build, 's3Key');
+  const onCopyArtifactLink = (key: BuildArtifactKeyName) => {
+    const url = getBuildArtifactUrl(build, key);
     if (url) navigator.clipboard.writeText(url);
     onCopyToClipboard && onCopyToClipboard();
   };
+
+  const onCopyBuildLink = () => onCopyArtifactLink('s3Key');
 
   // Errors detected by analyzing the build log. Codes without a known
   // user-facing message (e.g. reported by a newer backend) are still shown,
@@ -366,6 +369,19 @@ const BuildProgressAndActions = ({
                         onClick={() => onDownload(button.key)}
                         icon={button.icon}
                       />
+                      {button.key !== 's3Key' && (
+                        // Allow copying the download link, so that it can be pasted
+                        // in a browser if opening it automatically does not start
+                        // the download (which can happen with some browsers).
+                        <IconButton
+                          size="small"
+                          tooltip={t`Copy download link`}
+                          // $FlowFixMe[incompatible-type]
+                          onClick={() => onCopyArtifactLink(button.key)}
+                        >
+                          <Copy />
+                        </IconButton>
+                      )}
                       <Spacer />
                     </React.Fragment>
                   ))}

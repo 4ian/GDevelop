@@ -3,28 +3,28 @@ import { type I18n as I18nType } from '@lingui/core';
 import { t } from '@lingui/macro';
 
 import * as React from 'react';
-import newNameGenerator from '../Utils/NewNameGenerator';
-import Clipboard from '../Utils/Clipboard';
-import { SafeExtractor } from '../Utils/SafeExtractor';
-import {
-  serializeToJSObject,
-  unserializeFromJSObject,
-} from '../Utils/Serializer';
+import { unserializeFromJSObject } from '../Utils/Serializer';
 import {
   type TreeViewItemContent,
   type TreeItemProps,
   extensionsRootFolderId,
 } from '.';
-import { type ProjectItemFolderOrItem } from './ProjectItemFolders';
+import { ProjectItemInFolder } from './ProjectItemInFolder';
+import {
+  type ProjectItemFoldersKind,
+  type ProjectItemFolderOrItem,
+} from './ProjectItemFolders';
 import { isExtensionNameTaken } from './EventFunctionExtensionNameVerifier';
 import { type HTMLDataset } from '../Utils/HTMLDataset';
 
 const gd: libGDevelop = global.gd;
 
-const EVENTS_FUNCTIONS_EXTENSION_CLIPBOARD_KIND = 'Events Functions Extension';
-
 export type ExtensionTreeViewItemCallbacks = {|
-  onDeleteEventsFunctionsExtension: gdEventsFunctionsExtension => Promise<void>,
+  // Resolves to true once removed (after the user confirmed).
+  onDeleteEventsFunctionsExtensions: (
+    Array<gdEventsFunctionsExtension>,
+    options?: {| folderName?: string |}
+  ) => Promise<boolean>,
   onRenameEventsFunctionsExtension: (string, string) => void,
   onOpenEventsFunctionsExtension: string => void,
   onReloadEventsFunctionsExtensions: () => void,
@@ -41,6 +41,15 @@ export type ExtensionTreeViewItemProps = {|
   onEditEventsFunctionExtensionOrSeeDetails: (
     eventsFunctionsExtension: gdEventsFunctionsExtension
   ) => void,
+  expandFolders: (folderIds: Array<string>) => void,
+  onMovedFolderOrItemToAnotherFolder: (
+    kind: ProjectItemFoldersKind,
+    destinationFolder: ProjectItemFolderOrItem
+  ) => void,
+  onNewFolderCreated: (
+    kind: ProjectItemFoldersKind,
+    newFolder: ProjectItemFolderOrItem
+  ) => void,
 |};
 
 export const getExtensionTreeViewItemId = (
@@ -51,24 +60,75 @@ export const getExtensionTreeViewItemId = (
   return `extension-${eventsFunctionsExtension.ptr}`;
 };
 
+export const extensionFoldersKind: ProjectItemFoldersKind = {
+  name: 'extension',
+  getRootId: () => extensionsRootFolderId,
+  getRootFolder: project => project.getEventsFunctionsExtensionsRootFolder(),
+  // Built-in extensions names are taken too.
+  hasItemNamed: (project, name) => isExtensionNameTaken(name, project),
+  getItemTreeViewItemId: getExtensionTreeViewItemId,
+  insertItemFromSerializedContent: (project, name, serializedItem) => {
+    const newEventsFunctionsExtension = project.insertNewEventsFunctionsExtension(
+      name,
+      project.getEventsFunctionsExtensionsCount()
+    );
+    unserializeFromJSObject(
+      newEventsFunctionsExtension,
+      serializedItem,
+      'unserializeFrom',
+      project
+    );
+    // Unserialization has overwritten the name.
+    const oldName = newEventsFunctionsExtension.getName();
+    newEventsFunctionsExtension.setName(name);
+    if (name !== oldName) {
+      // A renamed copy is not the extension of the store anymore.
+      newEventsFunctionsExtension.setOrigin('', '');
+      gd.WholeProjectRefactorer.updateExtensionNameInExtension(
+        project,
+        newEventsFunctionsExtension,
+        oldName
+      );
+    }
+    return newEventsFunctionsExtension;
+  },
+  legacyClipboard: {
+    kind: 'Events Functions Extension',
+    itemProperty: 'eventsFunctionsExtension',
+  },
+  addItemLabel: t`Create or search for new extensions`,
+};
+
 export class ExtensionTreeViewItemContent implements TreeViewItemContent {
   eventsFunctionsExtension: gdEventsFunctionsExtension;
+  // The node of the folder structure holding this item.
+  folderOrItem: ProjectItemFolderOrItem;
+  inFolder: ProjectItemInFolder;
   props: ExtensionTreeViewItemProps;
 
   constructor(
     eventsFunctionsExtension: gdEventsFunctionsExtension,
+    folderOrItem: ProjectItemFolderOrItem,
     props: ExtensionTreeViewItemProps
   ) {
     this.eventsFunctionsExtension = eventsFunctionsExtension;
+    this.folderOrItem = folderOrItem;
+    this.inFolder = new ProjectItemInFolder(
+      extensionFoldersKind,
+      folderOrItem,
+      props,
+      // Pasted extensions must be loaded to be usable.
+      () => props.onReloadEventsFunctionsExtensions()
+    );
     this.props = props;
   }
 
   isDescendantOf(itemContent: TreeViewItemContent): boolean {
-    return itemContent.getId() === extensionsRootFolderId;
+    return this.inFolder.isDescendantOf(itemContent);
   }
 
-  getFolderOrItem(): ?ProjectItemFolderOrItem {
-    return null;
+  getFolderOrItem(): ProjectItemFolderOrItem {
+    return this.folderOrItem;
   }
 
   getRootId(): string {
@@ -121,6 +181,10 @@ export class ExtensionTreeViewItemContent implements TreeViewItemContent {
 
   buildMenuTemplate(i18n: I18nType, index: number): any {
     return [
+      this.inFolder.buildMoveToFolderMenuItem(i18n),
+      {
+        type: 'separator',
+      },
       {
         label: i18n._(t`Rename`),
         click: () => this.edit(),
@@ -144,12 +208,7 @@ export class ExtensionTreeViewItemContent implements TreeViewItemContent {
         click: () => this.cut(),
         accelerator: 'CmdOrCtrl+X',
       },
-      {
-        label: i18n._(t`Paste`),
-        enabled: Clipboard.has(EVENTS_FUNCTIONS_EXTENSION_CLIPBOARD_KIND),
-        click: () => this.paste(),
-        accelerator: 'CmdOrCtrl+V',
-      },
+      this.inFolder.buildPasteMenuItem(i18n, () => this.paste()),
       {
         label: i18n._(t`Duplicate`),
         click: () => this._duplicate(),
@@ -162,34 +221,20 @@ export class ExtensionTreeViewItemContent implements TreeViewItemContent {
   }
 
   delete(): void {
-    this.props.onDeleteEventsFunctionsExtension(this.eventsFunctionsExtension);
+    this.props.onDeleteEventsFunctionsExtensions([
+      this.eventsFunctionsExtension,
+    ]);
   }
 
   getIndex(): number {
-    return this.props.project.getEventsFunctionsExtensionPosition(
-      this.eventsFunctionsExtension.getName()
-    );
+    return this.inFolder.getIndex();
   }
 
-  moveAt(destinationIndex: number): void {
-    const originIndex = this.getIndex();
-    if (destinationIndex !== originIndex) {
-      this.props.project.moveEventsFunctionsExtension(
-        originIndex,
-        // When moving the item down, it must not be counted.
-        destinationIndex + (destinationIndex <= originIndex ? 0 : -1)
-      );
-      this._onProjectItemModified();
-    }
-  }
+  // Moves are done by the project manager, on the folder structure.
+  moveAt(destinationIndex: number): void {}
 
   copy(): void {
-    Clipboard.set(EVENTS_FUNCTIONS_EXTENSION_CLIPBOARD_KIND, {
-      eventsFunctionsExtension: serializeToJSObject(
-        this.eventsFunctionsExtension
-      ),
-      name: this.eventsFunctionsExtension.getName(),
-    });
+    this.inFolder.copy();
   }
 
   cut(): void {
@@ -198,64 +243,12 @@ export class ExtensionTreeViewItemContent implements TreeViewItemContent {
   }
 
   paste(): void {
-    if (!Clipboard.has(EVENTS_FUNCTIONS_EXTENSION_CLIPBOARD_KIND)) return;
-
-    const clipboardContent = Clipboard.get(
-      EVENTS_FUNCTIONS_EXTENSION_CLIPBOARD_KIND
-    );
-    const copiedEventsFunctionsExtension = SafeExtractor.extractObjectProperty(
-      clipboardContent,
-      'eventsFunctionsExtension'
-    );
-    const oldName = SafeExtractor.extractStringProperty(
-      clipboardContent,
-      'name'
-    );
-    if (!oldName || !copiedEventsFunctionsExtension) return;
-
-    const project = this.props.project;
-    const newName = newNameGenerator(oldName, name =>
-      isExtensionNameTaken(name, project)
-    );
-
-    const newEventsFunctionsExtension = project.insertNewEventsFunctionsExtension(
-      newName,
-      this.getIndex() + 1
-    );
-
-    unserializeFromJSObject(
-      newEventsFunctionsExtension,
-      copiedEventsFunctionsExtension,
-      'unserializeFrom',
-      project
-    );
-    // Unserialization has overwritten the name.
-    newEventsFunctionsExtension.setName(newName);
-    if (newName !== oldName) {
-      newEventsFunctionsExtension.setOrigin('', '');
-      gd.WholeProjectRefactorer.updateExtensionNameInExtension(
-        project,
-        newEventsFunctionsExtension,
-        oldName
-      );
-    }
-
-    this._onProjectItemModified();
-    this.props.onReloadEventsFunctionsExtensions();
-    this.props.editName(
-      getExtensionTreeViewItemId(newEventsFunctionsExtension)
-    );
+    this.inFolder.paste();
   }
 
   _duplicate(): void {
     this.copy();
     this.paste();
-  }
-
-  _onProjectItemModified() {
-    if (this.props.unsavedChanges)
-      this.props.unsavedChanges.triggerUnsavedChanges();
-    this.props.forceUpdate();
   }
 
   getRightButton(i18n: I18nType): any {

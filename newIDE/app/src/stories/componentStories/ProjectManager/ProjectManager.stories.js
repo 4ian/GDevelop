@@ -72,9 +72,10 @@ export const NoProjectOpen = (): React.Node => {
                     action('onDeleteExternalLayouts')();
                     return false;
                   }}
-                  onDeleteEventsFunctionsExtension={action(
-                    'onDeleteEventsFunctionsExtension'
-                  )}
+                  onDeleteEventsFunctionsExtensions={async () => {
+                    action('onDeleteEventsFunctionsExtensions')();
+                    return true;
+                  }}
                   onDeleteExternalEventsList={async () => {
                     action('onDeleteExternalEventsList')();
                     return false;
@@ -164,9 +165,10 @@ export const ProjectOpen = (): React.Node => {
                     action('onDeleteExternalLayouts')();
                     return false;
                   }}
-                  onDeleteEventsFunctionsExtension={action(
-                    'onDeleteEventsFunctionsExtension'
-                  )}
+                  onDeleteEventsFunctionsExtensions={async () => {
+                    action('onDeleteEventsFunctionsExtensions')();
+                    return true;
+                  }}
                   onDeleteExternalEventsList={async () => {
                     action('onDeleteExternalEventsList')();
                     return false;

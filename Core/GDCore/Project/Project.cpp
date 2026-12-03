@@ -75,6 +75,8 @@ Project::Project()
       gd::make_unique<gd::ExternalLayoutFolderOrExternalLayout>("__ROOT");
   externalEventsRootFolder =
       gd::make_unique<gd::ExternalEventsFolderOrExternalEvents>("__ROOT");
+  eventsFunctionsExtensionsRootFolder =
+      gd::make_unique<gd::ExtensionFolderOrExtension>("__ROOT");
 }
 
 Project::~Project() {}
@@ -649,6 +651,8 @@ gd::EventsFunctionsExtension& Project::InsertNewEventsFunctionsExtension(
           new gd::EventsFunctionsExtension())));
 
   newlyInsertedEventsFunctionsExtension.SetName(name);
+  eventsFunctionsExtensionsRootFolder->InsertItem(
+      &newlyInsertedEventsFunctionsExtension);
   return newlyInsertedEventsFunctionsExtension;
 }
 
@@ -660,6 +664,8 @@ gd::EventsFunctionsExtension& Project::InsertEventsFunctionsExtension(
               ? eventsFunctionsExtensions.begin() + position
               : eventsFunctionsExtensions.end(),
           new gd::EventsFunctionsExtension(extension))));
+  eventsFunctionsExtensionsRootFolder->InsertItem(
+      &newlyInsertedEventsFunctionsExtension);
 
   return newlyInsertedEventsFunctionsExtension;
 }
@@ -675,10 +681,78 @@ void Project::RemoveEventsFunctionsExtension(const gd::String& name) {
           });
   if (eventsFunctionExtension == eventsFunctionsExtensions.end()) return;
 
+  eventsFunctionsExtensionsRootFolder->RemoveRecursivelyItemNamed(name);
   eventsFunctionsExtensions.erase(eventsFunctionExtension);
 }
 void Project::ClearEventsFunctionsExtensions() {
+  eventsFunctionsExtensionsRootFolder->Clear();
   eventsFunctionsExtensions.clear();
+}
+
+namespace {
+const gd::String storeExtensionsFolderName = "GDevelop Store";
+const gd::String customExtensionsFolderName = "Custom";
+
+gd::ExtensionFolderOrExtension* GetRootChildFolderNamed(
+    gd::ExtensionFolderOrExtension& rootFolder, const gd::String& folderName) {
+  for (std::size_t index = 0; index < rootFolder.GetChildrenCount(); ++index) {
+    auto& child = rootFolder.GetChildAt(index);
+    if (child.IsFolder() && child.GetFolderName() == folderName) return &child;
+  }
+  return nullptr;
+}
+}  // namespace
+
+void Project::AddDefaultEventsFunctionsExtensionsFolders() {
+  if (!GetRootChildFolderNamed(*eventsFunctionsExtensionsRootFolder,
+                               storeExtensionsFolderName)) {
+    eventsFunctionsExtensionsRootFolder->InsertNewFolder(
+        storeExtensionsFolderName,
+        eventsFunctionsExtensionsRootFolder->GetChildrenCount());
+  }
+  if (!GetRootChildFolderNamed(*eventsFunctionsExtensionsRootFolder,
+                               customExtensionsFolderName)) {
+    eventsFunctionsExtensionsRootFolder->InsertNewFolder(
+        customExtensionsFolderName,
+        eventsFunctionsExtensionsRootFolder->GetChildrenCount());
+  }
+
+  // Iterate on the extensions list rather than on the root folder, which is
+  // modified by the moves.
+  for (const auto& extension : eventsFunctionsExtensions) {
+    MoveEventsFunctionsExtensionToDefaultFolder(extension->GetName());
+  }
+}
+
+void Project::MoveEventsFunctionsExtensionToDefaultFolder(
+    const gd::String& name) {
+  if (!HasEventsFunctionsExtensionNamed(name)) return;
+  const bool isFromExtensionStore =
+      GetEventsFunctionsExtension(name).GetOriginName() ==
+      "gdevelop-extension-store";
+
+  auto& rootFolder = *eventsFunctionsExtensionsRootFolder;
+  // Only the extensions at the root are moved: the ones in a folder were
+  // placed there on purpose.
+  bool isAtRoot = false;
+  for (std::size_t index = 0; index < rootFolder.GetChildrenCount(); ++index) {
+    auto& child = rootFolder.GetChildAt(index);
+    if (!child.IsFolder() && child.GetItem().GetName() == name) {
+      isAtRoot = true;
+      break;
+    }
+  }
+  if (!isAtRoot) return;
+
+  gd::ExtensionFolderOrExtension* defaultFolder = GetRootChildFolderNamed(
+      rootFolder,
+      isFromExtensionStore ? storeExtensionsFolderName
+                           : customExtensionsFolderName);
+  if (!defaultFolder) return;
+
+  rootFolder.MoveFolderOrItemToAnotherFolder(rootFolder.GetItemChild(name),
+                                             *defaultFolder,
+                                             defaultFolder->GetChildrenCount());
 }
 
 void Project::UnserializeFrom(const SerializerElement& element) {
@@ -899,10 +973,24 @@ void Project::UnserializeFrom(const SerializerElement& element) {
   if (currentPlatform == NULL && !platforms.empty())
     currentPlatform = platforms.back();
 
-  eventsFunctionsExtensions.clear();
+  ClearEventsFunctionsExtensions();
   const SerializerElement& eventsFunctionsExtensionsElement =
       element.GetChild("eventsFunctionsExtensions");
   UnserializeAndInsertExtensionsFrom(eventsFunctionsExtensionsElement);
+  eventsFunctionsExtensionsRootFolder->UnserializeFromChildOf(
+      element,
+      "eventsFunctionsExtensionsFolderStructure",
+      [this](const gd::String& name) {
+        return HasEventsFunctionsExtensionNamed(name)
+                   ? &GetEventsFunctionsExtension(name)
+                   : nullptr;
+      },
+      eventsFunctionsExtensions);
+  // Projects saved before the extensions folders existed get the default
+  // folders, to sort their extensions.
+  if (!element.HasChild("eventsFunctionsExtensionsFolderStructure")) {
+    AddDefaultEventsFunctionsExtensionsFolders();
+  }
 
   objectsContainer.GetObjectGroups().UnserializeFrom(
       element.GetChild("objectsGroups", 0, "ObjectGroups"));
@@ -1287,6 +1375,8 @@ void Project::SerializeTo(SerializerElement& element) const {
   for (std::size_t i = 0; i < eventsFunctionsExtensions.size(); ++i)
     eventsFunctionsExtensions[i]->SerializeTo(
         eventsFunctionsExtensionsElement.AddChild("eventsFunctionsExtension"));
+  eventsFunctionsExtensionsRootFolder->SerializeTo(
+      element.AddChild("eventsFunctionsExtensionsFolderStructure"));
 
   SerializerElement& externalLayoutsElement =
       element.AddChild("externalLayouts");
@@ -1426,6 +1516,10 @@ void Project::Init(const gd::Project& game) {
       gd::make_unique<gd::ExternalLayoutFolderOrExternalLayout>("__ROOT");
   externalLayoutsRootFolder->AddMissingItems(externalLayouts);
   eventsFunctionsExtensions = gd::Clone(game.eventsFunctionsExtensions);
+  eventsFunctionsExtensionsRootFolder =
+      gd::make_unique<gd::ExtensionFolderOrExtension>("__ROOT");
+  eventsFunctionsExtensionsRootFolder->AddMissingItems(
+      eventsFunctionsExtensions);
 
   variables = game.GetVariables();
 

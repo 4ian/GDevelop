@@ -2160,51 +2160,81 @@ const MainFrame = (props: Props): React.MixedElement => {
     [state]
   );
 
-  const deleteEventsFunctionsExtension = async (
-    eventsFunctionsExtension: gdEventsFunctionsExtension
-  ) => {
+  /** Resolves to true once removed, false if the user did not confirm. */
+  const deleteEventsFunctionsExtensions = async (
+    eventsFunctionsExtensions: Array<gdEventsFunctionsExtension>,
+    { folderName }: ItemsRemovalOptions = {}
+  ): Promise<boolean> => {
     const { currentProject } = state;
     const { i18n } = props;
-    if (!currentProject) return;
+    if (!currentProject || eventsFunctionsExtensions.length === 0) return false;
 
-    const dependentExtensionNames = gd.UsedExtensionsFinder.findExtensionsDependentOn(
-      currentProject,
-      eventsFunctionsExtension
-    ).toJSArray();
+    const extensionNames = eventsFunctionsExtensions.map(
+      eventsFunctionsExtension => eventsFunctionsExtension.getName()
+    );
+    // The extensions removed together don't need to warn about each other.
+    const dependentExtensionNames = [
+      ...new Set(
+        eventsFunctionsExtensions.flatMap(eventsFunctionsExtension =>
+          gd.UsedExtensionsFinder.findExtensionsDependentOn(
+            currentProject,
+            eventsFunctionsExtension
+          ).toJSArray()
+        )
+      ),
+    ].filter(extensionName => !extensionNames.includes(extensionName));
+    const dependentExtensionsWarning =
+      dependentExtensionNames.length > 0
+        ? i18n._(
+            `This extension is used by the following extensions:${'\n\n' +
+              dependentExtensionNames
+                .map(
+                  extensionName =>
+                    `- ${(currentProject.hasEventsFunctionsExtensionNamed(
+                      extensionName
+                    )
+                      ? currentProject
+                          .getEventsFunctionsExtension(extensionName)
+                          .getFullName()
+                      : extensionName) || extensionName}\n`
+                )
+                .join('') +
+              '\n'}`
+          )
+        : '';
 
-    const deleteAnswer = await showDeleteConfirmation({
-      title: t`Remove the extension`,
-      message: t`${
-        dependentExtensionNames.length > 0
-          ? i18n._(
-              `This extension is used by the following extensions:${'\n\n' +
-                dependentExtensionNames
-                  .map(
-                    extensionName =>
-                      `- ${(currentProject.hasEventsFunctionsExtensionNamed(
-                        extensionName
-                      )
-                        ? currentProject
-                            .getEventsFunctionsExtension(extensionName)
-                            .getFullName()
-                        : extensionName) || extensionName}\n`
-                  )
-                  .join('') +
-                '\n'}`
-            )
-          : ''
-      }Are you sure you want to remove this extension? This can't be undone.`,
+    const deleteAnswer = await confirmItemsRemoval({
+      count: extensionNames.length,
+      folderName,
+      single: {
+        title: t`Remove the extension`,
+        message: t`${dependentExtensionsWarning}Are you sure you want to remove this extension? This can't be undone.`,
+      },
+      several: {
+        title: t`Remove extensions`,
+        message: t`${dependentExtensionsWarning}Are you sure you want to remove these ${
+          extensionNames.length
+        } extensions? This can't be undone.`,
+      },
+      folder: {
+        title: t`Remove folder and extensions`,
+        message: t`${dependentExtensionsWarning}Are you sure you want to remove this folder and all its content (extensions ${extensionNames.join(
+          ', '
+        )})? This can't be undone.`,
+      },
     });
-    if (!deleteAnswer) return;
+    if (!deleteAnswer) return false;
 
-    const extensionName = eventsFunctionsExtension.getName();
-    const hasCustomObject =
-      eventsFunctionsExtension.getEventsBasedObjects().size() > 0;
-    setState(state => ({
+    const hasCustomObject = eventsFunctionsExtensions.some(
+      eventsFunctionsExtension =>
+        eventsFunctionsExtension.getEventsBasedObjects().size() > 0
+    );
+    return setState(state => ({
       ...state,
-      editorTabs: closeEventsFunctionsExtensionTabs(
-        state.editorTabs,
-        extensionName
+      editorTabs: extensionNames.reduce(
+        (editorTabs, extensionName) =>
+          closeEventsFunctionsExtensionTabs(editorTabs, extensionName),
+        state.editorTabs
       ),
     })).then(async state => {
       // Ensure no other previous call to this method is happening on an
@@ -2213,13 +2243,15 @@ const MainFrame = (props: Props): React.MixedElement => {
         currentProject
       );
 
-      // Unload the Platform extension that was generated from the events
-      // functions extension.
-      eventsFunctionsExtensionsState.unloadProjectEventsFunctionsExtension(
-        currentProject,
-        extensionName
-      );
-      currentProject.removeEventsFunctionsExtension(extensionName);
+      extensionNames.forEach(extensionName => {
+        // Unload the Platform extension that was generated from the events
+        // functions extension.
+        eventsFunctionsExtensionsState.unloadProjectEventsFunctionsExtension(
+          currentProject,
+          extensionName
+        );
+        currentProject.removeEventsFunctionsExtension(extensionName);
+      });
 
       // Reload extensions to make sure any extension that would have been relying
       // on the unloaded extension is updated.
@@ -2245,6 +2277,7 @@ const MainFrame = (props: Props): React.MixedElement => {
         });
       }
       _onProjectItemModified();
+      return true;
     });
   };
 
@@ -6584,7 +6617,7 @@ const MainFrame = (props: Props): React.MixedElement => {
             onOpenEventsFunctionsExtension={openEventsFunctionsExtension}
             onDeleteLayouts={deleteLayouts}
             onDeleteExternalLayouts={deleteExternalLayouts}
-            onDeleteEventsFunctionsExtension={deleteEventsFunctionsExtension}
+            onDeleteEventsFunctionsExtensions={deleteEventsFunctionsExtensions}
             onDeleteExternalEventsList={deleteExternalEventsList}
             onDeleteGameplayTests={(tests: Array<gdTest>, options) =>
               deleteGameplayTests({ type: 'project' }, tests, options)

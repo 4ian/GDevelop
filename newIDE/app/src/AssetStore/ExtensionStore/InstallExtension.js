@@ -558,6 +558,9 @@ export const addSerializedExtensionsToProject = async (
     const { name } = serializedExtension;
     if (!name) throw new Error('Malformed extension (missing name).');
   });
+  const newExtensionNames = serializedExtensions
+    .map(({ name }) => name)
+    .filter(name => !project.hasEventsFunctionsExtensionNamed(name));
 
   // Unserialize the extensions in the project. Let the project do it
   // (rather than adding extensions one by one) to allow dependencies between extensions.
@@ -596,6 +599,13 @@ export const addSerializedExtensionsToProject = async (
     project
       .getEventsFunctionsExtension(extensionName)
       .setOrigin(IMPORTED_FILE_ORIGIN_NAME, extensionName);
+  });
+
+  // Sort the new extensions in the default folders ("GDevelop Store" or "Custom",
+  // according to their origin) if the user kept them. Updated extensions stay
+  // where they are.
+  newExtensionNames.forEach(extensionName => {
+    project.moveEventsFunctionsExtensionToDefaultFolder(extensionName);
   });
 
   // The variants of the custom objects (like the ones installed from the asset

@@ -59,6 +59,22 @@ namespace gdjs {
     // used to reach each of them.
     const stack: Array<any> = [],
       keys: Array<string> = [];
+    // Objects replaced by a copy by the replacer, to still find cycles to the original.
+    const originals = new WeakMap<object, object>();
+    const replace = function (holder: any, key: string, value: any): any {
+      if (replacer == null) return value;
+      const replacedValue = replacer.call(holder, key, value);
+      if (
+        replacedValue !== value &&
+        replacedValue &&
+        typeof replacedValue === 'object' &&
+        value &&
+        typeof value === 'object'
+      ) {
+        originals.set(replacedValue, value);
+      }
+      return replacedValue;
+    };
     if (cycleReplacer === undefined || cycleReplacer === null) {
       cycleReplacer = function (key, value) {
         if (stack[0] === value) {
@@ -75,10 +91,11 @@ namespace gdjs {
       if (stack.length === 0) {
         // First call: the root object itself.
         stack.push(value);
-        return replacer == null ? value : replacer.call(this, key, value);
+        return replace(this, key, value);
       }
 
-      const holderPosition = stack.indexOf(this);
+      const holder = originals.get(this) || this;
+      const holderPosition = stack.indexOf(holder);
       const isHolderAlreadyInStack = holderPosition !== -1;
       if (isHolderAlreadyInStack) {
         // Back to an object already seen: drop everything deeper than it.
@@ -86,7 +103,7 @@ namespace gdjs {
         keys.splice(holderPosition, Infinity, key);
       } else {
         // Entered a new nested object.
-        stack.push(this);
+        stack.push(holder);
         keys.push(key);
       }
 
@@ -98,13 +115,34 @@ namespace gdjs {
       const isCircularReference = stack.indexOf(value) !== -1;
       if (isCircularReference) {
         value = (cycleReplacer as DebuggerClientCycleReplacer).call(
-          this,
+          holder,
           key,
           value
         );
       }
-      return replacer == null ? value : replacer.call(this, key, value);
+      return replace(holder, key, value);
     };
+  };
+
+  const isThreeObject = (value: any): boolean =>
+    !!value &&
+    !!(
+      value.isObject3D ||
+      value.isBufferGeometry ||
+      value.isMaterial ||
+      value.isTexture
+    );
+
+  // Done on the holder: `JSON.stringify` calls `toJSON` (exporting all buffers and textures) before the replacer.
+  const withoutThreeObjects = (value: any): any => {
+    if (!value || typeof value !== 'object') return value;
+    let copy: any = null;
+    for (const key of Object.keys(value)) {
+      if (!isThreeObject(value[key])) continue;
+      if (!copy) copy = Array.isArray(value) ? value.slice() : { ...value };
+      copy[key] = '[Three.js object removed from the debugger]';
+    }
+    return copy || value;
   };
 
   /**
@@ -971,6 +1009,12 @@ namespace gdjs {
         // Pathfinding
         'owner',
         // Avoid circular reference from behavior to parent runtimeObject
+        // Physics: each behavior would repeat the shared data and the behaviors in contact (and their own contacts)
+        '_sharedData',
+        '_currentContacts',
+        '_previousContacts',
+        '_contactsStartedThisFrame',
+        '_contactsEndedThisFrame',
         // Exclude rendering related objects:
         '_renderer',
         '_gameRenderer',
@@ -994,15 +1038,7 @@ namespace gdjs {
           if (ArrayBuffer.isView(value)) {
             return '[' + value.constructor.name + ' removed from the debugger]';
           }
-          // Three.js objects have a `toJSON` (already applied to `value`) exporting all their buffers.
-          const originalValue = this[key];
-          if (
-            originalValue &&
-            (originalValue.isObject3D || originalValue.isBufferGeometry)
-          ) {
-            return '[Three.js object removed from the debugger]';
-          }
-          return value;
+          return withoutThreeObjects(value);
         },
         /* Limit maximum depth to prevent any crashes */
         22

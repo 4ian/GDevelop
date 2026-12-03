@@ -6,6 +6,7 @@ import {
 } from '../Utils/GDevelopServices/Analytics';
 import { type GameFeaturing } from '../Utils/GDevelopServices/Game';
 import { type Build } from '../Utils/GDevelopServices/Build';
+import { type GameAdEarning } from '../Utils/GDevelopServices/Usage';
 
 export type GameAnalyticsPeriod = 'week' | 'month' | 'quarter' | 'year';
 
@@ -15,6 +16,8 @@ export type GameAnalyticsSummary = {|
   newPlayersCount: number,
   returningPlayersCount: number,
   sessionsCount: number,
+  /** Sessions played on gd.games with ads shown. */
+  sessionsWithAdsCount: number,
   /** Null when there are too few players for the rate to mean something. */
   bounceRatePercent: number | null,
   /** Null when there are too few players for the mean to mean something. */
@@ -34,6 +37,9 @@ export type GameAnalyticsOverTimePoint = {|
   returningPlayersCount: number,
   bounceRatePercent: number | null,
   playedDurationPerPlayerInMinutes: number | null,
+  sessionsWithAdsCount: number,
+  sessionsWithoutAdsCount: number,
+  adEarningsInMilliUSDs: number,
   hasMarketingBoost: boolean,
   buildsCount: number,
 |};
@@ -168,6 +174,7 @@ type DaysMetrics = {|
   playersCount: number,
   newPlayersCount: number,
   sessionsCount: number,
+  sessionsWithAdsCount: number,
   /** Players of the days having played durations (they are missing before 2022-06-15). */
   playersWithDurationCount: number,
   playedDurationInSeconds: number,
@@ -188,6 +195,7 @@ const sumDaysMetrics = (
     playersCount: 0,
     newPlayersCount: 0,
     sessionsCount: 0,
+    sessionsWithAdsCount: 0,
     playersWithDurationCount: 0,
     playedDurationInSeconds: 0,
     playersBelowDurationCounts: playedDurationsInMinutes.map(() => 0),
@@ -203,6 +211,7 @@ const sumDaysMetrics = (
     const { sessions, players } = gameMetrics;
     if (sessions) {
       daysMetrics.sessionsCount += sessions.d0Sessions;
+      daysMetrics.sessionsWithAdsCount += sessions.d0GDAdsSessions || 0;
       daysMetrics.sessionsMeasuringLoadingCount +=
         sessions.d0SessionsMeasuringLoading || 0;
       daysMetrics.sessionsWithLoadingDurationCount +=
@@ -278,6 +287,7 @@ const getSummary = (
     daysMetrics.playersCount - daysMetrics.newPlayersCount
   ),
   sessionsCount: daysMetrics.sessionsCount,
+  sessionsWithAdsCount: daysMetrics.sessionsWithAdsCount,
   bounceRatePercent: getBounceRatePercent(daysMetrics, minPlayersCountForRates),
   playedDurationPerPlayerInSeconds: getPlayedDurationPerPlayerInSeconds(
     daysMetrics,
@@ -561,11 +571,13 @@ export const getGameAnalytics = (
   {
     gameFeaturings,
     builds,
+    gameAdEarnings,
     gameMetricsBenchmarks,
     todayDate,
   }: {|
     gameFeaturings?: ?Array<GameFeaturing>,
     builds?: ?Array<Build>,
+    gameAdEarnings?: ?Array<GameAdEarning>,
     gameMetricsBenchmarks?: GameMetricsBenchmarks,
     todayDate?: Date,
   |} = {}
@@ -617,6 +629,17 @@ export const getGameAnalytics = (
         pointSummary.playedDurationPerPlayerInSeconds !== null
           ? pointSummary.playedDurationPerPlayerInSeconds / 60
           : null,
+      sessionsWithAdsCount: pointSummary.sessionsWithAdsCount,
+      sessionsWithoutAdsCount:
+        pointSummary.sessionsCount - pointSummary.sessionsWithAdsCount,
+      adEarningsInMilliUSDs: (gameAdEarnings || [])
+        .filter(gameAdEarning =>
+          pointIsoDays.includes(gameAdEarning.date.substring(0, 10))
+        )
+        .reduce(
+          (total, gameAdEarning) => total + gameAdEarning.adEarningsInMilliUSDs,
+          0
+        ),
       hasMarketingBoost: pointIsoDays.some(isoDay =>
         isIsoDayInMarketingBoost(isoDay, gameFeaturings || [])
       ),

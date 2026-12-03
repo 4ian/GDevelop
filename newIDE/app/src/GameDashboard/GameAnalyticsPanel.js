@@ -30,6 +30,7 @@ import {
 } from '../UI/Table';
 import AuthenticatedUserContext from '../Profile/AuthenticatedUserContext';
 import GDevelopThemeContext from '../UI/Theme/GDevelopThemeContext';
+import { useResponsiveWindowSize } from '../UI/Responsive/ResponsiveWindowMeasurer';
 import PlaceholderError from '../UI/PlaceholderError';
 import SelectField from '../UI/SelectField';
 import SelectOption from '../UI/SelectOption';
@@ -58,12 +59,19 @@ import {
   PlayersChart,
   PlayersChartLegend,
   RetentionChart,
+  formatUSD,
 } from './GameAnalyticsCharts';
+import {
+  listGameAdEarnings,
+  type GameAdEarning,
+} from '../Utils/GDevelopServices/Usage';
 import GameAnalyticsAdvice from './GameAnalyticsAdvice';
 import { type Build } from '../Utils/GDevelopServices/Build';
 import MarketingPlanSingleDisplay from '../MarketingPlans/MarketingPlanSingleDisplay';
 
 const chartHeight = 260;
+// Taller, to fill the height of the 3 tiles when they are next to it.
+const chartHeightWithAds = 390;
 
 const styles = {
   tile: { padding: 16, flex: 1, boxSizing: 'border-box' },
@@ -395,6 +403,9 @@ export const GameAnalyticsPanel = ({
     AuthenticatedUserContext
   );
   const gdevelopTheme = React.useContext(GDevelopThemeContext);
+  const { isMobile, isMediumScreen } = useResponsiveWindowSize();
+  // The grid also puts the tiles next to the chart on the widest medium screens: the chart is shorter than them there.
+  const areTilesNextToChart = !isMobile && !isMediumScreen;
 
   const [gameRollingMetrics, setGameMetrics] = React.useState<?(GameMetrics[])>(
     null
@@ -410,14 +421,27 @@ export const GameAnalyticsPanel = ({
     });
   }, []);
 
+  const [
+    gameAdEarnings,
+    setGameAdEarnings,
+  ] = React.useState<?Array<GameAdEarning>>(null);
+
   const gameAnalytics = React.useMemo(
     () =>
       getGameAnalytics(gameRollingMetrics, period, {
         gameFeaturings,
         builds,
+        gameAdEarnings,
         gameMetricsBenchmarks,
       }),
-    [gameRollingMetrics, period, gameFeaturings, builds, gameMetricsBenchmarks]
+    [
+      gameRollingMetrics,
+      period,
+      gameFeaturings,
+      builds,
+      gameAdEarnings,
+      gameMetricsBenchmarks,
+    ]
   );
 
   const gameVersionAnalytics = React.useMemo(
@@ -473,6 +497,22 @@ export const GameAnalyticsPanel = ({
     [loadGameMetrics]
   );
 
+  React.useEffect(
+    () => {
+      if (!profile) return;
+
+      // Only the owners of the game can read what it earned: nothing is shown to the others.
+      listGameAdEarnings(getAuthorizationHeader, profile.id, {
+        gameId: game.id,
+        startIsoDate: lastYearIsoDate,
+        endIsoDate: formatISO(new Date(), { representation: 'date' }),
+      }).then(setGameAdEarnings, error => {
+        console.warn('Unable to load the game ad earnings:', error);
+      });
+    },
+    [getAuthorizationHeader, profile, game, lastYearIsoDate]
+  );
+
   if (isGameMetricsLoading) return <PlaceholderLoader />;
 
   if (gameRollingMetricsError)
@@ -499,6 +539,7 @@ export const GameAnalyticsPanel = ({
     playersCount,
     newPlayersCount,
     sessionsCount,
+    sessionsWithAdsCount,
     bounceRatePercent,
     playedDurationPerPlayerInSeconds,
     loadingDurationPerSessionInSeconds,
@@ -521,6 +562,12 @@ export const GameAnalyticsPanel = ({
         Math.round(previousPlayedDurationPerPlayerInSeconds)
       : null;
   const d1RetentionDay = retentionDays ? retentionDays[0] : null;
+  // Only the owners of the game can read what it earned.
+  const showAds = !!gameAdEarnings && sessionsWithAdsCount > 0;
+  const adEarningsInMilliUSDs = overTime.reduce(
+    (total, point) => total + point.adEarningsInMilliUSDs,
+    0
+  );
   // The rates of a few players are not meaningful: only the benchmarks are shown.
   const ratesOverTime = playedDurationSteps
     ? overTime
@@ -596,13 +643,22 @@ export const GameAnalyticsPanel = ({
                 <ChartBlock
                   title={<Trans>Players</Trans>}
                   legend={
-                    <PlayersChartLegend i18n={i18n} overTime={overTime} />
+                    <PlayersChartLegend
+                      i18n={i18n}
+                      overTime={overTime}
+                      showAds={showAds}
+                    />
                   }
                 >
                   <PlayersChart
                     i18n={i18n}
                     overTime={overTime}
-                    height={chartHeight}
+                    height={
+                      showAds && areTilesNextToChart
+                        ? chartHeightWithAds
+                        : chartHeight
+                    }
+                    showAds={showAds}
                   />
                 </ChartBlock>
               </Grid>
@@ -630,6 +686,23 @@ export const GameAnalyticsPanel = ({
                       previousSummary ? previousSummary.newPlayersCount : null
                     )}
                   />
+                  {showAds && (
+                    <SummaryTile
+                      title={<Trans>Ad earnings</Trans>}
+                      value={adEarningsInMilliUSDs}
+                      formatValue={formatUSD}
+                      change={null}
+                      caption={
+                        <Trans>{sessionsWithAdsCount} sessions with ads</Trans>
+                      }
+                      note={
+                        <Trans>
+                          Ads are only shown when the game is played on
+                          gd.games.
+                        </Trans>
+                      }
+                    />
+                  )}
                 </div>
               </Grid>
               {recommendedMarketingPlan &&

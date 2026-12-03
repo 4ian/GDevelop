@@ -34,6 +34,8 @@ export type GameMetrics = {
     d0Sessions: number,
     /** Total, cumulative, duration of sessions for this day. */
     d0SessionsDurationTotal: ?number,
+    /** Number of sessions for this day played on gd.games with ads shown. */
+    d0GDAdsSessions?: number,
     /** Number of sessions of a game measuring its loading: only on the web, and not the games exported before 2026-12. */
     d0SessionsMeasuringLoading?: number,
     /** Number of these sessions which finished loading. */

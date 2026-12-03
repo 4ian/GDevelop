@@ -24,6 +24,10 @@ import {
 import { GDevelopAnalyticsApi } from '../../../Utils/GDevelopServices/ApiConfigs';
 import { client as analyticsApiClient } from '../../../Utils/GDevelopServices/Analytics';
 import MockAdapter from 'axios-mock-adapter';
+import {
+  apiClient as usageApiClient,
+  type GameAdEarning,
+} from '../../../Utils/GDevelopServices/Usage';
 import { type GameMetrics } from '../../../Utils/GDevelopServices/Analytics';
 import { type GameFeaturing } from '../../../Utils/GDevelopServices/Game';
 import { type Build } from '../../../Utils/GDevelopServices/Build';
@@ -184,7 +188,13 @@ export const WithAnalyticsAndMarketingPlan = (): React.Node => {
   );
 };
 
+const mockGameAdEarnings = (gameAdEarnings: Array<GameAdEarning>) => {
+  const mock = new MockAdapter(usageApiClient);
+  mock.onGet(/game-ad-earning/).reply(200, gameAdEarnings);
+};
+
 const mockGameMetrics = (gameMetrics: Array<GameMetrics>) => {
+  mockGameAdEarnings([]);
   const mock = new MockAdapter(analyticsApiClient);
   mock
     .onGet(`${GDevelopAnalyticsApi.baseUrl}/game-metrics`)
@@ -306,6 +316,11 @@ export const WithAllMetrics = (): React.Node => {
     d0SessionsDurationTotal: playersCount * (country === 'DE' ? 420 : 200),
     d0PlayersBelow60s: bouncedPlayersCount,
   }));
+  // A quarter of the sessions are played on gd.games with ads, each earning 0.6 thousandth of a dollar.
+  const getSessionsWithAdsCount = (gameMetrics: GameMetrics) =>
+    gameMetrics.sessions
+      ? Math.round(gameMetrics.sessions.d0Sessions * 0.25)
+      : 0;
   mockGameMetrics(
     gameRollingMetricsFor364Days.map(gameMetrics => {
       const { sessions } = gameMetrics;
@@ -334,10 +349,24 @@ export const WithAllMetrics = (): React.Node => {
         countries: getDayBreakdowns(countries),
         sessions: {
           ...sessions,
+          d0GDAdsSessions: getSessionsWithAdsCount(gameMetrics),
           d0SessionsMeasuringLoading: sessions.d0Sessions,
           d0SessionsWithLoadingDuration: loadedSessionsCount,
           d0LoadingDurationTotal: loadedSessionsCount * 4.2,
         },
+      };
+    })
+  );
+
+  mockGameAdEarnings(
+    gameRollingMetricsFor364Days.map(gameMetrics => {
+      const adEarningsInMilliUSDs = getSessionsWithAdsCount(gameMetrics) * 0.6;
+      return {
+        gameId: game1.id,
+        date: gameMetrics.date.substring(0, 10),
+        adEarningsInMilliUSDs,
+        adEarningsInCredits: Math.floor(adEarningsInMilliUSDs * 0.2),
+        updatedAt: 0,
       };
     })
   );

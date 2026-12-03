@@ -7,7 +7,6 @@ import {
   ResponsiveContainer,
   LineChart,
   Line as RechartsLine,
-  BarChart,
   ComposedChart,
   Customized,
   Bar,
@@ -196,13 +195,17 @@ const getFullLabel = (
 
 const getPointNotes = (
   i18n: I18nType,
-  payload: ?Array<{ payload?: GameAnalyticsOverTimePoint, ... }>
+  payload: ?Array<{ payload?: GameAnalyticsOverTimePoint, ... }>,
+  showAds: boolean
 ): Array<string> => {
   const point = payload && payload.length > 0 ? payload[0].payload : null;
   if (!point) return [];
   return [
     point.hasMarketingBoost ? i18n._(t`Marketing Boost active`) : null,
     point.buildsCount > 0 ? i18n._(t`New build`) : null,
+    showAds
+      ? i18n._(t`Earned with ads: ${formatUSD(point.adEarningsInMilliUSDs)}`)
+      : null,
   ].filter(Boolean);
 };
 
@@ -216,7 +219,12 @@ export const PlayersChart = ({
   i18n,
   overTime,
   height,
-}: OverTimeChartProps): React.Node => {
+  showAds,
+}: {|
+  ...OverTimeChartProps,
+  /** Show the sessions played with ads, and what they earned. */
+  showAds: boolean,
+|}): React.Node => {
   const gdevelopTheme = React.useContext(GDevelopThemeContext);
   const styles = getChartsStyleFromTheme(gdevelopTheme);
   // The bars of the days with a Marketing Boost stand out from the others.
@@ -233,7 +241,7 @@ export const PlayersChart = ({
 
   return (
     <ResponsiveContainer width={chartWidth} height={height} debounce={1}>
-      <BarChart data={overTime} margin={chartMargins}>
+      <ComposedChart data={overTime} margin={chartMargins}>
         <CartesianGrid
           stroke={gdevelopTheme.chart.gridColor}
           strokeDasharray="3 3"
@@ -260,7 +268,7 @@ export const PlayersChart = ({
               title={getFullLabel(payload)}
               customStyle={styles.tooltipContent}
               formatValue={value => value.toString()}
-              notes={getPointNotes(i18n, payload)}
+              notes={getPointNotes(i18n, payload, showAds)}
             />
           )}
         />
@@ -284,6 +292,16 @@ export const PlayersChart = ({
         >
           {barCells}
         </Bar>
+        {showAds && (
+          <RechartsLine
+            name={i18n._(t`Sessions with ads`)}
+            dataKey="sessionsWithAdsCount"
+            stroke={gdevelopTheme.statusIndicator.warning}
+            strokeWidth={2}
+            dot={false}
+            animationDuration={animationDuration}
+          />
+        )}
         {overTime
           .filter(point => point.buildsCount > 0)
           .map(point => (
@@ -293,7 +311,7 @@ export const PlayersChart = ({
               stroke={gdevelopTheme.chart.textColor}
             />
           ))}
-      </BarChart>
+      </ComposedChart>
     </ResponsiveContainer>
   );
 };
@@ -301,9 +319,11 @@ export const PlayersChart = ({
 export const PlayersChartLegend = ({
   i18n,
   overTime,
+  showAds,
 }: {|
   i18n: I18nType,
   overTime: Array<GameAnalyticsOverTimePoint>,
+  showAds: boolean,
 |}): React.Node => {
   const gdevelopTheme = React.useContext(GDevelopThemeContext);
   const squareStyle = {
@@ -346,9 +366,26 @@ export const PlayersChartLegend = ({
           {i18n._(t`New build`)}
         </span>
       )}
+      {showAds && (
+        <span style={itemStyle}>
+          <span
+            style={{
+              display: 'inline-block',
+              width: 14,
+              marginRight: 6,
+              verticalAlign: 'middle',
+              borderTop: `2px solid ${gdevelopTheme.statusIndicator.warning}`,
+            }}
+          />
+          {i18n._(t`Sessions with ads`)}
+        </span>
+      )}
     </Text>
   );
 };
+
+export const formatUSD = (amountInMilliUSDs: number): string =>
+  `$${(amountInMilliUSDs / 1000).toFixed(2)}`;
 
 type RateOverTimeChartProps = {|
   ...OverTimeChartProps,

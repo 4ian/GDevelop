@@ -129,6 +129,7 @@ const AnalyticsWidget = ({
                     i18n={i18n}
                     height={200}
                     overTime={gameAnalytics.overTime}
+                    showAds={false}
                   />
                 </Column>
               )}

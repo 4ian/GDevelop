@@ -92,4 +92,69 @@ describe('gdjs.SpriteRuntimeObject', function () {
 
     console.log(benchmarkSuite.run());
   });
+
+  it('benchmark update of static vs animated sprite', function () {
+    this.timeout(20000);
+    const benchScene = new gdjs.RuntimeScene(runtimeGame);
+    benchScene.addLayer({
+      name: '',
+      visibility: true,
+      cameras: [],
+      effects: [],
+      ambientLightColorR: 0,
+      ambientLightColorG: 0,
+      ambientLightColorB: 0,
+      isLightingLayer: false,
+      followBaseLayerCamera: false,
+    });
+    const makeFrame = () => ({
+      image: 'NewObject2-2.png',
+      originPoint: { name: 'Origin', x: 0, y: 0 },
+      centerPoint: { name: 'Center', x: 32, y: 32, automatic: true },
+      points: [],
+      hasCustomCollisionMask: false,
+      customCollisionMask: [],
+    });
+    const makeSprite = (timeBetweenFrames, looping, framesCount) =>
+      new gdjs.SpriteRuntimeObject(benchScene, {
+        name: 'sprite',
+        type: 'Sprite',
+        updateIfNotVisible: true,
+        variables: [],
+        behaviors: [],
+        effects: [],
+        animations: [
+          {
+            name: 'anim',
+            useMultipleDirections: false,
+            directions: [
+              {
+                looping,
+                timeBetweenFrames,
+                sprites: Array.from({ length: framesCount }, makeFrame),
+              },
+            ],
+          },
+        ],
+      });
+    const staticSprite = makeSprite(0, false, 1);
+    const animatedSprite = makeSprite(0.1, true, 4);
+    benchScene.addObject(staticSprite);
+    benchScene.addObject(animatedSprite);
+    benchScene.renderAndStep(16);
+
+    const benchmarkSuite = makeBenchmarkSuite({
+      benchmarksCount: 60,
+      iterationsCount: 100000,
+    });
+    benchmarkSuite
+      .add('SpriteRuntimeObject.update (static)', () => {
+        staticSprite.update(benchScene);
+      })
+      .add('SpriteRuntimeObject.update (looping)', () => {
+        animatedSprite.update(benchScene);
+      });
+
+    console.log(benchmarkSuite.run());
+  });
 });

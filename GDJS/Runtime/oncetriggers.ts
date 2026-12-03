@@ -38,7 +38,7 @@ namespace gdjs {
         continue;
       }
       const asNumber = Number(key);
-      if (key.length > 0 && Number.isFinite(asNumber)) {
+      if (Number.isInteger(asNumber) && String(asNumber) === key) {
         target.add(asNumber);
       }
     }

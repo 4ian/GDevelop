@@ -784,6 +784,10 @@ namespace gdjs {
     protected _invalidateLayerCache(): void {
       this._baseLayer = null;
       this._layerCacheVersion++;
+      const scene = this.getScene();
+      if (scene) {
+        scene._timeScaleVersion++;
+      }
     }
 
     /**

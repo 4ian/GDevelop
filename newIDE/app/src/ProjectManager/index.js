@@ -70,6 +70,7 @@ import {
 import {
   ExtensionTreeViewItemContent,
   getExtensionTreeViewItemId,
+  extensionFoldersKind,
   type ExtensionTreeViewItemProps,
   type ExtensionTreeViewItemCallbacks,
 } from './ExtensionTreeViewItemContent';
@@ -278,6 +279,24 @@ const buildFoldersSectionChildren = (
     buildItemContent,
     folderTreeViewItemProps
   );
+};
+
+// The default folder of the extensions made for the project (see
+// `Project::AddDefaultEventsFunctionsExtensionsFolders`), opened by default
+// unlike the one of the extensions from the store.
+const customExtensionsFolderName = 'Custom';
+
+const getCustomExtensionsFolderIds = (project: gdProject): Array<string> => {
+  const rootFolder = project.getEventsFunctionsExtensionsRootFolder();
+  return mapFor(0, rootFolder.getChildrenCount(), index =>
+    rootFolder.getChildAt(index)
+  )
+    .filter(
+      folderOrItem =>
+        folderOrItem.isFolder() &&
+        folderOrItem.getFolderName() === customExtensionsFolderName
+    )
+    .map(folder => getFolderTreeViewItemId(extensionFoldersKind, folder));
 };
 
 /** The menu of the root of a section organized in folders. */
@@ -582,7 +601,7 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
       onDeleteLayouts,
       onDeleteExternalEventsList,
       onDeleteExternalLayouts,
-      onDeleteEventsFunctionsExtension,
+      onDeleteEventsFunctionsExtensions,
       onDeleteGameplayTests,
       onRenameLayout,
       onRenameExternalEvents,
@@ -764,9 +783,16 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
       extensionsSearchDialogOpen,
       setExtensionsSearchDialogOpen,
     ] = React.useState(false);
-    const openSearchExtensionDialog = React.useCallback(() => {
-      setExtensionsSearchDialogOpen(true);
-    }, []);
+    // The folder in which a new extension created from the search dialog is
+    // put, when the dialog was opened from a folder.
+    const newExtensionFolderRef = React.useRef<?ProjectItemFolderOrItem>(null);
+    const openSearchExtensionDialog = React.useCallback(
+      (folder?: ProjectItemFolderOrItem) => {
+        newExtensionFolderRef.current = folder || null;
+        setExtensionsSearchDialogOpen(true);
+      },
+      []
+    );
     const [
       openedExtensionShortHeader,
       setOpenedExtensionShortHeader,
@@ -845,6 +871,23 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
     );
 
     /**
+     * Open a folder, the folders holding it and the section, so that a new
+     * item put in it is shown (and its name can be edited).
+     */
+    const expandFolderAndAscendance = React.useCallback(
+      (kind: ProjectItemFoldersKind, folder: ProjectItemFolderOrItem) => {
+        expandFolders([
+          kind.getRootId(),
+          ...getFoldersAscendanceWithoutRootFolder(folder).map(ascendant =>
+            getFolderTreeViewItemId(kind, ascendant)
+          ),
+          getParentFolderTreeViewItemId(kind, folder),
+        ]);
+      },
+      [expandFolders]
+    );
+
+    /**
      * Move a newly added item in the folder it was added from (if any).
      */
     const placeNewItemInFolder = React.useCallback(
@@ -863,9 +906,9 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
           folder.getChildrenCount()
         );
         forceUpdateList();
-        expandFolders([getParentFolderTreeViewItemId(kind, folder)]);
+        expandFolderAndAscendance(kind, folder);
       },
-      [project, forceUpdateList, expandFolders]
+      [project, forceUpdateList, expandFolderAndAscendance]
     );
 
     const addNewScene = React.useCallback(
@@ -921,6 +964,24 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
         );
         setExtensionsSearchDialogOpen(false);
         onProjectItemModified();
+        if (newExtensionFolderRef.current) {
+          placeNewItemInFolder(
+            extensionFoldersKind,
+            newName,
+            newExtensionFolderRef.current
+          );
+          newExtensionFolderRef.current = null;
+        } else {
+          // Like the extensions installed from the store, put it in its
+          // default folder, if the user kept it.
+          project.moveEventsFunctionsExtensionToDefaultFolder(newName);
+          const parentFolder = project
+            .getEventsFunctionsExtensionsRootFolder()
+            .getItemNamed(newName)
+            .getParent();
+          forceUpdateList();
+          expandFolderAndAscendance(extensionFoldersKind, parentFolder);
+        }
 
         const extensionItemId = getExtensionTreeViewItemId(
           eventsFunctionsExtension
@@ -942,7 +1003,14 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
         // We focus it so the user can edit the name directly.
         editName(extensionItemId);
       },
-      [editName, onProjectItemModified, scrollToItem]
+      [
+        editName,
+        onProjectItemModified,
+        scrollToItem,
+        placeNewItemInFolder,
+        forceUpdateList,
+        expandFolderAndAscendance,
+      ]
     );
 
     const { translatedExtensionShortHeadersByName } = React.useContext(
@@ -1255,6 +1323,7 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
       onDeleteLayouts,
       onDeleteExternalLayouts,
       onDeleteExternalEventsList,
+      onDeleteEventsFunctionsExtensions,
       onDeleteGameplayTests,
       onProjectItemModified,
       forceUpdateList,
@@ -1309,7 +1378,10 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
               showDeleteConfirmation,
               editName,
               scrollToItem,
-              onDeleteEventsFunctionsExtension,
+              expandFolders,
+              onMovedFolderOrItemToAnotherFolder: animateClosestVisibleParent,
+              onNewFolderCreated,
+              onDeleteEventsFunctionsExtensions,
               onRenameEventsFunctionsExtension,
               onOpenEventsFunctionsExtension,
               onReloadEventsFunctionsExtensions,
@@ -1326,7 +1398,10 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
         showDeleteConfirmation,
         editName,
         scrollToItem,
-        onDeleteEventsFunctionsExtension,
+        expandFolders,
+        animateClosestVisibleParent,
+        onNewFolderCreated,
+        onDeleteEventsFunctionsExtensions,
         onRenameEventsFunctionsExtension,
         onOpenEventsFunctionsExtension,
         onReloadEventsFunctionsExtensions,
@@ -1471,6 +1546,16 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
             deleteItems: onDeleteLayouts,
           };
         }
+        if (kind === extensionFoldersKind) {
+          return {
+            ...folderTreeViewItemCommonProps,
+            kind: extensionFoldersKind,
+            addItemInFolder: folder => openSearchExtensionDialog(folder),
+            // Pasted extensions must be loaded to be usable.
+            onItemsAdded: onReloadEventsFunctionsExtensions,
+            deleteItems: onDeleteEventsFunctionsExtensions,
+          };
+        }
         if (kind === externalEventsFoldersKind) {
           return {
             ...folderTreeViewItemCommonProps,
@@ -1521,6 +1606,9 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
         addNewScene,
         onSceneAdded,
         onDeleteLayouts,
+        openSearchExtensionDialog,
+        onReloadEventsFunctionsExtensions,
+        onDeleteEventsFunctionsExtensions,
         addExternalEvents,
         onDeleteExternalEventsList,
         addExternalLayout,
@@ -1631,29 +1719,28 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
                   {
                     icon: <Add />,
                     label: i18n._(t`Create or search for new extensions`),
-                    click: openSearchExtensionDialog,
+                    click: () => openSearchExtensionDialog(),
                     id: 'project-manager-extension-search-or-create',
-                  }
+                  },
+                  buildAddItemOrFolderMenuTemplate(
+                    extensionFoldersKind,
+                    () => openSearchExtensionDialog(),
+                    addNewFolder
+                  )
                 ),
                 getChildren(i18n: I18nType): ?Array<TreeViewItem> {
-                  if (project.getEventsFunctionsExtensionsCount() === 0) {
-                    return [
-                      new PlaceHolderTreeViewItem(
-                        extensionsEmptyPlaceholderId,
-                        i18n._(t`Start by adding a new extension.`)
+                  return buildFoldersSectionChildren(
+                    new PlaceHolderTreeViewItem(
+                      extensionsEmptyPlaceholderId,
+                      i18n._(t`Start by adding a new extension.`)
+                    ),
+                    itemNode =>
+                      new ExtensionTreeViewItemContent(
+                        itemNode.getItem(),
+                        itemNode,
+                        extensionTreeViewItemProps
                       ),
-                    ];
-                  }
-                  return mapFor(
-                    0,
-                    project.getEventsFunctionsExtensionsCount(),
-                    i =>
-                      new LeafTreeViewItem(
-                        new ExtensionTreeViewItemContent(
-                          project.getEventsFunctionsExtensionAt(i),
-                          extensionTreeViewItemProps
-                        )
-                      )
+                    getFolderTreeViewItemProps(extensionFoldersKind)
                   );
                 },
               },
@@ -1921,7 +2008,7 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
         const selectedItem = selectedItems[0];
         const selectedFolderOrItem = selectedItem.content.getFolderOrItem();
         if (!selectedFolderOrItem) {
-          // Items not organized in folders (extensions) are only reordered.
+          // Items not organized in folders are only reordered.
           selectedItem.content.moveAt(
             destinationItem.content.getIndex() + (where === 'after' ? 1 : 0)
           );
@@ -1992,6 +2079,7 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
       gameSettingsRootFolderId,
       scenesRootFolderId,
       extensionsRootFolderId,
+      ...(project ? getCustomExtensionsFolderIds(project) : []),
       externalEventsRootFolderId,
       externalLayoutsRootFolderId,
       gameplayTestsRootFolderId,
@@ -2023,7 +2111,7 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
           onOpenProjectVariables={openProjectVariables}
           onOpenResourcesDialog={onOpenResources}
           onOpenPlatformSpecificAssetsDialog={openProjectIcons}
-          onOpenSearchExtensionDialog={openSearchExtensionDialog}
+          onOpenSearchExtensionDialog={() => openSearchExtensionDialog()}
         />
         <Line expand>
           <ColumnStackLayout noMargin expand>

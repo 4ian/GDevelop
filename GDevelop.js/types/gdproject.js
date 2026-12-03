@@ -132,6 +132,9 @@ declare class gdProject {
   getLayoutsRootFolder(): gdLayoutFolderOrLayout;
   getExternalLayoutsRootFolder(): gdExternalLayoutFolderOrExternalLayout;
   getExternalEventsRootFolder(): gdExternalEventsFolderOrExternalEvents;
+  getEventsFunctionsExtensionsRootFolder(): gdExtensionFolderOrExtension;
+  addDefaultEventsFunctionsExtensionsFolders(): void;
+  moveEventsFunctionsExtensionToDefaultFolder(name: string): void;
   delete(): void;
   ptr: number;
 };

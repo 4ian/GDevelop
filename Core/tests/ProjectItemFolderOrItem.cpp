@@ -5,10 +5,11 @@
  */
 /**
  * @file Tests covering the folder structures used to organize the scenes,
- * external layouts, external events and tests.
+ * external layouts, external events, tests and extensions.
  */
 #include "GDCore/Project/ProjectItemFolderOrItem.h"
 
+#include "GDCore/Project/EventsFunctionsExtension.h"
 #include "GDCore/Project/ExternalEvents.h"
 #include "GDCore/Project/ExternalLayout.h"
 #include "GDCore/Project/Layout.h"
@@ -253,5 +254,78 @@ TEST_CASE("ProjectItemFolderOrItem", "[common]") {
     // The folders point to the layouts of the copy, not of the original.
     REQUIRE(&copiedRootFolder.GetItemNamed("Scene1").GetItem() ==
             &copiedProject.GetLayout("Scene1"));
+  }
+
+  SECTION("Extensions are kept in their folders when saved and loaded") {
+    gd::Project project;
+    project.InsertNewEventsFunctionsExtension("Extension1", 0);
+    project.InsertNewEventsFunctionsExtension("Extension2", 1);
+    auto& rootFolder = project.GetEventsFunctionsExtensionsRootFolder();
+    REQUIRE(rootFolder.GetChildrenCount() == 2);
+
+    auto& folder = rootFolder.InsertNewFolder("MyFolder", 0);
+    rootFolder.MoveFolderOrItemToAnotherFolder(
+        rootFolder.GetItemChild("Extension2"), folder, 0);
+
+    gd::SerializerElement element;
+    project.SerializeTo(element);
+    gd::Project loadedProject;
+    loadedProject.UnserializeFrom(element);
+    auto& loadedRootFolder =
+        loadedProject.GetEventsFunctionsExtensionsRootFolder();
+    // The default folders are not added back to a project saved with folders.
+    REQUIRE(loadedRootFolder.GetChildrenCount() == 2);
+    REQUIRE(loadedRootFolder.GetChildAt(0).GetFolderName() == "MyFolder");
+    REQUIRE(loadedRootFolder.GetChildAt(0).GetChildAt(0).GetItem().GetName() ==
+            "Extension2");
+    REQUIRE(loadedRootFolder.GetChildAt(1).GetItem().GetName() ==
+            "Extension1");
+
+    // Removing an extension removes it from the folder structure.
+    loadedProject.RemoveEventsFunctionsExtension("Extension2");
+    REQUIRE(loadedRootFolder.GetChildAt(0).GetChildrenCount() == 0);
+    REQUIRE(!loadedRootFolder.HasItemNamed("Extension2"));
+  }
+
+  SECTION("Extensions of a project saved without folders are sorted in the "
+          "default folders") {
+    gd::Project project;
+    project.InsertNewEventsFunctionsExtension("StoreExtension", 0)
+        .SetOrigin("gdevelop-extension-store", "StoreExtension");
+    project.InsertNewEventsFunctionsExtension("CustomExtension", 1);
+
+    gd::SerializerElement element;
+    project.SerializeTo(element);
+    element.RemoveChild("eventsFunctionsExtensionsFolderStructure");
+    gd::Project oldProject;
+    oldProject.UnserializeFrom(element);
+
+    auto& rootFolder = oldProject.GetEventsFunctionsExtensionsRootFolder();
+    REQUIRE(rootFolder.GetChildrenCount() == 2);
+    auto& customFolder = rootFolder.GetChildAt(0);
+    auto& storeFolder = rootFolder.GetChildAt(1);
+    REQUIRE(storeFolder.GetFolderName() == "GDevelop Store");
+    REQUIRE(customFolder.GetFolderName() == "Custom");
+    REQUIRE(storeFolder.GetChildrenCount() == 1);
+    REQUIRE(storeFolder.GetChildAt(0).GetItem().GetName() ==
+            "StoreExtension");
+    REQUIRE(customFolder.GetChildrenCount() == 1);
+    REQUIRE(customFolder.GetChildAt(0).GetItem().GetName() ==
+            "CustomExtension");
+
+    // A new extension is moved in its default folder...
+    oldProject.InsertNewEventsFunctionsExtension("NewExtension", 2);
+    oldProject.MoveEventsFunctionsExtensionToDefaultFolder("NewExtension");
+    REQUIRE(customFolder.GetChildrenCount() == 2);
+    REQUIRE(customFolder.GetChildAt(1).GetItem().GetName() == "NewExtension");
+
+    // ...but not anymore when the user removed this folder.
+    oldProject.RemoveEventsFunctionsExtension("CustomExtension");
+    oldProject.RemoveEventsFunctionsExtension("NewExtension");
+    rootFolder.RemoveFolderChild(customFolder);
+    oldProject.InsertNewEventsFunctionsExtension("OtherExtension", 2);
+    oldProject.MoveEventsFunctionsExtensionToDefaultFolder("OtherExtension");
+    REQUIRE(rootFolder.GetChildrenCount() == 2);
+    REQUIRE(rootFolder.GetChildAt(1).GetItem().GetName() == "OtherExtension");
   }
 }

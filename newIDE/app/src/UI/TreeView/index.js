@@ -665,26 +665,26 @@ const InnerTreeView = <Item: ItemBaseAttributes>(
     setRenamedItemId(itemId);
   }, []);
 
-  const openItems = React.useCallback(
-    (itemIds: string[]) => {
+  // The state is updated from its latest value, so that several calls in a
+  // row (before a new render) add up instead of overwriting each other.
+  const openItems = React.useCallback((itemIds: string[]) => {
+    setOpenedNodeIds(currentOpenedNodeIds => {
       const notAlreadyOpenedNodeIds = itemIds.filter(
-        itemId => !openedNodeIds.includes(itemId)
+        itemId => !currentOpenedNodeIds.includes(itemId)
       );
-      if (notAlreadyOpenedNodeIds.length > 0)
-        setOpenedNodeIds([...openedNodeIds, ...notAlreadyOpenedNodeIds]);
-    },
-    [openedNodeIds]
-  );
+      return notAlreadyOpenedNodeIds.length > 0
+        ? [...currentOpenedNodeIds, ...notAlreadyOpenedNodeIds]
+        : currentOpenedNodeIds;
+    });
+  }, []);
 
-  const closeItems = React.useCallback(
-    (itemIds: string[]) => {
-      const newOpenedNodesIds = openedNodeIds.filter(
+  const closeItems = React.useCallback((itemIds: string[]) => {
+    setOpenedNodeIds(currentOpenedNodeIds =>
+      currentOpenedNodeIds.filter(
         openedNodeId => !itemIds.includes(openedNodeId)
-      );
-      setOpenedNodeIds(newOpenedNodesIds);
-    },
-    [openedNodeIds]
-  );
+      )
+    );
+  }, []);
 
   const animateItem = React.useCallback(
     (item: Item) => {

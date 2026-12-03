@@ -853,6 +853,23 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
     );
 
     /**
+     * Open a folder, the folders holding it and the section, so that a new
+     * item put in it is shown (and its name can be edited).
+     */
+    const expandFolderAndAscendance = React.useCallback(
+      (kind: ProjectItemFoldersKind, folder: ProjectItemFolderOrItem) => {
+        expandFolders([
+          kind.getRootId(),
+          ...getFoldersAscendanceWithoutRootFolder(folder).map(ascendant =>
+            getFolderTreeViewItemId(kind, ascendant)
+          ),
+          getParentFolderTreeViewItemId(kind, folder),
+        ]);
+      },
+      [expandFolders]
+    );
+
+    /**
      * Move a newly added item in the folder it was added from (if any).
      */
     const placeNewItemInFolder = React.useCallback(
@@ -871,9 +888,9 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
           folder.getChildrenCount()
         );
         forceUpdateList();
-        expandFolders([getParentFolderTreeViewItemId(kind, folder)]);
+        expandFolderAndAscendance(kind, folder);
       },
-      [project, forceUpdateList, expandFolders]
+      [project, forceUpdateList, expandFolderAndAscendance]
     );
 
     const addNewScene = React.useCallback(
@@ -945,9 +962,7 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
             .getItemNamed(newName)
             .getParent();
           forceUpdateList();
-          expandFolders([
-            getParentFolderTreeViewItemId(extensionFoldersKind, parentFolder),
-          ]);
+          expandFolderAndAscendance(extensionFoldersKind, parentFolder);
         }
 
         const extensionItemId = getExtensionTreeViewItemId(
@@ -976,7 +991,7 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
         scrollToItem,
         placeNewItemInFolder,
         forceUpdateList,
-        expandFolders,
+        expandFolderAndAscendance,
       ]
     );
 

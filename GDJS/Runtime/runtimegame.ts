@@ -267,6 +267,7 @@ namespace gdjs {
     _sessionMetricsInitialized: boolean = false;
     _sendSessionHit: (() => void) | null = null;
     _loadingDurationInSeconds: float | null = null;
+    _firstSceneStartTime: number | null = null;
     _disableMetrics: boolean = false;
     _isPreview: boolean;
     _isInGameEdition: boolean;
@@ -1429,6 +1430,7 @@ namespace gdjs {
             throw e;
           }
         });
+        this._firstSceneStartTime = Date.now();
         // Measured from the opening of the page to the first scene starting.
         if (typeof performance !== 'undefined')
           this._loadingDurationInSeconds =
@@ -1601,7 +1603,10 @@ namespace gdjs {
         }
 
         const now = Date.now();
-        if (isGameVisible) notYetSentDuration += now - lastSessionResumeTime;
+        // The duration is counted from the start of the first scene, not while the game loads.
+        if (isGameVisible && this._firstSceneStartTime !== null)
+          notYetSentDuration +=
+            now - Math.max(lastSessionResumeTime, this._firstSceneStartTime);
         lastSessionResumeTime = now;
 
         const hasLoadingDurationToSend =

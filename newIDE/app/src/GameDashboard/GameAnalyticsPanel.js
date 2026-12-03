@@ -386,6 +386,8 @@ const BreakdownTable = ({
 
 type Props = {|
   game: Game,
+  /** The metrics of the last year, when the dashboard already loaded them. */
+  gameMetrics?: ?Array<GameMetrics>,
   recommendedMarketingPlan?: ?MarketingPlan,
   gameFeaturings?: ?(GameFeaturing[]),
   fetchGameFeaturings?: () => Promise<void>,
@@ -394,6 +396,7 @@ type Props = {|
 
 export const GameAnalyticsPanel = ({
   game,
+  gameMetrics,
   recommendedMarketingPlan,
   gameFeaturings,
   fetchGameFeaturings,
@@ -408,7 +411,7 @@ export const GameAnalyticsPanel = ({
   const areTilesNextToChart = !isMobile && !isMediumScreen;
 
   const [gameRollingMetrics, setGameMetrics] = React.useState<?(GameMetrics[])>(
-    null
+    gameMetrics || null
   );
   const [period, setPeriod] = React.useState<GameAnalyticsPeriod>('month');
   const [
@@ -492,9 +495,9 @@ export const GameAnalyticsPanel = ({
 
   React.useEffect(
     () => {
-      loadGameMetrics();
+      if (!gameMetrics) loadGameMetrics();
     },
-    [loadGameMetrics]
+    [loadGameMetrics, gameMetrics]
   );
 
   React.useEffect(

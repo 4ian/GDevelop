@@ -95,6 +95,21 @@ export const CompleteElectronBuild = (): React.Node => (
   <BuildProgressAndActions build={completeElectronBuild} game={game1} />
 );
 
+export const CompleteElectronBuildWithOnlyWindowsZip = (): React.Node => (
+  <BuildProgressAndActions
+    build={{
+      ...completeElectronBuild,
+      targets: ['winZip'],
+      windowsExeKey: undefined,
+      macosZipKey: undefined,
+      linuxAppImageKey: undefined,
+      windowsZipKey:
+        '29ffb575-a8f9-42ba-9d28-634eaf37eb50/Expand When Four-1_0_0-windows.zip',
+    }}
+    game={game1}
+  />
+);
+
 export const CompleteUnpublishedWebBuild = (): React.Node => (
   <BuildProgressAndActions
     build={completeWebBuild}

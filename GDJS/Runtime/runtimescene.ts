@@ -76,6 +76,7 @@ namespace gdjs {
 
     private _renderer3DWorldScale: float = 100;
     private _renderer3DInverseWorldScale: float = 0.01;
+    _timeScaleVersion: integer = 0;
 
     /**
      * @param runtimeGame The game associated to this scene.
@@ -114,6 +115,7 @@ namespace gdjs {
       const layer = new gdjs.Layer(layerData, this);
       this._layers.put(layerData.name, layer);
       this._orderedLayers.push(layer);
+      this._invalidateLayerCache();
     }
 
     /**
@@ -253,6 +255,7 @@ namespace gdjs {
       }
       this._isLoaded = true;
       this._timeManager.reset();
+      this._invalidateElapsedTimeCache();
     }
 
     getInitialSharedDataForBehavior(name: string): BehaviorSharedData | null {
@@ -397,6 +400,32 @@ namespace gdjs {
       this._eventsFunction = func;
     }
 
+    _invalidateElapsedTimeCache(): void {
+      // Negative stamp prevents reading previous frame's cache before _updateObjectsPreEvents.
+      this._frameStamp = -(Math.abs(this._frameStamp) + 1);
+    }
+
+    private _stampLayersElapsedTime(): void {
+      const stamp = Math.abs(this._frameStamp) + 1;
+      this._frameStamp = stamp;
+      const sceneDt = this.getElapsedTime();
+      this._frameElapsedTime = sceneDt;
+      for (let i = 0, len = this._orderedLayers.length; i < len; ++i) {
+        const layer = this._orderedLayers[i];
+        layer._frameElapsedTime = sceneDt * layer._timeScale;
+        layer._frameElapsedTimeStamp = stamp;
+      }
+    }
+
+    override _getCachedFrameElapsedTime(): float | null {
+      return this._frameStamp > 0 ? this._frameElapsedTime : null;
+    }
+
+    override _updateObjectsPreEvents() {
+      this._stampLayersElapsedTime();
+      super._updateObjectsPreEvents();
+    }
+
     /**
      * Step (execute the game logic) and render the scene.
      * @param elapsedTime In milliseconds
@@ -408,6 +437,7 @@ namespace gdjs {
       elapsedTime: float,
       renderOptions?: RuntimeSceneRenderOptions
     ): boolean {
+      this._invalidateElapsedTimeCache();
       if (this._profiler) {
         this._profiler.beginFrame();
       }
@@ -981,6 +1011,7 @@ namespace gdjs {
       }
       if (syncData.time) {
         this._timeManager.updateFromNetworkSyncData(syncData.time);
+        this._invalidateElapsedTimeCache();
       }
       if (syncData.once) {
         this._onceTriggers.updateNetworkSyncData(syncData.once);

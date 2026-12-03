@@ -625,5 +625,21 @@ describe('gdjs.RuntimeObject', () => {
     object.setAngle(90);
     const rotatedFractional = object.getHitBoxes();
     expect(rotatedFractional[0].vertices[0][0]).to.be.within(2.499, 2.501);
+
+    // Negative zero and 360 degrees (general rotated path) must match angle 0.
+    object.setAngle(-0);
+    const negZeroVertices = object.getHitBoxes()[0].vertices.map((v) => [...v]);
+    object.setAngle(360);
+    const fullTurnVertices = object.getHitBoxes()[0].vertices;
+    for (let i = 0; i < 4; ++i) {
+      expect(negZeroVertices[i][0]).to.be.within(
+        fullTurnVertices[i][0] - 1e-9,
+        fullTurnVertices[i][0] + 1e-9
+      );
+      expect(negZeroVertices[i][1]).to.be.within(
+        fullTurnVertices[i][1] - 1e-9,
+        fullTurnVertices[i][1] + 1e-9
+      );
+    }
   });
 });

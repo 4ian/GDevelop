@@ -73,6 +73,8 @@ describe('gdjs.RuntimeObject', function() {
         benchScene.renderAndStep(16);
         var triggers = new gdjs.OnceTriggers();
         var map = new Hashtable();
+        var srcOne = [object];
+        var dstOne = [object];
 
         const benchmarkSuite = makeBenchmarkSuite({
             benchmarksCount: 60,
@@ -81,6 +83,12 @@ describe('gdjs.RuntimeObject', function() {
         benchmarkSuite
           .add('RuntimeObject.getElapsedTime', () => {
             object.getElapsedTime();
+          })
+          .add('RuntimeScene.getLayer (base)', () => {
+            benchScene.getLayer('');
+          })
+          .add('gdjs.copyArray (1 element)', () => {
+            gdjs.copyArray(srcOne, dstOne);
           })
           .add('OnceTriggers.startNewFrame (idle)', () => {
             triggers.startNewFrame();

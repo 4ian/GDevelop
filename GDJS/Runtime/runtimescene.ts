@@ -255,6 +255,7 @@ namespace gdjs {
       }
       this._isLoaded = true;
       this._timeManager.reset();
+      this._invalidateElapsedTimeCache();
     }
 
     getInitialSharedDataForBehavior(name: string): BehaviorSharedData | null {

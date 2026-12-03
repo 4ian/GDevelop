@@ -215,6 +215,36 @@ describe('gdjs.OnceTriggers', function () {
 		restored.startNewFrame();
 		expect(restored.triggerOnce(1)).to.be(true);
 	});
+
+	it('handles null/undefined sync data, snapshot isolation, and ignores false or non-numeric sync keys', function () {
+		const triggers = new gdjs.OnceTriggers();
+		triggers.triggerOnce(10);
+		const snapshot = triggers.getNetworkSyncData();
+
+		// Mutating triggers afterwards must not mutate the previously captured snapshot.
+		triggers.startNewFrame();
+		triggers.triggerOnce(20);
+		expect(snapshot.onceTriggers).to.eql({ 10: true });
+		expect(snapshot.lastFrameOnceTriggers).to.eql({});
+
+		// Null/undefined sync data clears active and previous triggers.
+		triggers.updateNetworkSyncData(null);
+		expect(triggers.triggerOnce(10)).to.be(true);
+		triggers.startNewFrame();
+		triggers.updateNetworkSyncData(undefined);
+		expect(triggers.triggerOnce(10)).to.be(true);
+
+		// False values and whitespace/non-numeric keys in sync data must be ignored.
+		triggers.updateNetworkSyncData({
+			onceTriggers: { 0: false, 5: true, ' ': true, invalid: true },
+			lastFrameOnceTriggers: { 0: false, 7: true, ' ': true },
+		});
+		expect(triggers.triggerOnce(0)).to.be(true);
+		expect(triggers.triggerOnce(7)).to.be(false);
+		triggers.startNewFrame();
+		expect(triggers.triggerOnce(5)).to.be(false);
+		expect(triggers.triggerOnce(0)).to.be(false);
+	});
 });
 
 describe('Hashtable', function () {
@@ -225,7 +255,9 @@ describe('Hashtable', function () {
 		map.put('a', 1);
 		map.put('b', 2);
 		expect(map.containsKey('a')).to.be(true);
+		const itemsRef = map.items;
 		map.clear();
+		expect(map.items).to.be(itemsRef);
 		expect(map.containsKey('a')).to.be(false);
 		expect(map.firstKey()).to.be(null);
 
@@ -239,6 +271,15 @@ describe('Hashtable', function () {
 		map.put('c', 3);
 		expect(map.get('c')).to.be(3);
 
+		// Repeated put/clear cycles stay consistent.
+		for (let i = 0; i < 5; ++i) {
+			map.clear();
+			expect(map.firstKey()).to.be(null);
+			map.put('k' + i, i);
+			expect(map.containsKey('k' + i)).to.be(true);
+			expect(map.get('k' + i)).to.be(i);
+		}
+
 		const nullProto = Object.create(null);
 		nullProto.x = 42;
 		const nullProtoMap = Hashtable.newFrom(nullProto);
@@ -250,6 +291,8 @@ describe('Hashtable', function () {
 		expect(values).to.eql([42]);
 		nullProtoMap.clear();
 		expect(nullProtoMap.containsKey('x')).to.be(false);
+		nullProtoMap.put('y', 99);
+		expect(nullProtoMap.get('y')).to.be(99);
 	});
 });
 
@@ -267,5 +310,18 @@ describe('gdjs.copyArray', function () {
 
 		gdjs.copyArray(['x', 'y'], dst);
 		expect(dst).to.eql(['x', 'y']);
+
+		// Aliasing (src === dst) for 0, 1, and multiple elements.
+		const empty = [];
+		gdjs.copyArray(empty, empty);
+		expect(empty).to.eql([]);
+
+		const single = ['solo'];
+		gdjs.copyArray(single, single);
+		expect(single).to.eql(['solo']);
+
+		const multi = [10, 20, 30];
+		gdjs.copyArray(multi, multi);
+		expect(multi).to.eql([10, 20, 30]);
 	});
 });

@@ -250,14 +250,14 @@ describe('gdjs.OnceTriggers', function () {
 describe('Hashtable', function () {
 	it('clears cleanly and supports null-prototype backing objects', function () {
 		const map = new Hashtable();
+		const emptyItemsRef = map.items;
 		map.clear();
+		expect(map.items).to.be(emptyItemsRef);
 		expect(map.firstKey()).to.be(null);
 		map.put('a', 1);
 		map.put('b', 2);
 		expect(map.containsKey('a')).to.be(true);
-		const itemsRef = map.items;
 		map.clear();
-		expect(map.items).to.be(itemsRef);
 		expect(map.containsKey('a')).to.be(false);
 		expect(map.firstKey()).to.be(null);
 

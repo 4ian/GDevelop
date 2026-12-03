@@ -73,6 +73,7 @@ describe('gdjs.RuntimeObject', function() {
         benchScene.renderAndStep(16);
         var triggers = new gdjs.OnceTriggers();
         var map = new Hashtable();
+        var activeMap = new Hashtable();
         var srcOne = [object];
         var dstOne = [object];
 
@@ -99,6 +100,11 @@ describe('gdjs.RuntimeObject', function() {
           })
           .add('Hashtable.clear (empty)', () => {
             map.clear();
+          })
+          .add('Hashtable.put/clear/get (active)', () => {
+            activeMap.put('KeyA', true);
+            activeMap.clear();
+            activeMap.get('KeyA');
           });
 
         console.log(benchmarkSuite.run());

@@ -115,10 +115,17 @@ class Hashtable<T> {
    * Clear the Hashtable.
    */
   clear() {
-    for (const k in this.items) {
-      if (Hashtable._hasOwn.call(this.items, k)) {
-        delete this.items[k];
+    // Reallocate instead of `delete` to avoid degrading `items` to V8 dictionary mode.
+    const items = this.items;
+    if (items) {
+      for (const k in items) {
+        if (Hashtable._hasOwn.call(items, k)) {
+          this.items = {};
+          return;
+        }
       }
+      return;
     }
+    this.items = {};
   }
 }

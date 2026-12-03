@@ -484,6 +484,38 @@ export const getUserEarningsBalance = async (
   return userEarningsBalances[0];
 };
 
+/** What the ads shown on a game earned to its owner for a day. */
+export type GameAdEarning = {|
+  gameId: string,
+  date: string,
+  adEarningsInMilliUSDs: number,
+  adEarningsInCredits: number,
+  updatedAt: number,
+|};
+
+export const listGameAdEarnings = async (
+  getAuthorizationHeader: () => Promise<string>,
+  userId: string,
+  {
+    gameId,
+    startIsoDate,
+    endIsoDate,
+  }: {| gameId: string, startIsoDate: string, endIsoDate: string |}
+): Promise<Array<GameAdEarning>> => {
+  const authorizationHeader = await getAuthorizationHeader();
+
+  const response = await apiClient.get(`/game-ad-earning`, {
+    params: { userId, gameId, startIsoDate, endIsoDate },
+    headers: {
+      Authorization: authorizationHeader,
+    },
+  });
+  return ensureIsArray({
+    data: response.data,
+    endpointName: '/game-ad-earning of Usage API',
+  });
+};
+
 export const cashOutUserEarnings = async (
   getAuthorizationHeader: () => Promise<string>,
   userId: string,

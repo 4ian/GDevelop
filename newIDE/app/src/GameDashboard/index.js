@@ -60,7 +60,6 @@ import { showErrorBox } from '../UI/Messages/MessageBox';
 import ProjectsWidget from './Widgets/ProjectsWidget';
 import { useResponsiveWindowSize } from '../UI/Responsive/ResponsiveWindowMeasurer';
 import { formatISO, subDays } from 'date-fns';
-import { daysShownForYear } from './GameAnalyticsEvaluator';
 
 const styles = {
   mobileFooter: {
@@ -155,7 +154,8 @@ const GameDashboard = ({
   const [leaderboards, setLeaderboards] = React.useState<?Array<Leaderboard>>(
     null
   );
-  const lastYearIsoDate = formatISO(subDays(new Date(), daysShownForYear), {
+  // The widget only shows the last 7 days: the analytics panel loads the rest itself.
+  const lastWeekIsoDate = formatISO(subDays(new Date(), 7), {
     representation: 'date',
   });
 
@@ -498,7 +498,7 @@ const GameDashboard = ({
           getAuthorizationHeader,
           profile.id,
           game.id,
-          lastYearIsoDate
+          lastWeekIsoDate
         ),
         listGameActiveLeaderboards(getAuthorizationHeader, profile.id, game.id),
         getRecommendedMarketingPlan(getAuthorizationHeader, {
@@ -518,7 +518,7 @@ const GameDashboard = ({
       game.id,
       getAuthorizationHeader,
       profile,
-      lastYearIsoDate,
+      lastWeekIsoDate,
     ]
   );
 

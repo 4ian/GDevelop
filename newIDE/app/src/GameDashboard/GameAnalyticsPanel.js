@@ -16,10 +16,21 @@ import Text from '../UI/Text';
 import Paper from '../UI/Paper';
 import {
   type GameMetrics,
+  type GameMetricsBenchmarks,
   getGameMetricsFrom,
+  getGameMetricsBenchmarks,
 } from '../Utils/GDevelopServices/Analytics';
+import {
+  Table,
+  TableBody,
+  TableHeader,
+  TableHeaderColumn,
+  TableRow,
+  TableRowColumn,
+} from '../UI/Table';
 import AuthenticatedUserContext from '../Profile/AuthenticatedUserContext';
 import GDevelopThemeContext from '../UI/Theme/GDevelopThemeContext';
+import { useResponsiveWindowSize } from '../UI/Responsive/ResponsiveWindowMeasurer';
 import PlaceholderError from '../UI/PlaceholderError';
 import SelectField from '../UI/SelectField';
 import SelectOption from '../UI/SelectOption';
@@ -29,9 +40,17 @@ import {
   getGameAnalytics,
   daysShownForYear,
   minPlayersCountForRates,
+  minNewPlayersCountForRetention,
+  defaultGameMetricsBenchmarks,
+  getGameVersionAnalytics,
+  getGameSourceAnalytics,
+  getGameCountryAnalytics,
+  type GameBreakdownAnalytics,
   type GameAnalyticsPeriod,
 } from './GameAnalyticsEvaluator';
 import {
+  BenchmarkGlyph,
+  BenchmarksLegend,
   BounceRateChart,
   formatPercent,
   PlayedDurationChart,
@@ -40,17 +59,44 @@ import {
   PlayersChart,
   PlayersChartLegend,
   RetentionChart,
+  formatUSD,
 } from './GameAnalyticsCharts';
+import {
+  listGameAdEarnings,
+  type GameAdEarning,
+} from '../Utils/GDevelopServices/Usage';
 import GameAnalyticsAdvice from './GameAnalyticsAdvice';
 import { type Build } from '../Utils/GDevelopServices/Build';
 import MarketingPlanSingleDisplay from '../MarketingPlans/MarketingPlanSingleDisplay';
 
 const chartHeight = 260;
+// Taller, to fill the height of the 3 tiles when they are next to it.
+const chartHeightWithAds = 390;
 
 const styles = {
-  tile: { padding: 16, height: '100%', boxSizing: 'border-box' },
+  tile: { padding: 16, flex: 1, boxSizing: 'border-box' },
+  // One column next to the charts, and 2 tiles per line when the tiles take the full width.
+  tilesColumn: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(min(220px, 100%), 1fr))',
+    gap: 8,
+    height: '100%',
+  },
+  tileBenchmarks: { marginTop: 12 },
   chartPaper: { padding: 16, height: '100%', boxSizing: 'border-box' },
+  chartDescription: { marginTop: 2 },
+  chartLegend: { marginTop: 16 },
+  chartContent: { marginTop: 8 },
 };
+
+const getPeriodLabel = (i18n: I18nType, period: GameAnalyticsPeriod): string =>
+  period === 'week'
+    ? i18n._(t`the last 7 days`)
+    : period === 'month'
+    ? i18n._(t`the last 30 days`)
+    : period === 'quarter'
+    ? i18n._(t`the last 12 weeks`)
+    : i18n._(t`the last 12 months`);
 
 const formatDuration = (i18n: I18nType, durationInSeconds: number): string => {
   const roundedDuration = Math.round(durationInSeconds);
@@ -59,6 +105,15 @@ const formatDuration = (i18n: I18nType, durationInSeconds: number): string => {
   return minutes > 0
     ? i18n._(t`${minutes}m ${seconds}s`)
     : i18n._(t`${seconds}s`);
+};
+
+const formatLoadingDuration = (
+  i18n: I18nType,
+  durationInSeconds: number
+): string => {
+  if (durationInSeconds >= 10) return formatDuration(i18n, durationInSeconds);
+  const seconds = Math.round(durationInSeconds * 10) / 10;
+  return i18n._(t`${seconds}s`);
 };
 
 const formatCount = (count: number): string =>
@@ -136,6 +191,8 @@ const SummaryTile = ({
   formatValue,
   change,
   caption,
+  benchmarks,
+  note,
 }: {|
   title: React.Node,
   /** Null when there are too few players to show it. */
@@ -143,6 +200,9 @@ const SummaryTile = ({
   formatValue: (value: number) => string,
   change: SummaryChange | null,
   caption?: React.Node,
+  /** How other games do, to compare the value with. */
+  benchmarks?: {| typical: React.Node, top: React.Node |},
+  note?: React.Node,
 |}) => {
   const gdevelopTheme = React.useContext(GDevelopThemeContext);
   const animatedValue = useAnimatedNumber(value);
@@ -178,6 +238,29 @@ const SummaryTile = ({
           </Text>
         )}
       </ColumnStackLayout>
+      {benchmarks && (
+        <div style={styles.tileBenchmarks}>
+          <div>
+            <Text noMargin size="body-small" color="secondary">
+              <BenchmarkGlyph kind="typical" />
+              <Trans>Average game:</Trans> <b>{benchmarks.typical}</b>
+            </Text>
+          </div>
+          <div>
+            <Text noMargin size="body-small" color="secondary">
+              <BenchmarkGlyph kind="top" />
+              <Trans>Best games:</Trans> <b>{benchmarks.top}</b>
+            </Text>
+          </div>
+        </div>
+      )}
+      {note && (
+        <div style={styles.tileBenchmarks}>
+          <Text noMargin size="body-small" color="secondary">
+            {note}
+          </Text>
+        </div>
+      )}
     </Paper>
   );
 };
@@ -185,23 +268,120 @@ const SummaryTile = ({
 const ChartBlock = ({
   title,
   description,
+  legend,
   children,
 }: {|
   title: React.Node,
-  description: React.Node,
+  description?: React.Node,
+  legend?: React.Node,
   children: React.Node,
 |}) => (
   <Paper background="medium" style={styles.chartPaper}>
-    <ColumnStackLayout noMargin>
-      <Text noMargin size="block-title">
-        {title}
-      </Text>
-      <Text noMargin size="body-small" color="secondary">
-        {description}
-      </Text>
-      {children}
-    </ColumnStackLayout>
+    <Text noMargin size="block-title">
+      {title}
+    </Text>
+    {description && (
+      <div style={styles.chartDescription}>
+        <Text noMargin size="body-small" color="secondary">
+          {description}
+        </Text>
+      </div>
+    )}
+    {legend && <div style={styles.chartLegend}>{legend}</div>}
+    <div style={styles.chartContent}>{children}</div>
   </Paper>
+);
+
+const formatCountry = (i18n: I18nType, country: string): string => {
+  if (country === 'unknown') return i18n._(t`Unknown`);
+  if (country === 'other') return i18n._(t`Other countries`);
+  try {
+    // $FlowFixMe[prop-missing] - Intl.DisplayNames is not known by Flow.
+    const regionNames = new Intl.DisplayNames([i18n.language], {
+      type: 'region',
+    });
+    return regionNames.of(country) || country;
+  } catch (error) {
+    return country;
+  }
+};
+
+const appSources = ['android-app', 'ios-app', 'desktop-app'];
+
+const formatSource = (i18n: I18nType, source: string): string =>
+  source === 'android-app'
+    ? i18n._(t`Android app`)
+    : source === 'ios-app'
+    ? i18n._(t`iOS app`)
+    : source === 'desktop-app'
+    ? i18n._(t`Desktop app`)
+    : source === 'unknown'
+    ? i18n._(t`Unknown`)
+    : source === 'other'
+    ? i18n._(t`Others`)
+    : source;
+
+// Less padding than the default, so the 4 columns fit on a phone.
+const breakdownCellStyle = { paddingLeft: 0, paddingRight: 8 };
+
+const BreakdownTable = ({
+  i18n,
+  nameTitle,
+  breakdownAnalytics,
+  formatName,
+}: {|
+  i18n: I18nType,
+  nameTitle: React.Node,
+  breakdownAnalytics: Array<GameBreakdownAnalytics>,
+  formatName: string => string,
+|}) => (
+  <Table>
+    <TableHeader>
+      <TableRow>
+        <TableHeaderColumn style={{ ...breakdownCellStyle }}>
+          {nameTitle}
+        </TableHeaderColumn>
+        <TableHeaderColumn style={{ ...breakdownCellStyle }}>
+          <Trans>Players</Trans>
+        </TableHeaderColumn>
+        <TableHeaderColumn style={{ ...breakdownCellStyle }}>
+          <Trans>Left in the first minute</Trans>
+        </TableHeaderColumn>
+        <TableHeaderColumn style={{ ...breakdownCellStyle }}>
+          <Trans>Average play time</Trans>
+        </TableHeaderColumn>
+      </TableRow>
+    </TableHeader>
+    <TableBody>
+      {breakdownAnalytics.map(
+        ({
+          name,
+          playersCount,
+          bounceRatePercent,
+          playedDurationPerPlayerInSeconds,
+        }) => (
+          <TableRow key={name}>
+            <TableRowColumn style={{ ...breakdownCellStyle }}>
+              {formatName(name)}
+            </TableRowColumn>
+            <TableRowColumn style={{ ...breakdownCellStyle }}>
+              {formatCount(playersCount)}
+            </TableRowColumn>
+            <TableRowColumn style={{ ...breakdownCellStyle }}>
+              {bounceRatePercent !== null
+                ? `${Math.round(bounceRatePercent)}%`
+                : '–'}
+            </TableRowColumn>
+            <TableRowColumn style={{ ...breakdownCellStyle }}>
+              {playedDurationPerPlayerInSeconds !== null
+                ? formatDuration(i18n, playedDurationPerPlayerInSeconds)
+                : '–'}
+            </TableRowColumn>
+          </TableRow>
+        )
+      )}
+    </TableBody>
+  </Table>
 );
 
 type Props = {|
@@ -222,15 +402,59 @@ export const GameAnalyticsPanel = ({
   const { getAuthorizationHeader, profile } = React.useContext(
     AuthenticatedUserContext
   );
+  const gdevelopTheme = React.useContext(GDevelopThemeContext);
+  const { isMobile, isMediumScreen } = useResponsiveWindowSize();
+  // The grid also puts the tiles next to the chart on the widest medium screens: the chart is shorter than them there.
+  const areTilesNextToChart = !isMobile && !isMediumScreen;
 
   const [gameRollingMetrics, setGameMetrics] = React.useState<?(GameMetrics[])>(
     null
   );
   const [period, setPeriod] = React.useState<GameAnalyticsPeriod>('month');
+  const [
+    gameMetricsBenchmarks,
+    setGameMetricsBenchmarks,
+  ] = React.useState<GameMetricsBenchmarks>(defaultGameMetricsBenchmarks);
+  React.useEffect(() => {
+    getGameMetricsBenchmarks().then(setGameMetricsBenchmarks, error => {
+      console.error('Unable to load the game metrics benchmarks:', error);
+    });
+  }, []);
+
+  const [
+    gameAdEarnings,
+    setGameAdEarnings,
+  ] = React.useState<?Array<GameAdEarning>>(null);
+
   const gameAnalytics = React.useMemo(
     () =>
-      getGameAnalytics(gameRollingMetrics, period, { gameFeaturings, builds }),
-    [gameRollingMetrics, period, gameFeaturings, builds]
+      getGameAnalytics(gameRollingMetrics, period, {
+        gameFeaturings,
+        builds,
+        gameAdEarnings,
+        gameMetricsBenchmarks,
+      }),
+    [
+      gameRollingMetrics,
+      period,
+      gameFeaturings,
+      builds,
+      gameAdEarnings,
+      gameMetricsBenchmarks,
+    ]
+  );
+
+  const gameVersionAnalytics = React.useMemo(
+    () => getGameVersionAnalytics(gameRollingMetrics, period),
+    [gameRollingMetrics, period]
+  );
+  const gameSourceAnalytics = React.useMemo(
+    () => getGameSourceAnalytics(gameRollingMetrics, period),
+    [gameRollingMetrics, period]
+  );
+  const gameCountryAnalytics = React.useMemo(
+    () => getGameCountryAnalytics(gameRollingMetrics, period),
+    [gameRollingMetrics, period]
   );
 
   const [gameRollingMetricsError, setGameMetricsError] = React.useState<?Error>(
@@ -273,6 +497,22 @@ export const GameAnalyticsPanel = ({
     [loadGameMetrics]
   );
 
+  React.useEffect(
+    () => {
+      if (!profile) return;
+
+      // Only the owners of the game can read what it earned: nothing is shown to the others.
+      listGameAdEarnings(getAuthorizationHeader, profile.id, {
+        gameId: game.id,
+        startIsoDate: lastYearIsoDate,
+        endIsoDate: formatISO(new Date(), { representation: 'date' }),
+      }).then(setGameAdEarnings, error => {
+        console.warn('Unable to load the game ad earnings:', error);
+      });
+    },
+    [getAuthorizationHeader, profile, game, lastYearIsoDate]
+  );
+
   if (isGameMetricsLoading) return <PlaceholderLoader />;
 
   if (gameRollingMetricsError)
@@ -299,8 +539,11 @@ export const GameAnalyticsPanel = ({
     playersCount,
     newPlayersCount,
     sessionsCount,
+    sessionsWithAdsCount,
     bounceRatePercent,
     playedDurationPerPlayerInSeconds,
+    loadingDurationPerSessionInSeconds,
+    loadedSessionsPercent,
   } = summary;
   const previousBounceRatePercent = previousSummary
     ? previousSummary.bounceRatePercent
@@ -318,14 +561,45 @@ export const GameAnalyticsPanel = ({
       ? Math.round(playedDurationPerPlayerInSeconds) -
         Math.round(previousPlayedDurationPerPlayerInSeconds)
       : null;
-  const canShowRatesOverTime = !!playedDurationSteps;
   const d1RetentionDay = retentionDays ? retentionDays[0] : null;
+  // Only the owners of the game can read what it earned.
+  const showAds = !!gameAdEarnings && sessionsWithAdsCount > 0;
+  const adEarningsInMilliUSDs = overTime.reduce(
+    (total, point) => total + point.adEarningsInMilliUSDs,
+    0
+  );
+  // The rates of a few players are not meaningful: only the benchmarks are shown.
+  const ratesOverTime = playedDurationSteps
+    ? overTime
+    : overTime.map(point => ({
+        ...point,
+        bounceRatePercent: null,
+        playedDurationPerPlayerInMinutes: null,
+      }));
+  const typicalBounceRatePercent =
+    gameMetricsBenchmarks.bounceRatePercent.typical;
+  const topBounceRatePercent = gameMetricsBenchmarks.bounceRatePercent.top;
+  const typicalPlayedDurationInMinutes =
+    gameMetricsBenchmarks.playedDurationPerPlayerInMinutes.typical;
+  const topPlayedDurationInMinutes =
+    gameMetricsBenchmarks.playedDurationPerPlayerInMinutes.top;
+  const typicalD1RetentionPercent =
+    gameMetricsBenchmarks.retentionPercents.typical[0];
+  const topD1RetentionPercent = gameMetricsBenchmarks.retentionPercents.top[0];
+  const goodLoadingDurationInSeconds =
+    gameMetricsBenchmarks.webLoadingDurationInSeconds.good;
+  const tooLongLoadingDurationInSeconds =
+    gameMetricsBenchmarks.webLoadingDurationInSeconds.tooLong;
 
   const displaySuggestedMarketingPlan =
     recommendedMarketingPlan && gameFeaturings && fetchGameFeaturings;
+  const isOnlyPlayedInApps =
+    gameSourceAnalytics.length > 0 &&
+    gameSourceAnalytics.every(({ name }) => appSources.includes(name));
   const notEnoughPlayersCaption = (
-    <Trans>Shown from {minPlayersCountForRates} players</Trans>
+    <Trans>Shown from {minPlayersCountForRates} players.</Trans>
   );
+  const notEnoughPlayersNote = <> {notEnoughPlayersCaption}</>;
 
   return (
     <I18n>
@@ -359,30 +633,82 @@ export const GameAnalyticsPanel = ({
               </Trans>
             </EmptyMessage>
           ) : (
-            <Grid container spacing={2}>
+            <Grid container spacing={1}>
               <Grid
                 item
                 xs={12}
-                sm={displaySuggestedMarketingPlan ? 7 : 12}
-                md={displaySuggestedMarketingPlan ? 8 : 12}
+                md={displaySuggestedMarketingPlan ? 6 : 9}
+                lg={displaySuggestedMarketingPlan ? 6 : 10}
               >
                 <ChartBlock
                   title={<Trans>Players</Trans>}
-                  description={
-                    <PlayersChartLegend i18n={i18n} overTime={overTime} />
+                  legend={
+                    <PlayersChartLegend
+                      i18n={i18n}
+                      overTime={overTime}
+                      showAds={showAds}
+                    />
                   }
                 >
                   <PlayersChart
                     i18n={i18n}
                     overTime={overTime}
-                    height={chartHeight}
+                    height={
+                      showAds && areTilesNextToChart
+                        ? chartHeightWithAds
+                        : chartHeight
+                    }
+                    showAds={showAds}
                   />
                 </ChartBlock>
+              </Grid>
+              <Grid item xs={12} md={3} lg={2}>
+                <div style={styles.tilesColumn}>
+                  <SummaryTile
+                    title={<Trans>Players</Trans>}
+                    value={playersCount}
+                    formatValue={formatCount}
+                    change={getCountChange(
+                      playersCount,
+                      previousSummary ? previousSummary.playersCount : null
+                    )}
+                    caption={<Trans>{sessionsCount} sessions</Trans>}
+                    note={
+                      <Trans>A player is counted each day they play.</Trans>
+                    }
+                  />
+                  <SummaryTile
+                    title={<Trans>New players</Trans>}
+                    value={newPlayersCount}
+                    formatValue={formatCount}
+                    change={getCountChange(
+                      newPlayersCount,
+                      previousSummary ? previousSummary.newPlayersCount : null
+                    )}
+                  />
+                  {showAds && (
+                    <SummaryTile
+                      title={<Trans>Ad earnings</Trans>}
+                      value={adEarningsInMilliUSDs}
+                      formatValue={formatUSD}
+                      change={null}
+                      caption={
+                        <Trans>{sessionsWithAdsCount} sessions with ads</Trans>
+                      }
+                      note={
+                        <Trans>
+                          Ads are only shown when the game is played on
+                          gd.games.
+                        </Trans>
+                      }
+                    />
+                  )}
+                </div>
               </Grid>
               {recommendedMarketingPlan &&
                 gameFeaturings &&
                 fetchGameFeaturings && (
-                  <Grid item xs={12} sm={5} md={4}>
+                  <Grid item xs={12} md={3} lg={4}>
                     <MarketingPlanSingleDisplay
                       fetchGameFeaturings={fetchGameFeaturings}
                       gameFeaturings={gameFeaturings}
@@ -391,166 +717,240 @@ export const GameAnalyticsPanel = ({
                     />
                   </Grid>
                 )}
-              <Grid item xs={12}>
-                <Grid container spacing={1}>
-                  <Grid item xs={6} md={3}>
-                    <SummaryTile
-                      title={<Trans>Players</Trans>}
-                      value={playersCount}
-                      formatValue={formatCount}
-                      change={getCountChange(
-                        playersCount,
-                        previousSummary ? previousSummary.playersCount : null
-                      )}
-                      caption={<Trans>{sessionsCount} sessions</Trans>}
-                    />
+              <Grid item xs={12} md={3} lg={2}>
+                <div style={styles.tilesColumn}>
+                  <SummaryTile
+                    title={<Trans>Came back the next day</Trans>}
+                    value={
+                      d1RetentionDay ? d1RetentionDay.retentionPercent : null
+                    }
+                    formatValue={formatPercent}
+                    change={null}
+                    caption={
+                      d1RetentionDay ? null : (
+                        <Trans>
+                          Shown from {minNewPlayersCountForRetention} new
+                          players.
+                        </Trans>
+                      )
+                    }
+                    benchmarks={{
+                      typical: `${typicalD1RetentionPercent}%`,
+                      top: <Trans>over {topD1RetentionPercent}%</Trans>,
+                    }}
+                  />
+                  <SummaryTile
+                    title={<Trans>Left in the first minute</Trans>}
+                    value={bounceRatePercent}
+                    formatValue={value => `${Math.round(value)}%`}
+                    change={
+                      bounceRateChangeInPoints !== null
+                        ? {
+                            text: `${getChangeArrow(
+                              bounceRateChangeInPoints
+                            )} ${Math.abs(bounceRateChangeInPoints)} pts`,
+                            isGood:
+                              bounceRateChangeInPoints === 0
+                                ? null
+                                : bounceRateChangeInPoints < 0,
+                          }
+                        : null
+                    }
+                    caption={
+                      bounceRatePercent === null
+                        ? notEnoughPlayersCaption
+                        : null
+                    }
+                    benchmarks={{
+                      typical: `${typicalBounceRatePercent}%`,
+                      top: <Trans>under {topBounceRatePercent}%</Trans>,
+                    }}
+                  />
+                </div>
+              </Grid>
+              <Grid item xs={12} md={9} lg={10}>
+                <Grid container spacing={1} style={{ height: '100%' }}>
+                  <Grid item xs={12} sm={6}>
+                    <ChartBlock
+                      title={<Trans>Player retention</Trans>}
+                      description={
+                        <>
+                          <Trans>
+                            Share of new players who played again 1 to 7 days
+                            after their first day, over{' '}
+                            {getPeriodLabel(i18n, period)}.
+                          </Trans>
+                          {!retentionDays && (
+                            <>
+                              {' '}
+                              <Trans>
+                                Shown from {minNewPlayersCountForRetention} new
+                                players.
+                              </Trans>
+                            </>
+                          )}
+                        </>
+                      }
+                      legend={<BenchmarksLegend />}
+                    >
+                      <RetentionChart
+                        i18n={i18n}
+                        benchmarks={gameMetricsBenchmarks}
+                        retentionDays={retentionDays}
+                        height={chartHeight}
+                      />
+                    </ChartBlock>
                   </Grid>
-                  <Grid item xs={6} md={3}>
-                    <SummaryTile
-                      title={<Trans>New players</Trans>}
-                      value={newPlayersCount}
-                      formatValue={formatCount}
-                      change={getCountChange(
-                        newPlayersCount,
-                        previousSummary ? previousSummary.newPlayersCount : null
-                      )}
-                    />
-                  </Grid>
-                  <Grid item xs={6} md={3}>
-                    <SummaryTile
+                  <Grid item xs={12} sm={6}>
+                    <ChartBlock
                       title={<Trans>Left in the first minute</Trans>}
-                      value={bounceRatePercent}
-                      formatValue={value => `${Math.round(value)}%`}
-                      change={
-                        bounceRateChangeInPoints !== null
-                          ? {
-                              text: `${getChangeArrow(
-                                bounceRateChangeInPoints
-                              )} ${Math.abs(bounceRateChangeInPoints)} pts`,
-                              isGood:
-                                bounceRateChangeInPoints === 0
-                                  ? null
-                                  : bounceRateChangeInPoints < 0,
-                            }
-                          : null
+                      description={
+                        <>
+                          <Trans>
+                            Share of players who left before 60 seconds. Lower
+                            is better.
+                          </Trans>
+                          {!playedDurationSteps && notEnoughPlayersNote}
+                        </>
                       }
-                      caption={
-                        bounceRatePercent === null
-                          ? notEnoughPlayersCaption
-                          : null
-                      }
-                    />
-                  </Grid>
-                  <Grid item xs={6} md={3}>
-                    <SummaryTile
-                      title={<Trans>Average play time</Trans>}
-                      value={playedDurationPerPlayerInSeconds}
-                      formatValue={value => formatDuration(i18n, value)}
-                      change={
-                        playedDurationChangeInSeconds !== null
-                          ? {
-                              text: `${getChangeArrow(
-                                playedDurationChangeInSeconds
-                              )} ${formatDuration(
-                                i18n,
-                                Math.abs(playedDurationChangeInSeconds)
-                              )}`,
-                              isGood:
-                                playedDurationChangeInSeconds === 0
-                                  ? null
-                                  : playedDurationChangeInSeconds > 0,
-                            }
-                          : null
-                      }
-                      caption={
-                        playedDurationPerPlayerInSeconds === null
-                          ? notEnoughPlayersCaption
-                          : null
-                      }
-                    />
+                      legend={<BenchmarksLegend />}
+                    >
+                      <BounceRateChart
+                        i18n={i18n}
+                        benchmarks={gameMetricsBenchmarks}
+                        overTime={ratesOverTime}
+                        height={chartHeight}
+                      />
+                    </ChartBlock>
                   </Grid>
                 </Grid>
               </Grid>
-              {retentionDays && d1RetentionDay && (
-                <Grid item xs={12} sm={6}>
-                  <ChartBlock
-                    title={
-                      <Trans>
-                        {formatPercent(d1RetentionDay.retentionPercent)} of new
-                        players came back the next day
-                      </Trans>
-                    }
-                    description={
-                      <Trans>
-                        Share of new players who played again 1 to 7 days after
-                        their first day.
-                      </Trans>
-                    }
-                  >
-                    <RetentionChart
-                      i18n={i18n}
-                      retentionDays={retentionDays}
-                      height={chartHeight}
-                    />
-                  </ChartBlock>
+              <Grid item xs={12} md={9} lg={10}>
+                <Grid container spacing={1} style={{ height: '100%' }}>
+                  <Grid item xs={12} sm={6}>
+                    <ChartBlock
+                      title={<Trans>How long players stay</Trans>}
+                      description={
+                        <>
+                          <Trans>
+                            Share of players still playing after each duration.
+                          </Trans>
+                          {!playedDurationSteps && notEnoughPlayersNote}
+                        </>
+                      }
+                      legend={<BenchmarksLegend />}
+                    >
+                      <PlayedDurationStepsChart
+                        i18n={i18n}
+                        benchmarks={gameMetricsBenchmarks}
+                        playedDurationSteps={playedDurationSteps}
+                        height={chartHeight}
+                      />
+                    </ChartBlock>
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    <ChartBlock
+                      title={<Trans>Average play time</Trans>}
+                      description={
+                        <>
+                          <Trans>
+                            Time a player spends in the game in a day.
+                          </Trans>
+                          {!playedDurationSteps && notEnoughPlayersNote}
+                        </>
+                      }
+                      legend={<BenchmarksLegend />}
+                    >
+                      <PlayedDurationChart
+                        i18n={i18n}
+                        benchmarks={gameMetricsBenchmarks}
+                        overTime={ratesOverTime}
+                        height={chartHeight}
+                      />
+                    </ChartBlock>
+                  </Grid>
                 </Grid>
-              )}
-              {playedDurationSteps && (
-                <Grid item xs={12} sm={6}>
-                  <ChartBlock
-                    title={<Trans>How long players stay</Trans>}
-                    description={
-                      <Trans>
-                        Share of players still playing after each duration,
-                        loading screens included.
-                      </Trans>
-                    }
-                  >
-                    <PlayedDurationStepsChart
-                      i18n={i18n}
-                      playedDurationSteps={playedDurationSteps}
-                      height={chartHeight}
-                    />
-                  </ChartBlock>
-                </Grid>
-              )}
-              {canShowRatesOverTime && (
-                <Grid item xs={12} sm={6}>
-                  <ChartBlock
-                    title={<Trans>Left in the first minute</Trans>}
-                    description={
-                      <Trans>
-                        Share of players who left before 60 seconds. Lower is
-                        better.
-                      </Trans>
-                    }
-                  >
-                    <BounceRateChart
-                      i18n={i18n}
-                      overTime={overTime}
-                      height={chartHeight}
-                    />
-                  </ChartBlock>
-                </Grid>
-              )}
-              {canShowRatesOverTime && (
-                <Grid item xs={12} sm={6}>
-                  <ChartBlock
+              </Grid>
+              <Grid item xs={12} md={3} lg={2}>
+                <div style={styles.tilesColumn}>
+                  <SummaryTile
                     title={<Trans>Average play time</Trans>}
-                    description={
-                      <Trans>Time a player spends in the game in a day.</Trans>
+                    value={playedDurationPerPlayerInSeconds}
+                    formatValue={value => formatDuration(i18n, value)}
+                    change={
+                      playedDurationChangeInSeconds !== null
+                        ? {
+                            text: `${getChangeArrow(
+                              playedDurationChangeInSeconds
+                            )} ${formatDuration(
+                              i18n,
+                              Math.abs(playedDurationChangeInSeconds)
+                            )}`,
+                            isGood:
+                              playedDurationChangeInSeconds === 0
+                                ? null
+                                : playedDurationChangeInSeconds > 0,
+                          }
+                        : null
                     }
-                  >
-                    <PlayedDurationChart
-                      i18n={i18n}
-                      overTime={overTime}
-                      height={chartHeight}
-                    />
-                  </ChartBlock>
-                </Grid>
-              )}
+                    caption={
+                      playedDurationPerPlayerInSeconds === null
+                        ? notEnoughPlayersCaption
+                        : null
+                    }
+                    benchmarks={{
+                      typical: (
+                        <Trans>{typicalPlayedDurationInMinutes} min</Trans>
+                      ),
+                      top: <Trans>over {topPlayedDurationInMinutes} min</Trans>,
+                    }}
+                  />
+                  <SummaryTile
+                    title={<Trans>Average web loading time</Trans>}
+                    value={loadingDurationPerSessionInSeconds}
+                    formatValue={value => formatLoadingDuration(i18n, value)}
+                    change={null}
+                    caption={
+                      loadedSessionsPercent === null ? (
+                        isOnlyPlayedInApps ? (
+                          <Trans>
+                            Not measured: the game is only played installed on a
+                            device, where its files already are
+                          </Trans>
+                        ) : (
+                          <Trans>Export the game again to measure it</Trans>
+                        )
+                      ) : (
+                        <Trans>
+                          {Math.round(100 - loadedSessionsPercent)}% left before
+                          the loading finished
+                        </Trans>
+                      )
+                    }
+                    note={
+                      <Trans>
+                        Aim for{' '}
+                        <b
+                          style={{
+                            color: gdevelopTheme.statusIndicator.success,
+                          }}
+                        >
+                          about {goodLoadingDurationInSeconds} seconds
+                        </b>{' '}
+                        on the web.{' '}
+                        <b
+                          style={{ color: gdevelopTheme.statusIndicator.error }}
+                        >
+                          Past {tooLongLoadingDurationInSeconds} seconds
+                        </b>
+                        , most players leave.
+                      </Trans>
+                    }
+                  />
+                </div>
+              </Grid>
               {playerPlatforms && (
-                <Grid item xs={12} sm={6}>
+                <Grid item xs={12} md={4}>
                   <ChartBlock
                     title={<Trans>Devices</Trans>}
                     description={
@@ -568,14 +968,77 @@ export const GameAnalyticsPanel = ({
                   </ChartBlock>
                 </Grid>
               )}
-              {!playedDurationSteps && (
-                <Grid item xs={12}>
-                  <EmptyMessage>
-                    <Trans>
-                      Play time and retention are shown once the game has{' '}
-                      {minPlayersCountForRates} players in the period.
-                    </Trans>
-                  </EmptyMessage>
+              {gameSourceAnalytics.length > 0 && (
+                <Grid item xs={12} md={playerPlatforms ? 8 : 12}>
+                  <ChartBlock
+                    title={<Trans>Where players play</Trans>}
+                    description={
+                      <Trans>
+                        The apps and websites with the most players. A player is
+                        counted where they first played in a day.
+                      </Trans>
+                    }
+                  >
+                    <BreakdownTable
+                      i18n={i18n}
+                      nameTitle={<Trans>Where</Trans>}
+                      breakdownAnalytics={gameSourceAnalytics}
+                      formatName={source => formatSource(i18n, source)}
+                    />
+                  </ChartBlock>
+                </Grid>
+              )}
+              {gameCountryAnalytics.length > 0 && (
+                <Grid
+                  item
+                  xs={12}
+                  md={gameVersionAnalytics.length > 1 ? 6 : 12}
+                >
+                  <ChartBlock
+                    title={<Trans>Countries</Trans>}
+                    description={
+                      <Trans>
+                        The countries with the most players. A player is counted
+                        in the country they first played from in a day.
+                      </Trans>
+                    }
+                  >
+                    <BreakdownTable
+                      i18n={i18n}
+                      nameTitle={<Trans>Country</Trans>}
+                      breakdownAnalytics={gameCountryAnalytics}
+                      formatName={country => formatCountry(i18n, country)}
+                    />
+                  </ChartBlock>
+                </Grid>
+              )}
+              {gameVersionAnalytics.length > 1 && (
+                <Grid
+                  item
+                  xs={12}
+                  md={gameCountryAnalytics.length > 0 ? 6 : 12}
+                >
+                  <ChartBlock
+                    title={<Trans>Versions</Trans>}
+                    description={
+                      <Trans>
+                        Players of each version of the game, the latest version
+                        first. A player is counted with the first version they
+                        played in a day.
+                      </Trans>
+                    }
+                  >
+                    <BreakdownTable
+                      i18n={i18n}
+                      nameTitle={<Trans>Version</Trans>}
+                      breakdownAnalytics={gameVersionAnalytics}
+                      formatName={version =>
+                        version === 'other'
+                          ? i18n._(t`Other versions`)
+                          : version || i18n._(t`No version`)
+                      }
+                    />
+                  </ChartBlock>
                 </Grid>
               )}
             </Grid>

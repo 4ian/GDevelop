@@ -1,7 +1,12 @@
 // @flow
-import { type GameMetrics } from '../Utils/GDevelopServices/Analytics';
+import {
+  type GameMetrics,
+  type GameMetricsBreakdown,
+  type GameMetricsBenchmarks,
+} from '../Utils/GDevelopServices/Analytics';
 import { type GameFeaturing } from '../Utils/GDevelopServices/Game';
 import { type Build } from '../Utils/GDevelopServices/Build';
+import { type GameAdEarning } from '../Utils/GDevelopServices/Usage';
 
 export type GameAnalyticsPeriod = 'week' | 'month' | 'quarter' | 'year';
 
@@ -11,10 +16,16 @@ export type GameAnalyticsSummary = {|
   newPlayersCount: number,
   returningPlayersCount: number,
   sessionsCount: number,
+  /** Sessions played on gd.games with ads shown. */
+  sessionsWithAdsCount: number,
   /** Null when there are too few players for the rate to mean something. */
   bounceRatePercent: number | null,
   /** Null when there are too few players for the mean to mean something. */
   playedDurationPerPlayerInSeconds: number | null,
+  /** From the page opening to the first scene starting. Null when too few sessions measured it. */
+  loadingDurationPerSessionInSeconds: number | null,
+  /** Share of the sessions which finished loading. Null when too few sessions measured it. */
+  loadedSessionsPercent: number | null,
 |};
 
 export type GameAnalyticsOverTimePoint = {|
@@ -24,8 +35,11 @@ export type GameAnalyticsOverTimePoint = {|
   playersCount: number,
   newPlayersCount: number,
   returningPlayersCount: number,
-  bounceRatePercent: number,
-  playedDurationPerPlayerInMinutes: number,
+  bounceRatePercent: number | null,
+  playedDurationPerPlayerInMinutes: number | null,
+  sessionsWithAdsCount: number,
+  sessionsWithoutAdsCount: number,
+  adEarningsInMilliUSDs: number,
   hasMarketingBoost: boolean,
   buildsCount: number,
 |};
@@ -71,14 +85,27 @@ export const daysShownForYear = 364;
 
 /** Below this number of players, a single player changes the rates too much. */
 export const minPlayersCountForRates = 20;
+// Retention rates are around 1%: they mean nothing on a few players.
+export const minNewPlayersCountForRetention = 100;
 
-// Same thresholds as the weekly email about the game metrics, so that both give the same advice:
-// a quarter of the games with enough players lose more than 35% of players in the first minute,
-// and a quarter of them get more than 4% of new players back the next day.
-const highBounceRatePercent = 35;
-const lowD1RetentionPercent = 4;
+export const playedDurationsInMinutes = [1, 3, 5, 10, 15];
 
-const playedDurationsInMinutes = [1, 3, 5, 10, 15];
+// Used until the ones of the backend are loaded, and if they can't be.
+export const defaultGameMetricsBenchmarks: GameMetricsBenchmarks = {
+  bounceRatePercent: { typical: 25, top: 15 },
+  playedDurationPerPlayerInMinutes: { typical: 3, top: 7 },
+  retentionPercents: {
+    typical: [2, 0.9, 0.6, 0.5, 0.3, 0.3, 0.3],
+    top: [5, 2, 1.4, 1.1, 0.9, 0.9, 0.9],
+  },
+  playersStillPlayingPercents: {
+    typical: [74, 50, 41, 32, 29],
+    top: [84, 65, 55, 46, 42],
+  },
+  // Same thresholds as the weekly email about the game metrics, so that both give the same advice.
+  adviceThresholds: { highBounceRatePercent: 35, lowD1RetentionPercent: 4 },
+  webLoadingDurationInSeconds: { good: 3, tooLong: 10 },
+};
 
 const periodSettings: {
   [GameAnalyticsPeriod]: {|
@@ -147,6 +174,7 @@ type DaysMetrics = {|
   playersCount: number,
   newPlayersCount: number,
   sessionsCount: number,
+  sessionsWithAdsCount: number,
   /** Players of the days having played durations (they are missing before 2022-06-15). */
   playersWithDurationCount: number,
   playedDurationInSeconds: number,
@@ -154,6 +182,9 @@ type DaysMetrics = {|
   /** Players of the days having the numbers of players per platform. */
   playersWithPlatformsCount: number,
   touchPlayersCount: number,
+  sessionsMeasuringLoadingCount: number,
+  sessionsWithLoadingDurationCount: number,
+  loadingDurationInSeconds: number,
 |};
 
 const sumDaysMetrics = (
@@ -164,17 +195,30 @@ const sumDaysMetrics = (
     playersCount: 0,
     newPlayersCount: 0,
     sessionsCount: 0,
+    sessionsWithAdsCount: 0,
     playersWithDurationCount: 0,
     playedDurationInSeconds: 0,
     playersBelowDurationCounts: playedDurationsInMinutes.map(() => 0),
     playersWithPlatformsCount: 0,
     touchPlayersCount: 0,
+    sessionsMeasuringLoadingCount: 0,
+    sessionsWithLoadingDurationCount: 0,
+    loadingDurationInSeconds: 0,
   };
   isoDays.forEach(isoDay => {
     const gameMetrics = gameMetricsByIsoDay[isoDay];
     if (!gameMetrics) return;
     const { sessions, players } = gameMetrics;
-    if (sessions) daysMetrics.sessionsCount += sessions.d0Sessions;
+    if (sessions) {
+      daysMetrics.sessionsCount += sessions.d0Sessions;
+      daysMetrics.sessionsWithAdsCount += sessions.d0GDAdsSessions || 0;
+      daysMetrics.sessionsMeasuringLoadingCount +=
+        sessions.d0SessionsMeasuringLoading || 0;
+      daysMetrics.sessionsWithLoadingDurationCount +=
+        sessions.d0SessionsWithLoadingDuration || 0;
+      daysMetrics.loadingDurationInSeconds +=
+        sessions.d0LoadingDurationTotal || 0;
+    }
     if (!players) return;
 
     daysMetrics.playersCount += players.d0Players;
@@ -202,7 +246,11 @@ const sumDaysMetrics = (
     )
       return;
 
-    daysMetrics.playersWithDurationCount += players.d0Players;
+    // The players whose played duration never arrived are left out. Before they were counted apart, all players are used.
+    daysMetrics.playersWithDurationCount +=
+      players.d0PlayersWithDuration != null
+        ? players.d0PlayersWithDuration
+        : players.d0Players;
     daysMetrics.playedDurationInSeconds += playedDurationInSeconds;
     playersBelowDurationCounts.forEach((count, index) => {
       daysMetrics.playersBelowDurationCounts[index] += count || 0;
@@ -239,11 +287,22 @@ const getSummary = (
     daysMetrics.playersCount - daysMetrics.newPlayersCount
   ),
   sessionsCount: daysMetrics.sessionsCount,
+  sessionsWithAdsCount: daysMetrics.sessionsWithAdsCount,
   bounceRatePercent: getBounceRatePercent(daysMetrics, minPlayersCountForRates),
   playedDurationPerPlayerInSeconds: getPlayedDurationPerPlayerInSeconds(
     daysMetrics,
     minPlayersCountForRates
   ),
+  loadingDurationPerSessionInSeconds:
+    daysMetrics.sessionsWithLoadingDurationCount >= minPlayersCountForRates
+      ? daysMetrics.loadingDurationInSeconds /
+        daysMetrics.sessionsWithLoadingDurationCount
+      : null,
+  loadedSessionsPercent:
+    daysMetrics.sessionsMeasuringLoadingCount >= minPlayersCountForRates
+      ? (100 * daysMetrics.sessionsWithLoadingDurationCount) /
+        daysMetrics.sessionsMeasuringLoadingCount
+      : null,
 });
 
 const getPlayedDurationSteps = (
@@ -263,7 +322,7 @@ const getPlayedDurationSteps = (
   ];
 };
 
-const retentionDaysCount = 7;
+export const retentionDaysCount = 7;
 
 /**
  * The players retained on a day were new players some days earlier: the retention
@@ -302,7 +361,8 @@ const getRetentionDays = (
       }
     });
     // Later days are not shown either: they would leave holes in the chart.
-    if (!hasRetention || cohortPlayersCount < minPlayersCountForRates) break;
+    if (!hasRetention || cohortPlayersCount < minNewPlayersCountForRetention)
+      break;
 
     retentionDays.push({
       dayNumber,
@@ -329,7 +389,14 @@ const getPlayerPlatforms = (
 
 const getInsight = (
   summary: GameAnalyticsSummary,
-  retentionDays: Array<GameAnalyticsRetentionDay> | null
+  retentionDays: Array<GameAnalyticsRetentionDay> | null,
+  {
+    highBounceRatePercent,
+    lowD1RetentionPercent,
+  }: {|
+    highBounceRatePercent: number,
+    lowD1RetentionPercent: number,
+  |}
 ): GameAnalyticsInsight => {
   if (summary.playersCount < minPlayersCountForRates) return 'fewPlayers';
   if (
@@ -355,16 +422,163 @@ const isIsoDayInMarketingBoost = (
       isoDay <= getIsoDay(gameFeaturing.expiresAt * 1000)
   );
 
+export type GameBreakdownAnalytics = {|
+  /** A version (empty when the game has none) or a source of players. */
+  name: string,
+  playersCount: number,
+  /** Null when there are too few players. */
+  bounceRatePercent: number | null,
+  /** Null when there are too few players. */
+  playedDurationPerPlayerInSeconds: number | null,
+|};
+
+const getGameBreakdownAnalytics = (
+  gameMetricsArray: ?Array<GameMetrics>,
+  getGameMetricsBreakdowns: GameMetrics => ?Array<GameMetricsBreakdown>,
+  period: GameAnalyticsPeriod,
+  todayDate: ?Date
+): Array<{| ...GameBreakdownAnalytics, firstIsoDay: string |}> => {
+  const { pointsCount, daysCountPerPoint } = periodSettings[period];
+  const isoDays = new Set(
+    getIsoDays(
+      (todayDate || new Date()).getTime(),
+      pointsCount * daysCountPerPoint,
+      0
+    )
+  );
+
+  const firstIsoDayByName: { [string]: string } = {};
+  const periodMetricsByName: {
+    [string]: {|
+      playersCount: number,
+      playersWithDurationCount: number,
+      bouncedPlayersCount: number,
+      playedDurationInSeconds: number,
+    |},
+  } = {};
+  (gameMetricsArray || []).forEach(gameMetrics => {
+    const isoDay = gameMetrics.date.substring(0, 10);
+    (getGameMetricsBreakdowns(gameMetrics) || []).forEach(
+      gameMetricsBreakdown => {
+        const name = gameMetricsBreakdown.value;
+        if (!firstIsoDayByName[name] || isoDay < firstIsoDayByName[name])
+          firstIsoDayByName[name] = isoDay;
+        if (!isoDays.has(isoDay)) return;
+
+        const periodMetrics = periodMetricsByName[name] || {
+          playersCount: 0,
+          playersWithDurationCount: 0,
+          bouncedPlayersCount: 0,
+          playedDurationInSeconds: 0,
+        };
+        periodMetrics.playersCount += gameMetricsBreakdown.d0Players;
+        periodMetrics.playersWithDurationCount +=
+          gameMetricsBreakdown.d0PlayersWithDuration;
+        periodMetrics.bouncedPlayersCount +=
+          gameMetricsBreakdown.d0PlayersBelow60s;
+        periodMetrics.playedDurationInSeconds +=
+          gameMetricsBreakdown.d0SessionsDurationTotal;
+        periodMetricsByName[name] = periodMetrics;
+      }
+    );
+  });
+
+  return Object.keys(periodMetricsByName).map(name => {
+    const {
+      playersCount,
+      playersWithDurationCount,
+      bouncedPlayersCount,
+      playedDurationInSeconds,
+    } = periodMetricsByName[name];
+    const hasEnoughPlayers =
+      playersWithDurationCount >= minPlayersCountForRates;
+    return {
+      name,
+      firstIsoDay: firstIsoDayByName[name],
+      playersCount,
+      bounceRatePercent: hasEnoughPlayers
+        ? (100 * bouncedPlayersCount) / playersWithDurationCount
+        : null,
+      playedDurationPerPlayerInSeconds: hasEnoughPlayers
+        ? playedDurationInSeconds / playersWithDurationCount
+        : null,
+    };
+  });
+};
+
+/**
+ * @returns the versions played during the period, the most recently released first.
+ */
+export const getGameVersionAnalytics = (
+  gameMetricsArray: ?Array<GameMetrics>,
+  period: GameAnalyticsPeriod,
+  todayDate?: Date
+): Array<GameBreakdownAnalytics> =>
+  getGameBreakdownAnalytics(
+    gameMetricsArray,
+    gameMetrics => gameMetrics.versions,
+    period,
+    todayDate
+  )
+    .sort((version1, version2) =>
+      version2.firstIsoDay.localeCompare(version1.firstIsoDay)
+    )
+    .map(({ firstIsoDay, ...gameVersionAnalytics }) => gameVersionAnalytics);
+
+const maxGameSourcesCount = 10;
+
+/**
+ * @returns where the game was played during the period, the sources with the most players first.
+ */
+export const getGameSourceAnalytics = (
+  gameMetricsArray: ?Array<GameMetrics>,
+  period: GameAnalyticsPeriod,
+  todayDate?: Date
+): Array<GameBreakdownAnalytics> =>
+  getGameBreakdownAnalytics(
+    gameMetricsArray,
+    gameMetrics => gameMetrics.sources,
+    period,
+    todayDate
+  )
+    .sort((source1, source2) => source2.playersCount - source1.playersCount)
+    .slice(0, maxGameSourcesCount)
+    .map(({ firstIsoDay, ...gameSourceAnalytics }) => gameSourceAnalytics);
+
+const maxGameCountriesCount = 10;
+
+/**
+ * @returns the countries where the game was played during the period, the ones with the most players first.
+ */
+export const getGameCountryAnalytics = (
+  gameMetricsArray: ?Array<GameMetrics>,
+  period: GameAnalyticsPeriod,
+  todayDate?: Date
+): Array<GameBreakdownAnalytics> =>
+  getGameBreakdownAnalytics(
+    gameMetricsArray,
+    gameMetrics => gameMetrics.countries,
+    period,
+    todayDate
+  )
+    .sort((country1, country2) => country2.playersCount - country1.playersCount)
+    .slice(0, maxGameCountriesCount)
+    .map(({ firstIsoDay, ...gameCountryAnalytics }) => gameCountryAnalytics);
+
 export const getGameAnalytics = (
   gameMetricsArray: ?Array<GameMetrics>,
   period: GameAnalyticsPeriod,
   {
     gameFeaturings,
     builds,
+    gameAdEarnings,
+    gameMetricsBenchmarks,
     todayDate,
   }: {|
     gameFeaturings?: ?Array<GameFeaturing>,
     builds?: ?Array<Build>,
+    gameAdEarnings?: ?Array<GameAdEarning>,
+    gameMetricsBenchmarks?: GameMetricsBenchmarks,
     todayDate?: Date,
   |} = {}
 ): GameAnalytics => {
@@ -398,7 +612,7 @@ export const getGameAnalytics = (
       (pointIndex + 1) * daysCountPerPoint
     );
     const pointDaysMetrics = sumDaysMetrics(gameMetricsByIsoDay, pointIsoDays);
-    // Each point shows its real rate, even with a few players. Without players, it shows 0.
+    // Each point shows its real rate, even with a few players. Without players, it shows nothing.
     const pointSummary = getSummary(pointDaysMetrics, 1);
     const label = formatDay(pointIsoDays[0]);
     overTime.push({
@@ -410,9 +624,22 @@ export const getGameAnalytics = (
       playersCount: pointSummary.playersCount,
       newPlayersCount: pointSummary.newPlayersCount,
       returningPlayersCount: pointSummary.returningPlayersCount,
-      bounceRatePercent: pointSummary.bounceRatePercent || 0,
+      bounceRatePercent: pointSummary.bounceRatePercent,
       playedDurationPerPlayerInMinutes:
-        (pointSummary.playedDurationPerPlayerInSeconds || 0) / 60,
+        pointSummary.playedDurationPerPlayerInSeconds !== null
+          ? pointSummary.playedDurationPerPlayerInSeconds / 60
+          : null,
+      sessionsWithAdsCount: pointSummary.sessionsWithAdsCount,
+      sessionsWithoutAdsCount:
+        pointSummary.sessionsCount - pointSummary.sessionsWithAdsCount,
+      adEarningsInMilliUSDs: (gameAdEarnings || [])
+        .filter(gameAdEarning =>
+          pointIsoDays.includes(gameAdEarning.date.substring(0, 10))
+        )
+        .reduce(
+          (total, gameAdEarning) => total + gameAdEarning.adEarningsInMilliUSDs,
+          0
+        ),
       hasMarketingBoost: pointIsoDays.some(isoDay =>
         isIsoDayInMarketingBoost(isoDay, gameFeaturings || [])
       ),
@@ -423,7 +650,11 @@ export const getGameAnalytics = (
   }
 
   const summary = getSummary(daysMetrics, minPlayersCountForRates);
-  const retentionDays = getRetentionDays(gameMetricsByIsoDay, isoDays);
+  // Today is not finished: its returning players would be compared to the new players of full days.
+  const retentionDays = getRetentionDays(
+    gameMetricsByIsoDay,
+    isoDays.slice(0, -1)
+  );
 
   return {
     summary,
@@ -435,6 +666,10 @@ export const getGameAnalytics = (
     playedDurationSteps: getPlayedDurationSteps(daysMetrics),
     retentionDays,
     playerPlatforms: getPlayerPlatforms(daysMetrics),
-    insight: getInsight(summary, retentionDays),
+    insight: getInsight(
+      summary,
+      retentionDays,
+      (gameMetricsBenchmarks || defaultGameMetricsBenchmarks).adviceThresholds
+    ),
   };
 };

@@ -39,7 +39,9 @@ const AnalyticsWidget = ({
   gameMetrics,
   gameUrl,
 }: Props): React.Node => {
-  const hasNoSession = gameMetrics && gameMetrics.length === 0;
+  // A game played before, but not in the last days, shows a flat chart.
+  const hasNoSession =
+    gameMetrics && gameMetrics.length === 0 && !game.cachedTotalSessionsCount;
   const { isMobile } = useResponsiveWindowSize();
   const [
     marketingPlansDialogOpen,
@@ -129,6 +131,7 @@ const AnalyticsWidget = ({
                     i18n={i18n}
                     height={200}
                     overTime={gameAnalytics.overTime}
+                    showAds={false}
                   />
                 </Column>
               )}

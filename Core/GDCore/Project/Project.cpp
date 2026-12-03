@@ -690,7 +690,7 @@ void Project::ClearEventsFunctionsExtensions() {
 }
 
 namespace {
-const gd::String officialExtensionsFolderName = "Official";
+const gd::String storeExtensionsFolderName = "GDevelop Store";
 const gd::String customExtensionsFolderName = "Custom";
 
 gd::ExtensionFolderOrExtension* GetRootChildFolderNamed(
@@ -705,9 +705,9 @@ gd::ExtensionFolderOrExtension* GetRootChildFolderNamed(
 
 void Project::AddDefaultEventsFunctionsExtensionsFolders() {
   if (!GetRootChildFolderNamed(*eventsFunctionsExtensionsRootFolder,
-                               officialExtensionsFolderName)) {
+                               storeExtensionsFolderName)) {
     eventsFunctionsExtensionsRootFolder->InsertNewFolder(
-        officialExtensionsFolderName,
+        storeExtensionsFolderName,
         eventsFunctionsExtensionsRootFolder->GetChildrenCount());
   }
   if (!GetRootChildFolderNamed(*eventsFunctionsExtensionsRootFolder,
@@ -746,7 +746,7 @@ void Project::MoveEventsFunctionsExtensionToDefaultFolder(
 
   gd::ExtensionFolderOrExtension* defaultFolder = GetRootChildFolderNamed(
       rootFolder,
-      isFromExtensionStore ? officialExtensionsFolderName
+      isFromExtensionStore ? storeExtensionsFolderName
                            : customExtensionsFolderName);
   if (!defaultFolder) return;
 

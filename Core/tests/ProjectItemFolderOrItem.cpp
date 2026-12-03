@@ -304,7 +304,7 @@ TEST_CASE("ProjectItemFolderOrItem", "[common]") {
     REQUIRE(rootFolder.GetChildrenCount() == 2);
     auto& officialFolder = rootFolder.GetChildAt(0);
     auto& customFolder = rootFolder.GetChildAt(1);
-    REQUIRE(officialFolder.GetFolderName() == "Official");
+    REQUIRE(officialFolder.GetFolderName() == "GDevelop Store");
     REQUIRE(customFolder.GetFolderName() == "Custom");
     REQUIRE(officialFolder.GetChildrenCount() == 1);
     REQUIRE(officialFolder.GetChildAt(0).GetItem().GetName() ==

@@ -1061,7 +1061,7 @@ class GD_CORE_API Project {
 
   /**
    * \brief Add, at the root of the extensions folder structure, the default
-   * folders ("Official" for the extensions coming from the extension store,
+   * folders ("GDevelop Store" for the extensions coming from the extension store,
    * "Custom" for the others) if they don't exist, then move into them the
    * extensions that are at the root.
    *
@@ -1073,7 +1073,7 @@ class GD_CORE_API Project {
 
   /**
    * \brief Move the extension with the given name into its default folder
-   * ("Official" or "Custom", according to its origin), only if it's at the
+   * ("GDevelop Store" or "Custom", according to its origin), only if it's at the
    * root of the extensions folder structure and if this default folder still
    * exists at the root.
    */

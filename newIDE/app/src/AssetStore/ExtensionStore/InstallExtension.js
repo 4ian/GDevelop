@@ -601,7 +601,7 @@ export const addSerializedExtensionsToProject = async (
       .setOrigin(IMPORTED_FILE_ORIGIN_NAME, extensionName);
   });
 
-  // Sort the new extensions in the default folders ("Official" or "Custom",
+  // Sort the new extensions in the default folders ("GDevelop Store" or "Custom",
   // according to their origin) if the user kept them. Updated extensions stay
   // where they are.
   newExtensionNames.forEach(extensionName => {

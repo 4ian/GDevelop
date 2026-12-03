@@ -98,7 +98,7 @@ describe('libGD.js', function () {
       expect(rootFolder.getChildrenCount()).toBe(2);
       const officialFolder = rootFolder.getChildAt(0);
       const customFolder = rootFolder.getChildAt(1);
-      expect(officialFolder.getFolderName()).toBe('Official');
+      expect(officialFolder.getFolderName()).toBe('GDevelop Store');
       expect(officialFolder.getChildAt(0).getItem().getName()).toBe(
         'StoreExtension'
       );

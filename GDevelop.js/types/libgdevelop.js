@@ -99,6 +99,7 @@ declare class libGDevelop {
   ExternalLayoutFolderOrExternalLayout: Class<gdExternalLayoutFolderOrExternalLayout>;
   ExternalEventsFolderOrExternalEvents: Class<gdExternalEventsFolderOrExternalEvents>;
   TestFolderOrTest: Class<gdTestFolderOrTest>;
+  ExtensionFolderOrExtension: Class<gdExtensionFolderOrExtension>;
   ObjectsContainersList_VariableExistence: Class<ObjectsContainersList_VariableExistence>;
   ObjectsContainersList: Class<gdObjectsContainersList>;
   ProjectScopedContainers: Class<gdProjectScopedContainers>;

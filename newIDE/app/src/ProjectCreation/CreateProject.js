@@ -103,6 +103,8 @@ export const createNewEmptyProject = ({
   creationSource: NewProjectCreationSource,
 |}): NewProjectSource => {
   const project: gdProject = gd.ProjectHelper.createNewGDJSProject();
+  // Projects loaded from a file get these folders when they don't have any.
+  project.addDefaultEventsFunctionsExtensionsFolders();
 
   const exampleSlug = 'empty-project';
 

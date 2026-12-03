@@ -1043,6 +1043,43 @@ class GD_CORE_API Project {
   void ClearEventsFunctionsExtensions();
 
   /**
+   * \brief Return the root folder used to organize the events functions
+   * extensions in folders.
+   */
+  gd::ExtensionFolderOrExtension& GetEventsFunctionsExtensionsRootFolder() {
+    return *eventsFunctionsExtensionsRootFolder;
+  }
+
+  /**
+   * \brief Return the root folder used to organize the events functions
+   * extensions in folders.
+   */
+  const gd::ExtensionFolderOrExtension& GetEventsFunctionsExtensionsRootFolder()
+      const {
+    return *eventsFunctionsExtensionsRootFolder;
+  }
+
+  /**
+   * \brief Add, at the root of the extensions folder structure, the default
+   * folders ("Official" for the extensions coming from the extension store,
+   * "Custom" for the others) if they don't exist, then move into them the
+   * extensions that are at the root.
+   *
+   * \note This is done when loading a project saved without extensions
+   * folders, and when creating a new project. Users are then free to rename,
+   * delete or add folders.
+   */
+  void AddDefaultEventsFunctionsExtensionsFolders();
+
+  /**
+   * \brief Move the extension with the given name into its default folder
+   * ("Official" or "Custom", according to its origin), only if it's at the
+   * root of the extensions folder structure and if this default folder still
+   * exists at the root.
+   */
+  void MoveEventsFunctionsExtensionToDefaultFolder(const gd::String& name);
+
+  /**
    * \brief  Check if events based object with a given type exists.
    */
   bool HasEventsBasedObject(const gd::String& type) const;
@@ -1248,6 +1285,9 @@ class GD_CORE_API Project {
                                   ///< external layouts.
   std::vector<std::unique_ptr<gd::EventsFunctionsExtension> >
       eventsFunctionsExtensions;
+  std::unique_ptr<gd::ExtensionFolderOrExtension>
+      eventsFunctionsExtensionsRootFolder;  ///< Folder structure used to
+                                            ///< organize the extensions.
   gd::ResourcesContainer
       resourcesContainer;  ///< Contains all resources used by the project
   std::vector<gd::Platform*>

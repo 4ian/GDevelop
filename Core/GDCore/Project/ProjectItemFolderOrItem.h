@@ -17,6 +17,7 @@ class Layout;
 class ExternalLayout;
 class ExternalEvents;
 class Test;
+class EventsFunctionsExtension;
 class SerializerElement;
 }  // namespace gd
 
@@ -24,7 +25,7 @@ namespace gd {
 
 /**
  * \brief Node of the folder structure used to organize a list of items of the
- * project (scenes, external layouts, external events or tests).
+ * project (scenes, external layouts, external events, tests or extensions).
  *
  * A node is either a folder, holding other nodes, or a reference to an item.
  * The items themselves are owned by their list in the project: the folder
@@ -179,5 +180,7 @@ using ExternalLayoutFolderOrExternalLayout =
 using ExternalEventsFolderOrExternalEvents =
     ProjectItemFolderOrItem<gd::ExternalEvents>;
 using TestFolderOrTest = ProjectItemFolderOrItem<gd::Test>;
+using ExtensionFolderOrExtension =
+    ProjectItemFolderOrItem<gd::EventsFunctionsExtension>;
 
 }  // namespace gd

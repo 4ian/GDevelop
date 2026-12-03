@@ -681,6 +681,9 @@ export class Project extends EmscriptenObject {
   getLayoutsRootFolder(): LayoutFolderOrLayout;
   getExternalLayoutsRootFolder(): ExternalLayoutFolderOrExternalLayout;
   getExternalEventsRootFolder(): ExternalEventsFolderOrExternalEvents;
+  getEventsFunctionsExtensionsRootFolder(): ExtensionFolderOrExtension;
+  addDefaultEventsFunctionsExtensionsFolders(): void;
+  moveEventsFunctionsExtensionToDefaultFolder(name: string): void;
 }
 
 export class LayoutFolderOrLayout extends EmscriptenObject {
@@ -765,6 +768,27 @@ export class TestFolderOrTest extends EmscriptenObject {
   moveChild(oldIndex: number, newIndex: number): void;
   removeFolderChild(childToRemove: TestFolderOrTest): void;
   isADescendantOf(otherFolderOrItem: TestFolderOrTest): boolean;
+}
+
+export class ExtensionFolderOrExtension extends EmscriptenObject {
+  constructor();
+  isFolder(): boolean;
+  isRootFolder(): boolean;
+  getItem(): EventsFunctionsExtension;
+  getFolderName(): string;
+  setFolderName(name: string): void;
+  hasItemNamed(name: string): boolean;
+  getItemNamed(name: string): ExtensionFolderOrExtension;
+  getChildrenCount(): number;
+  getChildAt(pos: number): ExtensionFolderOrExtension;
+  getItemChild(name: string): ExtensionFolderOrExtension;
+  getChildPosition(child: ExtensionFolderOrExtension): number;
+  getParent(): ExtensionFolderOrExtension;
+  insertNewFolder(name: string, newPosition: number): ExtensionFolderOrExtension;
+  moveFolderOrItemToAnotherFolder(folderOrItem: ExtensionFolderOrExtension, newParentFolder: ExtensionFolderOrExtension, newPosition: number): void;
+  moveChild(oldIndex: number, newIndex: number): void;
+  removeFolderChild(childToRemove: ExtensionFolderOrExtension): void;
+  isADescendantOf(otherFolderOrItem: ExtensionFolderOrExtension): boolean;
 }
 
 export class ObjectsContainersList extends EmscriptenObject {

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <memory>
 
+#include "GDCore/Project/EventsFunctionsExtension.h"
 #include "GDCore/Project/ExternalEvents.h"
 #include "GDCore/Project/ExternalLayout.h"
 #include "GDCore/Project/Layout.h"
@@ -33,6 +34,10 @@ const char* ExternalEventsFolderOrExternalEvents::GetTrackedClassName() {
 template <>
 const char* TestFolderOrTest::GetTrackedClassName() {
   return "TestFolderOrTest";
+}
+template <>
+const char* ExtensionFolderOrExtension::GetTrackedClassName() {
+  return "ExtensionFolderOrExtension";
 }
 
 template <class ItemType>
@@ -330,5 +335,6 @@ template class ProjectItemFolderOrItem<gd::Layout>;
 template class ProjectItemFolderOrItem<gd::ExternalLayout>;
 template class ProjectItemFolderOrItem<gd::ExternalEvents>;
 template class ProjectItemFolderOrItem<gd::Test>;
+template class ProjectItemFolderOrItem<gd::EventsFunctionsExtension>;
 
 }  // namespace gd

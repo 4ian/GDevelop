@@ -86,6 +86,35 @@ describe('libGD.js', function () {
       expect(project.hasLayoutNamed('Scene')).toBe(false);
     });
 
+    it('sorts the extensions in the default folders', function () {
+      const rootFolder = project.getEventsFunctionsExtensionsRootFolder();
+      project
+        .insertNewEventsFunctionsExtension('StoreExtension', 0)
+        .setOrigin('gdevelop-extension-store', 'StoreExtension');
+      project.insertNewEventsFunctionsExtension('CustomExtension', 1);
+      expect(rootFolder.getChildrenCount()).toBe(2);
+
+      project.addDefaultEventsFunctionsExtensionsFolders();
+      expect(rootFolder.getChildrenCount()).toBe(2);
+      const customFolder = rootFolder.getChildAt(0);
+      const storeFolder = rootFolder.getChildAt(1);
+      expect(storeFolder.getFolderName()).toBe('GDevelop Store');
+      expect(storeFolder.getChildAt(0).getItem().getName()).toBe(
+        'StoreExtension'
+      );
+      expect(customFolder.getFolderName()).toBe('Custom');
+      expect(customFolder.getChildAt(0).getItem().getName()).toBe(
+        'CustomExtension'
+      );
+
+      project.removeEventsFunctionsExtension('StoreExtension');
+      project.removeEventsFunctionsExtension('CustomExtension');
+      expect(storeFolder.getChildrenCount()).toBe(0);
+      expect(customFolder.getChildrenCount()).toBe(0);
+      rootFolder.removeFolderChild(storeFolder);
+      rootFolder.removeFolderChild(customFolder);
+    });
+
     it('handles the layouts folder structure', function () {
       const rootFolder = project.getLayoutsRootFolder();
       expect(rootFolder.isFolder()).toBe(true);

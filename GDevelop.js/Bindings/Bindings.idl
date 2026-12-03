@@ -713,6 +713,9 @@ interface Project {
     [Ref] LayoutFolderOrLayout GetLayoutsRootFolder();
     [Ref] ExternalLayoutFolderOrExternalLayout GetExternalLayoutsRootFolder();
     [Ref] ExternalEventsFolderOrExternalEvents GetExternalEventsRootFolder();
+    [Ref] ExtensionFolderOrExtension GetEventsFunctionsExtensionsRootFolder();
+    void AddDefaultEventsFunctionsExtensionsFolders();
+    void MoveEventsFunctionsExtensionToDefaultFolder([Const] DOMString name);
 };
 
 interface LayoutFolderOrLayout {
@@ -797,6 +800,27 @@ interface TestFolderOrTest {
     void MoveChild(unsigned long oldIndex, unsigned long newIndex);
     void RemoveFolderChild([Const, Ref] TestFolderOrTest childToRemove);
     boolean IsADescendantOf([Const, Ref] TestFolderOrTest otherFolderOrItem);
+};
+
+interface ExtensionFolderOrExtension {
+    void ExtensionFolderOrExtension();
+    boolean IsFolder();
+    boolean IsRootFolder();
+    [Ref] EventsFunctionsExtension GetItem();
+    [Const, Ref] DOMString GetFolderName();
+    void SetFolderName([Const] DOMString name);
+    boolean HasItemNamed([Const] DOMString name);
+    [Ref] ExtensionFolderOrExtension GetItemNamed([Const] DOMString name);
+    unsigned long GetChildrenCount();
+    [Ref] ExtensionFolderOrExtension GetChildAt(unsigned long pos);
+    [Ref] ExtensionFolderOrExtension GetItemChild([Const] DOMString name);
+    unsigned long GetChildPosition([Const, Ref] ExtensionFolderOrExtension child);
+    [Ref] ExtensionFolderOrExtension GetParent();
+    [Ref] ExtensionFolderOrExtension InsertNewFolder([Const] DOMString name, unsigned long newPosition);
+    void MoveFolderOrItemToAnotherFolder([Ref] ExtensionFolderOrExtension folderOrItem, [Ref] ExtensionFolderOrExtension newParentFolder, unsigned long newPosition);
+    void MoveChild(unsigned long oldIndex, unsigned long newIndex);
+    void RemoveFolderChild([Const, Ref] ExtensionFolderOrExtension childToRemove);
+    boolean IsADescendantOf([Const, Ref] ExtensionFolderOrExtension otherFolderOrItem);
 };
 
 enum ObjectsContainersList_VariableExistence {

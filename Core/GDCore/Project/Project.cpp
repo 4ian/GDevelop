@@ -704,16 +704,17 @@ gd::ExtensionFolderOrExtension* GetRootChildFolderNamed(
 }  // namespace
 
 void Project::AddDefaultEventsFunctionsExtensionsFolders() {
-  if (!GetRootChildFolderNamed(*eventsFunctionsExtensionsRootFolder,
-                               storeExtensionsFolderName)) {
-    eventsFunctionsExtensionsRootFolder->InsertNewFolder(
-        storeExtensionsFolderName,
-        eventsFunctionsExtensionsRootFolder->GetChildrenCount());
-  }
+  // The custom extensions come first: they are the ones users work on.
   if (!GetRootChildFolderNamed(*eventsFunctionsExtensionsRootFolder,
                                customExtensionsFolderName)) {
     eventsFunctionsExtensionsRootFolder->InsertNewFolder(
         customExtensionsFolderName,
+        eventsFunctionsExtensionsRootFolder->GetChildrenCount());
+  }
+  if (!GetRootChildFolderNamed(*eventsFunctionsExtensionsRootFolder,
+                               storeExtensionsFolderName)) {
+    eventsFunctionsExtensionsRootFolder->InsertNewFolder(
+        storeExtensionsFolderName,
         eventsFunctionsExtensionsRootFolder->GetChildrenCount());
   }
 

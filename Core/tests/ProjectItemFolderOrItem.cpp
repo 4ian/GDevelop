@@ -302,12 +302,12 @@ TEST_CASE("ProjectItemFolderOrItem", "[common]") {
 
     auto& rootFolder = oldProject.GetEventsFunctionsExtensionsRootFolder();
     REQUIRE(rootFolder.GetChildrenCount() == 2);
-    auto& officialFolder = rootFolder.GetChildAt(0);
-    auto& customFolder = rootFolder.GetChildAt(1);
-    REQUIRE(officialFolder.GetFolderName() == "GDevelop Store");
+    auto& customFolder = rootFolder.GetChildAt(0);
+    auto& storeFolder = rootFolder.GetChildAt(1);
+    REQUIRE(storeFolder.GetFolderName() == "GDevelop Store");
     REQUIRE(customFolder.GetFolderName() == "Custom");
-    REQUIRE(officialFolder.GetChildrenCount() == 1);
-    REQUIRE(officialFolder.GetChildAt(0).GetItem().GetName() ==
+    REQUIRE(storeFolder.GetChildrenCount() == 1);
+    REQUIRE(storeFolder.GetChildAt(0).GetItem().GetName() ==
             "StoreExtension");
     REQUIRE(customFolder.GetChildrenCount() == 1);
     REQUIRE(customFolder.GetChildAt(0).GetItem().GetName() ==

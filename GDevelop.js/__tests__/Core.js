@@ -96,10 +96,10 @@ describe('libGD.js', function () {
 
       project.addDefaultEventsFunctionsExtensionsFolders();
       expect(rootFolder.getChildrenCount()).toBe(2);
-      const officialFolder = rootFolder.getChildAt(0);
-      const customFolder = rootFolder.getChildAt(1);
-      expect(officialFolder.getFolderName()).toBe('GDevelop Store');
-      expect(officialFolder.getChildAt(0).getItem().getName()).toBe(
+      const customFolder = rootFolder.getChildAt(0);
+      const storeFolder = rootFolder.getChildAt(1);
+      expect(storeFolder.getFolderName()).toBe('GDevelop Store');
+      expect(storeFolder.getChildAt(0).getItem().getName()).toBe(
         'StoreExtension'
       );
       expect(customFolder.getFolderName()).toBe('Custom');
@@ -109,9 +109,9 @@ describe('libGD.js', function () {
 
       project.removeEventsFunctionsExtension('StoreExtension');
       project.removeEventsFunctionsExtension('CustomExtension');
-      expect(officialFolder.getChildrenCount()).toBe(0);
+      expect(storeFolder.getChildrenCount()).toBe(0);
       expect(customFolder.getChildrenCount()).toBe(0);
-      rootFolder.removeFolderChild(officialFolder);
+      rootFolder.removeFolderChild(storeFolder);
       rootFolder.removeFolderChild(customFolder);
     });
 

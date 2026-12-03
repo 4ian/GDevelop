@@ -281,6 +281,24 @@ const buildFoldersSectionChildren = (
   );
 };
 
+// The default folder of the extensions made for the project (see
+// `Project::AddDefaultEventsFunctionsExtensionsFolders`), opened by default
+// unlike the one of the extensions from the store.
+const customExtensionsFolderName = 'Custom';
+
+const getCustomExtensionsFolderIds = (project: gdProject): Array<string> => {
+  const rootFolder = project.getEventsFunctionsExtensionsRootFolder();
+  return mapFor(0, rootFolder.getChildrenCount(), index =>
+    rootFolder.getChildAt(index)
+  )
+    .filter(
+      folderOrItem =>
+        folderOrItem.isFolder() &&
+        folderOrItem.getFolderName() === customExtensionsFolderName
+    )
+    .map(folder => getFolderTreeViewItemId(extensionFoldersKind, folder));
+};
+
 /** The menu of the root of a section organized in folders. */
 const buildAddItemOrFolderMenuTemplate = (
   kind: ProjectItemFoldersKind,
@@ -2061,6 +2079,7 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
       gameSettingsRootFolderId,
       scenesRootFolderId,
       extensionsRootFolderId,
+      ...(project ? getCustomExtensionsFolderIds(project) : []),
       externalEventsRootFolderId,
       externalLayoutsRootFolderId,
       gameplayTestsRootFolderId,

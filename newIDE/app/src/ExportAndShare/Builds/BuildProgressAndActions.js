@@ -25,7 +25,7 @@ import Copy from '../../UI/CustomSvgIcons/Copy';
 import { shortenUuidForDisplay } from '../../Utils/GDevelopServices/Play';
 import LinearProgress from '../../UI/LinearProgress';
 import FlatButton from '../../UI/FlatButton';
-import IconButton from '../../UI/IconButton';
+import RaisedButtonWithSplitMenu from '../../UI/RaisedButtonWithSplitMenu';
 import ShareExternal from '../../UI/CustomSvgIcons/ShareExternal';
 import { Accordion, AccordionHeader, AccordionBody } from '../../UI/Accordion';
 import { buildDetectedErrorsConfig } from './BuildDetectedErrors';
@@ -147,6 +147,11 @@ const BuildProgressAndActions = ({
   };
 
   const onCopyBuildLink = () => onCopyArtifactLink('s3Key');
+
+  const availableDownloadButtons = downloadButtons.filter(
+    // $FlowFixMe[invalid-computed-prop]
+    button => !!build[button.key]
+  );
 
   // Errors detected by analyzing the build log. Codes without a known
   // user-facing message (e.g. reported by a newer backend) are still shown,
@@ -357,11 +362,9 @@ const BuildProgressAndActions = ({
                     />
                   </>
                 )}
-                {downloadButtons
-                  // $FlowFixMe[invalid-computed-prop]
-                  .filter(button => !!build[button.key])
-                  .map(button => (
-                    <React.Fragment key={button.key}>
+                {availableDownloadButtons.map(button => (
+                  <React.Fragment key={button.key}>
+                    {button.key === 's3Key' ? (
                       <RaisedButton
                         primary
                         label={i18n._(button.displayName)}
@@ -369,22 +372,29 @@ const BuildProgressAndActions = ({
                         onClick={() => onDownload(button.key)}
                         icon={button.icon}
                       />
-                      {button.key !== 's3Key' && (
-                        // Allow copying the download link, so that it can be pasted
-                        // in a browser if opening it automatically does not start
-                        // the download (which can happen with some browsers).
-                        <IconButton
-                          size="small"
-                          tooltip={t`Copy download link`}
-                          // $FlowFixMe[incompatible-type]
-                          onClick={() => onCopyArtifactLink(button.key)}
-                        >
-                          <Copy />
-                        </IconButton>
-                      )}
-                      <Spacer />
-                    </React.Fragment>
-                  ))}
+                    ) : (
+                      // The download link can be copied, so that it can be pasted in a
+                      // browser if opening it automatically does not start the download
+                      // (which can happen with some browsers).
+                      <RaisedButtonWithSplitMenu
+                        primary
+                        label={i18n._(button.displayName)}
+                        // $FlowFixMe[incompatible-type]
+                        onClick={() => onDownload(button.key)}
+                        icon={button.icon}
+                        buildMenuTemplate={(i18n: I18nType) => [
+                          {
+                            label: i18n._(t`Copy download link`),
+                            click: () =>
+                              // $FlowFixMe[incompatible-type]
+                              onCopyArtifactLink(button.key),
+                          },
+                        ]}
+                      />
+                    )}
+                    <Spacer />
+                  </React.Fragment>
+                ))}
               </ResponsiveLineStackLayout>
               <FlatButton
                 label={<Trans>Download log files</Trans>}

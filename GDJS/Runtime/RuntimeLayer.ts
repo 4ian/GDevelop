@@ -84,6 +84,8 @@ namespace gdjs {
 
     _rendererEffects: Record<string, gdjs.PixiFiltersTools.Filter> = {};
     _renderer: gdjs.LayerRenderer;
+    _frameElapsedTime: float = 0;
+    _frameElapsedTimeStamp: integer = 0;
 
     /**
      * @param layerData The data used to initialize the layer
@@ -847,6 +849,23 @@ namespace gdjs {
     setTimeScale(timeScale: float): void {
       if (timeScale >= 0) {
         this._timeScale = timeScale;
+        const container = this._runtimeScene;
+        if (!container) {
+          return;
+        }
+        const rootScene = container.getScene();
+        rootScene._timeScaleVersion++;
+        if (container === rootScene) {
+          const stamp = container._frameStamp;
+          if (stamp > 0) {
+            this._frameElapsedTime = container.getElapsedTime() * timeScale;
+            this._frameElapsedTimeStamp = stamp;
+          } else {
+            this._frameElapsedTimeStamp = 0;
+          }
+        } else {
+          this._frameElapsedTimeStamp = 0;
+        }
       }
     }
 
@@ -864,7 +883,28 @@ namespace gdjs {
      * @param instanceContainer The instance container the layer belongs to (deprecated - can be omitted).
      */
     getElapsedTime(instanceContainer?: gdjs.RuntimeInstanceContainer): float {
-      const container = instanceContainer || this._runtimeScene;
+      const container = this._runtimeScene;
+      if (instanceContainer && instanceContainer !== container) {
+        return instanceContainer.getElapsedTime() * this._timeScale;
+      }
+      if (container._frameStamp > 0) {
+        const rootScene = container.getScene();
+        if (container === rootScene) {
+          if (this._frameElapsedTimeStamp === container._frameStamp) {
+            return this._frameElapsedTime;
+          }
+          const dt = container._frameElapsedTime * this._timeScale;
+          this._frameElapsedTime = dt;
+          this._frameElapsedTimeStamp = container._frameStamp;
+          return dt;
+        }
+        const cachedContainerDt = container._getCachedFrameElapsedTime();
+        if (cachedContainerDt !== null) {
+          return this._timeScale === 1
+            ? cachedContainerDt
+            : cachedContainerDt * this._timeScale;
+        }
+      }
       return container.getElapsedTime() * this._timeScale;
     }
 

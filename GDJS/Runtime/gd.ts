@@ -686,11 +686,26 @@ namespace gdjs {
    * @category Utils > JavaScript
    */
   export const copyArray = function <T>(src: Array<T>, dst: Array<T>): void {
-    var len = src.length;
-    for (var i = 0; i < len; ++i) {
+    const len = src.length;
+    if (len === 0) {
+      if (dst.length !== 0) {
+        dst.length = 0;
+      }
+      return;
+    }
+    if (len === 1) {
+      dst[0] = src[0];
+      if (dst.length !== 1) {
+        dst.length = 1;
+      }
+      return;
+    }
+    for (let i = 0; i < len; ++i) {
       dst[i] = src[i];
     }
-    dst.length = len;
+    if (dst.length !== len) {
+      dst.length = len;
+    }
   };
 
   interface MakeUUID {

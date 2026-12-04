@@ -5,6 +5,8 @@
  * GDevelop generated events.
  */
 class Hashtable<T> {
+  private static readonly _hasOwn = Object.prototype.hasOwnProperty;
+
   /**
    * The content of the Hashtable. Prefer using methods rather
    * than accessing this internal object, unless you need to iterate
@@ -52,7 +54,7 @@ class Hashtable<T> {
    * @returns true if the key exists.
    */
   containsKey(key: string | number): boolean {
-    return this.items.hasOwnProperty(key);
+    return Hashtable._hasOwn.call(this.items, key);
   }
 
   /**
@@ -70,8 +72,9 @@ class Hashtable<T> {
    * @returns The first key of the Hashtable, or undefined if empty.
    */
   firstKey(): string | number | null {
-    for (const k in this.items) {
-      if (this.items.hasOwnProperty(k)) {
+    const items = this.items;
+    for (const k in items) {
+      if (Hashtable._hasOwn.call(items, k)) {
         return k;
       }
     }
@@ -85,8 +88,9 @@ class Hashtable<T> {
    */
   keys(result: string[]) {
     result.length = 0;
-    for (const k in this.items) {
-      if (this.items.hasOwnProperty(k)) {
+    const items = this.items;
+    for (const k in items) {
+      if (Hashtable._hasOwn.call(items, k)) {
         result.push(k);
       }
     }
@@ -99,9 +103,10 @@ class Hashtable<T> {
    */
   values(result: Array<T>) {
     result.length = 0;
-    for (const k in this.items) {
-      if (this.items.hasOwnProperty(k)) {
-        result.push(this.items[k]);
+    const items = this.items;
+    for (const k in items) {
+      if (Hashtable._hasOwn.call(items, k)) {
+        result.push(items[k]);
       }
     }
   }
@@ -110,10 +115,17 @@ class Hashtable<T> {
    * Clear the Hashtable.
    */
   clear() {
-    for (const k in this.items) {
-      if (this.items.hasOwnProperty(k)) {
-        delete this.items[k];
+    // Reallocate instead of `delete` to avoid degrading `items` to V8 dictionary mode.
+    const items = this.items;
+    if (items) {
+      for (const k in items) {
+        if (Hashtable._hasOwn.call(items, k)) {
+          this.items = {};
+          return;
+        }
       }
+      return;
     }
+    this.items = {};
   }
 }

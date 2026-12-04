@@ -456,53 +456,11 @@ class GD_CORE_API ExpressionCompletionFinder
       if (parameterIndex < 0) {
         return;
       }
-      // Search the parameter metadata index skipping invisible ones.
-      size_t visibleParameterIndex = 0;
-      size_t metadataParameterIndex =
-          ExpressionParser2::WrittenParametersFirstIndex(
-              functionCall->objectName, functionCall->behaviorName);
-      const auto& objectsContainersList =
-          projectScopedContainers.GetObjectsContainersList();
-      const gd::ExpressionMetadata& metadata =
-          MetadataProvider::GetFunctionCallMetadata(
-              platform, objectsContainersList, *functionCall);
-
-      const gd::ParameterMetadata *parameterMetadata = nullptr;
-      while (metadataParameterIndex <
-             metadata.GetParameters().GetParametersCount()) {
-        if (!metadata.GetParameters()
-                 .GetParameter(metadataParameterIndex)
-                 .IsCodeOnly()) {
-          if (visibleParameterIndex == parameterIndex) {
-            parameterMetadata =
-                &metadata.GetParameters().GetParameter(metadataParameterIndex);
-          }
-          visibleParameterIndex++;
-        }
-        metadataParameterIndex++;
-      }
-      const int visibleParameterCount = visibleParameterIndex;
-      if (parameterMetadata == nullptr) {
-        // There are too many parameters in the expression, this text node is
-        // not actually linked to a parameter expected by the function call.
-        return;
-      }
-
-      const gd::String& type = parameterMetadata->GetType();
-      if (type == "string") {
-        // No completions for an arbitrary string.
-        return;
-      }
-
-      bool isLastParameter = parameterIndex == visibleParameterCount - 1;
-      completions.push_back(ExpressionCompletionDescription::ForTextWithPrefix(
-          type,
-          *parameterMetadata,
-          node.text,
-          node.location.GetStartPosition(),
-          node.location.GetEndPosition(),
-          isLastParameter,
-          functionCall->objectName));
+      AddCompletionsForTextParameter(*functionCall,
+                                     parameterIndex,
+                                     node.text,
+                                     node.location.GetStartPosition(),
+                                     node.location.GetEndPosition());
     }
   }
   void OnVisitVariableNode(VariableNode& node) override {
@@ -629,6 +587,19 @@ class GD_CORE_API ExpressionCompletionFinder
     bool isCaretOnParenthesis = IsCaretOn(node.openingParenthesisLocation) ||
                                 IsCaretOn(node.closingParenthesisLocation);
 
+    // Complete an empty parameter written just before the closing parenthesis
+    // with the texts it accepts (they are inserted with their quotes).
+    if (IsCaretOn(node.closingParenthesisLocation) &&
+        (node.parameters.empty() ||
+         dynamic_cast<EmptyNode*>(node.parameters.back().get()) != nullptr)) {
+      AddCompletionsForTextParameter(
+          node,
+          node.parameters.empty() ? 0 : node.parameters.size() - 1,
+          "",
+          searchedPosition,
+          searchedPosition);
+    }
+
     if (!node.behaviorName.empty()) {
       // Behavior function
       if (IsCaretOn(node.objectNameLocation)) {
@@ -700,6 +671,60 @@ class GD_CORE_API ExpressionCompletionFinder
   }
 
  private:
+  void AddCompletionsForTextParameter(FunctionCallNode& functionCall,
+                                      int parameterIndex,
+                                      const gd::String& prefix,
+                                      size_t replacementStartPosition,
+                                      size_t replacementEndPosition) {
+    // Search the parameter metadata index skipping invisible ones.
+    size_t visibleParameterIndex = 0;
+    size_t metadataParameterIndex =
+        ExpressionParser2::WrittenParametersFirstIndex(
+            functionCall.objectName, functionCall.behaviorName);
+    const auto& objectsContainersList =
+        projectScopedContainers.GetObjectsContainersList();
+    const gd::ExpressionMetadata& metadata =
+        MetadataProvider::GetFunctionCallMetadata(
+            platform, objectsContainersList, functionCall);
+
+    const gd::ParameterMetadata* parameterMetadata = nullptr;
+    while (metadataParameterIndex <
+           metadata.GetParameters().GetParametersCount()) {
+      if (!metadata.GetParameters()
+               .GetParameter(metadataParameterIndex)
+               .IsCodeOnly()) {
+        if (visibleParameterIndex == parameterIndex) {
+          parameterMetadata =
+              &metadata.GetParameters().GetParameter(metadataParameterIndex);
+        }
+        visibleParameterIndex++;
+      }
+      metadataParameterIndex++;
+    }
+    const int visibleParameterCount = visibleParameterIndex;
+    if (parameterMetadata == nullptr) {
+      // There are too many parameters in the expression, this is not
+      // actually linked to a parameter expected by the function call.
+      return;
+    }
+
+    const gd::String& type = parameterMetadata->GetType();
+    if (type == "string") {
+      // No completions for an arbitrary string.
+      return;
+    }
+
+    bool isLastParameter = parameterIndex == visibleParameterCount - 1;
+    completions.push_back(ExpressionCompletionDescription::ForTextWithPrefix(
+        type,
+        *parameterMetadata,
+        prefix,
+        replacementStartPosition,
+        replacementEndPosition,
+        isLastParameter,
+        functionCall.objectName));
+  }
+
   bool IsCaretOn(const ExpressionParserLocation& location,
                  bool inclusive = false) {
     if (!location.IsValid()) return false;

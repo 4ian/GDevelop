@@ -8,8 +8,13 @@ import {
 
 const makeExample = (
   slug: string,
-  { tags, noThumbnail }: {| tags?: Array<string>, noThumbnail?: boolean |} = {}
+  {
+    tags,
+    complexity,
+    noThumbnail,
+  }: {| tags?: Array<string>, complexity?: string, noThumbnail?: boolean |} = {}
 ): any => ({
+  complexity,
   id: slug,
   slug,
   name: slug,
@@ -76,13 +81,14 @@ describe('ProjectTemplatesOrdering', () => {
 
   it('filters by template type, complexity and dimension', () => {
     const examples = [
+      withScore(makeExample('starting-platformer', { complexity: 'starter' })),
       withScore(
-        makeExample('starting-platformer', {
-          tags: ['Starting point', 'Basic controls'],
+        makeExample('starting-expanded-fps', {
+          tags: ['3D'],
+          complexity: 'expanded-starter',
         })
       ),
-      withScore(makeExample('starting-fps', { tags: ['3D'] })),
-      withScore(makeExample('game', { tags: ['game'] })),
+      withScore(makeExample('game', { complexity: 'full-game' })),
       withScore(makeExample('feature')),
     ];
     const gameTemplates = [
@@ -114,10 +120,10 @@ describe('ProjectTemplatesOrdering', () => {
       'premium-3d',
     ]);
     expect(getFilteredIds(['free'], [])).toHaveLength(4);
-    expect(getFilteredIds([], ['basic-controls'])).toEqual([
-      'starting-platformer',
+    expect(getFilteredIds([], ['starter'])).toEqual(['starting-platformer']);
+    expect(getFilteredIds([], ['expanded-starter'])).toEqual([
+      'starting-expanded-fps',
     ]);
-    expect(getFilteredIds([], ['starter-template'])).toEqual(['starting-fps']);
     expect(getFilteredIds([], ['full-game'])).toEqual([
       'game',
       'premium-1',
@@ -125,7 +131,7 @@ describe('ProjectTemplatesOrdering', () => {
     ]);
     expect(getFilteredIds(['free'], ['full-game'])).toEqual(['game']);
     expect(getFilteredIds([], [], ['3d'])).toEqual([
-      'starting-fps',
+      'starting-expanded-fps',
       'premium-3d',
     ]);
     expect(getFilteredIds(['premium'], [], ['2d'])).toEqual(['premium-1']);

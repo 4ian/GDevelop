@@ -11,8 +11,14 @@ export type TagsTreeNode = {|
   isTagContainerOnly?: boolean,
 |};
 
+export type FilterComplexity = {|
+  id: string,
+  label: string,
+|};
+
 export type Filters = {|
   allTags: Array<string>,
   defaultTags: Array<string>,
   tagsTree: Array<TagsTreeNode>,
+  complexities?: Array<FilterComplexity>,
 |};

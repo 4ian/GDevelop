@@ -20,6 +20,7 @@ export type ExampleShortHeader = {|
   gdevelopVersion: string,
   codeSizeLevel: string,
   difficultyLevel?: string,
+  complexity?: string,
   linkedExampleShortHeaders?: Array<{ slug: string, relation: string }>,
 |};
 

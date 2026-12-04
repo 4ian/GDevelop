@@ -4,10 +4,8 @@ import { type PrivateGameTemplateListingData } from '../Utils/GDevelopServices/S
 import { type SearchResult } from '../UI/Search/UseSearchStructuredItem';
 
 export type TemplateType = 'free' | 'premium';
-export type TemplateComplexity =
-  | 'basic-controls'
-  | 'starter-template'
-  | 'full-game';
+// The complexities are listed by the filters of the examples.
+export type TemplateComplexity = string;
 export type TemplateDimension = '2d' | '3d';
 
 export type ProjectTemplate =
@@ -54,18 +52,6 @@ const hasThumbnail = (exampleShortHeader: ExampleShortHeader): boolean =>
   !!exampleShortHeader.previewImageUrls &&
   !!exampleShortHeader.previewImageUrls[0];
 
-// Examples that are neither a starter nor a game have no complexity.
-export const getExampleComplexity = (
-  exampleShortHeader: ExampleShortHeader
-): ?TemplateComplexity => {
-  if (exampleShortHeader.tags.includes('Basic controls'))
-    return 'basic-controls';
-  if (isStartingPointExampleShortHeader(exampleShortHeader))
-    return 'starter-template';
-  if (exampleShortHeader.tags.includes('game')) return 'full-game';
-  return null;
-};
-
 // Templates not tagged as 3D are considered as 2D.
 const getDimension = (tagsOrCategories: Array<string>): TemplateDimension =>
   tagsOrCategories.some(tag => tag.toLowerCase() === '3d') ? '3d' : '2d';
@@ -81,8 +67,7 @@ export const filterExamples = (
     if (dimensions.size > 0 && !dimensions.has(getDimension(item.tags)))
       return false;
     if (complexities.size === 0) return true;
-    const complexity = getExampleComplexity(item);
-    return !!complexity && complexities.has(complexity);
+    return !!item.complexity && complexities.has(item.complexity);
   });
 };
 

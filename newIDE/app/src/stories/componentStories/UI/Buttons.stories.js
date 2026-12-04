@@ -364,6 +364,14 @@ export const Default = (): React.Node => (
         // $FlowFixMe[incompatible-type]
         buildMenuTemplate={buildFakeMenuTemplate}
       />
+      <RaisedButtonWithSplitMenu
+        label="... and with icon"
+        icon={<Download />}
+        primary
+        onClick={action('onClick')()}
+        // $FlowFixMe[incompatible-type]
+        buildMenuTemplate={buildFakeMenuTemplate}
+      />
       <FlatButtonWithSplitMenu
         label="Flat primary button"
         primary

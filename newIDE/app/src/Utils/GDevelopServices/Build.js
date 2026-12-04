@@ -168,7 +168,9 @@ export const getBuildArtifactUrl = (
     return GDevelopGamesPlatform.getInstantBuildUrl(build.id);
   }
 
-  return `https://builds.gdevelop-app.com/${build[keyName]}`;
+  // Keys can contain spaces or non-ASCII characters (coming from the game name),
+  // so encode them to always have a valid URL.
+  return `https://builds.gdevelop-app.com/${encodeURI(build[keyName])}`;
 };
 
 type UploadOptions = {|

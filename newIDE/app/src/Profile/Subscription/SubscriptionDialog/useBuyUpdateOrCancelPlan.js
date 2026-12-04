@@ -199,7 +199,14 @@ export const useBuyUpdateOrCancelPlan = ({
     });
 
     // Redirect as if a new subscription is being chosen.
-    startCheckout({ pricingSystemId: subscriptionPlanPricingSystem.id });
+    startCheckout({
+      pricingSystemId: subscriptionPlanPricingSystem.id,
+      quantity:
+        subscriptionPlanPricingSystem.planId === 'gdevelop_education' &&
+        getEducationPlanSeatsCount
+          ? getEducationPlanSeatsCount()
+          : undefined,
+    });
   };
 
   return {

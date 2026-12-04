@@ -340,7 +340,9 @@ export const AssetsHome: React.ComponentType<{
       onShowMore: onShowMoreStandAloneTiles,
     } = useProgressiveReveal({
       list: allAssetPackStandAloneTiles,
-      numberPerPage: 25,
+      // A category is small enough to be fully displayed, and in-app tutorials
+      // highlight packs that can be anywhere in it.
+      numberPerPage: openedShopCategory ? Infinity : 25,
     });
 
     return (

@@ -294,8 +294,8 @@ export const PlayersChart = ({
         </Bar>
         {showAds && (
           <RechartsLine
-            name={i18n._(t`Sessions with ads`)}
-            dataKey="sessionsWithAdsCount"
+            name={i18n._(t`Players who saw ads`)}
+            dataKey="playersWithAdsCount"
             stroke={gdevelopTheme.statusIndicator.warning}
             strokeWidth={2}
             dot={false}
@@ -377,7 +377,7 @@ export const PlayersChartLegend = ({
               borderTop: `2px solid ${gdevelopTheme.statusIndicator.warning}`,
             }}
           />
-          {i18n._(t`Sessions with ads`)}
+          {i18n._(t`Players who saw ads`)}
         </span>
       )}
     </Text>

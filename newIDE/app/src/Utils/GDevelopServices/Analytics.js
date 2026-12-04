@@ -50,6 +50,8 @@ export type GameMetrics = {
     d0NewPlayers: number,
     /** Number of players whose played duration is known for this day. Not set before it was counted. */
     d0PlayersWithDuration?: ?number,
+    /** Number of players for this day who played on gd.games with ads shown. */
+    d0GDAdsPlayers?: number,
     /** Number of players who played the game less than 1 minute for this day. */
     d0PlayersBelow60s: ?number,
     /** Number of players who played the game less than 3 minutes for this day. */

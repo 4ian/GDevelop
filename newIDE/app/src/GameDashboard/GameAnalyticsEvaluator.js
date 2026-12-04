@@ -37,8 +37,7 @@ export type GameAnalyticsOverTimePoint = {|
   returningPlayersCount: number,
   bounceRatePercent: number | null,
   playedDurationPerPlayerInMinutes: number | null,
-  sessionsWithAdsCount: number,
-  sessionsWithoutAdsCount: number,
+  playersWithAdsCount: number,
   adEarningsInMilliUSDs: number,
   hasMarketingBoost: boolean,
   buildsCount: number,
@@ -175,6 +174,7 @@ type DaysMetrics = {|
   newPlayersCount: number,
   sessionsCount: number,
   sessionsWithAdsCount: number,
+  playersWithAdsCount: number,
   /** Players of the days having played durations (they are missing before 2022-06-15). */
   playersWithDurationCount: number,
   playedDurationInSeconds: number,
@@ -196,6 +196,7 @@ const sumDaysMetrics = (
     newPlayersCount: 0,
     sessionsCount: 0,
     sessionsWithAdsCount: 0,
+    playersWithAdsCount: 0,
     playersWithDurationCount: 0,
     playedDurationInSeconds: 0,
     playersBelowDurationCounts: playedDurationsInMinutes.map(() => 0),
@@ -223,6 +224,7 @@ const sumDaysMetrics = (
 
     daysMetrics.playersCount += players.d0Players;
     daysMetrics.newPlayersCount += players.d0NewPlayers;
+    daysMetrics.playersWithAdsCount += players.d0GDAdsPlayers || 0;
 
     const { platforms } = gameMetrics;
     if (platforms && platforms.d0TouchPlayers != null) {
@@ -525,6 +527,12 @@ export const getGameVersionAnalytics = (
     )
     .map(({ firstIsoDay, ...gameVersionAnalytics }) => gameVersionAnalytics);
 
+/** Keeps the order, but with the values counted together as "other" after the named ones. */
+const compareOtherLast = (
+  breakdown1: { +name: string, ... },
+  breakdown2: { +name: string, ... }
+) => Number(breakdown1.name === 'other') - Number(breakdown2.name === 'other');
+
 const maxGameSourcesCount = 10;
 
 /**
@@ -543,6 +551,7 @@ export const getGameSourceAnalytics = (
   )
     .sort((source1, source2) => source2.playersCount - source1.playersCount)
     .slice(0, maxGameSourcesCount)
+    .sort(compareOtherLast)
     .map(({ firstIsoDay, ...gameSourceAnalytics }) => gameSourceAnalytics);
 
 const maxGameCountriesCount = 10;
@@ -563,6 +572,7 @@ export const getGameCountryAnalytics = (
   )
     .sort((country1, country2) => country2.playersCount - country1.playersCount)
     .slice(0, maxGameCountriesCount)
+    .sort(compareOtherLast)
     .map(({ firstIsoDay, ...gameCountryAnalytics }) => gameCountryAnalytics);
 
 export const getGameAnalytics = (
@@ -612,8 +622,7 @@ export const getGameAnalytics = (
       (pointIndex + 1) * daysCountPerPoint
     );
     const pointDaysMetrics = sumDaysMetrics(gameMetricsByIsoDay, pointIsoDays);
-    // Each point shows its real rate, even with a few players. Without players, it shows nothing.
-    const pointSummary = getSummary(pointDaysMetrics, 1);
+    const pointSummary = getSummary(pointDaysMetrics, minPlayersCountForRates);
     const label = formatDay(pointIsoDays[0]);
     overTime.push({
       label,
@@ -629,9 +638,7 @@ export const getGameAnalytics = (
         pointSummary.playedDurationPerPlayerInSeconds !== null
           ? pointSummary.playedDurationPerPlayerInSeconds / 60
           : null,
-      sessionsWithAdsCount: pointSummary.sessionsWithAdsCount,
-      sessionsWithoutAdsCount:
-        pointSummary.sessionsCount - pointSummary.sessionsWithAdsCount,
+      playersWithAdsCount: pointDaysMetrics.playersWithAdsCount,
       adEarningsInMilliUSDs: (gameAdEarnings || [])
         .filter(gameAdEarning =>
           pointIsoDays.includes(gameAdEarning.date.substring(0, 10))

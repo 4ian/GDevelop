@@ -465,30 +465,59 @@ namespace gdjs {
     }
 
     /**
+     * Return true if stepping the animator can advance the animation.
+     */
+    canStep(): boolean {
+      if (this._animationPaused) {
+        return false;
+      }
+      const anim = this._animations[this._currentAnimation];
+      if (!anim) {
+        return false;
+      }
+      const direction = anim.directions[this._currentDirection];
+      if (
+        !direction ||
+        !direction.timeBetweenFrames ||
+        direction.frames.length === 0
+      ) {
+        return false;
+      }
+      return (
+        direction.loop ||
+        this._animationElapsedTime !==
+          direction.frames.length * direction.timeBetweenFrames
+      );
+    }
+
+    /**
      * Update the current frame of the object according to the elapsed time on the scene.
      * @param timeDelta in seconds
      */
     step(timeDelta: float): boolean {
+      if (this._animationPaused) {
+        return false;
+      }
+      const anim = this._animations[this._currentAnimation];
+      if (!anim) {
+        return false;
+      }
+      const direction = anim.directions[this._currentDirection];
       if (
-        this._currentAnimation >= this._animations.length ||
-        this._currentDirection >=
-          this._animations[this._currentAnimation].directions.length
+        !direction ||
+        !direction.timeBetweenFrames ||
+        direction.frames.length === 0
       ) {
         return false;
       }
-      const direction =
-        this._animations[this._currentAnimation].directions[
-          this._currentDirection
-        ];
-      const animationDuration = this.getAnimationDuration();
-      if (
-        !this._animationPaused &&
-        (direction.loop || this._animationElapsedTime !== animationDuration) &&
-        direction.timeBetweenFrames
-      ) {
+      const animationDuration =
+        direction.frames.length * direction.timeBetweenFrames;
+      if (direction.loop || this._animationElapsedTime !== animationDuration) {
         const animationElapsedTime =
           this._animationElapsedTime + timeDelta * this._animationSpeedScale;
-        return this.setAnimationElapsedTime(
+        return this._setAnimationElapsedTimeForDirection(
+          direction,
+          animationDuration,
           direction.loop
             ? gdjs.evtTools.common.mod(animationElapsedTime, animationDuration)
             : gdjs.evtTools.common.clamp(
@@ -647,10 +676,22 @@ namespace gdjs {
         this._animations[this._currentAnimation].directions[
           this._currentDirection
         ];
+      return this._setAnimationElapsedTimeForDirection(
+        direction,
+        direction.frames.length * direction.timeBetweenFrames,
+        time
+      );
+    }
+
+    private _setAnimationElapsedTimeForDirection(
+      direction: SpriteAnimationDirection<T>,
+      animationDuration: float,
+      time: float
+    ): boolean {
       this._animationElapsedTime = gdjs.evtTools.common.clamp(
         time,
         0,
-        this.getAnimationDuration()
+        animationDuration
       );
 
       const oldFrame = this._currentFrameIndex;

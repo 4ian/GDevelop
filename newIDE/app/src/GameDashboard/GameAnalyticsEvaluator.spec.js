@@ -150,8 +150,8 @@ describe('GameAnalyticsEvaluator', () => {
       null
     );
     expect(gameAnalytics.overTime[5].bounceRatePercent).toBe(20);
-    // A day with a few players shows its real rate.
-    expect(gameAnalytics.overTime[6].bounceRatePercent).toBe(20);
+    // A day with too few players shows no rate.
+    expect(gameAnalytics.overTime[6].bounceRatePercent).toBe(null);
 
     expect(gameAnalytics.playedDurationSteps).toEqual([
       { durationInMinutes: 0, playersPercent: 100 },

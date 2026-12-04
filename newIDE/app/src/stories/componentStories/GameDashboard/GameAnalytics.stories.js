@@ -347,6 +347,10 @@ export const WithAllMetrics = (): React.Node => {
         versions: getDayBreakdowns(versions),
         sources: getDayBreakdowns(sources),
         countries: getDayBreakdowns(countries),
+        players: gameMetrics.players && {
+          ...gameMetrics.players,
+          d0GDAdsPlayers: Math.round(gameMetrics.players.d0Players * 0.25),
+        },
         sessions: {
           ...sessions,
           d0GDAdsSessions: getSessionsWithAdsCount(gameMetrics),

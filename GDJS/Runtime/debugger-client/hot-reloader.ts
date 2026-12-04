@@ -43,6 +43,13 @@ namespace gdjs {
     });
   };
 
+  function findByName<T>(
+    array: Array<T & { name: string }>,
+    name: string
+  ): (T & { name: string }) | undefined {
+    return array.find((element) => element.name === name);
+  }
+
   /**
    * Reload scripts/data of an exported game and applies the changes
    * to the running runtime game.
@@ -2061,6 +2068,76 @@ namespace gdjs {
         }
         somethingChanged = true;
       }
+
+      console.log(
+        'hotReloadRuntimeInstance',
+        oldInstance.behaviorOverridings,
+        newInstance.behaviorOverridings
+      );
+      // Update behavior overriding
+      if (
+        (oldInstance.behaviorOverridings &&
+          oldInstance.behaviorOverridings.length > 0) ||
+        (newInstance.behaviorOverridings &&
+          newInstance.behaviorOverridings.length > 0)
+      ) {
+        const oldBehaviorOverridings = oldInstance.behaviorOverridings || [];
+        const newBehaviorOverridings = newInstance.behaviorOverridings || [];
+
+        // Add resolved old behavior overriding
+        const oldBehaviors: Array<BehaviorData> = [];
+        for (const behaviorOverriding of oldBehaviorOverridings) {
+          const { name } = behaviorOverriding;
+          const behavior = findByName(oldObjectData.behaviors, name);
+          if (behavior) {
+            oldBehaviors.push({ ...behavior, ...behaviorOverriding });
+          }
+        }
+        // Add missing old behavior overriding
+        for (const behaviorOverriding of newBehaviorOverridings) {
+          const { name } = behaviorOverriding;
+          const existingBehavior = findByName(oldBehaviors, name);
+          if (existingBehavior) {
+            continue;
+          }
+          const behavior = findByName(oldObjectData.behaviors, name);
+          if (behavior) {
+            oldBehaviors.push(behavior);
+          }
+        }
+        // Add resolved new behavior overriding
+        const newBehaviors: Array<BehaviorData> = [];
+        for (const behaviorOverriding of newBehaviorOverridings) {
+          const { name } = behaviorOverriding;
+          const behavior = findByName(newObjectData.behaviors, name);
+          if (behavior) {
+            newBehaviors.push({ ...behavior, ...behaviorOverriding });
+          }
+        }
+        // Add missing new behavior overriding
+        for (const behaviorOverriding of oldBehaviorOverridings) {
+          const { name } = behaviorOverriding;
+          const existingBehavior = findByName(newBehaviors, name);
+          if (existingBehavior) {
+            continue;
+          }
+          const behavior = findByName(newObjectData.behaviors, name);
+          if (behavior) {
+            newBehaviors.push(behavior);
+          }
+        }
+        this._hotReloadRuntimeObjectsBehaviors(oldBehaviors, newBehaviors, [
+          runtimeObject,
+        ]);
+      }
+      this._hotReloadBehaviorOverridings(
+        oldObjectData,
+        newObjectData,
+        oldInstance,
+        newInstance,
+        runtimeObject
+      );
+
       if (somethingChanged) {
         // If we changed the runtime object position/size/angle or another property,
         // notify behaviors that the runtime object was reloaded.
@@ -2069,6 +2146,87 @@ namespace gdjs {
         // would continue using the previous position, so the object would not be moved
         // or updated according to the changes made in the project instance).
         runtimeObject.notifyBehaviorsObjectHotReloaded();
+      }
+    }
+
+    hotReloadBehaviorOverridings(
+      oldInstance: InstanceData,
+      newInstance: InstanceData,
+      runtimeObject: gdjs.RuntimeObject
+    ): void {
+      const objectData = runtimeObject
+        .getInstanceContainer()
+        ._objects.get(newInstance.name);
+      this._hotReloadBehaviorOverridings(
+        objectData,
+        objectData,
+        oldInstance,
+        newInstance,
+        runtimeObject
+      );
+    }
+
+    private _hotReloadBehaviorOverridings(
+      oldObjectData: ObjectData,
+      newObjectData: ObjectData,
+      oldInstance: InstanceData,
+      newInstance: InstanceData,
+      runtimeObject: gdjs.RuntimeObject
+    ): void {
+      if (
+        (oldInstance.behaviorOverridings &&
+          oldInstance.behaviorOverridings.length > 0) ||
+        (newInstance.behaviorOverridings &&
+          newInstance.behaviorOverridings.length > 0)
+      ) {
+        const oldBehaviorOverridings = oldInstance.behaviorOverridings || [];
+        const newBehaviorOverridings = newInstance.behaviorOverridings || [];
+
+        // Add resolved old behavior overriding
+        const oldBehaviors: Array<BehaviorData> = [];
+        for (const behaviorOverriding of oldBehaviorOverridings) {
+          const { name } = behaviorOverriding;
+          const behavior = findByName(oldObjectData.behaviors, name);
+          if (behavior) {
+            oldBehaviors.push({ ...behavior, ...behaviorOverriding });
+          }
+        }
+        // Add missing old behavior overriding
+        for (const behaviorOverriding of newBehaviorOverridings) {
+          const { name } = behaviorOverriding;
+          const existingBehavior = findByName(oldBehaviors, name);
+          if (existingBehavior) {
+            continue;
+          }
+          const behavior = findByName(oldObjectData.behaviors, name);
+          if (behavior) {
+            oldBehaviors.push(behavior);
+          }
+        }
+        // Add resolved new behavior overriding
+        const newBehaviors: Array<BehaviorData> = [];
+        for (const behaviorOverriding of newBehaviorOverridings) {
+          const { name } = behaviorOverriding;
+          const behavior = findByName(newObjectData.behaviors, name);
+          if (behavior) {
+            newBehaviors.push({ ...behavior, ...behaviorOverriding });
+          }
+        }
+        // Add missing new behavior overriding
+        for (const behaviorOverriding of oldBehaviorOverridings) {
+          const { name } = behaviorOverriding;
+          const existingBehavior = findByName(newBehaviors, name);
+          if (existingBehavior) {
+            continue;
+          }
+          const behavior = findByName(newObjectData.behaviors, name);
+          if (behavior) {
+            newBehaviors.push(behavior);
+          }
+        }
+        this._hotReloadRuntimeObjectsBehaviors(oldBehaviors, newBehaviors, [
+          runtimeObject,
+        ]);
       }
     }
 

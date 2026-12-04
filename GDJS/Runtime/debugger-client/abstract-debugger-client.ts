@@ -492,7 +492,27 @@ namespace gdjs {
           }
         } else if (data.command === 'updateInstances') {
           if (inGameEditor) {
-            inGameEditor.reloadInstances(data.payload.instances);
+            inGameEditor.reloadInstances(
+              data.payload.instances,
+              (
+                newInstance: InstanceData,
+                runtimeObject: gdjs.RuntimeObject
+              ) => {
+                const oldInstance = inGameEditor
+                  .getEditedInstanceDataList()
+                  .find(
+                    (instance) =>
+                      instance.persistentUuid === newInstance.persistentUuid
+                  );
+                if (oldInstance) {
+                  that._hotReloader.hotReloadBehaviorOverridings(
+                    oldInstance,
+                    newInstance,
+                    runtimeObject
+                  );
+                }
+              }
+            );
           }
         } else if (data.command === 'addInstances') {
           if (inGameEditor) {

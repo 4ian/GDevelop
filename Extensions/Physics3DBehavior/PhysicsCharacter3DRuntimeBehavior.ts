@@ -106,6 +106,10 @@ namespace gdjs {
     private _hasReallyMoved: boolean = false;
     private _wasOnFloor: boolean = false;
     private _oldPhysicsPosition: FloatPoint = [0, 0];
+    // The shape is offset on Z as Jolt can't move the supporting volume of a character.
+    /** The supporting volume the shape would need, at the character creation. */
+    _supportingVolumeConstant: float = 0;
+    _shapeOffsetZ: float = 0;
 
     // This is useful for extensions that need to know
     // which keys were pressed and doesn't know the mapping
@@ -405,9 +409,28 @@ namespace gdjs {
         this.owner3D.getCenterXInScene() * this._sharedData.worldInvScale,
         this.owner3D.getCenterYInScene() * this._sharedData.worldInvScale,
         this.owner3D.getZ() * this._sharedData.worldInvScale +
-          behavior._shapeHalfDepth
+          behavior._shapeHalfDepth -
+          this._shapeOffsetZ
       );
       return result;
+    }
+
+    _getSupportingVolumeConstant(
+      halfWidth: float,
+      halfHeight: float,
+      halfDepth: float
+    ): float {
+      // Only the bottom of the capsule can make a contact with the floor.
+      // It avoids characters from sticking to walls.
+      const capsuleRadius = Math.sqrt(halfWidth * halfHeight);
+      // TODO It's strange that the value is positive.
+      // Use a big safety margin as the ground normal will be checked anyway.
+      // It only avoids to detect walls as ground.
+      return (
+        halfDepth -
+        capsuleRadius *
+          (1 - Math.cos(gdjs.toRad(Math.min(this._slopeMaxAngle + 20, 70))))
+      );
     }
 
     _getPhysicsRotation(result: Jolt.Quat): Jolt.Quat {
@@ -438,7 +461,9 @@ namespace gdjs {
         physicsPosition.GetY() * this._sharedData.worldScale
       );
       this.owner3D.setZ(
-        (physicsPosition.GetZ() - behavior._shapeHalfDepth) *
+        (physicsPosition.GetZ() +
+          this._shapeOffsetZ -
+          behavior._shapeHalfDepth) *
           this._sharedData.worldScale
       );
     }
@@ -1625,21 +1650,20 @@ namespace gdjs {
         //settings.mCharacterPadding = characterPadding;
         //settings.mPenetrationRecoverySpeed = penetrationRecoverySpeed;
         //settings.mPredictiveContactDistance = predictiveContactDistance;
-        const depth = owner3D.getDepth() * _sharedData.worldInvScale;
-        const width = owner3D.getWidth() * _sharedData.worldInvScale;
-        const height = owner3D.getHeight() * _sharedData.worldInvScale;
-        // Only the bottom of the capsule can make a contact with the floor.
-        // It avoids characters from sticking to walls.
-        const capsuleHalfLength = depth / 2;
-        const capsuleRadius = Math.sqrt(width * height) / 2;
+        this.characterBehavior._supportingVolumeConstant =
+          this.characterBehavior._getSupportingVolumeConstant(
+            behavior._shapeHalfWidth,
+            behavior._shapeHalfHeight,
+            behavior._shapeHalfDepth
+          );
+        this.characterBehavior._shapeOffsetZ = 0;
         settings.mSupportingVolume = new Jolt.Plane(
           Jolt.Vec3.prototype.sAxisZ(),
-          // TODO It's strange that the value is positive.
-          // Use a big safety margin as the ground normal will be checked anyway.
-          // It only avoids to detect walls as ground.
-          capsuleHalfLength -
-            capsuleRadius *
-              (1 - Math.cos(gdjs.toRad(Math.min(_slopeMaxAngle + 20, 70))))
+          this.characterBehavior._getSupportingVolumeConstant(
+            (owner3D.getWidth() * _sharedData.worldInvScale) / 2,
+            (owner3D.getHeight() * _sharedData.worldInvScale) / 2,
+            (owner3D.getDepth() * _sharedData.worldInvScale) / 2
+          )
         );
         const character = new Jolt.CharacterVirtual(
           settings,
@@ -1874,6 +1898,16 @@ namespace gdjs {
         }
         character.SetInnerBodyShape(shape);
         character.SetMass(shape.GetMassProperties().get_mMass());
+        // Keep the supporting volume at the bottom of the new shape.
+        this.characterBehavior._shapeOffsetZ =
+          this.characterBehavior._getSupportingVolumeConstant(
+            behavior._shapeHalfWidth,
+            behavior._shapeHalfHeight,
+            behavior._shapeHalfDepth
+          ) - this.characterBehavior._supportingVolumeConstant;
+        character.SetShapeOffset(
+          _sharedData.getVec3(0, 0, this.characterBehavior._shapeOffsetZ)
+        );
 
         // shapeHalfDepth may have changed, update the character position accordingly.
         this.updateCharacterPosition();

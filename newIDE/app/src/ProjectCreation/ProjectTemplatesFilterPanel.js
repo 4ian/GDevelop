@@ -38,6 +38,7 @@ const complexityLabels: { [string]: MessageDescriptor } = {
   starter: t`Starters`,
   'expanded-starter': t`Expanded starters`,
   'full-game': t`Full games`,
+  'technical-demo': t`Technical demos`,
 };
 
 const dimensionChoices = [

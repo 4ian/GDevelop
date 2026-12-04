@@ -118,13 +118,27 @@ describe('gdjs.AbstractDebuggerClient.sendRuntimeGameDump', function () {
     );
     const group = new THREE.Group();
     group.add(new THREE.Mesh(geometry));
-    // @ts-ignore - simulate data attached by an extension.
-    runtimeGame.__terrain = {
+    const texture = new THREE.DataTexture(new Uint8Array(400), 10, 10);
+    const material = new THREE.MeshStandardMaterial({ map: texture });
+    // Exporting Three.js objects is slow, even if the result is not sent.
+    const threeObjects = [group, geometry, texture, material];
+    threeObjects.forEach((threeObject) => {
+      threeObject.toJSON = () => {
+        throw new Error('toJSON should not be called.');
+      };
+    });
+    const terrain = {
       heights: new Float32Array(1000),
       size: 10,
       group,
       geometry,
+      material,
+      uniforms: { map: { value: texture } },
+      chunks: [group, 'other'],
     };
+    terrain.renderer = { terrain };
+    // @ts-ignore - simulate data attached by an extension.
+    runtimeGame.__terrain = terrain;
 
     let message = '';
     gdjs.AbstractDebuggerClient.prototype.sendRuntimeGameDump.call({
@@ -139,6 +153,12 @@ describe('gdjs.AbstractDebuggerClient.sendRuntimeGameDump', function () {
       size: 10,
       group: '[Three.js object removed from the debugger]',
       geometry: '[Three.js object removed from the debugger]',
+      material: '[Three.js object removed from the debugger]',
+      uniforms: {
+        map: { value: '[Three.js object removed from the debugger]' },
+      },
+      chunks: ['[Three.js object removed from the debugger]', 'other'],
+      renderer: { terrain: '[Circular ~.payload.__terrain]' },
     });
   });
 });

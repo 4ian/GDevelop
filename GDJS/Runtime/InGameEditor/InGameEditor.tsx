@@ -1912,6 +1912,8 @@ namespace gdjs {
         ...inGameEditorSettings,
       };
       this._applyInGameEditorSettings();
+      // The mode depends on whether the real-time 2D editor is enabled.
+      this.applyInstancesEditorSettings();
     }
 
     getRuntimeGame() {
@@ -2419,6 +2421,11 @@ namespace gdjs {
     }
 
     getEditorMode(): '2d-editor' | '3d-editor' {
+      // Without the real-time 2D editor, the IDE uses its own 2D editor, and
+      // this one is only used in 3D, whatever the mode saved in the scene.
+      if (!this._inGameEditorSettings.isRealTime2DEditorEnabled) {
+        return '3d-editor';
+      }
       return this._instancesEditorSettings
         ? this._instancesEditorSettings.editorMode || '2d-editor'
         : '2d-editor';
@@ -2441,15 +2448,13 @@ namespace gdjs {
       }
       // Compatibility with GD <= 5.6.286
       if (!this._instancesEditorSettings.editorMode) {
-        this._instancesEditorSettings.editorMode = this._inGameEditorSettings
-          .isRealTime2DEditorEnabled
-          ? this._instancesEditorSettings.gameEditorMode === 'embedded-game'
+        this._instancesEditorSettings.editorMode =
+          this._instancesEditorSettings.gameEditorMode === 'embedded-game'
             ? '3d-editor'
-            : '2d-editor'
-          : '3d-editor';
+            : '2d-editor';
       }
       // end of compatibility code
-      if (this._instancesEditorSettings.editorMode === '3d-editor') {
+      if (this.getEditorMode() === '3d-editor') {
         this._selectionControls2D.remove();
         this._selectionControls = this._selectionControls3D;
       } else {
@@ -2463,7 +2468,7 @@ namespace gdjs {
       // loop which makes the 2D grid flash hidden.
       // Search the following comment for further explanations:
       // Custom objects only update their position at the end of the frame
-      if (this._instancesEditorSettings.editorMode === '2d-editor') {
+      if (this.getEditorMode() === '2d-editor') {
         // Update the camera position to setup the grid correctly
         this._editorCamera.step();
         this._selectionControls2D.updateGrid();
@@ -2958,8 +2963,9 @@ namespace gdjs {
       const touchIds = getCurrentTouchIdentifiers(inputManager);
       const hasMultipleTouches = touchIds.length >= 2;
 
+      // The button is released on the frame the rectangle ends,
+      // so it must not abort the rectangle before it selects the objects.
       const canSelectionBoxBeUsed =
-        inputManager.isMouseButtonPressed(0) &&
         !this._isLeftMouseButtonCaptured &&
         !this._selectionControls.shouldDragSelectedObject() &&
         !isSpacePressed(inputManager) &&
@@ -3052,6 +3058,7 @@ namespace gdjs {
             ) as FloatPoint
           );
           if (!projectedSelectionBox.vertices.every(Boolean)) {
+            this._abortSelectionBox();
             return;
           }
           for (const object of editedInstanceContainer.getAdhocListOfAllInstances()) {
@@ -4655,8 +4662,9 @@ namespace gdjs {
         if (!editedInstanceContainer) {
           return null;
         }
-        const cursor = this._getCursorIn3D();
-        if (!cursor || cursor[2] !== 0) {
+        // Not `_getCursorIn3D`: it would hit the unselectable 3D instances
+        // ignored above and hide the 2D objects in front of them.
+        if (!this._getProjectedCursor()) {
           return null;
         }
         let topObject2D: gdjs.RuntimeObject | null = null;
@@ -5534,7 +5542,7 @@ namespace gdjs {
       this.isSnappingEnabledByDefault = instancesEditorSettings.snap;
       this.gridType = instancesEditorSettings.gridType;
       this.divisionsCount = 10;
-      this.editorMode = instancesEditorSettings.editorMode || '2d-editor';
+      this.editorMode = this.editor.getEditorMode();
       this.rebuildGrid();
     }
 
@@ -7087,7 +7095,9 @@ namespace gdjs {
           this._editorCamera.editor.captureLeftMouseButton();
         }
 
-        // Mouse wheel: zoom and sroll.
+        // Mouse wheel: zoom and scroll.
+        // Note: `getMouseWheelDelta()` returns `-event.deltaY`, whereas
+        // `getMouseWheelDeltaX()` returns `event.deltaX` (not negated).
         const wheelDeltaY = inputManager.getMouseWheelDelta();
         const wheelDeltaX = inputManager.getMouseWheelDeltaX();
         if (wheelDeltaY !== 0 && shouldZoom(inputManager)) {
@@ -7097,10 +7107,12 @@ namespace gdjs {
           wheelDeltaY !== 0 &&
           shouldScrollHorizontally(inputManager)
         ) {
-          this.cameraCenterX -= wheelDeltaY / this.cameraZoom;
+          this.cameraCenterX += wheelDeltaY / this.cameraZoom;
+          this._editorCamera.onHasCameraChanged();
         } else if (wheelDeltaX !== 0 || wheelDeltaY !== 0) {
-          this.cameraCenterX -= wheelDeltaX / this.cameraZoom;
+          this.cameraCenterX += wheelDeltaX / this.cameraZoom;
           this.cameraCenterY -= wheelDeltaY / this.cameraZoom;
+          this._editorCamera.onHasCameraChanged();
         }
 
         // Movement with keyboard: zoom in/out.

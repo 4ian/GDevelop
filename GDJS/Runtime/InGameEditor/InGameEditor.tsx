@@ -2958,8 +2958,9 @@ namespace gdjs {
       const touchIds = getCurrentTouchIdentifiers(inputManager);
       const hasMultipleTouches = touchIds.length >= 2;
 
+      // The button is released on the frame the rectangle ends,
+      // so it must not abort the rectangle before it selects the objects.
       const canSelectionBoxBeUsed =
-        inputManager.isMouseButtonPressed(0) &&
         !this._isLeftMouseButtonCaptured &&
         !this._selectionControls.shouldDragSelectedObject() &&
         !isSpacePressed(inputManager) &&
@@ -3052,6 +3053,7 @@ namespace gdjs {
             ) as FloatPoint
           );
           if (!projectedSelectionBox.vertices.every(Boolean)) {
+            this._abortSelectionBox();
             return;
           }
           for (const object of editedInstanceContainer.getAdhocListOfAllInstances()) {
@@ -4655,8 +4657,9 @@ namespace gdjs {
         if (!editedInstanceContainer) {
           return null;
         }
-        const cursor = this._getCursorIn3D();
-        if (!cursor || cursor[2] !== 0) {
+        // Not `_getCursorIn3D`: it would hit the unselectable 3D instances
+        // ignored above and hide the 2D objects in front of them.
+        if (!this._getProjectedCursor()) {
           return null;
         }
         let topObject2D: gdjs.RuntimeObject | null = null;
@@ -7087,7 +7090,9 @@ namespace gdjs {
           this._editorCamera.editor.captureLeftMouseButton();
         }
 
-        // Mouse wheel: zoom and sroll.
+        // Mouse wheel: zoom and scroll.
+        // Note: `getMouseWheelDelta()` returns `-event.deltaY`, whereas
+        // `getMouseWheelDeltaX()` returns `event.deltaX` (not negated).
         const wheelDeltaY = inputManager.getMouseWheelDelta();
         const wheelDeltaX = inputManager.getMouseWheelDeltaX();
         if (wheelDeltaY !== 0 && shouldZoom(inputManager)) {
@@ -7097,10 +7102,12 @@ namespace gdjs {
           wheelDeltaY !== 0 &&
           shouldScrollHorizontally(inputManager)
         ) {
-          this.cameraCenterX -= wheelDeltaY / this.cameraZoom;
+          this.cameraCenterX += wheelDeltaY / this.cameraZoom;
+          this._editorCamera.onHasCameraChanged();
         } else if (wheelDeltaX !== 0 || wheelDeltaY !== 0) {
-          this.cameraCenterX -= wheelDeltaX / this.cameraZoom;
+          this.cameraCenterX += wheelDeltaX / this.cameraZoom;
           this.cameraCenterY -= wheelDeltaY / this.cameraZoom;
+          this._editorCamera.onHasCameraChanged();
         }
 
         // Movement with keyboard: zoom in/out.

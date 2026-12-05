@@ -1007,18 +1007,26 @@ namespace gdjs {
       return this._unrotatedAABB.max[1];
     }
 
+    /**
+     * @return the size of the object at scale 1: its area, or its children
+     * bounds when it has no area (its events create its children).
+     */
     getOriginalWidth(): float {
-      return (
-        this._instanceContainer.getInitialUnrotatedViewportMaxX() -
-        this._instanceContainer.getInitialUnrotatedViewportMinX()
-      );
+      return this._innerArea
+        ? this._instanceContainer.getInitialUnrotatedViewportMaxX() -
+            this._instanceContainer.getInitialUnrotatedViewportMinX()
+        : this.getUnscaledWidth();
     }
 
+    /**
+     * @return the size of the object at scale 1: its area, or its children
+     * bounds when it has no area (its events create its children).
+     */
     getOriginalHeight(): float {
-      return (
-        this._instanceContainer.getInitialUnrotatedViewportMaxY() -
-        this._instanceContainer.getInitialUnrotatedViewportMinY()
-      );
+      return this._innerArea
+        ? this._instanceContainer.getInitialUnrotatedViewportMaxY() -
+            this._instanceContainer.getInitialUnrotatedViewportMinY()
+        : this.getUnscaledHeight();
     }
 
     /**

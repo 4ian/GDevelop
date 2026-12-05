@@ -715,8 +715,14 @@ namespace gdjs {
       return this._maxZ - this._minZ;
     }
 
+    /**
+     * @return the size of the object at scale 1: its area, or its children
+     * bounds when it has no area (its events create its children).
+     */
     getOriginalDepth(): float {
-      return this._instanceContainer._getInitialInnerAreaDepth();
+      return this._innerArea
+        ? this._instanceContainer._getInitialInnerAreaDepth()
+        : this.getUnscaledDepth();
     }
 
     override _updateUntransformedHitBoxes(): void {

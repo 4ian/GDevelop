@@ -2958,8 +2958,9 @@ namespace gdjs {
       const touchIds = getCurrentTouchIdentifiers(inputManager);
       const hasMultipleTouches = touchIds.length >= 2;
 
+      // The button is released on the frame the rectangle ends,
+      // so it must not abort the rectangle before it selects the objects.
       const canSelectionBoxBeUsed =
-        inputManager.isMouseButtonPressed(0) &&
         !this._isLeftMouseButtonCaptured &&
         !this._selectionControls.shouldDragSelectedObject() &&
         !isSpacePressed(inputManager) &&
@@ -3052,6 +3053,7 @@ namespace gdjs {
             ) as FloatPoint
           );
           if (!projectedSelectionBox.vertices.every(Boolean)) {
+            this._abortSelectionBox();
             return;
           }
           for (const object of editedInstanceContainer.getAdhocListOfAllInstances()) {

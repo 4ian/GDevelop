@@ -24,15 +24,56 @@ describe('gdjs.InGameEditor selection', function () {
     content: { width: 100, height: 100, depth: 100 },
   };
 
+  /** @type {gdjs.SpriteObjectData} */
+  const spriteObjectData = {
+    name: 'Sprite',
+    type: 'Sprite',
+    variables: [],
+    behaviors: [],
+    effects: [],
+    updateIfNotVisible: false,
+    animations: [
+      {
+        name: 'animation',
+        useMultipleDirections: false,
+        directions: [
+          {
+            sprites: [
+              {
+                image: '',
+                originPoint: { name: 'Origin', x: 0, y: 0 },
+                centerPoint: { name: 'Center', x: 50, y: 50, automatic: false },
+                points: [],
+                hasCustomCollisionMask: true,
+                customCollisionMask: [
+                  [
+                    { x: 0, y: 0 },
+                    { x: 100, y: 0 },
+                    { x: 100, y: 100 },
+                    { x: 0, y: 100 },
+                  ],
+                ],
+              },
+            ],
+            timeBetweenFrames: 0,
+            looping: false,
+          },
+        ],
+      },
+    ],
+  };
+
   /**
-   * @param {{x: number, y: number}} position
+   * @param {string} name An object of 100x100 pixels.
+   * @param {{sealed?: boolean}} options
    * @returns {InstanceData}
    */
-  const createCubeInstanceData = ({ x, y }) => ({
-    name: 'Cube',
-    persistentUuid: 'cube-1',
-    x,
-    y,
+  const createInstanceDataAtCenter = (name, { sealed } = {}) => ({
+    name,
+    persistentUuid: name + '-1',
+    // Center of the default 800x600 game area.
+    x: 350,
+    y: 250,
     z: 0,
     angle: 0,
     rotationX: 0,
@@ -46,13 +87,14 @@ describe('gdjs.InGameEditor selection', function () {
     numberProperties: [],
     stringProperties: [],
     initialVariables: [],
+    sealed,
   });
 
   /**
-   * @param {InstanceData} instanceData
+   * @param {Array<InstanceData>} instances
    * @returns {LayoutData}
    */
-  const createSceneData = (instanceData) => ({
+  const createSceneData = (instances) => ({
     name: 'Scene',
     mangledName: 'Scene',
     title: '',
@@ -83,8 +125,8 @@ describe('gdjs.InGameEditor selection', function () {
         cameraType: 'perspective',
       },
     ],
-    objects: [cubeObjectData],
-    instances: [instanceData],
+    objects: [cubeObjectData, spriteObjectData],
+    instances,
     uiSettings: {
       grid: false,
       gridType: 'rectangular',
@@ -102,19 +144,14 @@ describe('gdjs.InGameEditor selection', function () {
   });
 
   /**
-   * Create an editor showing the game area, with a cube at its center.
+   * Create an editor showing the game area.
+   * @param {Array<InstanceData>} instances
    * @returns {Promise<gdjs.InGameEditor>}
    */
-  const createInGameEditorWithCubeAtCenter = async () => {
-    const projectData = gdjs.createProjectData({ layouts: [] });
-    projectData.layouts.push(
-      createSceneData(
-        createCubeInstanceData({
-          x: projectData.properties.windowWidth / 2 - 50,
-          y: projectData.properties.windowHeight / 2 - 50,
-        })
-      )
-    );
+  const createInGameEditor = async (instances) => {
+    const projectData = gdjs.createProjectData({
+      layouts: [createSceneData(instances)],
+    });
     runtimeGame = new gdjs.RuntimeGame(projectData, {
       initialRuntimeGameStatus: {
         isPaused: true,
@@ -158,7 +195,9 @@ describe('gdjs.InGameEditor selection', function () {
     inGameEditor.getSelectedObjects().map((object) => object.getName());
 
   it('selects the objects inside a rectangle drawn with the mouse', async () => {
-    const inGameEditor = await createInGameEditorWithCubeAtCenter();
+    const inGameEditor = await createInGameEditor([
+      createInstanceDataAtCenter('Cube'),
+    ]);
     const runtimeGame = inGameEditor.getRuntimeGame();
     const inputManager = runtimeGame.getInputManager();
     const width = runtimeGame.getGameResolutionWidth();
@@ -177,11 +216,10 @@ describe('gdjs.InGameEditor selection', function () {
     expect(getSelectedObjectNames(inGameEditor)).to.eql(['Cube']);
   });
 
-  it('selects the object clicked', async () => {
-    const inGameEditor = await createInGameEditorWithCubeAtCenter();
+  /** @param {gdjs.InGameEditor} inGameEditor */
+  const clickAtCenter = (inGameEditor) => {
     const runtimeGame = inGameEditor.getRuntimeGame();
     const inputManager = runtimeGame.getInputManager();
-
     inputManager.onMouseMove(
       runtimeGame.getGameResolutionWidth() / 2,
       runtimeGame.getGameResolutionHeight() / 2
@@ -191,7 +229,28 @@ describe('gdjs.InGameEditor selection', function () {
     runFrame(inGameEditor);
     inputManager.onMouseButtonReleased(0);
     runFrame(inGameEditor);
+  };
 
-    expect(getSelectedObjectNames(inGameEditor)).to.eql(['Cube']);
+  ['Cube', 'Sprite'].forEach((objectName) => {
+    it(`selects the ${objectName} clicked`, async () => {
+      const inGameEditor = await createInGameEditor([
+        createInstanceDataAtCenter(objectName),
+      ]);
+
+      clickAtCenter(inGameEditor);
+
+      expect(getSelectedObjectNames(inGameEditor)).to.eql([objectName]);
+    });
+  });
+
+  it('selects the 2D object clicked over a sealed 3D object', async () => {
+    const inGameEditor = await createInGameEditor([
+      createInstanceDataAtCenter('Cube', { sealed: true }),
+      createInstanceDataAtCenter('Sprite'),
+    ]);
+
+    clickAtCenter(inGameEditor);
+
+    expect(getSelectedObjectNames(inGameEditor)).to.eql(['Sprite']);
   });
 });

@@ -4657,8 +4657,9 @@ namespace gdjs {
         if (!editedInstanceContainer) {
           return null;
         }
-        const cursor = this._getCursorIn3D();
-        if (!cursor || cursor[2] !== 0) {
+        // Not `_getCursorIn3D`: it would hit the unselectable 3D instances
+        // ignored above and hide the 2D objects in front of them.
+        if (!this._getProjectedCursor()) {
           return null;
         }
         let topObject2D: gdjs.RuntimeObject | null = null;

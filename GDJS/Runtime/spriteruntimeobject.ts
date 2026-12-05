@@ -226,6 +226,10 @@ namespace gdjs {
       ) {
         return;
       }
+      if (!this._animator.canStep()) {
+        this._renderer.ensureUpToDate();
+        return;
+      }
       const hasFrameChanged = this._animator.step(this.getElapsedTime() / 1000);
       if (hasFrameChanged) {
         this._updateAnimationFrame();

@@ -467,5 +467,159 @@ describe('gdjs.SpriteRuntimeObject', () => {
         invalidateSpy.restore();
       }
     });
+
+    it('skips animator stepping when paused, static (timeBetweenFrames=0), or finished', () => {
+      const runtimeGame = gdjs.getPixiRuntimeGame();
+      const runtimeScene = new gdjs.TestRuntimeScene(runtimeGame);
+      const stepDurationInMilliseconds = 1000 / 60;
+      runtimeScene._timeManager.getElapsedTime = () =>
+        stepDurationInMilliseconds;
+
+      const object = createObjectWithAnimationInScene(runtimeScene);
+      runtimeScene.addObject(object);
+
+      const stepSpy = sinon.spy(object._animator, 'step');
+      try {
+        object.pauseAnimation();
+        runtimeScene.renderAndStep(stepDurationInMilliseconds);
+        expect(stepSpy.callCount).to.be(0);
+
+        object.resumeAnimation();
+        runtimeScene.renderAndStep(stepDurationInMilliseconds);
+        expect(stepSpy.callCount).to.be(1);
+
+        // Run a 1-frame non-looping animation to completion and verify hasAnimationEnded().
+        object.setAnimationName('secondAnimation');
+        for (let i = 0; i < 40; i++) {
+          runtimeScene.renderAndStep(stepDurationInMilliseconds);
+        }
+        expect(object.hasAnimationEnded()).to.be(true);
+        const callsAtEnd = stepSpy.callCount;
+        runtimeScene.renderAndStep(stepDurationInMilliseconds);
+        expect(stepSpy.callCount).to.be(callsAtEnd);
+
+        // Static animation (timeBetweenFrames === 0) also skips stepping.
+        const staticObject = new gdjs.SpriteRuntimeObject(runtimeScene, {
+          name: 'staticObj',
+          type: '',
+          updateIfNotVisible: true,
+          variables: [],
+          behaviors: [],
+          effects: [],
+          animations: [
+            {
+              name: 'static',
+              useMultipleDirections: false,
+              directions: [
+                {
+                  timeBetweenFrames: 0,
+                  looping: false,
+                  sprites: [
+                    {
+                      image: 'base/tests-utils/assets/64x64.jpg',
+                      originPoint: { name: 'Origin', x: 0, y: 0 },
+                      centerPoint: {
+                        name: 'Center',
+                        x: 32,
+                        y: 32,
+                        automatic: true,
+                      },
+                      points: [],
+                      hasCustomCollisionMask: false,
+                      customCollisionMask: [],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+        runtimeScene.addObject(staticObject);
+        const staticStepSpy = sinon.spy(staticObject._animator, 'step');
+        try {
+          runtimeScene.renderAndStep(stepDurationInMilliseconds);
+          expect(staticStepSpy.callCount).to.be(0);
+        } finally {
+          staticStepSpy.restore();
+        }
+      } finally {
+        stepSpy.restore();
+      }
+    });
+
+    it('handles empty frames, restart after finishing, and reverse playback safely in canStep and step', () => {
+      const runtimeGame = gdjs.getPixiRuntimeGame();
+      const runtimeScene = new gdjs.TestRuntimeScene(runtimeGame);
+      const stepDurationInMilliseconds = 1000 / 60;
+      runtimeScene._timeManager.getElapsedTime = () =>
+        stepDurationInMilliseconds;
+
+      // Empty frames with looping=true and timeBetweenFrames>0 must not produce NaN.
+      const emptyFramesObject = new gdjs.SpriteRuntimeObject(runtimeScene, {
+        name: 'emptyFramesObj',
+        type: '',
+        updateIfNotVisible: true,
+        variables: [],
+        behaviors: [],
+        effects: [],
+        animations: [
+          {
+            name: 'emptyLooping',
+            useMultipleDirections: false,
+            directions: [
+              {
+                timeBetweenFrames: 0.1,
+                looping: true,
+                sprites: [],
+              },
+            ],
+          },
+        ],
+      });
+      runtimeScene.addObject(emptyFramesObject);
+      expect(emptyFramesObject._animator.canStep()).to.be(false);
+      expect(emptyFramesObject._animator.step(0.05)).to.be(false);
+      expect(Number.isNaN(emptyFramesObject.getAnimationElapsedTime())).to.be(
+        false
+      );
+      expect(Number.isNaN(emptyFramesObject.getAnimationFrame())).to.be(false);
+
+      // No animations at all.
+      const noAnimsObject = new gdjs.SpriteRuntimeObject(runtimeScene, {
+        name: 'noAnimsObj',
+        type: '',
+        updateIfNotVisible: true,
+        variables: [],
+        behaviors: [],
+        effects: [],
+        animations: [],
+      });
+      expect(noAnimsObject._animator.canStep()).to.be(false);
+      expect(noAnimsObject._animator.step(0.05)).to.be(false);
+
+      // Restarting a finished non-looping animation via setAnimationFrame / setAnimationElapsedTime re-enables stepping.
+      const object = createObjectWithAnimationInScene(runtimeScene);
+      runtimeScene.addObject(object);
+      object.setAnimationName('firstAnimation');
+      for (let i = 0; i < 80; i++) {
+        runtimeScene.renderAndStep(stepDurationInMilliseconds);
+      }
+      expect(object.hasAnimationEnded()).to.be(true);
+      expect(object._animator.canStep()).to.be(false);
+
+      object.setAnimationFrame(0);
+      expect(object._animator.canStep()).to.be(true);
+      expect(object.hasAnimationEnded()).to.be(false);
+
+      // Reverse animation from middle frame steps backward to frame 0.
+      object.setAnimationFrame(2);
+      object.setAnimationSpeedScale(-1);
+      expect(object._animator.canStep()).to.be(true);
+      for (let i = 0; i < 80; i++) {
+        runtimeScene.renderAndStep(stepDurationInMilliseconds);
+      }
+      expect(object.getAnimationFrame()).to.be(0);
+      expect(object.getAnimationElapsedTime()).to.be(0);
+    });
   });
 });

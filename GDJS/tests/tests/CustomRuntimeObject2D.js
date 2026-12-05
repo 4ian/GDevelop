@@ -1144,5 +1144,113 @@ describe('gdjs.CustomRuntimeObject', function () {
         }
       });
     });
+
+    describe('Elapsed time caching', function () {
+      it('invalidates child elapsed time when parent layer timeScale or custom object layer changes', async () => {
+        const runtimeGame = await gdjs.getPixiRuntimeGameWithAssets();
+        const runtimeScene = createSceneWithLayer(runtimeGame);
+        runtimeScene.addLayer({
+          name: 'SlowLayer',
+          visibility: true,
+          cameras: [],
+          effects: [],
+          ambientLightColorR: 0,
+          ambientLightColorG: 0,
+          ambientLightColorB: 0,
+          isLightingLayer: false,
+          followBaseLayerCamera: false,
+        });
+        const slowLayer = runtimeScene.getLayer('SlowLayer');
+        slowLayer.setTimeScale(0.25);
+
+        const stepMs = 16;
+        runtimeScene._timeManager.getElapsedTime = () => stepMs;
+
+        const customObject = createCustomObject(runtimeScene);
+        const child = createSpriteObject(customObject.getChildrenContainer());
+
+        runtimeScene.renderAndStep(stepMs);
+        expect(child.getElapsedTime()).to.be(stepMs);
+
+        // Moving the custom object onto SlowLayer mid-frame invalidates child cache.
+        customObject.setLayer('SlowLayer');
+        expect(child.getElapsedTime()).to.be(stepMs * 0.25);
+
+        // Changing SlowLayer timeScale mid-frame invalidates child cache via _timeScaleVersion.
+        runtimeScene.renderAndStep(stepMs);
+        expect(child.getElapsedTime()).to.be(stepMs * 0.25);
+        slowLayer.setTimeScale(2);
+        expect(child.getElapsedTime()).to.be(stepMs * 2);
+
+        // Moving an outer custom object onto another layer mid-frame invalidates nested custom objects.
+        const innerCustomObject = createCustomObject(
+          customObject.getChildrenContainer()
+        );
+        const nestedChild = createSpriteObject(
+          innerCustomObject.getChildrenContainer()
+        );
+        runtimeScene.renderAndStep(stepMs);
+        expect(nestedChild.getElapsedTime()).to.be(stepMs * 2);
+        customObject.setLayer('');
+        expect(nestedChild.getElapsedTime()).to.be(stepMs);
+      });
+
+      it('invalidates child elapsed time when a missing layer is added mid-frame or a layer is removed mid-frame', async () => {
+        const runtimeGame = await gdjs.getPixiRuntimeGameWithAssets();
+        const runtimeScene = createSceneWithLayer(runtimeGame);
+        const baseLayer = runtimeScene.getLayer('');
+        baseLayer.setTimeScale(0.5);
+
+        const stepMs = 16;
+        runtimeScene._timeManager.getElapsedTime = () => stepMs;
+
+        const customObject = createCustomObject(runtimeScene);
+        const child = createSpriteObject(customObject.getChildrenContainer());
+
+        // Assign custom object to a layer that does not exist yet (falls back to base layer at 0.5x).
+        customObject.setLayer('LateLayer');
+        runtimeScene.renderAndStep(stepMs);
+        expect(customObject.getElapsedTime()).to.be(stepMs * 0.5);
+        expect(child.getElapsedTime()).to.be(stepMs * 0.5);
+
+        // Adding LateLayer mid-frame (default timeScale = 1) must invalidate child elapsed time too.
+        runtimeScene.addLayer({
+          name: 'LateLayer',
+          visibility: true,
+          cameras: [],
+          effects: [],
+          ambientLightColorR: 0,
+          ambientLightColorG: 0,
+          ambientLightColorB: 0,
+          isLightingLayer: false,
+          followBaseLayerCamera: false,
+        });
+        expect(customObject.getElapsedTime()).to.be(stepMs);
+        expect(child.getElapsedTime()).to.be(stepMs);
+
+        // Step once with LateLayer at 2x, then remove LateLayer mid-frame (falls back to base layer at 0.5x).
+        runtimeScene.getLayer('LateLayer').setTimeScale(2);
+        runtimeScene.renderAndStep(stepMs);
+        expect(child.getElapsedTime()).to.be(stepMs * 2);
+        runtimeScene.removeLayer('LateLayer');
+        expect(customObject.getElapsedTime()).to.be(stepMs * 0.5);
+        expect(child.getElapsedTime()).to.be(stepMs * 0.5);
+
+        // Inner layer timeScale changes and custom objects created mid-frame (before update()) also report exact elapsed time.
+        const midFrameCustomObject = createCustomObject(runtimeScene);
+        const midFrameChild = createSpriteObject(
+          midFrameCustomObject.getChildrenContainer()
+        );
+        expect(midFrameChild.getElapsedTime()).to.be(stepMs * 0.5);
+
+        runtimeScene.renderAndStep(stepMs);
+        const innerBaseLayer = midFrameCustomObject
+          .getChildrenContainer()
+          .getLayer('');
+        expect(midFrameChild.getElapsedTime()).to.be(stepMs * 0.5);
+        innerBaseLayer.setTimeScale(4);
+        expect(midFrameChild.getElapsedTime()).to.be(stepMs * 2);
+      });
+    });
   });
 });

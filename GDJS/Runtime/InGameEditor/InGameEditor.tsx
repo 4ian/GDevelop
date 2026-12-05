@@ -7090,7 +7090,9 @@ namespace gdjs {
           this._editorCamera.editor.captureLeftMouseButton();
         }
 
-        // Mouse wheel: zoom and sroll.
+        // Mouse wheel: zoom and scroll.
+        // Note: `getMouseWheelDelta()` returns `-event.deltaY`, whereas
+        // `getMouseWheelDeltaX()` returns `event.deltaX` (not negated).
         const wheelDeltaY = inputManager.getMouseWheelDelta();
         const wheelDeltaX = inputManager.getMouseWheelDeltaX();
         if (wheelDeltaY !== 0 && shouldZoom(inputManager)) {
@@ -7100,10 +7102,12 @@ namespace gdjs {
           wheelDeltaY !== 0 &&
           shouldScrollHorizontally(inputManager)
         ) {
-          this.cameraCenterX -= wheelDeltaY / this.cameraZoom;
+          this.cameraCenterX += wheelDeltaY / this.cameraZoom;
+          this._editorCamera.onHasCameraChanged();
         } else if (wheelDeltaX !== 0 || wheelDeltaY !== 0) {
-          this.cameraCenterX -= wheelDeltaX / this.cameraZoom;
+          this.cameraCenterX += wheelDeltaX / this.cameraZoom;
           this.cameraCenterY -= wheelDeltaY / this.cameraZoom;
+          this._editorCamera.onHasCameraChanged();
         }
 
         // Movement with keyboard: zoom in/out.

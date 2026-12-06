@@ -152,6 +152,8 @@ let loadedOrLoadingThreeMaterials: ResourcePromise<THREE.Material> = {};
 let loadedOrLoading3DModelPromises: ResourcePromise<THREE.THREE_ADDONS.GLTF> = {};
 let spineAtlasPromises: ResourcePromise<SpineTextureAtlasOrLoadingError> = {};
 let spineDataPromises: ResourcePromise<SpineDataOrLoadingError> = {};
+const spineAtlasUnloadingPromises: { [string]: ?Promise<void> } = {};
+const spineDataUnloadingPromises: { [string]: ?Promise<void> } = {};
 
 /** Promise to serialize reloads of resources, to avoid race conditions. */
 let ongoingResourceReloads: Promise<void> | null = null;
@@ -394,10 +396,13 @@ export default class PixiResourcesLoader {
     const threeModelPromises = Object.keys(loadedOrLoading3DModelPromises).map(
       key => loadedOrLoading3DModelPromises[key]
     );
-    const spineAliases = [
-      ...Object.keys(spineAtlasPromises),
-      ...Object.keys(spineDataPromises),
-    ];
+    const spineAtlasEntries = Object.keys(spineAtlasPromises).map(alias => [
+      alias,
+      spineAtlasPromises[alias],
+    ]);
+    const spineDataAliases = Object.keys(spineDataPromises);
+    const hasSpineResources =
+      spineAtlasEntries.length > 0 || spineDataAliases.length > 0;
 
     loadedBitmapFonts = {};
     loadedFontFamilies = {};
@@ -457,6 +462,19 @@ export default class PixiResourcesLoader {
       }, logUnloadError)
     );
 
+    const spineAtlasUnloadPromises = spineAtlasEntries.map(
+      async ([alias, atlasPromise]) => {
+        const result = await atlasPromise.catch(() => null);
+        if (result && result.textureAtlas) {
+          // Page textures belong to the image cache (or invalidTexture), not the atlas.
+          for (const page of result.textureAtlas.pages) {
+            page.texture = null;
+          }
+        }
+        await PIXI.Assets.unload(alias);
+      }
+    );
+
     // Wait for PIXI.Assets to forget the unloaded files, so that a file used
     // by the next project (e.g. from the asset store) is loaded again instead
     // of reusing a texture being destroyed.
@@ -464,12 +482,13 @@ export default class PixiResourcesLoader {
       ...pixiTextureUnloadPromises.map(promise =>
         promise.catch(logUnloadError)
       ),
-      ...spineAliases.map(alias =>
+      ...spineAtlasUnloadPromises.map(promise => promise.catch(logUnloadError)),
+      ...spineDataAliases.map(alias =>
         PIXI.Assets.unload(alias).catch(logUnloadError)
       ),
     ]);
 
-    if (spineAliases.length > 0) {
+    if (hasSpineResources) {
       for (const cacheKey of Object.keys(Spine.skeletonCache)) {
         delete Spine.skeletonCache[cacheKey];
       }
@@ -512,7 +531,10 @@ export default class PixiResourcesLoader {
     );
   }
 
-  static async _doReloadResource(project: gdProject, resourceName: string) {
+  static async _doReloadResource(
+    project: gdProject,
+    resourceName: string
+  ): Promise<void> {
     const loadedEntry = loadedOrLoadingPixiTextures.get(resourceName);
     const loadedTexture = loadedEntry ? loadedEntry.pixiTexture : undefined;
 
@@ -592,29 +614,50 @@ export default class PixiResourcesLoader {
       } else {
         // Texture should be unloaded.
         if (
-          loadedTexture.textureCacheIds &&
           loadedTexture !== invalidTexture &&
           loadedTexture !== loadingTexture
         ) {
-          console.info(
-            `Unloading texture cache for resource "${resourceName}".`
-          );
-          // The property textureCacheIds indicates that the PIXI.Texture object has some
-          // items cached in PIXI caches (PIXI.utils.BaseTextureCache and PIXI.utils.TextureCache).
-          // PIXI.Assets.unload will handle the clearing of those caches.
-          await PIXI.Assets.unload(loadedTexture.textureCacheIds);
+          const loadedFromUrl = loadedEntry ? loadedEntry.loadedFromUrl : null;
+          if (
+            loadedFromUrl &&
+            PIXI.Assets.cache.has(loadedFromUrl) &&
+            PIXI.Assets.cache.get(loadedFromUrl) === loadedTexture
+          ) {
+            console.info(
+              `Unloading texture cache for resource "${resourceName}".`
+            );
+            await PIXI.Assets.unload(loadedFromUrl);
+          } else if (
+            loadedTexture.textureCacheIds &&
+            loadedTexture.textureCacheIds.some(id => PIXI.Assets.cache.has(id))
+          ) {
+            console.info(
+              `Unloading texture cache for resource "${resourceName}".`
+            );
+            // The property textureCacheIds indicates that the PIXI.Texture object has some
+            // items cached in PIXI caches (PIXI.utils.BaseTextureCache and PIXI.utils.TextureCache).
+            // PIXI.Assets.unload will handle the clearing of those caches.
+            await PIXI.Assets.unload(loadedTexture.textureCacheIds);
+          } else if (!loadedTexture.destroyed) {
+            // Created with PIXI.Texture.from (e.g. synchronous getPIXITexture):
+            // PIXI.Assets.unload is a no-op because it is not in PIXI.Assets.cache.
+            console.info(`Destroying texture for resource "${resourceName}".`);
+            loadedTexture.destroy(true);
+          }
         } else {
           console.info(
-            `Texture for resource "${resourceName}" was invalid or has no textureCacheIds (so nothing to unload).`
+            `Texture for resource "${resourceName}" was invalid or loading (so nothing to unload).`
           );
         }
       }
 
+      await PixiResourcesLoader.loadTextures(project, [resourceName]);
+
       // Also reload any resource embedding this resource:
       await this._reloadEmbedderResources(project, resourceName, 'atlas');
+    } else {
+      await PixiResourcesLoader.loadTextures(project, [resourceName]);
     }
-
-    await PixiResourcesLoader.loadTextures(project, [resourceName]);
 
     if (loadedOrLoading3DModelPromises[resourceName]) {
       delete loadedOrLoading3DModelPromises[resourceName];
@@ -636,13 +679,39 @@ export default class PixiResourcesLoader {
     }
     if (spineAtlasPromises[resourceName]) {
       // TODO: only unload if no other resources pointing to the same Spine Atlas?
-      await PIXI.Assets.unload(resourceName).catch(() => {});
+      const atlasPromise = spineAtlasPromises[resourceName];
       delete spineAtlasPromises[resourceName];
+      const unloadPromise: Promise<void> = (async () => {
+        try {
+          const { textureAtlas } = await atlasPromise;
+          if (textureAtlas) {
+            // These textures belong to the image cache, not the atlas.
+            for (const page of textureAtlas.pages) {
+              page.texture = null;
+            }
+          }
+          await PIXI.Assets.unload(resourceName);
+        } catch (error) {
+          console.error(
+            `Error while unloading Spine atlas "${resourceName}":`,
+            error
+          );
+        } finally {
+          PIXI.Assets.resolver.prefer();
+          if (spineAtlasUnloadingPromises[resourceName] === unloadPromise) {
+            delete spineAtlasUnloadingPromises[resourceName];
+          }
+        }
+      })();
+      spineAtlasUnloadingPromises[resourceName] = unloadPromise;
+      await unloadPromise;
 
       // Also reload any resource embedding this resource:
       await this._reloadEmbedderResources(project, resourceName, 'spine');
     }
     if (spineDataPromises[resourceName]) {
+      const spineDataPromise = spineDataPromises[resourceName];
+      delete spineDataPromises[resourceName];
       // Drop SkeletonData entries cached by Spine.from for this skeleton alias,
       // so that next instantiation re-parses with the (possibly updated) atlas.
       const cachePrefix = `${resourceName}-`;
@@ -652,14 +721,28 @@ export default class PixiResourcesLoader {
         }
       }
 
-      await PIXI.Assets.unload(resourceName);
-      delete spineDataPromises[resourceName];
-
-      // This line allows us to avoid issue https://github.com/pixijs/pixijs/issues/10069.
-      // PIXI.Assets.resolver caches data that was passed to `PIXI.Assets.add`, even if resource was unloaded.
-      // So every time we unload spine resources, we need to call it to clean the resolver cache
-      // and pick up fresh data next time we call `getSpineData`.
-      PIXI.Assets.resolver.prefer();
+      const unloadPromise: Promise<void> = (async () => {
+        try {
+          await spineDataPromise;
+          await PIXI.Assets.unload(resourceName);
+        } catch (error) {
+          console.error(
+            `Error while unloading Spine skeleton "${resourceName}":`,
+            error
+          );
+        } finally {
+          // This line allows us to avoid issue https://github.com/pixijs/pixijs/issues/10069.
+          // PIXI.Assets.resolver caches data that was passed to `PIXI.Assets.add`, even if resource was unloaded.
+          // So every time we unload spine resources, we need to call it to clean the resolver cache
+          // and pick up fresh data next time we call `getSpineData`.
+          PIXI.Assets.resolver.prefer();
+          if (spineDataUnloadingPromises[resourceName] === unloadPromise) {
+            delete spineDataUnloadingPromises[resourceName];
+          }
+        }
+      })();
+      spineDataUnloadingPromises[resourceName] = unloadPromise;
+      await unloadPromise;
     }
 
     const matchingMaterialCacheKeys = Object.keys(
@@ -676,7 +759,10 @@ export default class PixiResourcesLoader {
     }
   }
 
-  static async reloadResource(project: gdProject, resourceName: string) {
+  static async reloadResource(
+    project: gdProject,
+    resourceName: string
+  ): Promise<void> {
     // If a reload for this specific resource is already pending (still
     // running, or recently completed within the cooldown window), wait for
     // it instead of queuing a duplicate. This prevents a race condition when
@@ -689,31 +775,43 @@ export default class PixiResourcesLoader {
       return;
     }
 
-    const currentReload = (ongoingResourceReloads || Promise.resolve()).then(
-      () => {
-        console.log(`Starting reload of resource "${resourceName}".`);
-        return this._doReloadResource(project, resourceName);
-      }
-    );
+    const previousReloads = ongoingResourceReloads
+      ? ongoingResourceReloads.catch(() => {})
+      : Promise.resolve();
+    const currentReload = previousReloads.then(() => {
+      console.log(`Starting reload of resource "${resourceName}".`);
+      return this._doReloadResource(project, resourceName);
+    });
     ongoingResourceReloads = currentReload;
     pendingResourceReloadPromises[resourceName] = currentReload;
+    let reloadFailed = false;
     try {
       await currentReload;
+    } catch (error) {
+      reloadFailed = true;
+      throw error;
     } finally {
       console.log(`Finished reload of resource "${resourceName}".`);
-      // Keep the dedup entry alive for a short cooldown so other editors
-      // calling reloadResource right after completion still dedup against
-      // the resolved promise. The timer is cancelled if a fresh reload is
-      // requested in the meantime.
       if (pendingResourceReloadCleanupTimers[resourceName]) {
         clearTimeout(pendingResourceReloadCleanupTimers[resourceName]);
+        delete pendingResourceReloadCleanupTimers[resourceName];
       }
-      pendingResourceReloadCleanupTimers[resourceName] = setTimeout(() => {
+      if (reloadFailed) {
         if (pendingResourceReloadPromises[resourceName] === currentReload) {
           delete pendingResourceReloadPromises[resourceName];
         }
-        delete pendingResourceReloadCleanupTimers[resourceName];
-      }, RESOURCE_RELOAD_DEDUP_COOLDOWN_MS);
+      } else {
+        // Keep the dedup entry alive for a short cooldown so other editors
+        // calling reloadResource right after completion still dedup against
+        // the resolved promise. The timer is cancelled if a fresh reload is
+        // requested in the meantime.
+        pendingResourceReloadCleanupTimers[resourceName] = setTimeout(() => {
+          if (pendingResourceReloadPromises[resourceName] === currentReload) {
+            delete pendingResourceReloadPromises[resourceName];
+          }
+          delete pendingResourceReloadCleanupTimers[resourceName];
+        }, RESOURCE_RELOAD_DEDUP_COOLDOWN_MS);
+      }
       if (ongoingResourceReloads === currentReload) {
         ongoingResourceReloads = null;
         console.log(`No more reload are queued.`);
@@ -1143,7 +1241,13 @@ export default class PixiResourcesLoader {
       {}
     );
 
-    return (spineAtlasPromises[spineTextureAtlasName] = new Promise(resolve => {
+    return (spineAtlasPromises[spineTextureAtlasName] = (async () => {
+      const unloadingPromise =
+        spineAtlasUnloadingPromises[spineTextureAtlasName];
+      if (unloadingPromise) {
+        await unloadingPromise;
+      }
+
       const atlasUrl = ResourcesLoader.getResourceFullUrl(
         project,
         spineTextureAtlasName,
@@ -1162,28 +1266,27 @@ export default class PixiResourcesLoader {
         src: atlasUrl,
         data: { images },
       });
-      PIXI.Assets.load(spineTextureAtlasName).then(
-        textureAtlas => {
-          resolve({
-            textureAtlas,
-            atlasAlias: spineTextureAtlasName,
-            loadingError: null,
-            loadingErrorReason: null,
-          });
-        },
-        err => {
-          console.error(
-            `Error while loading Spine atlas "${spineTextureAtlasName}": ${err}.\nCheck if you selected the correct pair of atlas and image files.`
-          );
-          resolve({
-            textureAtlas: null,
-            atlasAlias: null,
-            loadingError: err,
-            loadingErrorReason: 'atlas-resource-loading-error',
-          });
-        }
-      );
-    }));
+      PIXI.Assets.resolver.prefer();
+      try {
+        const textureAtlas = await PIXI.Assets.load(spineTextureAtlasName);
+        return {
+          textureAtlas,
+          atlasAlias: spineTextureAtlasName,
+          loadingError: null,
+          loadingErrorReason: null,
+        };
+      } catch (err) {
+        console.error(
+          `Error while loading Spine atlas "${spineTextureAtlasName}": ${err}.\nCheck if you selected the correct pair of atlas and image files.`
+        );
+        return {
+          textureAtlas: null,
+          atlasAlias: null,
+          loadingError: err,
+          loadingErrorReason: 'atlas-resource-loading-error',
+        };
+      }
+    })());
   }
 
   /**
@@ -1232,57 +1335,57 @@ export default class PixiResourcesLoader {
       };
     }
 
-    return (spineDataPromises[spineName] = new Promise(resolve => {
-      this._getSpineTextureAtlas(project, spineTextureAtlasName).then(
-        textureAtlasOrLoadingError => {
-          if (!textureAtlasOrLoadingError.atlasAlias) {
-            return resolve({
-              aliases: null,
-              loadingError: textureAtlasOrLoadingError.loadingError,
-              loadingErrorReason: textureAtlasOrLoadingError.loadingErrorReason,
-            });
-          }
+    return (spineDataPromises[spineName] = (async () => {
+      const unloadingPromise = spineDataUnloadingPromises[spineName];
+      if (unloadingPromise) {
+        await unloadingPromise;
+      }
 
-          const atlasAlias = textureAtlasOrLoadingError.atlasAlias;
-          const spineUrl = ResourcesLoader.getResourceFullUrl(
-            project,
-            spineName,
-            {
-              isResourceForPixi: true,
-            }
-          );
-          PIXI.Assets.setPreferences({
-            preferWorkers: false,
-            crossOrigin: checkIfCredentialsRequired(spineUrl)
-              ? 'use-credentials'
-              : 'anonymous',
-          });
-          PIXI.Assets.add({
-            alias: spineName,
-            src: spineUrl,
-          });
-          PIXI.Assets.load(spineName).then(
-            () => {
-              resolve({
-                aliases: { skeletonAlias: spineName, atlasAlias },
-                loadingError: null,
-                loadingErrorReason: null,
-              });
-            },
-            err => {
-              console.error(
-                `Error while loading Spine data "${spineName}": ${err}.\nCheck if you selected correct files. Note that spine-pixi-v7 only supports skeletons exported from Spine 4.2.`
-              );
-              resolve({
-                aliases: null,
-                loadingError: err,
-                loadingErrorReason: 'spine-resource-loading-error',
-              });
-            }
-          );
-        }
+      const textureAtlasOrLoadingError = await this._getSpineTextureAtlas(
+        project,
+        spineTextureAtlasName
       );
-    }));
+      if (!textureAtlasOrLoadingError.atlasAlias) {
+        return {
+          aliases: null,
+          loadingError: textureAtlasOrLoadingError.loadingError,
+          loadingErrorReason: textureAtlasOrLoadingError.loadingErrorReason,
+        };
+      }
+
+      const atlasAlias = textureAtlasOrLoadingError.atlasAlias;
+      const spineUrl = ResourcesLoader.getResourceFullUrl(project, spineName, {
+        isResourceForPixi: true,
+      });
+      PIXI.Assets.setPreferences({
+        preferWorkers: false,
+        crossOrigin: checkIfCredentialsRequired(spineUrl)
+          ? 'use-credentials'
+          : 'anonymous',
+      });
+      PIXI.Assets.add({
+        alias: spineName,
+        src: spineUrl,
+      });
+      PIXI.Assets.resolver.prefer();
+      try {
+        await PIXI.Assets.load(spineName);
+        return {
+          aliases: { skeletonAlias: spineName, atlasAlias },
+          loadingError: null,
+          loadingErrorReason: null,
+        };
+      } catch (err) {
+        console.error(
+          `Error while loading Spine data "${spineName}": ${err}.\nCheck if you selected correct files. Note that spine-pixi-v7 only supports skeletons exported from Spine 4.2.`
+        );
+        return {
+          aliases: null,
+          loadingError: err,
+          loadingErrorReason: 'spine-resource-loading-error',
+        };
+      }
+    })());
   }
 
   /**

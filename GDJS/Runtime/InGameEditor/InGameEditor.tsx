@@ -1636,6 +1636,22 @@ namespace gdjs {
   };
 
   /**
+   * Apply to the behaviors of an object the properties overridden on its
+   * instance.
+   */
+  const applyBehaviorOverridings = (
+    object: gdjs.RuntimeObject,
+    behaviorOverridings: Array<BehaviorData & any>
+  ): void => {
+    for (const behaviorOverriding of behaviorOverridings) {
+      const behavior = object.getBehavior(behaviorOverriding.name);
+      if (behavior) {
+        behavior.applyBehaviorOverriding(behaviorOverriding);
+      }
+    }
+  };
+
+  /**
    * An item of a toolbar shown by an extension (see `InGameEditor.showToolbar`).
    * @category In-Game Editor
    */
@@ -1743,6 +1759,14 @@ namespace gdjs {
       new Map();
     private _objectMover2D = new ObjectMover2D(this);
     private _objectMover3D = new ObjectMover3D(this);
+    /**
+     * The behavior properties overridden on objects not yet sent to the editor
+     * as new instances (see `addNewInstances`).
+     */
+    private _newInstanceBehaviorOverridings: Map<
+      RuntimeObject,
+      Array<BehaviorData & any>
+    > = new Map();
 
     private _wasMouseLeftButtonPressed = false;
     private _wasMouseRightButtonPressed = false;
@@ -2008,6 +2032,13 @@ namespace gdjs {
       return this._editedInstanceContainer
         ? this._editedInstanceContainer.getLayer(layerName)
         : null;
+    }
+
+    /**
+     * The layer chosen in the editor, where new instances are added.
+     */
+    getSelectedLayer(): gdjs.RuntimeLayer | null {
+      return this.getEditorLayer(this._selectedLayerName);
     }
 
     getTopVisibleLayer(): gdjs.RuntimeLayer | null {
@@ -2927,6 +2958,25 @@ namespace gdjs {
           newObject.setRotationY(selectedObject.getRotationY());
           newObject.setDepth(selectedObject.getDepth());
         }
+        // The properties overridden on the instance are duplicated too.
+        const selectedInstanceData = this._getInstanceData(
+          selectedObject.persistentUuid
+        );
+        if (
+          selectedInstanceData &&
+          selectedInstanceData.behaviorOverridings &&
+          selectedInstanceData.behaviorOverridings.length > 0
+        ) {
+          const behaviorOverridings =
+            selectedInstanceData.behaviorOverridings.map(
+              (behaviorOverriding) => ({ ...behaviorOverriding })
+            );
+          this._newInstanceBehaviorOverridings.set(
+            newObject,
+            behaviorOverridings
+          );
+          applyBehaviorOverridings(newObject, behaviorOverridings);
+        }
         addedObjects.push(newObject);
         if (selectedObject === objectUnderCursor) {
           newObjectUnderCursor = newObject;
@@ -2938,6 +2988,40 @@ namespace gdjs {
         addedObjects,
       });
       return newObjectUnderCursor;
+    }
+
+    /**
+     * Add objects created by a tool of an extension (with `createObject` on
+     * the edited instance container) as new instances of the edited scene or
+     * custom object: they are saved in the project by the editor, and become
+     * the selection.
+     *
+     * @param newInstances The new objects, each with the behavior properties
+     * overridden on the instance (like in the properties panel), if any: the
+     * `name` and `type` of the behavior, and the overridden properties.
+     */
+    addNewInstances(
+      newInstances: Array<{
+        object: gdjs.RuntimeObject;
+        behaviorOverridings?: Array<BehaviorData & any>;
+      }>
+    ): void {
+      const addedObjects: Array<gdjs.RuntimeObject> = [];
+      for (const { object, behaviorOverridings } of newInstances) {
+        if (!object.persistentUuid) {
+          object.persistentUuid = gdjs.makeUuid();
+        }
+        if (behaviorOverridings && behaviorOverridings.length > 0) {
+          this._newInstanceBehaviorOverridings.set(object, behaviorOverridings);
+          applyBehaviorOverridings(object, behaviorOverridings);
+        }
+        addedObjects.push(object);
+      }
+      this._selection.clear();
+      this._selection.addAll(addedObjects);
+      this._sendSelectionUpdate({
+        addedObjects,
+      });
     }
 
     private _updateSelectionBox() {
@@ -3487,6 +3571,15 @@ namespace gdjs {
         : runtimeObject.getOriginalDepth();
 
       const oldData = this._getInstanceData(runtimeObject.persistentUuid);
+      // The behavior properties overridden on the instance are changed from
+      // the IDE (which then sends the updated instance data) or given for new
+      // instances (see `addNewInstances`). They must be preserved.
+      let behaviorOverridings = oldData
+        ? oldData.behaviorOverridings
+        : this._newInstanceBehaviorOverridings.get(runtimeObject);
+      if (!oldData) {
+        this._newInstanceBehaviorOverridings.delete(runtimeObject);
+      }
       const instanceData: InstanceData = {
         name: runtimeObject.getName(),
         zOrder: runtimeObject.getZOrder(),
@@ -3527,6 +3620,7 @@ namespace gdjs {
             runtimeObject.getStringProperties()
           : [],
         initialVariables: [],
+        behaviorOverridings,
         // @ts-ignore
         defaultWidth,
         defaultHeight,

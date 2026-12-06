@@ -390,6 +390,9 @@ module.exports = {
           'Extensions/NavMeshPathfinding/NavMeshObstacleRuntimeBehavior.js'
         )
         .addIncludeFile(
+          'Extensions/NavMeshPathfinding/NavMeshBridgeRuntimeBehavior.js'
+        )
+        .addIncludeFile(
           'Extensions/NavMeshPathfinding/NavMeshObstacleGeometry.js'
         )
         .addIncludeFile('Extensions/NavMeshPathfinding/NavMeshTileBuilder.js')
@@ -774,6 +777,84 @@ module.exports = {
         .addParameter('object', _('Object'))
         .addParameter('behavior', _('Behavior'), 'NavMeshCharacterBehavior')
         .setFunctionName('getMovementAngle');
+
+      aut
+        .addCondition(
+          'IsCrossingBridge',
+          _('Is crossing a bridge'),
+          _(
+            'Check if the object is crossing a bridge (an object with the "Bridge for pathfinding" behavior).'
+          ),
+          _('_PARAM0_ is crossing a bridge'),
+          _('Bridges'),
+          'JsPlatform/Extensions/nav-mesh-character.svg',
+          'JsPlatform/Extensions/nav-mesh-character.svg'
+        )
+        .addParameter('object', _('Object'))
+        .addParameter('behavior', _('Behavior'), 'NavMeshCharacterBehavior')
+        .setFunctionName('isCrossingBridge');
+
+      aut
+        .addCondition(
+          'IsJumpingOverBridge',
+          _('Is jumping over a bridge'),
+          _(
+            'Check if the object is crossing a bridge with a jump of its 3D physics character behavior.'
+          ),
+          _('_PARAM0_ is jumping over a bridge'),
+          _('Bridges'),
+          'JsPlatform/Extensions/nav-mesh-character.svg',
+          'JsPlatform/Extensions/nav-mesh-character.svg'
+        )
+        .addParameter('object', _('Object'))
+        .addParameter('behavior', _('Behavior'), 'NavMeshCharacterBehavior')
+        .setFunctionName('isJumpingOverBridge');
+
+      aut
+        .addStrExpression(
+          'BridgeName',
+          _('Name of the bridge being crossed'),
+          _('The name of the bridge being crossed (empty when not crossing)'),
+          _('Bridges'),
+          'JsPlatform/Extensions/nav-mesh-character.svg'
+        )
+        .addParameter('object', _('Object'))
+        .addParameter('behavior', _('Behavior'), 'NavMeshCharacterBehavior')
+        .setFunctionName('getBridgeName');
+
+      for (const [axis, getterSuffix] of [
+        ['X', 'X'],
+        ['Y', 'Y'],
+        ['Z', 'Z'],
+      ]) {
+        aut
+          .addExpression(
+            `BridgeStart${axis}`,
+            _(`Bridge start ${axis} position`),
+            _(
+              `The ${axis} position of the end of the bridge the object is leaving`
+            ),
+            _('Bridges'),
+            'JsPlatform/Extensions/nav-mesh-character.svg'
+          )
+          .addParameter('object', _('Object'))
+          .addParameter('behavior', _('Behavior'), 'NavMeshCharacterBehavior')
+          .setFunctionName(`getBridgeStart${getterSuffix}`);
+
+        aut
+          .addExpression(
+            `BridgeEnd${axis}`,
+            _(`Bridge end ${axis} position`),
+            _(
+              `The ${axis} position of the end of the bridge the object is going to`
+            ),
+            _('Bridges'),
+            'JsPlatform/Extensions/nav-mesh-character.svg'
+          )
+          .addParameter('object', _('Object'))
+          .addParameter('behavior', _('Behavior'), 'NavMeshCharacterBehavior')
+          .setFunctionName(`getBridgeEnd${getterSuffix}`);
+      }
     }
     {
       const behavior = new gd.BehaviorJsImplementation();
@@ -889,6 +970,9 @@ module.exports = {
           'Extensions/NavMeshPathfinding/NavMeshObstacleRuntimeBehavior.js'
         )
         .addIncludeFile(
+          'Extensions/NavMeshPathfinding/NavMeshBridgeRuntimeBehavior.js'
+        )
+        .addIncludeFile(
           'Extensions/NavMeshPathfinding/NavMeshObstacleGeometry.js'
         )
         .addIncludeFile('Extensions/NavMeshPathfinding/NavMeshTileBuilder.js')
@@ -901,6 +985,205 @@ module.exports = {
         .addIncludeFile(
           'Extensions/NavMeshPathfinding/A_recast-navigation-generators.js'
         );
+    }
+    {
+      const behavior = new gd.BehaviorJsImplementation();
+      behavior.updateProperty = function (
+        behaviorContent,
+        propertyName,
+        newValue
+      ) {
+        if (propertyName === 'bridgeName') {
+          behaviorContent
+            .getOrCreateChild('bridgeName')
+            .setStringValue(newValue);
+          return true;
+        }
+        if (propertyName === 'end') {
+          behaviorContent
+            .getOrCreateChild('end')
+            .setStringValue(newValue === 'End' ? 'End' : 'Start');
+          return true;
+        }
+        if (propertyName === 'bidirectional') {
+          behaviorContent
+            .getOrCreateChild('bidirectional')
+            .setBoolValue(newValue === '1' || newValue === 'true');
+          return true;
+        }
+        if (propertyName === 'jumpHeight' || propertyName === 'radius') {
+          const newValueAsNumber = parseFloat(newValue);
+          if (newValueAsNumber !== newValueAsNumber) return false;
+          behaviorContent
+            .getOrCreateChild(propertyName)
+            .setDoubleValue(newValueAsNumber);
+          return true;
+        }
+        return false;
+      };
+      behavior.getProperties = function (behaviorContent) {
+        const behaviorProperties = new gd.MapStringPropertyDescriptor();
+
+        behaviorProperties
+          .getOrCreate('bridgeName')
+          .setValue(behaviorContent.getChild('bridgeName').getStringValue())
+          .setType('String')
+          .setLabel(_('Bridge name'))
+          .setDescription(
+            _(
+              'The two ends with the same name make a bridge. Usually changed on each instance.'
+            )
+          );
+        behaviorProperties
+          .getOrCreate('end')
+          .setValue(behaviorContent.getChild('end').getStringValue())
+          .setType('Choice')
+          .setLabel(_('End of the bridge'))
+          .addChoice('Start', _('Start'))
+          .addChoice('End', _('End'))
+          .setDescription(
+            _('One-way bridges can only be entered from their start.')
+          );
+        behaviorProperties
+          .getOrCreate('bidirectional')
+          .setValue(
+            behaviorContent.getChild('bidirectional').getBoolValue()
+              ? 'true'
+              : 'false'
+          )
+          .setType('Boolean')
+          .setLabel(_('Can be crossed both ways'));
+        behaviorProperties
+          .getOrCreate('jumpHeight')
+          .setValue(behaviorContent.getChild('jumpHeight').getStringValue())
+          .setType('Number')
+          .setMeasurementUnit(gd.MeasurementUnit.getPixel())
+          .setLabel(_('Jump height'))
+          .setDescription(
+            _('How high characters jump above the highest end of the bridge.')
+          );
+        behaviorProperties
+          .getOrCreate('radius')
+          .setValue(behaviorContent.getChild('radius').getStringValue())
+          .setType('Number')
+          .setMeasurementUnit(gd.MeasurementUnit.getPixel())
+          .setLabel(_('Radius'))
+          .setDescription(
+            _(
+              'How far from the object center the floor is searched. Use half of the object size when left to 0.'
+            )
+          )
+          .setAdvanced(true);
+
+        return behaviorProperties;
+      };
+
+      behavior.initializeContent = function (behaviorContent) {
+        behaviorContent.addChild('bridgeName').setStringValue('Bridge');
+        behaviorContent.addChild('end').setStringValue('Start');
+        behaviorContent.addChild('bidirectional').setBoolValue(true);
+        behaviorContent.addChild('jumpHeight').setDoubleValue(50);
+        behaviorContent.addChild('radius').setDoubleValue(0);
+      };
+
+      const sharedData = new gd.BehaviorSharedDataJsImplementation();
+      sharedData.updateProperty = function (
+        sharedContent,
+        propertyName,
+        newValue
+      ) {
+        return false;
+      };
+      sharedData.getProperties = function (sharedContent) {
+        const sharedProperties = new gd.MapStringPropertyDescriptor();
+        return sharedProperties;
+      };
+      sharedData.initializeContent = function (sharedContent) {};
+
+      const aut = extension
+        .addBehavior(
+          'NavMeshBridgeBehavior',
+          _('Bridge for pathfinding (navmesh based)'),
+          'NavMeshBridge',
+          _(
+            'Flag objects as the ends of a bridge: characters cross it in a straight line from one end to the other (a jump over a gap, a ladder...), whatever is in between. Characters with a 3D physics character behavior really jump.'
+          ),
+          '',
+          'JsPlatform/Extensions/nav-mesh-obstacle.svg',
+          'NavMeshBridge',
+          //@ts-ignore The class hierarchy is incorrect leading to a type error, but this is valid.
+          behavior,
+          sharedData
+        )
+        .markAsIrrelevantForChildObjects()
+        .addIncludeFile(
+          'Extensions/NavMeshPathfinding/NavMeshObstacleRuntimeBehavior.js'
+        )
+        .addIncludeFile(
+          'Extensions/NavMeshPathfinding/NavMeshBridgeRuntimeBehavior.js'
+        )
+        .addIncludeFile(
+          'Extensions/NavMeshPathfinding/NavMeshObstacleGeometry.js'
+        )
+        .addIncludeFile('Extensions/NavMeshPathfinding/NavMeshTileBuilder.js')
+        .addRequiredFile(
+          'Extensions/NavMeshPathfinding/recast-navigation.wasm.js'
+        )
+        .addRequiredFile(
+          'Extensions/NavMeshPathfinding/recast-navigation.wasm.wasm'
+        )
+        .addIncludeFile(
+          'Extensions/NavMeshPathfinding/A_recast-navigation-generators.js'
+        )
+        .addInGameEditorIncludeFile(
+          'Extensions/NavMeshPathfinding/NavMeshBridgeEditor.js'
+        );
+
+      aut
+        .addExpressionAndConditionAndAction(
+          'string',
+          'BridgeName',
+          _('Bridge name'),
+          _('the name of the bridge'),
+          _('the bridge name'),
+          _('Bridges'),
+          'JsPlatform/Extensions/nav-mesh-obstacle.svg'
+        )
+        .addParameter('object', _('Object'))
+        .addParameter('behavior', _('Behavior'), 'NavMeshBridgeBehavior')
+        .useStandardParameters('string', gd.ParameterOptions.makeNewOptions())
+        .setFunctionName('setBridgeName')
+        .setGetter('getBridgeName');
+
+      aut
+        .addExpressionAndConditionAndAction(
+          'number',
+          'JumpHeight',
+          _('Jump height'),
+          _('the height of the jump above the highest end of the bridge'),
+          _('the jump height'),
+          _('Bridges'),
+          'JsPlatform/Extensions/nav-mesh-obstacle.svg'
+        )
+        .addParameter('object', _('Object'))
+        .addParameter('behavior', _('Behavior'), 'NavMeshBridgeBehavior')
+        .useStandardParameters('number', gd.ParameterOptions.makeNewOptions())
+        .setFunctionName('setJumpHeight')
+        .setGetter('getJumpHeight');
+
+      aut
+        .addCondition(
+          'IsStart',
+          _('Is the start of the bridge'),
+          _('Check if the object is the start of its bridge.'),
+          _('_PARAM0_ is the start of its bridge'),
+          _('Bridges'),
+          'JsPlatform/Extensions/nav-mesh-obstacle.svg',
+          'JsPlatform/Extensions/nav-mesh-obstacle.svg'
+        )
+        .addParameter('object', _('Object'))
+        .addParameter('behavior', _('Behavior'), 'NavMeshBridgeBehavior')
+        .setFunctionName('isStart');
     }
 
     extension

@@ -1969,6 +1969,7 @@ export class BehaviorMetadata extends EmscriptenObject {
   getAllStrExpressions(): MapStringExpressionMetadata;
   setIncludeFile(includeFile: string): BehaviorMetadata;
   addIncludeFile(includeFile: string): BehaviorMetadata;
+  addInGameEditorIncludeFile(includeFile: string): BehaviorMetadata;
   addRequiredFile(resourceFile: string): BehaviorMetadata;
   setObjectType(objectType: string): BehaviorMetadata;
   getObjectType(): string;

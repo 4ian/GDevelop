@@ -2035,6 +2035,45 @@ namespace gdjs {
         runtimeObject.getVariables()
       );
 
+      // Check if the behavior properties overridden on the instance changed.
+      const findBehaviorOverriding = (
+        instance: InstanceData,
+        behaviorName: string
+      ): (BehaviorData & any) | null =>
+        (instance.behaviorOverridings &&
+          instance.behaviorOverridings.find(
+            (behaviorOverriding) => behaviorOverriding.name === behaviorName
+          )) ||
+        null;
+      for (const newBehaviorData of newObjectData.behaviors) {
+        const behaviorName = newBehaviorData.name;
+        const oldBehaviorOverriding = findBehaviorOverriding(
+          oldInstance,
+          behaviorName
+        );
+        const newBehaviorOverriding = findBehaviorOverriding(
+          newInstance,
+          behaviorName
+        );
+        if (
+          (!oldBehaviorOverriding && !newBehaviorOverriding) ||
+          HotReloader.deepEqual(oldBehaviorOverriding, newBehaviorOverriding)
+        ) {
+          continue;
+        }
+        const runtimeBehavior = runtimeObject.getBehavior(behaviorName);
+        if (!runtimeBehavior) {
+          continue;
+        }
+        // The properties no longer overridden take back the values of the
+        // object.
+        runtimeBehavior.applyBehaviorOverriding({
+          ...newBehaviorData,
+          ...(newBehaviorOverriding || {}),
+        });
+        somethingChanged = true;
+      }
+
       // Check if custom properties changed (specific to each object type)
       const numberPropertiesChanged = newInstance.numberProperties.some(
         (numberProperty) => {

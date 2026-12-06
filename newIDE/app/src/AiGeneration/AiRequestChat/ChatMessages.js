@@ -34,6 +34,7 @@ import {
 import classes from './ChatMessages.module.css';
 import { DislikeFeedbackDialog } from './DislikeFeedbackDialog';
 import { AiRequestErrorRow } from './AiRequestErrorRow';
+import { CompactionRow } from './CompactionRow';
 import { AiCreditsLimitRow } from './AiCreditsLimitRow';
 import { canPayForAiRequest } from './Utils';
 import Text from '../../UI/Text';
@@ -343,6 +344,16 @@ export const ChatMessages: React.ComponentType<Props> = React.memo<Props>(
         const output = aiRequest.output || [];
         output.forEach((message, messageIndex) => {
           const isLastMessage = messageIndex === output.length - 1;
+
+          if (message.type === 'compaction') {
+            flushFunctionCallGroup();
+            items.push({
+              type: 'compaction',
+              messageIndex,
+              summary: message.summary,
+            });
+            return;
+          }
 
           if (message.type === 'message' && message.role === 'user') {
             flushFunctionCallGroup();
@@ -1123,6 +1134,14 @@ export const ChatMessages: React.ComponentType<Props> = React.memo<Props>(
               }
 
               return null;
+            }
+
+            if (item.type === 'compaction') {
+              return (
+                <Line key={`compaction-${item.messageIndex}`}>
+                  <CompactionRow summary={item.summary} />
+                </Line>
+              );
             }
 
             if (item.type === 'save') {

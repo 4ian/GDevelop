@@ -183,6 +183,8 @@ type Props = {|
   // Continues a request that stopped on an error, from where it stopped.
   // Absent in contexts that can't resume a request (e.g. the standalone form).
   onRetryAfterError?: ?() => Promise<void>,
+  // Summarizes the chat for the AI. Absent in contexts that can't do it.
+  onCompactAiRequest?: ?() => Promise<void>,
   // Error that occurred while sending the last request.
   lastSendError: ?Error,
 
@@ -253,6 +255,7 @@ export const AiRequestChat: React.ComponentType<{
       pendingEditApproval,
       onResolveEditApproval,
       onRetryAfterError,
+      onCompactAiRequest,
     }: Props,
     ref
   ) => {
@@ -572,6 +575,14 @@ export const AiRequestChat: React.ComponentType<{
         contextUsedRatio={
           aiRequest && aiRequest.contextStats
             ? aiRequest.contextStats.usedPercentage
+            : null
+        }
+        onCompactChat={
+          onCompactAiRequest &&
+          aiRequest &&
+          aiRequest.status === 'ready' &&
+          (aiRequest.output || []).length > 1
+            ? onCompactAiRequest
             : null
         }
         onOpenSubscriptionDialog={() =>

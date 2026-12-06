@@ -73,8 +73,15 @@ export type OrchestratorPlanRenderItem = {|
   messageId: string,
 |};
 
+export type CompactionRenderItem = {|
+  type: 'compaction',
+  messageIndex: number,
+  summary: string,
+|};
+
 export type RenderItem =
   | UserMessageRenderItem
+  | CompactionRenderItem
   | MessageContentRenderItem
   | FunctionCallGroupRenderItem
   | SaveRenderItem

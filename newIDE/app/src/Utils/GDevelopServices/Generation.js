@@ -106,10 +106,22 @@ export type AiRequestUserMessage = {
   projectVersionIdBeforeMessage?: string,
 };
 
+/**
+ * From this message, the AI reads this summary instead of the messages before
+ * it. These messages are still part of the conversation shown to the user.
+ */
+export type AiRequestCompactionMessage = {
+  type: 'compaction',
+  summary: string,
+  trigger: 'auto' | 'manual',
+  messageId?: string,
+};
+
 export type AiRequestMessage =
   | AiRequestAssistantMessage
   | AiRequestUserMessage
-  | AiRequestFunctionCallOutput;
+  | AiRequestFunctionCallOutput
+  | AiRequestCompactionMessage;
 
 export type AiConfiguration = {
   presetId: string,
@@ -689,6 +701,27 @@ export const retryAiRequest = async (
     data: response.data,
     propertyName: 'id',
     endpointName: '/ai-request/{id}/action/retry of Generation API',
+  });
+};
+
+/**
+ * Ask the AI to summarize the conversation, so that it continues from the
+ * summary instead of all the messages. This is not charged.
+ */
+export const compactAiRequest = async (
+  getAuthorizationHeader: () => Promise<string>,
+  { userId, aiRequestId }: {| userId: string, aiRequestId: string |}
+): Promise<AiRequest> => {
+  const authorizationHeader = await getAuthorizationHeader();
+  const response = await apiClient.post(
+    `/ai-request/${aiRequestId}/action/compact`,
+    {},
+    { params: { userId }, headers: { Authorization: authorizationHeader } }
+  );
+  return ensureObjectHasProperty({
+    data: response.data,
+    propertyName: 'id',
+    endpointName: '/ai-request/{id}/action/compact of Generation API',
   });
 };
 

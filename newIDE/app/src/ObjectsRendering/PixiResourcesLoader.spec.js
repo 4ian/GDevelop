@@ -101,11 +101,11 @@ describe('PixiResourcesLoader (Spine resources)', () => {
     name: 'testSpineImageLoader',
     test: (url: string) => url.includes('spineboy.png'),
     load: async (url: string) => createTestTexture(url),
-    unload: texture => texture.destroy(true),
+    unload: (texture: any) => texture.destroy(true),
   };
 
   beforeEach(async () => {
-    PixiResourcesLoader.burstCache();
+    await PixiResourcesLoader.burstCache();
     PIXI.Assets.detections.length = 0;
     PIXI.Assets.reset();
     await PIXI.Assets.init({ skipDetections: true });
@@ -199,7 +199,10 @@ describe('PixiResourcesLoader (Spine resources)', () => {
     return project;
   };
 
-  it('does not destroy the image PIXI.Texture when reloading an atlas resource', async () => {
+  // AT-10: Public reloadResource() atlas reload preserves shared image; image
+  // reload destroys old BaseTexture, runs loadTextures before
+  // _reloadEmbedderResources, and re-binds atlas.
+  it('reloads atlas and image resources via public reloadResource() in the right order without destroying shared textures', async () => {
     const project = createProjectWithSpineResources();
     try {
       await PixiResourcesLoader.loadTextures(project, ['spineboy.png']);
@@ -217,19 +220,54 @@ describe('PixiResourcesLoader (Spine resources)', () => {
         'spineboy.atlas'
       );
       expect(firstAtlasResult.loadingError).toBe(null);
-      expect(firstAtlasResult.textureAtlas).not.toBe(null);
-      if (!firstAtlasResult.textureAtlas) {
+      const firstTextureAtlas = firstAtlasResult.textureAtlas;
+      if (!firstTextureAtlas) {
         throw new Error('Expected the Spine atlas to be loaded.');
       }
 
-      await PixiResourcesLoader._doReloadResource(project, 'spineboy.atlas');
+      await PixiResourcesLoader.reloadResource(project, 'spineboy.atlas');
 
-      expect(firstAtlasResult.textureAtlas.pages[0].texture).toBe(null);
+      expect(firstTextureAtlas.pages[0].texture).toBe(null);
       expect(initialTexture.destroyed).toBe(false);
       expect(initialTexture.baseTexture).not.toBe(null);
 
+      // Verify loadTextures runs before _reloadEmbedderResources when reloading the image.
+      const callOrder: Array<string> = [];
+      const originalLoadTextures = PixiResourcesLoader.loadTextures;
+      const originalReloadEmbedders =
+        PixiResourcesLoader._reloadEmbedderResources;
+      jest
+        .spyOn(PixiResourcesLoader, 'loadTextures')
+        .mockImplementation((proj, resourceNames) => {
+          if (resourceNames && resourceNames.includes('spineboy.png')) {
+            callOrder.push('loadTextures:spineboy.png');
+          }
+          return originalLoadTextures.call(
+            PixiResourcesLoader,
+            proj,
+            resourceNames
+          );
+        });
+      jest
+        .spyOn(PixiResourcesLoader, '_reloadEmbedderResources')
+        .mockImplementation((proj, name, kind) => {
+          if (name === 'spineboy.png') {
+            callOrder.push('_reloadEmbedderResources:spineboy.png');
+          }
+          return originalReloadEmbedders.call(
+            PixiResourcesLoader,
+            proj,
+            name,
+            kind
+          );
+        });
+
       imageUrlVersion++;
-      await PixiResourcesLoader._doReloadResource(project, 'spineboy.png');
+      await PixiResourcesLoader.reloadResource(project, 'spineboy.png');
+      expect(callOrder).toEqual([
+        'loadTextures:spineboy.png',
+        '_reloadEmbedderResources:spineboy.png',
+      ]);
       expect(initialTexture.destroyed).toBe(true);
       expect(initialBaseTexture.destroyed).toBe(true);
 
@@ -279,7 +317,7 @@ describe('PixiResourcesLoader (Spine resources)', () => {
       const initialSkeletonData = initialSpine.skeleton.data;
       initialSpine.destroy();
 
-      await PixiResourcesLoader._doReloadResource(project, 'spineboy.atlas');
+      await PixiResourcesLoader.reloadResource(project, 'spineboy.atlas');
       const reloadedSpine = await createSpine();
       expect(reloadedSpine.skeleton.data).not.toBe(initialSkeletonData);
       expect(
@@ -291,7 +329,8 @@ describe('PixiResourcesLoader (Spine resources)', () => {
     }
   });
 
-  it('reports atlas unload failures instead of completing the reload silently', async () => {
+  // AT-11: Public reloadResource() queue isolation on unload failure (B2).
+  it('logs unload errors without aborting reloadResource or poisoning subsequent reloads', async () => {
     const project = createProjectWithSpineResources();
     try {
       await PixiResourcesLoader.loadTextures(project, ['spineboy.png']);
@@ -306,11 +345,219 @@ describe('PixiResourcesLoader (Spine resources)', () => {
         .mockImplementation(() => {});
 
       await expect(
-        PixiResourcesLoader._doReloadResource(project, 'spineboy.atlas')
-      ).rejects.toBe(error);
+        PixiResourcesLoader.reloadResource(project, 'spineboy.atlas')
+      ).resolves.toBeUndefined();
       expect(errorSpy).toHaveBeenCalledWith(
         'Error while unloading Spine atlas "spineboy.atlas":',
         error
+      );
+
+      // Subsequent reload on another resource must not be blocked or rejected.
+      imageUrlVersion++;
+      await expect(
+        PixiResourcesLoader.reloadResource(project, 'spineboy.png')
+      ).resolves.toBeUndefined();
+      const reloadedAtlasResult = await PixiResourcesLoader._getSpineTextureAtlas(
+        project,
+        'spineboy.atlas'
+      );
+      expect(reloadedAtlasResult.loadingError).toBe(null);
+      expect(reloadedAtlasResult.textureAtlas).not.toBe(null);
+    } finally {
+      project.delete();
+    }
+  });
+
+  // AT-12: burstCache() with valid + invalid (invalidTexture) Spine atlases (R1).
+  it('burstCache() nulls atlas page textures before unloading so shared and invalid textures stay intact', async () => {
+    const project = createProjectWithSpineResources();
+    const resourcesManager = project.getResourcesManager();
+    const missingAtlas = new gd.AtlasResource();
+    missingAtlas.setName('missing-image.atlas');
+    missingAtlas.setFile('missing-image.atlas');
+    missingAtlas.setMetadata(
+      JSON.stringify({
+        embeddedResourcesMapping: {
+          'spineboy.png': 'nonexistent.png',
+        },
+      })
+    );
+    resourcesManager.addResource(missingAtlas);
+    missingAtlas.delete();
+
+    try {
+      await PixiResourcesLoader.loadTextures(project, ['spineboy.png']);
+      const validTexture = PixiResourcesLoader.getPIXITexture(
+        project,
+        'spineboy.png'
+      );
+      const invalidTexture = PixiResourcesLoader.getInvalidPIXITexture();
+
+      const validAtlasResult = await PixiResourcesLoader._getSpineTextureAtlas(
+        project,
+        'spineboy.atlas'
+      );
+      const invalidAtlasResult = await PixiResourcesLoader._getSpineTextureAtlas(
+        project,
+        'missing-image.atlas'
+      );
+      const validAtlas = validAtlasResult.textureAtlas;
+      const invalidAtlas = invalidAtlasResult.textureAtlas;
+      if (!validAtlas || !invalidAtlas) {
+        throw new Error('Expected both atlases to load.');
+      }
+
+      await PixiResourcesLoader.burstCache();
+
+      expect(validAtlas.pages[0].texture).toBe(null);
+      expect(invalidAtlas.pages[0].texture).toBe(null);
+      expect(invalidTexture.destroyed).toBe(false);
+      expect(invalidTexture.baseTexture).not.toBe(null);
+      // Valid texture is destroyed by PIXI.Assets.unload for the image resource itself,
+      // but invalidTexture (singleton placeholder) must never be destroyed.
+      expect(validTexture.destroyed).toBe(true);
+    } finally {
+      project.delete();
+    }
+  });
+
+  // AT-13: Initial getPIXITexture() reload without pre-calling loadTextures (R5).
+  it('destroys initial GPU BaseTexture when reloading an image loaded via synchronous getPIXITexture()', async () => {
+    const project = createProjectWithSpineResources();
+    try {
+      // Load synchronously via getPIXITexture (not PIXI.Assets.load) so it is not in PIXI.Assets.cache.
+      const initialTexture = PixiResourcesLoader.getPIXITexture(
+        project,
+        'spineboy.png'
+      );
+      const initialBaseTexture = initialTexture.baseTexture;
+      expect(initialTexture.destroyed).toBe(false);
+      expect(initialBaseTexture.destroyed).toBe(false);
+
+      imageUrlVersion++;
+      await PixiResourcesLoader.reloadResource(project, 'spineboy.png');
+
+      expect(initialTexture.destroyed).toBe(true);
+      expect(initialBaseTexture.destroyed).toBe(true);
+
+      const reloadedTexture = PixiResourcesLoader.getPIXITexture(
+        project,
+        'spineboy.png'
+      );
+      expect(reloadedTexture).not.toBe(initialTexture);
+      expect(reloadedTexture.destroyed).toBe(false);
+      expect(reloadedTexture.baseTexture.destroyed).toBe(false);
+    } finally {
+      project.delete();
+    }
+  });
+
+  // AT-14: Concurrent getSpineData / _getSpineTextureAtlas during reload &
+  // reload after failed _getSpineTextureAtlas (R2).
+  it('prevents concurrent callers from observing a nulled-page atlas during reload and recovers after failed atlas load', async () => {
+    const project = createProjectWithSpineResources();
+    try {
+      await PixiResourcesLoader.loadTextures(project, ['spineboy.png']);
+      const initialAtlasResult = await PixiResourcesLoader._getSpineTextureAtlas(
+        project,
+        'spineboy.atlas'
+      );
+      const initialAtlas = initialAtlasResult.textureAtlas;
+      if (!initialAtlas) {
+        throw new Error('Expected initial atlas to load.');
+      }
+
+      // Pause PIXI.Assets.unload so a concurrent _getSpineTextureAtlas runs mid-reload.
+      let releaseUnload: () => void = () => {};
+      const unloadStarted: Promise<void> = new Promise(resolve => {
+        const originalUnload = PIXI.Assets.unload.bind(PIXI.Assets);
+        jest
+          .spyOn(PIXI.Assets, 'unload')
+          .mockImplementationOnce(async (...args) => {
+            resolve();
+            await new Promise(r => {
+              releaseUnload = r;
+            });
+            return originalUnload(...args);
+          });
+      });
+
+      const reloadPromise = PixiResourcesLoader.reloadResource(
+        project,
+        'spineboy.atlas'
+      );
+      await unloadStarted;
+
+      // Concurrent caller must NOT get the old nulled-page atlas.
+      const concurrentPromise = PixiResourcesLoader._getSpineTextureAtlas(
+        project,
+        'spineboy.atlas'
+      );
+      releaseUnload();
+      await reloadPromise;
+
+      const concurrentResult = await concurrentPromise;
+      expect(concurrentResult.loadingError).toBe(null);
+      const concurrentAtlas = concurrentResult.textureAtlas;
+      if (!concurrentAtlas) {
+        throw new Error('Expected concurrent atlas load to succeed.');
+      }
+      expect(concurrentAtlas).not.toBe(initialAtlas);
+      expect(concurrentAtlas.pages[0].texture).not.toBe(null);
+
+      // Now simulate a failed _getSpineTextureAtlas followed by reloadResource.
+      await PixiResourcesLoader.burstCache();
+      await PixiResourcesLoader.loadTextures(project, ['spineboy.png']);
+      PIXI.settings.ADAPTER.fetch.mockRejectedValueOnce(
+        new Error('Transient atlas fetch failure')
+      );
+      const failedResult = await PixiResourcesLoader._getSpineTextureAtlas(
+        project,
+        'spineboy.atlas'
+      );
+      expect(failedResult.loadingError).not.toBe(null);
+      expect(failedResult.textureAtlas).toBe(null);
+
+      await PixiResourcesLoader.reloadResource(project, 'spineboy.atlas');
+      const recoveredResult = await PixiResourcesLoader._getSpineTextureAtlas(
+        project,
+        'spineboy.atlas'
+      );
+      expect(recoveredResult.loadingError).toBe(null);
+      expect(recoveredResult.textureAtlas).not.toBe(null);
+    } finally {
+      project.delete();
+    }
+  });
+
+  // AT-15: Image smoothing toggle reload (#9333) with unchanged URL.
+  it('applies updated smoothing when reloading an image resource with an unchanged URL', async () => {
+    const project = createProjectWithSpineResources();
+    try {
+      await PixiResourcesLoader.loadTextures(project, ['spineboy.png']);
+      const initialTexture = PixiResourcesLoader.getPIXITexture(
+        project,
+        'spineboy.png'
+      );
+      expect(initialTexture.baseTexture.scaleMode).toBe(
+        PIXI.SCALE_MODES.LINEAR
+      );
+
+      // Toggle smoothing off without changing imageUrlVersion (URL stays identical).
+      const imageResource = gd.asImageResource(
+        project.getResourcesManager().getResource('spineboy.png')
+      );
+      imageResource.setSmooth(false);
+
+      await PixiResourcesLoader.reloadResource(project, 'spineboy.png');
+
+      const reloadedTexture = PixiResourcesLoader.getPIXITexture(
+        project,
+        'spineboy.png'
+      );
+      expect(reloadedTexture.destroyed).toBe(false);
+      expect(reloadedTexture.baseTexture.scaleMode).toBe(
+        PIXI.SCALE_MODES.NEAREST
       );
     } finally {
       project.delete();

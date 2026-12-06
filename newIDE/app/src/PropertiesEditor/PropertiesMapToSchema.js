@@ -489,6 +489,9 @@ const propertyKeywordCouples: Array<Array<string>> = [
   ['Width', 'Height', 'Depth'],
 ];
 
+/** Separates a group from its sub-group in a property group name. */
+const subgroupSeparator = ' > ';
+
 const uncapitalize = (str: string) => {
   if (!str) return str;
   return str[0].toLowerCase() + str.substr(1);
@@ -542,6 +545,8 @@ type CommonProps = {|
   visibility?: 'All' | 'Basic' | 'Advanced' | 'Deprecated',
   showcaseNonDefaultValues?: boolean,
   hideResourceProperties?: boolean,
+  /** The groups to show first, in this order (from the object or behavior metadata). */
+  propertyGroups?: ?gdVectorString,
 |};
 
 export const effectPropertiesMapToSchema = ({
@@ -615,6 +620,7 @@ const propertiesMapToSchema = ({
   showcaseNonDefaultValues,
   hideResourceProperties,
   shouldDisabledFieldsWithMixedValues,
+  propertyGroups,
 }: {
   ...CommonProps,
   getPropertyValue: (instance: Instance, propertyName: string) => string,
@@ -636,6 +642,7 @@ const propertiesMapToSchema = ({
     showcaseNonDefaultValues,
     hideResourceProperties,
     shouldDisabledFieldsWithMixedValues,
+    propertyGroups,
     getNumberValue: (instance: Instance, propertyName: string): number => {
       // Consider a missing value as 0 to avoid propagating NaN.
       return parseFloat(getPropertyValue(instance, propertyName)) || 0;
@@ -673,6 +680,7 @@ const adaptablePropertiesMapToSchema = ({
   setStringValue,
   setBooleanValue,
   shouldDisabledFieldsWithMixedValues,
+  propertyGroups,
 }: {|
   ...CommonProps,
   properties: gdMapStringPropertyDescriptor,
@@ -809,11 +817,19 @@ const adaptablePropertiesMapToSchema = ({
             }
           }
           if (rowFields.length === rowProperties.length) {
-            field = {
-              name: rowPropertyNames.join('-'),
-              type: 'row',
-              children: rowFields,
-            };
+            // Resource selectors are wide (text field + thumbnail), so always
+            // give them a full line instead of squeezing them in a row.
+            if (
+              rowProperties.some(property => property.getType() === 'resource')
+            ) {
+              fields.push(...rowFields);
+            } else {
+              field = {
+                name: rowPropertyNames.join('-'),
+                type: 'row',
+                children: rowFields,
+              };
+            }
             rowPropertyNames.forEach(propertyName => {
               alreadyHandledProperties.add(propertyName);
             });
@@ -823,7 +839,7 @@ const adaptablePropertiesMapToSchema = ({
         }
       }
     }
-    if (!field) {
+    if (!field && !alreadyHandledProperties.has(name)) {
       field = createField(
         name,
         property,
@@ -849,24 +865,66 @@ const adaptablePropertiesMapToSchema = ({
       fields.push(field);
     }
   });
-  if (fieldsByGroups.size === 0) {
+  // A group name can contain a sub-group, like "Collision filtering > If static":
+  // its fields are shown in a titled section inside the group. Sub-groups keep
+  // the order of their first property, after the fields of the group itself
+  // (otherwise these fields would look like they belong to the sub-group above them).
+  const fieldsByTopGroups = new Map<string, Array<Field>>();
+  const groupsThenSubgroups = [...fieldsByGroups].sort(
+    ([a], [b]) =>
+      Number(a.includes(subgroupSeparator)) -
+      Number(b.includes(subgroupSeparator))
+  );
+  for (const [groupName, fields] of groupsThenSubgroups) {
+    const separatorIndex = groupName.indexOf(subgroupSeparator);
+    const topGroupName =
+      separatorIndex === -1 ? groupName : groupName.slice(0, separatorIndex);
+    let topGroupFields = fieldsByTopGroups.get(topGroupName);
+    if (!topGroupFields) {
+      topGroupFields = [];
+      fieldsByTopGroups.set(topGroupName, topGroupFields);
+    }
+    if (separatorIndex === -1) {
+      topGroupFields.push(...fields);
+    } else {
+      const subgroupName = groupName.slice(
+        separatorIndex + subgroupSeparator.length
+      );
+      topGroupFields.push({
+        name: subgroupName,
+        type: 'column',
+        title: subgroupName,
+        isSubgroup: true,
+        children: fields,
+      });
+    }
+  }
+
+  if (fieldsByTopGroups.size === 0) {
     return [];
   }
-  const defaultGroupField = fieldsByGroups.get('');
-  if (fieldsByGroups.size === 1 && defaultGroupField) {
+  const defaultGroupField = fieldsByTopGroups.get('');
+  if (fieldsByTopGroups.size === 1 && defaultGroupField) {
     // Avoid to create a blank title
     return defaultGroupField;
   }
   // Create a group for the default one too because it would look weird with the indentation.
-  const groupNames = [...fieldsByGroups.keys()].sort((a, b) =>
-    a.localeCompare(b)
+  const orderedGroupNames = propertyGroups ? propertyGroups.toJSArray() : [];
+  const getGroupPosition = (groupName: string): number => {
+    // The default group stays first.
+    if (!groupName) return -1;
+    const position = orderedGroupNames.indexOf(groupName);
+    return position === -1 ? orderedGroupNames.length : position;
+  };
+  const groupNames = [...fieldsByTopGroups.keys()].sort(
+    (a, b) => getGroupPosition(a) - getGroupPosition(b) || a.localeCompare(b)
   );
   return groupNames.map(groupName => ({
     name: groupName,
     type: 'column',
     title: groupName,
     // The group actually always exists here.
-    children: fieldsByGroups.get(groupName) || [],
+    children: fieldsByTopGroups.get(groupName) || [],
   }));
 };
 

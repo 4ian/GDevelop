@@ -25,6 +25,7 @@ declare class gdObjectMetadata {
   getAllStrExpressions(): gdMapStringExpressionMetadata;
   setIncludeFile(includeFile: string): gdObjectMetadata;
   addIncludeFile(includeFile: string): gdObjectMetadata;
+  addInGameEditorIncludeFile(includeFile: string): gdObjectMetadata;
   getDefaultBehaviors(): gdSetString;
   hasDefaultBehavior(behaviorType: string): boolean;
   addDefaultBehavior(behaviorType: string): gdObjectMetadata;
@@ -36,6 +37,8 @@ declare class gdObjectMetadata {
   isRenderedIn3D(): boolean;
   setOpenFullEditorLabel(label: string): gdObjectMetadata;
   getOpenFullEditorLabel(): string;
+  addPropertyGroup(group: string): gdObjectMetadata;
+  getPropertyGroups(): gdVectorString;
   delete(): void;
   ptr: number;
 };

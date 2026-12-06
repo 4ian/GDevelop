@@ -13,7 +13,7 @@ import { type EditorTabsPersistedState } from '../EditorTabs/EditorTabsHandler';
 import { type GamesDashboardOrderBy } from '../../GameDashboard/GamesList';
 import optionalRequire from '../../Utils/OptionalRequire';
 import { findDefaultFolder } from '../../ProjectsStorage/LocalFileStorageProvider/LocalPathFinder';
-import { isWebGLSupported } from '../../Utils/WebGL';
+import { isWebGL2Supported } from '../../Utils/WebGL';
 
 const electron = optionalRequire('electron');
 const remote = optionalRequire('@electron/remote');
@@ -44,7 +44,8 @@ export type AlertMessageIdentifier =
   | 'command-palette-shortcut'
   | 'asset-installed-explanation'
   | 'extension-installed-explanation'
-  | 'project-should-have-unique-package-name';
+  | 'project-should-have-unique-package-name'
+  | 'slow-graphics-rendering';
 
 export type EditorMosaicName =
   | 'scene-editor'
@@ -235,12 +236,16 @@ export type PreferencesValues = {|
   openDiagnosticReportAutomatically: boolean,
   blockPreviewAndExportOnDiagnosticErrors: boolean,
   use3DEditor: boolean,
+  useRealTime2DEditor: boolean,
   showBasicProfilingCounters: boolean,
   inAppTutorialsProgress: InAppTutorialProgressDatabase,
   newProjectsDefaultFolder: string,
   newProjectsDefaultStorageProviderName: string,
   useShortcutToClosePreviewWindow: boolean,
   watchProjectFolderFilesForLocalProjects: boolean,
+  /** The month (YYYY-MM) when the claimable products dialog was last shown. */
+  lastClaimableProductsDialogMonth: ?string,
+  autoDisplayClaimableProductsDialog: boolean,
   newFeaturesAcknowledgements: {
     [featureId: string]: {| dates: [number] |},
   },
@@ -255,10 +260,12 @@ export type PreferencesValues = {|
   showAiAskButtonInTitleBar: boolean,
   automaticallyUseCreditsForAiRequests: boolean,
   automaticallyApplyAiRequestEditsByProjectId: { [string]: boolean },
+  preferredAiConfigurationPresetId: string | null,
   useBackgroundSerializerForSaving: boolean,
   disableNpmScriptConfirmation: boolean,
   showJsTypeError: boolean,
   canonicalEventSerialization: boolean,
+  showExtensionChangesToKeepOnUpdate: boolean,
 |};
 
 /**
@@ -350,6 +357,8 @@ export type Preferences = {|
     | 'icon-and-deprecated-warning-text',
   setUse3DEditor: (enabled: boolean) => void,
   getUse3DEditor: () => boolean,
+  setUseRealTime2DEditor: (enabled: boolean) => void,
+  getUseRealTime2DEditor: () => boolean,
   setShowBasicProfilingCounters: (enabled: boolean) => void,
   setDisableNpmScriptConfirmation: (enabled: boolean) => void,
   setNewProjectsDefaultStorageProviderName: (name: string) => void,
@@ -365,6 +374,8 @@ export type Preferences = {|
   setNewProjectsDefaultFolder: (newProjectsDefaultFolder: string) => void,
   setUseShortcutToClosePreviewWindow: (enabled: boolean) => void,
   setWatchProjectFolderFilesForLocalProjects: (enabled: boolean) => void,
+  setLastClaimableProductsDialogMonth: (month: string) => void,
+  setAutoDisplayClaimableProductsDialog: (enabled: boolean) => void,
   setNewFeaturesAcknowledgements: ({
     [featureId: string]: {| dates: [number] |},
   }) => void,
@@ -391,9 +402,11 @@ export type Preferences = {|
     projectId: string,
     enabled: boolean
   ) => void,
+  setPreferredAiConfigurationPresetId: (presetId: string) => void,
   setUseBackgroundSerializerForSaving: (enabled: boolean) => void,
   setShowJsTypeError: (enabled: boolean) => void,
   setCanonicalEventSerialization: (enabled: boolean) => void,
+  setShowExtensionChangesToKeepOnUpdate: (enabled: boolean) => void,
 |};
 
 export const initialPreferences = {
@@ -442,13 +455,16 @@ export const initialPreferences = {
     openDiagnosticReportAutomatically: true,
     blockPreviewAndExportOnDiagnosticErrors: false,
     showDeprecatedInstructionWarning: 'no',
-    use3DEditor: (isWebGLSupported(): boolean),
+    use3DEditor: (isWebGL2Supported(): boolean),
+    useRealTime2DEditor: false,
     showBasicProfilingCounters: false,
     inAppTutorialsProgress: {},
     newProjectsDefaultFolder: ((app ? findDefaultFolder(app) : ''): string),
     newProjectsDefaultStorageProviderName: 'Cloud',
     useShortcutToClosePreviewWindow: true,
     watchProjectFolderFilesForLocalProjects: true,
+    lastClaimableProductsDialogMonth: null,
+    autoDisplayClaimableProductsDialog: true,
     newFeaturesAcknowledgements: {},
     displaySaveReminder: { activated: true },
     editorStateByProject: {},
@@ -461,10 +477,12 @@ export const initialPreferences = {
     showAiAskButtonInTitleBar: true,
     automaticallyUseCreditsForAiRequests: false,
     automaticallyApplyAiRequestEditsByProjectId: {},
+    preferredAiConfigurationPresetId: null,
     useBackgroundSerializerForSaving: false,
     disableNpmScriptConfirmation: false,
     showJsTypeError: false,
     canonicalEventSerialization: false,
+    showExtensionChangesToKeepOnUpdate: false,
   },
   setMultipleValues: () => {},
   setLanguage: () => {},
@@ -531,6 +549,8 @@ export const initialPreferences = {
   getShowDeprecatedInstructionWarning: (): string => 'no',
   setUse3DEditor: (enabled: boolean) => {},
   getUse3DEditor: (): boolean => false,
+  setUseRealTime2DEditor: (enabled: boolean) => {},
+  getUseRealTime2DEditor: (): boolean => false,
   setShowBasicProfilingCounters: (enabled: boolean) => {},
   setDisableNpmScriptConfirmation: (enabled: boolean) => {},
   saveTutorialProgress: () => {},
@@ -539,6 +559,8 @@ export const initialPreferences = {
   setNewProjectsDefaultStorageProviderName: () => {},
   setUseShortcutToClosePreviewWindow: () => {},
   setWatchProjectFolderFilesForLocalProjects: () => {},
+  setLastClaimableProductsDialogMonth: () => {},
+  setAutoDisplayClaimableProductsDialog: () => {},
   setNewFeaturesAcknowledgements: () => {},
   setDisplaySaveReminder: () => {},
   getEditorStateForProject: (projectId: any): any => {},
@@ -560,9 +582,11 @@ export const initialPreferences = {
     projectId: string,
     enabled: boolean
   ) => {},
+  setPreferredAiConfigurationPresetId: (presetId: string) => {},
   setUseBackgroundSerializerForSaving: (enabled: boolean) => {},
   setShowJsTypeError: (enabled: boolean) => {},
   setCanonicalEventSerialization: (enabled: boolean) => {},
+  setShowExtensionChangesToKeepOnUpdate: (enabled: boolean) => {},
 };
 
 const PreferencesContext: React.Context<Preferences> = React.createContext<Preferences>(

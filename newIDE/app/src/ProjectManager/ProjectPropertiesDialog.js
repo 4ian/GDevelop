@@ -61,6 +61,7 @@ type ProjectProperties = {|
   gameResolutionWidth: number,
   gameResolutionHeight: number,
   adaptGameResolutionAtRuntime: boolean,
+  startDesktopAppInFullscreen: boolean,
   name: string,
   description: string,
   author: string,
@@ -77,6 +78,7 @@ type ProjectProperties = {|
   minFPS: number,
   maxFPS: number,
   isFolderProject: boolean,
+  areMetricsEnabled: boolean,
   useDeprecatedZeroAsDefaultZOrder: boolean,
   useDeprecatedZeroAsDefaultStringVariable: boolean,
   desktopIconResourceNames: Array<string>,
@@ -93,6 +95,7 @@ const loadPropertiesFromProject = (project: gdProject): ProjectProperties => {
     gameResolutionWidth: project.getGameResolutionWidth(),
     gameResolutionHeight: project.getGameResolutionHeight(),
     adaptGameResolutionAtRuntime: project.getAdaptGameResolutionAtRuntime(),
+    startDesktopAppInFullscreen: project.getStartDesktopAppInFullscreen(),
     name: project.getName(),
     description: project.getDescription(),
     author: project.getAuthor(),
@@ -109,6 +112,7 @@ const loadPropertiesFromProject = (project: gdProject): ProjectProperties => {
     minFPS: project.getMinimumFPS(),
     maxFPS: project.getMaximumFPS(),
     isFolderProject: project.isFolderProject(),
+    areMetricsEnabled: project.areMetricsEnabled(),
     useDeprecatedZeroAsDefaultZOrder: project.getUseDeprecatedZeroAsDefaultZOrder(),
     useDeprecatedZeroAsDefaultStringVariable: project.getUseDeprecatedZeroAsDefaultStringVariable(),
     desktopIconResourceNames: desktopIconSizes.map(size =>
@@ -138,6 +142,7 @@ function applyPropertiesToProject(
     gameResolutionWidth,
     gameResolutionHeight,
     adaptGameResolutionAtRuntime,
+    startDesktopAppInFullscreen,
     name,
     description,
     authorIds,
@@ -154,6 +159,7 @@ function applyPropertiesToProject(
     minFPS,
     maxFPS,
     isFolderProject,
+    areMetricsEnabled,
     useDeprecatedZeroAsDefaultZOrder,
     useDeprecatedZeroAsDefaultStringVariable,
     desktopIconResourceNames,
@@ -165,6 +171,7 @@ function applyPropertiesToProject(
   } = newProperties;
   project.setGameResolutionSize(gameResolutionWidth, gameResolutionHeight);
   project.setAdaptGameResolutionAtRuntime(adaptGameResolutionAtRuntime);
+  project.setStartDesktopAppInFullscreen(startDesktopAppInFullscreen);
   project.setName(name);
   project.setDescription(description);
   const projectAuthorIds = project.getAuthorIds();
@@ -187,6 +194,7 @@ function applyPropertiesToProject(
   project.setMinimumFPS(minFPS);
   project.setMaximumFPS(maxFPS);
   project.setFolderProject(isFolderProject);
+  project.setMetricsEnabled(areMetricsEnabled);
   project.setUseDeprecatedZeroAsDefaultZOrder(useDeprecatedZeroAsDefaultZOrder);
   project.setUseDeprecatedZeroAsDefaultStringVariable(
     useDeprecatedZeroAsDefaultStringVariable
@@ -245,6 +253,10 @@ const ProjectPropertiesDialog = (props: Props) => {
     adaptGameResolutionAtRuntime,
     setAdaptGameResolutionAtRuntime,
   ] = React.useState(initialProperties.adaptGameResolutionAtRuntime);
+  let [
+    startDesktopAppInFullscreen,
+    setStartDesktopAppInFullscreen,
+  ] = React.useState(initialProperties.startDesktopAppInFullscreen);
   let [author, setAuthor] = React.useState(initialProperties.author);
   let [version, setVersion] = React.useState(initialProperties.version);
   let [packageName, setPackageName] = React.useState(
@@ -271,6 +283,9 @@ const ProjectPropertiesDialog = (props: Props) => {
   let [maxFPS, setMaxFPS] = React.useState(initialProperties.maxFPS);
   let [isFolderProject, setIsFolderProject] = React.useState(
     initialProperties.isFolderProject
+  );
+  let [areMetricsEnabled, setAreMetricsEnabled] = React.useState(
+    initialProperties.areMetricsEnabled
   );
   let [
     useDeprecatedZeroAsDefaultZOrder,
@@ -357,6 +372,7 @@ const ProjectPropertiesDialog = (props: Props) => {
         gameResolutionWidth,
         gameResolutionHeight,
         adaptGameResolutionAtRuntime,
+        startDesktopAppInFullscreen,
         name,
         description,
         author,
@@ -373,6 +389,7 @@ const ProjectPropertiesDialog = (props: Props) => {
         minFPS,
         maxFPS,
         isFolderProject,
+        areMetricsEnabled,
         useDeprecatedZeroAsDefaultZOrder,
         useDeprecatedZeroAsDefaultStringVariable,
         desktopIconResourceNames,
@@ -724,6 +741,18 @@ const ProjectPropertiesDialog = (props: Props) => {
                     notifyOfChange();
                   }}
                 />
+                <Checkbox
+                  label={
+                    <Trans>
+                      Start in fullscreen on desktop (Windows, macOS, Linux)
+                    </Trans>
+                  }
+                  checked={startDesktopAppInFullscreen}
+                  onCheck={(e, checked) => {
+                    setStartDesktopAppInFullscreen(checked);
+                    notifyOfChange();
+                  }}
+                />
                 <ResponsiveLineStackLayout noMargin noResponsiveLandscape>
                   <SemiControlledTextField
                     floatingLabelText={<Trans>Minimum FPS</Trans>}
@@ -872,6 +901,32 @@ const ProjectPropertiesDialog = (props: Props) => {
                   <SelectOption value="never" label={t`Never`} />
                 </SelectField>
 
+                <Text size="block-title">
+                  <Trans>Player metrics</Trans>
+                </Text>
+                <Checkbox
+                  label={
+                    <Trans>
+                      Send anonymous metrics when the game starts (players, play
+                      time, loading time)
+                    </Trans>
+                  }
+                  checked={areMetricsEnabled}
+                  onCheck={(e, checked) => {
+                    setAreMetricsEnabled(checked);
+                    notifyOfChange();
+                  }}
+                />
+                {!areMetricsEnabled && (
+                  <AlertMessage kind="info">
+                    <Trans>
+                      No metrics are sent until the action "Enable (or disable)
+                      metrics collection" enables them, for example once a
+                      player gave their consent. The analytics of the game only
+                      count the players for whom they are enabled.
+                    </Trans>
+                  </AlertMessage>
+                )}
                 <Text size="block-title">
                   <Trans>Project files</Trans>
                 </Text>

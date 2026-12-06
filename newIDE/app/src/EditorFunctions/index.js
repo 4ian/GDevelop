@@ -29,6 +29,7 @@ import {
 import {
   buildEventScriptSourceView,
   renderEventSourceById,
+  hasNotDisplayedEventsMarker,
   renderScopeSummaryHeaderLines,
   type ScopeSummary,
   type JsCodeExcerpt,
@@ -82,7 +83,11 @@ import {
   addOrReplaceResourcesFromAttachments,
 } from './AttachmentResources';
 import getObjectByName from '../Utils/GetObjectByName';
-import { getAllVisibleBehaviorNames } from '../Utils/Behavior';
+import {
+  getAllVisibleBehaviorNames,
+  isObjectSynchronizedOverNetwork,
+  multiplayerObjectBehaviorType,
+} from '../Utils/Behavior';
 import type {
   SceneEventsOutsideEditorChanges,
   ExtensionsOutsideEditorChanges,
@@ -95,12 +100,16 @@ import type {
   WillDeleteGameplayTestChanges,
   WillDeleteObjectChanges,
 } from './OutsideEditorChanges';
-import { type AssetShortHeader } from '../Utils/GDevelopServices/Asset';
+import {
+  type AssetShortHeader,
+  type EffectTarget,
+} from '../Utils/GDevelopServices/Asset';
 import { type ExampleShortHeader } from '../Utils/GDevelopServices/Example';
 import { swapAsset } from '../AssetStore/AssetSwapper';
 import { type EnsureExtensionInstalledOptions } from '../AiGeneration/UseEnsureExtensionInstalled';
 import { getObjectFolderOrObjectWithContextFromObjectName } from '../SceneEditor/ObjectFolderOrObjectsSelection';
 import {
+  ensureObjectSizeInfoLoaded,
   extractRequiredString,
   formatPropertiesList,
   getObjectSizeInfo,
@@ -112,7 +121,6 @@ import {
   type ObjectSizeInfo,
 } from './Utils';
 import {
-  ensureModel3DMeasurementLoaded,
   ensureModel3DMeasurementsLoaded,
   isModel3DObjectMeasured,
 } from './Model3DSizeInfo';
@@ -122,6 +130,13 @@ import {
   INSTANCE_ANCHORS_3D,
   type InstanceAnchor,
 } from './InstanceAnchor';
+import {
+  dropInstancesOnSurfaces,
+  getInstanceBox,
+  getSurfacesOfInstances,
+  parseSurfaceOptions,
+  type InstanceWithBox,
+} from './Surfaces';
 import { executeScript } from './ScriptExecution/ScriptRunner';
 import { buildExposedScriptFunctions } from './ScriptExecution/ExposedFunctions';
 import {
@@ -186,6 +201,8 @@ import {
 } from './Extensions/CustomFunctionFunctions';
 import { capScriptExecutionResult } from './ScriptExecution/CapScriptOutput';
 import { isNoOpConsideredSuccess } from './IsNoOpConsideredSuccess';
+import { createImageFromCode } from './CreateImageFromCode';
+import { copyFromExample } from './CopyFromExample';
 import {
   inspectExtension,
   type InspectedCustomBehavior,
@@ -295,6 +312,8 @@ export type EditorFunctionGenericOutput = {|
   eventsRenderingErrors?: Array<EventsTextRenderingError>,
   objectName?: string,
   behaviorName?: string,
+  // `inspect_behavior_properties`, for an object synchronized with other players.
+  isSynchronizedOverNetwork?: boolean,
   properties?: any,
   sharedProperties?: any,
   instances?: any,
@@ -366,6 +385,8 @@ export type EditorFunctionGenericOutput = {|
 
   // Used for de-duplication of outputs:
   eventsForSceneNamed?: string,
+  // `read_events_source` in external events: their name.
+  eventsForExternalEventsNamed?: string,
   // `read_events_source` in a function of an extension: the scope read, the
   // function read and what its events can use.
   eventsForScopeLabel?: string,
@@ -462,7 +483,7 @@ export type EventsGenerationOptions = {|
   objectsList: string,
   existingEventsJson: string | null,
   placementHint: string | null,
-  relatedAiRequestId: string,
+  relatedAiRequestId: string | null,
   estimatedComplexity: number | null,
 |};
 
@@ -492,6 +513,7 @@ export type AssetSearchAndInstallOptions = {|
 // effect takes the type of the asset: `effectType`, when given, must match.
 export type EffectAssetSearchAndInstallOptions = {|
   effectsContainer: gdEffectsContainer,
+  effectTarget: EffectTarget,
   effectName: string,
   effectType: string | null,
   exactOrPartialAssetId: string,
@@ -608,6 +630,10 @@ export type LaunchFunctionOptionsWithoutProject = {|
     changes: WillDeleteGameplayTestChanges
   ) => Promise<void>,
   onWillDeleteObject: (changes: WillDeleteObjectChanges) => void,
+  // The changes of scenes, objects and instances are sent to the editor once
+  // per batch of calls: this sends the ones made so far, so that the game
+  // shown by the editor has them.
+  sendChangesToEditor: () => void,
   // Extensions authored by the AI (see `OutsideEditorChanges.js`): the
   // changes are coalesced per batch, `ensureExtensionsUpToDate` flushes them
   // (regenerating the extensions) when a function needs fresh metadata, and
@@ -850,7 +876,20 @@ const resolveInstanceAnchor = ({
   if (anchor === 'origin') return { success: true, anchor };
 
   const isModelRead = !object || isModel3DObjectMeasured(object, project);
-  if (!size || !isModelRead || !getAnchorOffset(anchor, size, objectSizeInfo)) {
+  if (size && isModelRead && !getAnchorOffset(anchor, size, objectSizeInfo)) {
+    // The size is known (often given with `instances_size`), but not where
+    // the origin of the object is in its box: asking for a size again would
+    // not help.
+    return {
+      success: false,
+      failure: makeGenericFailure(
+        `\`brush_position_anchor: "${anchor}"\` needs the position of the origin of ${
+          objectName ? `"${objectName}"` : 'the object'
+        } in its box, which is unknown (\`instances_size\` does not give it). Place the instances by their \`origin\` (the default anchor): omit \`brush_position_anchor\`.`
+      ),
+    };
+  }
+  if (!size || !isModelRead) {
     const unknownBoxReason = isModelRead
       ? ''
       : object && isModel3DObjectWithoutModel(object)
@@ -1032,6 +1071,20 @@ const serializeNamedProperty = (
 // guessing property names from actions/expressions.
 const noEditablePropertiesText =
   "No editable properties exist here. This is expected for capability behaviors (Scale, Opacity, Flippable, Resizable, Effect...): they are only used through their actions, conditions and expressions in events — never guess property names from those. An object's default size, scale or opacity is set on each placed instance, or with actions in events.";
+
+// Not a property of the behavior, but changed like one by
+// `change_behavior_property`. Only shown for objects synchronized with other
+// players (the multiplayer behavior itself is always synchronized).
+const networkSynchronizationPropertyName = 'isSynchronizedOverNetwork';
+
+const getNetworkSynchronizationOfBehavior = (
+  object: gdObject,
+  behavior: gdBehavior
+): {| isSynchronizedOverNetwork: boolean |} | void =>
+  isObjectSynchronizedOverNetwork(object) &&
+  behavior.getTypeName() !== multiplayerObjectBehaviorType
+    ? { isSynchronizedOverNetwork: behavior.isSynchronizedOverNetwork() }
+    : undefined;
 
 // List the (visible) property names so a "property not found" warning lets
 // the caller immediately pick the right name instead of guessing again. If no
@@ -1378,6 +1431,11 @@ const createOrReplaceObject: EditorFunction = {
       'object_type'
     );
     const targetObjectName = extractRequiredString(args, 'object_name');
+    if (!targetObjectName) {
+      return makeGenericFailure(
+        '`object_name` is empty: give the object a name. Nothing was created.'
+      );
+    }
     const target_object_scope = SafeExtractor.extractStringProperty(
       args,
       'target_object_scope'
@@ -1650,7 +1708,7 @@ const createOrReplaceObject: EditorFunction = {
                   getPropertiesText(object),
                 ].join(' '),
               };
-              await ensureModel3DMeasurementLoaded(
+              await ensureObjectSizeInfoLoaded(
                 object,
                 project,
                 PixiResourcesLoader
@@ -1780,11 +1838,7 @@ const createOrReplaceObject: EditorFunction = {
           getPropertiesText(object),
         ].join(' '),
       };
-      await ensureModel3DMeasurementLoaded(
-        object,
-        project,
-        PixiResourcesLoader
-      );
+      await ensureObjectSizeInfoLoaded(object, project, PixiResourcesLoader);
       return addVariantWithoutInstancesHint(
         injectObjectSizeInfo(scratchResult, {
           [targetObjectName]: getObjectSizeInfo(
@@ -2499,14 +2553,17 @@ const inspectObjectPropertiesEffects: EditorFunction = {
     const behaviors = object
       .getAllBehaviorNames()
       .toJSArray()
-      .map(behaviorName => {
-        if (!object) return null;
-        const behavior = object.getBehavior(behaviorName);
-        return {
-          behaviorName: behaviorName,
-          behaviorType: behavior.getTypeName(),
-        };
-      })
+      .map(
+        (behaviorName): SimplifiedBehavior | null => {
+          if (!object) return null;
+          const behavior = object.getBehavior(behaviorName);
+          return {
+            behaviorName: behaviorName,
+            behaviorType: behavior.getTypeName(),
+            ...getNetworkSynchronizationOfBehavior(object, behavior),
+          };
+        }
+      )
       .filter(Boolean);
 
     // Also include information about animations:
@@ -2552,7 +2609,7 @@ const inspectObjectPropertiesEffects: EditorFunction = {
     if (inspectParts.length > 0) {
       output.reminder = `This object also has ${inspectParts.join(' and ')}.`;
     }
-    await ensureModel3DMeasurementLoaded(object, project, PixiResourcesLoader);
+    await ensureObjectSizeInfoLoaded(object, project, PixiResourcesLoader);
     injectObjectSizeInfo(output, {
       [object_name]: getObjectSizeInfo(object, project, PixiResourcesLoader),
     });
@@ -3764,12 +3821,21 @@ const inspectBehaviorProperties: EditorFunction = {
       properties.length === 0 &&
       (!sharedProperties || sharedProperties.length === 0);
 
+    const networkSynchronization = getNetworkSynchronizationOfBehavior(
+      object,
+      behavior
+    );
+
     return {
       success: true,
       behaviorName: behavior_name,
       properties: properties,
       sharedProperties,
-      message: hasNoPropertyAtAll ? noEditablePropertiesText : undefined,
+      ...networkSynchronization,
+      message:
+        hasNoPropertyAtAll && !networkSynchronization
+          ? noEditablePropertiesText
+          : undefined,
     };
   },
   modifiesProject: false,
@@ -4166,6 +4232,35 @@ const changeBehaviorProperty: EditorFunction = {
         warnings.push(...propertyWarnings);
         // $FlowFixMe[incompatible-type]
         changes.push(...propertyChanges);
+      } else if (
+        // Matched like the name of a real property (see `findPropertyByName`).
+        propertyName.toLowerCase().replace(/\s|_|-/g, '') ===
+        networkSynchronizationPropertyName.toLowerCase()
+      ) {
+        const booleanNewValue = newValue.toLowerCase().trim();
+        if (!['true', 'false', '1', '0'].includes(booleanNewValue)) {
+          warnings.push(
+            `Could not set "${networkSynchronizationPropertyName}" on behavior "${behavior_name}": use "true" or "false".`
+          );
+          return;
+        }
+        const isSynchronizedOverNetwork =
+          booleanNewValue === 'true' || booleanNewValue === '1';
+        for (const object of objectsWithBehavior) {
+          object
+            .getBehavior(behavior_name)
+            .setSynchronizedOverNetwork(isSynchronizedOverNetwork);
+          if (!isObjectSynchronizedOverNetwork(object)) {
+            warnings.push(
+              `"${object.getName()}" has no "${multiplayerObjectBehaviorType}" behavior: "${networkSynchronizationPropertyName}" has no effect until it's added.`
+            );
+          }
+        }
+        changes.push(
+          `Set "${networkSynchronizationPropertyName}" on behavior "${behavior_name}" = "${String(
+            isSynchronizedOverNetwork
+          )}".`
+        );
       } else {
         warnings.push(
           `Property "${propertyName}" not on behavior "${behavior_name}" of "${object_name}".${getAvailablePropertyNamesText(
@@ -4281,7 +4376,13 @@ const describeInstances: EditorFunction = {
       ),
     };
   },
-  launchFunction: async ({ project, args, PixiResourcesLoader }) => {
+  launchFunction: async ({
+    project,
+    args,
+    editorCallbacks,
+    sendChangesToEditor,
+    PixiResourcesLoader,
+  }) => {
     const resolvedScope = resolveScopeFromArgs(project, args, {
       allowedTypes: INSTANCES_SCOPE_TYPES,
     });
@@ -4306,6 +4407,24 @@ const describeInstances: EditorFunction = {
       'include_raw_json'
     );
 
+    const surfaceBeneathParsing = parseSurfaceOptions({
+      args,
+      argumentName: 'surface_beneath',
+      isUpAllowed: true,
+      objectsContainer,
+      globalObjectsContainer,
+    });
+    if (!surfaceBeneathParsing.success)
+      return makeGenericFailure(surfaceBeneathParsing.message);
+    const surfaceOptions = surfaceBeneathParsing.options;
+    const grid = surfaceOptions
+      ? SafeExtractor.extractNumberProperty(args.surface_beneath, 'grid')
+      : null;
+    if (grid !== null && !(Number.isInteger(grid) && grid >= 2 && grid <= 32))
+      return makeGenericFailure(
+        `\`surface_beneath.grid\` must be an integer from 2 to 32 (got ${grid}).`
+      );
+
     const objectNames = new Set(
       filter_by_object_name
         .split(',')
@@ -4313,7 +4432,10 @@ const describeInstances: EditorFunction = {
         .filter(Boolean)
     );
 
-    const instances = [];
+    const instances: Array<Object> = [];
+    // The instances whose surfaces are found, with their index in `instances`.
+    const instancesWithBox: Array<InstanceWithBox> = [];
+    const instancesWithBoxIndices: Array<number> = [];
     const objectSizeInfoByName: { [string]: ObjectSizeInfo | null } = {};
 
     const isInstanceDescribed = (instance: gdInitialInstance) =>
@@ -4374,6 +4496,22 @@ const describeInstances: EditorFunction = {
             instance,
             defaultSize
           );
+          if (surfaceOptions && sizeInfo) {
+            const mode = sizeInfo.originZ === null ? '2d' : '3d';
+            const position = [instance.getX(), instance.getY()];
+            const size = [simplifiedInstance.width, simplifiedInstance.height];
+            if (mode === '3d') {
+              position.push(instance.getZ());
+              size.push(simplifiedInstance.depth);
+            }
+            const box = size.every(value => Number.isFinite(value))
+              ? getInstanceBox({ position, size, objectSizeInfo: sizeInfo })
+              : null;
+            if (box) {
+              instancesWithBox.push({ instance, mode, box });
+              instancesWithBoxIndices.push(instances.length);
+            }
+          }
           instances.push(
             includeRawJson
               ? { ...simplifiedInstance, rawJson: getInstanceRawJson(instance) }
@@ -4383,8 +4521,28 @@ const describeInstances: EditorFunction = {
       );
     });
 
+    let surfacesMessage = null;
+    if (surfaceOptions && instancesWithBox.length > 0) {
+      const surfacesOfInstances = await getSurfacesOfInstances({
+        resolvedScope,
+        sendChangesToEditor,
+        editorCallbacks,
+        instancesWithBox,
+        surfaceOptions,
+        grid,
+      });
+      if (!surfacesOfInstances.success)
+        return makeGenericFailure(surfacesOfInstances.message);
+      surfacesOfInstances.surfaces.forEach((surfaces, index) => {
+        const instanceIndex = instancesWithBoxIndices[index];
+        instances[instanceIndex] = { ...instances[instanceIndex], ...surfaces };
+      });
+      surfacesMessage = surfacesOfInstances.message;
+    }
+
     const result: EditorFunctionGenericOutput = {
       success: true,
+      ...(surfacesMessage ? { message: surfacesMessage } : {}),
       instances: instances,
       ...getInstancesScopeOutputFields(resolvedScope),
       positionSemantics: getPositionSemanticsForScope(resolvedScope),
@@ -4414,6 +4572,57 @@ const iterateOnInstances = (
   // $FlowFixMe[incompatible-type]
   initialInstances.iterateOverInstances(instanceGetter);
   instanceGetter.delete();
+};
+
+/**
+ * Undo what `put_2d_instances`/`put_3d_instances` did to instances: remove
+ * the created ones, and give their original state back to the existing ones.
+ */
+const restoreInstances = ({
+  initialInstances,
+  instances,
+  existingInstanceStates,
+}: {|
+  initialInstances: gdInitialInstancesContainer,
+  instances: Array<gdInitialInstance>,
+  existingInstanceStates: Map<gdInitialInstance, Object>,
+|}) => {
+  instances.forEach(instance => {
+    const originalState = existingInstanceStates.get(instance);
+    if (!originalState) {
+      initialInstances.removeInstance(instance);
+      return;
+    }
+    instance.setLayer(originalState.originalLayer);
+    instance.setX(originalState.originalX);
+    instance.setY(originalState.originalY);
+    if (originalState.originalZ !== undefined)
+      instance.setZ(originalState.originalZ);
+    if (originalState.originalRotationX !== undefined) {
+      instance.setRotationX(originalState.originalRotationX);
+      instance.setRotationY(originalState.originalRotationY);
+      instance.setAngle(originalState.originalRotationZ);
+    } else {
+      instance.setAngle(originalState.originalRotation);
+    }
+    if (originalState.originalZOrder !== undefined)
+      instance.setZOrder(originalState.originalZOrder);
+    if (originalState.originalOpacity !== undefined)
+      instance.setOpacity(originalState.originalOpacity);
+    instance.setHidden(originalState.originalHidden);
+    const hasCustomSize = originalState.originalCustomWidth !== null;
+    instance.setHasCustomSize(hasCustomSize);
+    if (hasCustomSize) {
+      instance.setCustomWidth(originalState.originalCustomWidth);
+      instance.setCustomHeight(originalState.originalCustomHeight);
+    }
+    if (originalState.originalCustomDepth !== undefined) {
+      const hasCustomDepth = originalState.originalCustomDepth !== null;
+      instance.setHasCustomDepth(hasCustomDepth);
+      if (hasCustomDepth)
+        instance.setCustomDepth(originalState.originalCustomDepth);
+    }
+  });
 };
 
 /**
@@ -4514,6 +4723,97 @@ const makeWrongObjectInstanceIdsFailure = (
     )}. Nothing was changed. Pass ids of "${objectName}" instances (from \`describe_instances\`), fix \`object_name\`, or omit \`object_name\` to target these instances.`
   );
 
+const getLayerLabel = (layerName: string): string =>
+  layerName ? `layer "${layerName}"` : 'the base layer ("")';
+
+/**
+ * A "none" or "erase" brush naming an object, without `existing_instance_ids`
+ * nor a position, targets every instance of the object on the layer: this is
+ * what the AI means by it (resize them all, erase them all...), as it often
+ * writes these calls without having read the instances.
+ */
+const isTargetingEveryObjectInstance = ({
+  brushKind,
+  namedObject,
+  existingInstanceIds,
+  brushPosition,
+  newInstancesCount,
+}: {|
+  brushKind: string,
+  namedObject: gdObject | null,
+  existingInstanceIds: Array<string>,
+  brushPosition: string | null,
+  newInstancesCount: number | null,
+|}): boolean =>
+  (brushKind === 'none' || brushKind === 'erase') &&
+  !!namedObject &&
+  existingInstanceIds.length === 0 &&
+  !brushPosition &&
+  !newInstancesCount;
+
+/**
+ * The ids of every instance of `objectName` on `layerName`, or the output to
+ * return when there is none there: a failure naming the layers the instances
+ * are on, or - for "erase" - a success when the object has no instance at all.
+ */
+const getObjectInstanceIdsOnLayer = ({
+  initialInstances,
+  objectName,
+  layerName,
+  brushKind,
+  scopeLabel,
+}: {|
+  initialInstances: gdInitialInstancesContainer,
+  objectName: string,
+  layerName: string,
+  brushKind: string,
+  scopeLabel: string,
+|}):
+  | {| found: true, instanceIds: Array<string> |}
+  | {| found: false, output: EditorFunctionGenericOutput |} => {
+  const instanceIds = [];
+  const otherLayerNames = new Set<string>();
+  iterateOnInstances(initialInstances, instance => {
+    if (instance.getObjectName() !== objectName) return;
+    if (instance.getLayer() === layerName) {
+      instanceIds.push(instance.getPersistentUuid());
+    } else {
+      otherLayerNames.add(instance.getLayer());
+    }
+  });
+  if (instanceIds.length > 0) return { found: true, instanceIds };
+
+  if (otherLayerNames.size > 0) {
+    return {
+      found: false,
+      output: makeGenericFailure(
+        `"${objectName}" has no instance on ${getLayerLabel(
+          layerName
+        )}: its instances are on ${Array.from(otherLayerNames)
+          .map(getLayerLabel)
+          .join(
+            ', '
+          )}. Nothing was changed. Pass their layer as \`layer_name\`, or their \`existing_instance_ids\` (from \`describe_instances\`).`
+      ),
+    };
+  }
+  if (brushKind === 'erase') {
+    return {
+      found: false,
+      output: {
+        success: true,
+        message: `"${objectName}" has no instance in ${scopeLabel}: nothing to erase.`,
+      },
+    };
+  }
+  return {
+    found: false,
+    output: makeGenericFailure(
+      `"${objectName}" has no instance in ${scopeLabel}, so nothing was changed. To create instances, use the "point" brush with \`brush_position\`.`
+    ),
+  };
+};
+
 /**
  * Places new instance(s), or move/erase existing instances, of an existing object onto a specified 2D layer
  * within a scene using a virtual brush at given X, Y coordinates.
@@ -4551,6 +4851,30 @@ const put2dInstances: EditorFunction = {
       new_instances_count === null && existingInstanceIds.length === 0
         ? 1
         : new_instances_count;
+
+    if (
+      (brush_kind === 'none' || brush_kind === 'erase') &&
+      object_name &&
+      existingInstanceIds.length === 0 &&
+      !brush_position &&
+      !new_instances_count
+    ) {
+      const scopeLabel = getScopeLabelFromArgs(args);
+      return {
+        text:
+          brush_kind === 'erase' ? (
+            <Trans>
+              Erase every <b>{object_name}</b> instance (layer:{' '}
+              {layer_name || 'base'}) in {scopeLabel}.
+            </Trans>
+          ) : (
+            <Trans>
+              Change every <b>{object_name}</b> instance (layer:{' '}
+              {layer_name || 'base'}) in {scopeLabel}.
+            </Trans>
+          ),
+      };
+    }
 
     const existingInstanceCount = existingInstanceIds.length;
     const brushPosition = SafeExtractor.parseCommaSeparatedTwoFiniteNumbers(
@@ -4634,6 +4958,8 @@ const put2dInstances: EditorFunction = {
     project,
     args,
     toolsVersion,
+    editorCallbacks,
+    sendChangesToEditor,
     onInstancesModifiedOutsideEditor,
     PixiResourcesLoader,
   }) => {
@@ -4707,7 +5033,7 @@ const put2dInstances: EditorFunction = {
         )) ||
       null;
     if (namedObject)
-      await ensureModel3DMeasurementLoaded(
+      await ensureObjectSizeInfoLoaded(
         namedObject,
         project,
         PixiResourcesLoader
@@ -4736,12 +5062,49 @@ const put2dInstances: EditorFunction = {
 
     // An empty id would match every instance (`uuid.startsWith('')` is always
     // true), so a trailing comma or a blank entry must never survive parsing.
-    const existingInstanceIds = existing_instance_ids
+    const requestedInstanceIds = existing_instance_ids
       ? existing_instance_ids
           .split(',')
           .map(id => id.trim())
           .filter(Boolean)
       : [];
+    const dropToSurfaceParsing = parseSurfaceOptions({
+      args,
+      argumentName: 'drop_to_surface',
+      isUpAllowed: false,
+      objectsContainer,
+      globalObjectsContainer,
+    });
+    if (!dropToSurfaceParsing.success)
+      return makeGenericFailure(dropToSurfaceParsing.message);
+    const dropOptions = dropToSurfaceParsing.options;
+    if (dropOptions && brush_kind === 'erase') {
+      return makeGenericFailure(
+        '`drop_to_surface` can not be used with the "erase" brush.'
+      );
+    }
+
+    let existingInstanceIds = requestedInstanceIds;
+    if (
+      object_name &&
+      isTargetingEveryObjectInstance({
+        brushKind: brush_kind,
+        namedObject,
+        existingInstanceIds: requestedInstanceIds,
+        brushPosition: brush_position,
+        newInstancesCount: new_instances_count,
+      })
+    ) {
+      const objectInstanceIds = getObjectInstanceIdsOnLayer({
+        initialInstances,
+        objectName: object_name,
+        layerName,
+        brushKind: brush_kind,
+        scopeLabel: resolvedScope.label,
+      });
+      if (!objectInstanceIds.found) return objectInstanceIds.output;
+      existingInstanceIds = objectInstanceIds.instanceIds;
+    }
 
     if (brush_kind === 'erase') {
       const brushPosition = SafeExtractor.parseCommaSeparatedTwoFiniteNumbers(
@@ -4887,7 +5250,7 @@ const put2dInstances: EditorFunction = {
           : null);
       const anchorResolution = resolveInstanceAnchor({
         args,
-        allowedAnchors: INSTANCE_ANCHORS_2D,
+        allowedAnchors: dropOptions ? ['origin'] : INSTANCE_ANCHORS_2D,
         object: namedObject,
         objectName: object_name,
         project,
@@ -4895,6 +5258,13 @@ const put2dInstances: EditorFunction = {
         size: effectiveSize,
       });
       if (anchorResolution.success === false) return anchorResolution.failure;
+      if (dropOptions && !effectiveSize) {
+        return makeGenericFailure(
+          `\`drop_to_surface\` needs the box of the instances, which is unknown${
+            object_name ? '' : ' (pass `object_name`)'
+          }. Give them a size with \`instances_size\`.`
+        );
+      }
       const { anchor } = anchorResolution;
 
       // The `line` and `grid` brushes need an end position to spread instances.
@@ -5204,6 +5574,31 @@ const put2dInstances: EditorFunction = {
         });
       }
 
+      let dropMessage = '';
+      if (dropOptions && effectiveSize) {
+        const drop = await dropInstancesOnSurfaces({
+          resolvedScope,
+          sendChangesToEditor,
+          editorCallbacks,
+          instances: modifiedAndCreatedInstances,
+          mode: '2d',
+          surfaceOptions: dropOptions,
+          areInstancesPlacedByBrush: isPlacementBrush,
+          isFromAboveEverything: false,
+          getInstanceSize: instance => getInstanceSize(instance, effectiveSize),
+          objectSizeInfo,
+        });
+        if (!drop.success) {
+          restoreInstances({
+            initialInstances,
+            instances: modifiedAndCreatedInstances,
+            existingInstanceStates,
+          });
+          return makeGenericFailure(drop.message);
+        }
+        dropMessage = drop.message;
+      }
+
       // The position the instances really hold, which the brush position only
       // is when they are placed by their origin.
       const anchorOffsets =
@@ -5410,6 +5805,8 @@ const put2dInstances: EditorFunction = {
         );
       }
 
+      if (dropMessage) changes.push(dropMessage);
+
       if (changes.length === 0) {
         const matchedCount = existingInstanceStates.size;
         const hasMutationParams =
@@ -5527,6 +5924,30 @@ const put3dInstances: EditorFunction = {
         ? 1
         : new_instances_count;
 
+    if (
+      (brush_kind === 'none' || brush_kind === 'erase') &&
+      object_name &&
+      existingInstanceIds.length === 0 &&
+      !brush_position &&
+      !new_instances_count
+    ) {
+      const scopeLabel = getScopeLabelFromArgs(args);
+      return {
+        text:
+          brush_kind === 'erase' ? (
+            <Trans>
+              Erase every <b>{object_name}</b> instance (layer:{' '}
+              {layer_name || 'base'}) in {scopeLabel}.
+            </Trans>
+          ) : (
+            <Trans>
+              Change every <b>{object_name}</b> instance (layer:{' '}
+              {layer_name || 'base'}) in {scopeLabel}.
+            </Trans>
+          ),
+      };
+    }
+
     const existingInstanceCount = existingInstanceIds.length;
     const brushPosition = SafeExtractor.parseCommaSeparatedThreeFiniteNumbers(
       brush_position
@@ -5609,6 +6030,8 @@ const put3dInstances: EditorFunction = {
     project,
     args,
     toolsVersion,
+    editorCallbacks,
+    sendChangesToEditor,
     onInstancesModifiedOutsideEditor,
     PixiResourcesLoader,
   }) => {
@@ -5675,7 +6098,7 @@ const put3dInstances: EditorFunction = {
 
     // An empty id would match every instance (`uuid.startsWith('')` is always
     // true), so a trailing comma or a blank entry must never survive parsing.
-    const existingInstanceIds = existing_instance_ids
+    const requestedInstanceIds = existing_instance_ids
       ? existing_instance_ids
           .split(',')
           .map(id => id.trim())
@@ -5685,10 +6108,10 @@ const put3dInstances: EditorFunction = {
     // Instances moved by their ids without `object_name` are sized (for the
     // anchors and the space they occupy) by their object, when they share one.
     const existingInstancesObjectNames = new Set<string>();
-    if (!object_name && existingInstanceIds.length > 0) {
+    if (!object_name && requestedInstanceIds.length > 0) {
       iterateOnInstances(initialInstances, instance => {
         if (
-          existingInstanceIds.some(id =>
+          requestedInstanceIds.some(id =>
             instance.getPersistentUuid().startsWith(id)
           )
         )
@@ -5709,7 +6132,7 @@ const put3dInstances: EditorFunction = {
         )) ||
       null;
     if (namedObject)
-      await ensureModel3DMeasurementLoaded(
+      await ensureObjectSizeInfoLoaded(
         namedObject,
         project,
         PixiResourcesLoader
@@ -5734,6 +6157,58 @@ const put3dInstances: EditorFunction = {
         resolvedScope.label,
         layersContainer
       );
+    }
+
+    const dropToSurfaceParsing = parseSurfaceOptions({
+      args,
+      argumentName: 'drop_to_surface',
+      isUpAllowed: true,
+      objectsContainer,
+      globalObjectsContainer,
+    });
+    if (!dropToSurfaceParsing.success)
+      return makeGenericFailure(dropToSurfaceParsing.message);
+    const dropOptions = dropToSurfaceParsing.options;
+    if (dropOptions && brush_kind === 'erase') {
+      return makeGenericFailure(
+        '`drop_to_surface` can not be used with the "erase" brush.'
+      );
+    }
+    // Dropped from above everything, a position needs no Z.
+    const isXYPositionAllowed = !!dropOptions && dropOptions.up === 'z';
+    const isFromAboveEverything =
+      isXYPositionAllowed &&
+      !SafeExtractor.parseCommaSeparatedThreeFiniteNumbers(brush_position) &&
+      !!SafeExtractor.parseCommaSeparatedTwoFiniteNumbers(brush_position);
+    const parseBrushPosition = (
+      position: ?string
+    ): [number, number, number] | null => {
+      if (!isFromAboveEverything)
+        return SafeExtractor.parseCommaSeparatedThreeFiniteNumbers(position);
+      const xy = SafeExtractor.parseCommaSeparatedTwoFiniteNumbers(position);
+      return xy ? [xy[0], xy[1], 0] : null;
+    };
+
+    let existingInstanceIds = requestedInstanceIds;
+    if (
+      object_name &&
+      isTargetingEveryObjectInstance({
+        brushKind: brush_kind,
+        namedObject,
+        existingInstanceIds: requestedInstanceIds,
+        brushPosition: brush_position,
+        newInstancesCount: new_instances_count,
+      })
+    ) {
+      const objectInstanceIds = getObjectInstanceIdsOnLayer({
+        initialInstances,
+        objectName: object_name,
+        layerName,
+        brushKind: brush_kind,
+        scopeLabel: resolvedScope.label,
+      });
+      if (!objectInstanceIds.found) return objectInstanceIds.output;
+      existingInstanceIds = objectInstanceIds.instanceIds;
     }
 
     if (brush_kind === 'erase') {
@@ -5864,12 +6339,10 @@ const put3dInstances: EditorFunction = {
       }
 
       const parsedBrushPosition = brush_position
-        ? SafeExtractor.parseCommaSeparatedThreeFiniteNumbers(brush_position)
+        ? parseBrushPosition(brush_position)
         : null;
       const brushSize = brush_size || 0;
-      const brushEndPosition = SafeExtractor.parseCommaSeparatedThreeFiniteNumbers(
-        brush_end_position
-      );
+      const brushEndPosition = parseBrushPosition(brush_end_position);
       const instancesSizeArray = SafeExtractor.parseCommaSeparatedThreeFiniteNumbers(
         instances_size
       );
@@ -5885,7 +6358,9 @@ const put3dInstances: EditorFunction = {
           : null);
       const anchorResolution = resolveInstanceAnchor({
         args,
-        allowedAnchors: INSTANCE_ANCHORS_3D,
+        allowedAnchors: dropOptions
+          ? ['origin', 'bottom_center']
+          : INSTANCE_ANCHORS_3D,
         object: namedObject,
         objectName: sizedObjectName,
         project,
@@ -5893,7 +6368,16 @@ const put3dInstances: EditorFunction = {
         size: effectiveSize,
       });
       if (anchorResolution.success === false) return anchorResolution.failure;
-      const { anchor } = anchorResolution;
+      if (dropOptions && !effectiveSize) {
+        return makeGenericFailure(
+          `\`drop_to_surface\` needs the box of the instances, which is unknown${
+            sizedObjectName ? '' : ' (they are not all of the same object)'
+          }. Give them a size with \`instances_size\`, or drop the instances of each object in a separate call.`
+        );
+      }
+      // Dropped instances are placed by the bottom of their box, after
+      // they were put at the brush positions.
+      const anchor = dropOptions ? 'origin' : anchorResolution.anchor;
 
       // The `line` brush needs an end position to spread instances. Fail early
       // (before creating any instance) so the caller retries with a valid
@@ -6155,6 +6639,31 @@ const put3dInstances: EditorFunction = {
         });
       }
 
+      let dropMessage = '';
+      if (dropOptions && effectiveSize) {
+        const drop = await dropInstancesOnSurfaces({
+          resolvedScope,
+          sendChangesToEditor,
+          editorCallbacks,
+          instances: modifiedAndCreatedInstances,
+          mode: '3d',
+          surfaceOptions: dropOptions,
+          areInstancesPlacedByBrush: isPlacementBrush,
+          isFromAboveEverything,
+          getInstanceSize: instance => getInstanceSize(instance, effectiveSize),
+          objectSizeInfo,
+        });
+        if (!drop.success) {
+          restoreInstances({
+            initialInstances,
+            instances: modifiedAndCreatedInstances,
+            existingInstanceStates,
+          });
+          return makeGenericFailure(drop.message);
+        }
+        dropMessage = drop.message;
+      }
+
       // The position the instances really hold, which the brush position only
       // is when they are placed by their origin.
       const anchorOffsets =
@@ -6319,6 +6828,42 @@ const put3dInstances: EditorFunction = {
         );
       }
 
+      if (
+        (movedPositionCount > 0 || resizedCount > 0) &&
+        !(instancesRotationArray && instancesRotationArray.length >= 3)
+      ) {
+        // A tilt kept on a moved or resized instance (like a ramp reused as a
+        // road) makes the positions and sizes above misleading.
+        const tiltedInstances = Array.from(
+          existingInstanceStates.keys()
+        ).filter(
+          instance =>
+            instance.getRotationX() !== 0 || instance.getRotationY() !== 0
+        );
+        if (tiltedInstances.length > 0) {
+          const tilts = tiltedInstances
+            .slice(0, 5)
+            .map(
+              instance =>
+                `${instance
+                  .getPersistentUuid()
+                  .slice(0, 10)} at (${roundPosition(
+                  instance.getRotationX()
+                )}°, ${roundPosition(
+                  instance.getRotationY()
+                )}°, ${roundPosition(instance.getAngle())}°)`
+            )
+            .join(', ');
+          changes.push(
+            `Kept the tilt of ${tiltedInstances.length} instance${
+              tiltedInstances.length > 1 ? 's' : ''
+            }${ofObjectsSuffix} (${tilts}${
+              tiltedInstances.length > 5 ? ', ...' : ''
+            }): the space they occupy is not the one given above. Give a new rotation to lay them flat.`
+          );
+        }
+      }
+
       if (rotatedCount > 0 && instancesRotationArray) {
         changes.push(
           `Rotated ${rotatedCount} instance${
@@ -6362,6 +6907,8 @@ const put3dInstances: EditorFunction = {
           ).join(', ')}. Verify ids and layer names.`
         );
       }
+
+      if (dropMessage) changes.push(dropMessage);
 
       if (changes.length === 0) {
         const matchedCount = existingInstanceStates.size;
@@ -6518,6 +7065,7 @@ const readSceneEvents: EditorFunction = {
 };
 
 export const noEventsInFunctionText = 'This function has no events.';
+const noEventsInExternalEventsText = 'These external events have no events.';
 
 const EVENTS_SOURCE_MAX_CHARS_DEFAULT = 12000;
 const EVENTS_SOURCE_MAX_CHARS_MINIMUM = 2000;
@@ -6590,9 +7138,9 @@ const getScopeSummary = (
 };
 
 /**
- * The events to read: those of a scene, or those of the function named by
- * `function_name` in an extension scope (with the function itself, to
- * summarize what it can use).
+ * The events to read: those of a scene or of external events, or those of
+ * the function named by `function_name` in an extension scope (with the
+ * function itself, to summarize what it can use).
  */
 const getEventsSourceTarget = (
   resolvedScope: ResolvedScope,
@@ -6604,7 +7152,16 @@ const getEventsSourceTarget = (
       eventsFunction: gdEventsFunction | null,
     |}
   | {| success: false, message: string |} => {
-  const { layout } = resolvedScope;
+  const { layout, externalEvents } = resolvedScope;
+  // Checked first: the `layout` of external events is the scene giving them
+  // their objects and variables, not the events to read.
+  if (externalEvents) {
+    return {
+      success: true,
+      eventsList: externalEvents.getEvents(),
+      eventsFunction: null,
+    };
+  }
   if (layout) {
     return {
       success: true,
@@ -6621,10 +7178,41 @@ const getEventsSourceTarget = (
   };
 };
 
+const linkLineRegex = /^\s*(?:disabled )?link "((?:[^"\\]|\\.)*)"/gm;
+
 /**
- * Reads the events of a scene as EventScript source (the exact syntax
- * accepted by the `event_script` field of events generation), with filters
- * to keep the output small.
+ * Tell how to read the events included by the `link` lines of a rendered
+ * source: the line only names its target, which can be external events or
+ * a scene.
+ */
+const getLinkedEventsNotes = (
+  project: gdProject,
+  eventScriptText: string
+): Array<string> => {
+  const targets = new Set<string>();
+  for (const match of eventScriptText.matchAll(linkLineRegex)) {
+    try {
+      targets.add(JSON.parse(`"${match[1]}"`));
+    } catch (error) {
+      // Not a valid string literal: nothing to say about it.
+    }
+  }
+  return [...targets].map(target => {
+    const quotedTarget = JSON.stringify(target);
+    if (project.hasExternalEventsNamed(target)) {
+      return `\`link ${quotedTarget}\` includes the external events ${quotedTarget}: read them with scope { type: "external_events", external_events_name: ${quotedTarget} }.`;
+    }
+    if (project.hasLayoutNamed(target)) {
+      return `\`link ${quotedTarget}\` includes the events of the scene ${quotedTarget}: read them with scope { type: "scene", scene_name: ${quotedTarget} }.`;
+    }
+    return `\`link ${quotedTarget}\` names no external events nor scene of the project: it includes nothing.`;
+  });
+};
+
+/**
+ * Reads the events of a scene, of external events or of a function as
+ * EventScript source (the exact syntax accepted by the `event_script` field
+ * of events generation), with filters to keep the output small.
  */
 const readEventsSource: EditorFunction = {
   renderForEditor: ({ args, editorCallbacks }) => {
@@ -6720,7 +7308,13 @@ const readEventsSource: EditorFunction = {
     isCalledFromScript,
   }) => {
     const resolvedScope = resolveScopeFromArgs(project, args, {
-      allowedTypes: ['scene', 'extension', 'custom_behavior', 'custom_object'],
+      allowedTypes: [
+        'scene',
+        'external_events',
+        'extension',
+        'custom_behavior',
+        'custom_object',
+      ],
     });
     if (resolvedScope.success === false)
       return makeScopeFailureOutput(resolvedScope);
@@ -6805,13 +7399,17 @@ const readEventsSource: EditorFunction = {
     // An empty `text` does NOT mean the scene has no events: a filter can
     // match nothing on a populated sheet (the notes say which case it is).
     // Only a truly empty sheet gets the "no events" text.
+    const { externalEvents } = resolvedScope;
     const eventScriptText =
       text ||
       (eventsList.getEventsCount() === 0
         ? eventsFunction
           ? noEventsInFunctionText
+          : externalEvents
+          ? noEventsInExternalEventsText
           : noEventsInSceneText
         : '');
+    const allNotes = [...notes, ...getLinkedEventsNotes(project, text)];
 
     const output: EditorFunctionGenericOutput = {
       success: true,
@@ -6821,6 +7419,8 @@ const readEventsSource: EditorFunction = {
             functionName: eventsFunction.getName(),
             scopeSummary,
           }
+        : externalEvents
+        ? { eventsForExternalEventsNamed: externalEvents.getName() }
         : { eventsForSceneNamed: resolvedScope.scope.scene_name || '' }),
       eventScript: scopeSummaryHeaderText
         ? scopeSummaryHeaderText +
@@ -6830,7 +7430,7 @@ const readEventsSource: EditorFunction = {
     };
     if (jsCodeExcerpt) output.jsCodeExcerpt = jsCodeExcerpt;
     if (truncated) output.truncated = true;
-    if (notes.length > 0) output.notes = notes;
+    if (allNotes.length > 0) output.notes = allNotes;
     if (renderingErrors.length > 0) {
       // Surface partial failures so the cause is reported, not dropped.
       output.eventsRenderingErrors = renderingErrors;
@@ -7179,10 +7779,9 @@ const addSceneEvents: EditorFunction = {
       args,
       'event_batches'
     );
-    const extensionNamesList = extractRequiredString(
-      args,
-      'extension_names_list'
-    );
+    // Only a hint for the generation: a call without it is not refused.
+    const extensionNamesList =
+      SafeExtractor.extractStringProperty(args, 'extension_names_list') || '';
     const objectsListArgument = SafeExtractor.extractStringProperty(
       args,
       'objects_list'
@@ -7217,12 +7816,21 @@ const addSceneEvents: EditorFunction = {
       const resolvedScope = resolveScopeFromArgs(project, args, {
         allowedTypes: [
           'scene',
+          'external_events',
           'extension',
           'custom_behavior',
           'custom_object',
         ],
       });
       if (resolvedScope.success === false) return resolvedScope;
+      const { externalEvents } = resolvedScope;
+      if (externalEvents && !resolvedScope.layout) {
+        const externalEventsName = externalEvents.getName();
+        return {
+          success: false,
+          message: `External events "${externalEventsName}" have no associated scene and no scene links to them: their events would have no objects nor variables. Add a \`link "${externalEventsName}"\` event to the scene they are for first, or write the events in that scene.`,
+        };
+      }
       if (!resolvedScope.layout) {
         // Events written in a function of an extension: the extension must be
         // editable (a store extension is read-only).
@@ -7242,12 +7850,6 @@ const addSceneEvents: EditorFunction = {
         eventsFunction: eventsTarget.eventsFunction,
       };
     };
-
-    if (!relatedAiRequestId) {
-      return makeGenericFailure(
-        'No related AI request ID found for events generation.'
-      );
-    }
 
     // A refused call (unknown scene or function, extension of the store...)
     // regenerates nothing: the target is checked first.
@@ -7274,9 +7876,11 @@ const addSceneEvents: EditorFunction = {
       eventsFunction,
     } = eventsTarget;
     const scene = resolvedScope.layout;
+    const { externalEvents } = resolvedScope;
     // A scene name is only sent for a scene (the generation API keeps it
-    // beside the scope for older editors).
-    const sceneName = scene ? resolvedScope.scope.scene_name || '' : '';
+    // beside the scope for older editors), and for external events: the scene
+    // whose objects and variables they use.
+    const sceneName = scene ? scene.getName() : '';
 
     // The existing events are sent as JSON only: the generation backend
     // renders them itself (as a bounded EventScript view) for its model.
@@ -7340,6 +7944,12 @@ const addSceneEvents: EditorFunction = {
         onExtensionsModifiedOutsideEditor({
           extensionNames: [extensionName],
           needsCodeRegeneration: true,
+        });
+      } else if (externalEvents) {
+        onSceneEventsModifiedOutsideEditor({
+          scene: null,
+          externalEvents,
+          newOrChangedAiGeneratedEventIds: new Set(),
         });
       } else {
         onSceneEventsModifiedOutsideEditor({
@@ -7460,8 +8070,38 @@ const addSceneEvents: EditorFunction = {
           'No events description/events script provided for some event batches. Provide one for each event(s) to generate.'
         );
       }
+      const batchWithIncompleteExpectedSource = parsedEventBatches.find(
+        batch =>
+          !batch.isEventScriptFromEdits &&
+          !!batch.placementTargetEventSource &&
+          !!batch.expectedEventSource &&
+          hasNotDisplayedEventsMarker(batch.expectedEventSource)
+      );
+      if (batchWithIncompleteExpectedSource) {
+        const targetEventId =
+          batchWithIncompleteExpectedSource.placementTargetEventId || '';
+        return makeGenericFailure(
+          `The \`expected_event_source\` of the event "${targetEventId}" is not its whole source: it has \`# ...\` lines standing for events that were not displayed by the read it was copied from. Read it with \`read_events_source\` and \`event_ids: ["${targetEventId}"]\` (its sub-events are then all returned), and send this source. Nothing was changed.`
+        );
+      }
+      // Outside the GDevelop AI (no AI request), the events scripts are only
+      // compiled: no agent writes events from a description.
+      if (
+        !relatedAiRequestId &&
+        parsedEventBatches.some(
+          batch => !batch.eventScript && batch.placementRelation !== 'delete'
+        )
+      ) {
+        return makeGenericFailure(
+          'Without the GDevelop AI, events are only compiled from `event_script`: give one for each batch (an `events_description` alone is not handled).'
+        );
+      }
     } else if (!eventsDescription) {
       return makeGenericFailure('No events description provided.');
+    } else if (!relatedAiRequestId) {
+      return makeGenericFailure(
+        'Without the GDevelop AI, events are only compiled from `event_script` batches: use `event_batches`.'
+      );
     }
 
     try {
@@ -7689,6 +8329,12 @@ Events were not changed (extensions, variables or behaviors needed by them may h
           onExtensionsModifiedOutsideEditor({
             extensionNames: [extensionName],
             needsCodeRegeneration: true,
+          });
+        } else if (upToDateResolvedScope.externalEvents) {
+          onSceneEventsModifiedOutsideEditor({
+            scene: null,
+            externalEvents: upToDateResolvedScope.externalEvents,
+            newOrChangedAiGeneratedEventIds: new Set([aiGeneratedEvent.id]),
           });
         } else {
           onSceneEventsModifiedOutsideEditor({
@@ -8505,6 +9151,12 @@ const describeLayersWithEffects = (
       name: layer.getName(),
       position: i,
       visible: layer.getVisibility(),
+      renderingType: layer.getRenderingType(),
+      defaultCameraBehavior: layer.getDefaultCameraBehavior(),
+      cameraType: layer.getCameraType(),
+      camera3DNearPlaneDistance: layer.getCamera3DNearPlaneDistance(),
+      camera3DFarPlaneDistance: layer.getCamera3DFarPlaneDistance(),
+      camera3DFieldOfView: layer.getCamera3DFieldOfView(),
       effects: mapFor(0, effectsContainer.getEffectsCount(), j => {
         const effect = effectsContainer.getEffectAt(j);
         const effectMetadata = gd.MetadataProvider.getEffectMetadata(
@@ -9211,6 +9863,156 @@ const changeScenePropertiesLayersEffectsGroups: EditorFunction = {
           'new_visibility'
         );
 
+        const new_camera_3d_near_plane_distance = SafeExtractor.extractNumberProperty(
+          changed_layer,
+          'new_camera_3d_near_plane_distance'
+        );
+        const new_camera_3d_far_plane_distance = SafeExtractor.extractNumberProperty(
+          changed_layer,
+          'new_camera_3d_far_plane_distance'
+        );
+        const new_camera_3d_field_of_view = SafeExtractor.extractNumberProperty(
+          changed_layer,
+          'new_camera_3d_field_of_view'
+        );
+        const new_rendering_type = SafeExtractor.extractStringProperty(
+          changed_layer,
+          'new_rendering_type'
+        );
+        const new_camera_type = SafeExtractor.extractStringProperty(
+          changed_layer,
+          'new_camera_type'
+        );
+        const new_default_camera_behavior = SafeExtractor.extractStringProperty(
+          changed_layer,
+          'new_default_camera_behavior'
+        );
+        const hasRenderingChanges =
+          new_rendering_type !== null ||
+          new_camera_type !== null ||
+          new_default_camera_behavior !== null ||
+          new_camera_3d_near_plane_distance !== null ||
+          new_camera_3d_far_plane_distance !== null ||
+          new_camera_3d_field_of_view !== null;
+        // The same rules as in the layer properties dialog.
+        const applyRenderingChanges = (layer: gdLayer) => {
+          if (new_rendering_type !== null) {
+            if (!['', '2d', '3d', '2d+3d'].includes(new_rendering_type)) {
+              warnings.push(
+                `Unknown rendering type "${new_rendering_type}" for layer "${layer.getName()}": use "" (2D and 3D objects, the default), "2d", "3d" or "2d+3d".`
+              );
+            } else if (
+              layer.isLightingLayer() &&
+              new_rendering_type !== '2d' &&
+              new_rendering_type !== ''
+            ) {
+              warnings.push(
+                `Layer "${layer.getName()}" is a 2D lighting layer: it cannot display 3D objects, its rendering type was not changed.`
+              );
+            } else {
+              layer.setRenderingType(new_rendering_type);
+              changes.push(
+                `Set the rendering type of layer "${layer.getName()}" to "${new_rendering_type}" for ${getTargetLabel()}.`
+              );
+            }
+          }
+          if (new_camera_type !== null) {
+            const nearPlaneDistance =
+              new_camera_3d_near_plane_distance !== null
+                ? new_camera_3d_near_plane_distance
+                : layer.getCamera3DNearPlaneDistance();
+            if (!['perspective', 'orthographic'].includes(new_camera_type)) {
+              warnings.push(
+                `Unknown camera type "${new_camera_type}" for layer "${layer.getName()}": use "perspective" or "orthographic".`
+              );
+            } else if (
+              new_camera_type === 'perspective' &&
+              nearPlaneDistance <= 0
+            ) {
+              warnings.push(
+                `The camera of layer "${layer.getName()}" was not changed to "perspective": its near plane distance (${nearPlaneDistance}) must be greater than 0 with a perspective camera. Set \`new_camera_3d_near_plane_distance\` too.`
+              );
+            } else {
+              layer.setCameraType(new_camera_type);
+              changes.push(
+                `Set the camera type of layer "${layer.getName()}" to "${new_camera_type}" for ${getTargetLabel()}.`
+              );
+            }
+          }
+          if (new_default_camera_behavior !== null) {
+            if (
+              !['do-nothing', 'top-left-anchored-if-never-moved'].includes(
+                new_default_camera_behavior
+              )
+            ) {
+              warnings.push(
+                `Unknown default camera behavior "${new_default_camera_behavior}" for layer "${layer.getName()}": use "do-nothing" (the camera stays centered) or "top-left-anchored-if-never-moved".`
+              );
+            } else {
+              layer.setDefaultCameraBehavior(new_default_camera_behavior);
+              changes.push(
+                `Set the default camera behavior of layer "${layer.getName()}" to "${new_default_camera_behavior}" for ${getTargetLabel()}.`
+              );
+            }
+          }
+          const camera3DChanges = [];
+          if (
+            new_camera_3d_near_plane_distance !== null ||
+            new_camera_3d_far_plane_distance !== null
+          ) {
+            const nearPlaneDistance =
+              new_camera_3d_near_plane_distance !== null
+                ? new_camera_3d_near_plane_distance
+                : layer.getCamera3DNearPlaneDistance();
+            const farPlaneDistance =
+              new_camera_3d_far_plane_distance !== null
+                ? new_camera_3d_far_plane_distance
+                : layer.getCamera3DFarPlaneDistance();
+            if (
+              (nearPlaneDistance <= 0 &&
+                layer.getCameraType() !== 'orthographic') ||
+              nearPlaneDistance >= farPlaneDistance
+            ) {
+              warnings.push(
+                `The near plane distance of the 3D camera must be greater than 0 and lower than the far plane distance (asked: near ${nearPlaneDistance}, far ${farPlaneDistance}): the planes of the 3D camera of layer "${layer.getName()}" were not changed.`
+              );
+            } else {
+              if (new_camera_3d_near_plane_distance !== null) {
+                layer.setCamera3DNearPlaneDistance(nearPlaneDistance);
+                camera3DChanges.push(
+                  `near plane distance ${nearPlaneDistance}`
+                );
+              }
+              if (new_camera_3d_far_plane_distance !== null) {
+                layer.setCamera3DFarPlaneDistance(farPlaneDistance);
+                camera3DChanges.push(`far plane distance ${farPlaneDistance}`);
+              }
+            }
+          }
+          if (new_camera_3d_field_of_view !== null) {
+            if (
+              new_camera_3d_field_of_view <= 0 ||
+              new_camera_3d_field_of_view > 180
+            ) {
+              warnings.push(
+                `The field of view of the 3D camera must be greater than 0° and at most 180° (asked: ${new_camera_3d_field_of_view}): the one of layer "${layer.getName()}" was not changed.`
+              );
+            } else {
+              layer.setCamera3DFieldOfView(new_camera_3d_field_of_view);
+              camera3DChanges.push(
+                `field of view ${new_camera_3d_field_of_view}°`
+              );
+            }
+          }
+          if (camera3DChanges.length) {
+            changes.push(
+              `Set the 3D camera of layer "${layer.getName()}" for ${getTargetLabel()}: ${camera3DChanges.join(
+                ', '
+              )}.`
+            );
+          }
+        };
+
         // The base layer must always exist: a scene without it is unable to run.
         if (layerName === '' && (delete_this_layer || new_layer_name)) {
           warnings.push(
@@ -9231,7 +10033,8 @@ const changeScenePropertiesLayersEffectsGroups: EditorFunction = {
             !new_layer_name &&
             new_layer_position === null &&
             new_visibility === null &&
-            move_instances_to_layer === null
+            move_instances_to_layer === null &&
+            !hasRenderingChanges
           ) {
             changes.push(
               `Layer "${layerName}" already exists in ${getTargetLabel()}: nothing to change.`
@@ -9304,6 +10107,7 @@ const changeScenePropertiesLayersEffectsGroups: EditorFunction = {
                 } for ${getTargetLabel()}.`
               );
             }
+            applyRenderingChanges(layer);
           }
           if (delete_this_layer && new_layer_position !== null) {
             // Without this guard, the position block below would look up the
@@ -9395,6 +10199,7 @@ const changeScenePropertiesLayersEffectsGroups: EditorFunction = {
                   })`
             }. Layers are now: ${newLayerNames}. If you meant to modify an existing layer, check its exact name.`
           );
+          applyRenderingChanges(layersContainer.getLayer(layerName));
         }
       });
     }
@@ -9444,6 +10249,7 @@ const changeScenePropertiesLayersEffectsGroups: EditorFunction = {
           const { status, message, effect } = await searchAndInstallEffectAsset(
             {
               effectsContainer: layer.getEffects(),
+              effectTarget: 'layer',
               effectName,
               effectType: effect_type || null,
               exactOrPartialAssetId: asset_id,
@@ -11764,6 +12570,9 @@ export const editorFunctions: { [string]: EditorFunction } = {
   generate_events: addSceneEvents,
 
   report_fulfilment_problem: reportFulfilmentProblem,
+
+  create_image_from_code: createImageFromCode,
+  copy_from_example: copyFromExample,
 };
 
 export const editorFunctionsWithoutProject: {

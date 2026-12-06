@@ -11,11 +11,13 @@
 
 #include "GDCore/Events/CodeGeneration/DiagnosticReport.h"
 #include "GDCore/Project/ExtensionProperties.h"
+#include "GDCore/Project/ProjectItemFolderOrItem.h"
 #include "GDCore/Project/LoadingScreen.h"
 #include "GDCore/Project/ObjectGroupsContainer.h"
 #include "GDCore/Project/ObjectsContainer.h"
 #include "GDCore/Project/PlatformSpecificAssets.h"
 #include "GDCore/Project/ResourcesContainer.h"
+#include "GDCore/Project/NamedEasingsContainer.h"
 #include "GDCore/Project/TestsContainer.h"
 #include "GDCore/Project/VariablesContainer.h"
 #include "GDCore/Project/Watermark.h"
@@ -342,6 +344,22 @@ class GD_CORE_API Project {
   }
 
   /**
+   * \brief Returns true if the desktop app (Windows, macOS, Linux) should
+   * open in fullscreen.
+   */
+  bool GetStartDesktopAppInFullscreen() const {
+    return startDesktopAppInFullscreen;
+  }
+
+  /**
+   * \brief Set if the desktop app (Windows, macOS, Linux) should open in
+   * fullscreen.
+   */
+  void SetStartDesktopAppInFullscreen(bool enable) {
+    startDesktopAppInFullscreen = enable;
+  }
+
+  /**
    * Change the default maximum number of frames allowed to be rendered per
    * seconds
    */
@@ -438,6 +456,17 @@ class GD_CORE_API Project {
   void SetUseDeprecatedZeroAsDefaultZOrder(bool enable) {
     useDeprecatedZeroAsDefaultZOrder = enable;
   }
+
+  /**
+   * \brief Return if the game sends anonymous metrics when it starts
+   * (events can still enable or disable them while the game is running).
+   */
+  bool AreMetricsEnabled() const { return areMetricsEnabled; }
+
+  /**
+   * \brief Set if the game sends anonymous metrics when it starts.
+   */
+  void SetMetricsEnabled(bool enable) { areMetricsEnabled = enable; }
 
   /**
    * \brief Check if the project should use "0" as the default value for
@@ -609,14 +638,20 @@ class GD_CORE_API Project {
   std::size_t GetLayoutPosition(const gd::String& name) const;
 
   /**
-   * Change the position of the specified layout.
+   * Change the position of the specified layout in the layouts list.
+   *
+   * \note This has no effect on the order shown to the user, which is given by
+   * the layouts folder structure (see GetLayoutsRootFolder).
    */
   void MoveLayout(std::size_t oldIndex, std::size_t newIndex);
 
   /**
-   * \brief Swap the specified layouts.
+   * \brief Swap the specified layouts in the layouts list.
    *
    * Do nothing if indexes are not correct.
+   *
+   * \note This has no effect on the order shown to the user, which is given by
+   * the layouts folder structure (see GetLayoutsRootFolder).
    */
   void SwapLayouts(std::size_t first, std::size_t second);
 
@@ -649,6 +684,22 @@ class GD_CORE_API Project {
    * \brief Delete layout named "name".
    */
   void RemoveLayout(const gd::String& name);
+
+  /**
+   * \brief Return the root folder used to organize the layouts (scenes) in
+   * folders.
+   */
+  gd::LayoutFolderOrLayout& GetLayoutsRootFolder() {
+    return *layoutsRootFolder;
+  }
+
+  /**
+   * \brief Return the root folder used to organize the layouts (scenes) in
+   * folders.
+   */
+  const gd::LayoutFolderOrLayout& GetLayoutsRootFolder() const {
+    return *layoutsRootFolder;
+  }
 
   ///@}
 
@@ -760,6 +811,14 @@ class GD_CORE_API Project {
    * \brief Delete external events named "name".
    */
   void RemoveExternalEvents(const gd::String& name);
+
+  /**
+   * \brief Return the root folder used to organize the external events in
+   * folders.
+   */
+  gd::ExternalEventsFolderOrExternalEvents& GetExternalEventsRootFolder() {
+    return *externalEventsRootFolder;
+  }
   ///@}
 
   /** \name Tests management
@@ -775,6 +834,16 @@ class GD_CORE_API Project {
    * \brief Return a const reference to the tests of the project.
    */
   const gd::TestsContainer& GetTests() const { return tests; }
+  ///@}
+
+  /** \name Named easings management
+   */
+  ///@{
+  gd::NamedEasingsContainer& GetNamedEasings() { return namedEasings; }
+
+  const gd::NamedEasingsContainer& GetNamedEasings() const {
+    return namedEasings;
+  }
   ///@}
 
   /** \name External layout management
@@ -858,6 +927,14 @@ class GD_CORE_API Project {
    * \brief Delete external layout named "name".
    */
   void RemoveExternalLayout(const gd::String& name);
+
+  /**
+   * \brief Return the root folder used to organize the external layouts in
+   * folders.
+   */
+  gd::ExternalLayoutFolderOrExternalLayout& GetExternalLayoutsRootFolder() {
+    return *externalLayoutsRootFolder;
+  }
 
   /**
    * Set the first layout of the project.
@@ -975,6 +1052,43 @@ class GD_CORE_API Project {
    * \brief Remove all the events functions extensions.
    */
   void ClearEventsFunctionsExtensions();
+
+  /**
+   * \brief Return the root folder used to organize the events functions
+   * extensions in folders.
+   */
+  gd::ExtensionFolderOrExtension& GetEventsFunctionsExtensionsRootFolder() {
+    return *eventsFunctionsExtensionsRootFolder;
+  }
+
+  /**
+   * \brief Return the root folder used to organize the events functions
+   * extensions in folders.
+   */
+  const gd::ExtensionFolderOrExtension& GetEventsFunctionsExtensionsRootFolder()
+      const {
+    return *eventsFunctionsExtensionsRootFolder;
+  }
+
+  /**
+   * \brief Add, at the root of the extensions folder structure, the default
+   * folders ("GDevelop Store" for the extensions coming from the extension store,
+   * "Custom" for the others) if they don't exist, then move into them the
+   * extensions that are at the root.
+   *
+   * \note This is done when loading a project saved without extensions
+   * folders, and when creating a new project. Users are then free to rename,
+   * delete or add folders.
+   */
+  void AddDefaultEventsFunctionsExtensionsFolders();
+
+  /**
+   * \brief Move the extension with the given name into its default folder
+   * ("GDevelop Store" or "Custom", according to its origin), only if it's at the
+   * root of the extensions folder structure and if this default folder still
+   * exists at the root.
+   */
+  void MoveEventsFunctionsExtensionToDefaultFolder(const gd::String& name);
 
   /**
    * \brief  Check if events based object with a given type exists.
@@ -1153,10 +1267,14 @@ class GD_CORE_API Project {
   gd::String
       sizeOnStartupMode;  ///< How to adapt the game size to the screen. Can be
                           ///< "adaptWidth", "adaptHeight" or empty
+  bool startDesktopAppInFullscreen =
+      false;  ///< If true, the desktop app opens in fullscreen.
   gd::String antialiasingMode;
   bool isAntialisingEnabledOnMobile = false;
   gd::String projectUuid;  ///< UUID useful to identify the game in online
                            ///< services or database that would require it.
+  bool areMetricsEnabled = true;  ///< If false, the game sends no metrics
+                                  ///< until an event enables them.
   bool useDeprecatedZeroAsDefaultZOrder =
       false;  ///< If true, objects created from
               ///< events will have 0 as Z order,
@@ -1169,12 +1287,20 @@ class GD_CORE_API Project {
               ///< at runtime (behavior before
               ///< 5.6.267).
   std::vector<std::unique_ptr<gd::Layout> > scenes;  ///< List of all scenes
+  std::unique_ptr<gd::LayoutFolderOrLayout>
+      layoutsRootFolder;  ///< Folder structure used to organize the scenes.
   gd::VariablesContainer variables;  ///< Initial global variables
   gd::ObjectsContainer objectsContainer;
   std::vector<std::unique_ptr<gd::ExternalLayout> >
       externalLayouts;  ///< List of all externals layouts
+  std::unique_ptr<gd::ExternalLayoutFolderOrExternalLayout>
+      externalLayoutsRootFolder;  ///< Folder structure used to organize the
+                                  ///< external layouts.
   std::vector<std::unique_ptr<gd::EventsFunctionsExtension> >
       eventsFunctionsExtensions;
+  std::unique_ptr<gd::ExtensionFolderOrExtension>
+      eventsFunctionsExtensionsRootFolder;  ///< Folder structure used to
+                                            ///< organize the extensions.
   gd::ResourcesContainer
       resourcesContainer;  ///< Contains all resources used by the project
   std::vector<gd::Platform*>
@@ -1210,7 +1336,11 @@ class GD_CORE_API Project {
   gd::Watermark watermark;
   std::vector<std::unique_ptr<gd::ExternalEvents> >
       externalEvents;  ///< List of all externals events
+  std::unique_ptr<gd::ExternalEventsFolderOrExternalEvents>
+      externalEventsRootFolder;  ///< Folder structure used to organize the
+                                 ///< external events.
   gd::TestsContainer tests;  ///< The tests of the project.
+  gd::NamedEasingsContainer namedEasings;
   ExtensionProperties
       extensionProperties;  ///< The properties of the extensions.
   gd::WholeProjectDiagnosticReport wholeProjectDiagnosticReport;

@@ -26,6 +26,10 @@ import {
 } from '../../ResourcesList/ResourceUtils';
 import useForceUpdate from '../../Utils/UseForceUpdate';
 import { EmbeddedResourcesMappingTable } from './EmbeddedResourcesMappingTable';
+import {
+  ResourceUsagesList,
+  type ResourceUsagesNavigationProps,
+} from './ResourceUsagesList';
 import { Spacer } from '../../UI/Grid';
 import ScrollView from '../../UI/ScrollView';
 import { ColumnStackLayout } from '../../UI/Layout';
@@ -40,6 +44,9 @@ type Props = {|
   onResourcePathUpdated: () => void,
   resourceManagementProps: ResourceManagementProps,
   i18n: I18nType,
+  areResourceUsagesExpanded?: boolean,
+  onResourceUsagesExpandedChange?: (expanded: boolean) => void,
+  ...ResourceUsagesNavigationProps,
 |};
 
 export type ResourcePropertiesEditorInterface = {| forceUpdate: () => void |};
@@ -191,6 +198,12 @@ const ResourcePropertiesEditor: React.ComponentType<{
       onResourcePathUpdated,
       resourceManagementProps,
       i18n,
+      onOpenLayout,
+      onOpenCustomObjectEditor,
+      onNavigateToEventFromGlobalSearch,
+      onOpenEventsFunctionsExtension,
+      areResourceUsagesExpanded,
+      onResourceUsagesExpandedChange,
     },
     ref
   ) => {
@@ -313,6 +326,11 @@ const ResourcePropertiesEditor: React.ComponentType<{
               .getValue(),
           onUpdateProperty: (resource, name, value) => {
             resource.updateProperty(name, value);
+            // Properties (like smoothing) change how the resource is displayed:
+            // let the editors (scene editors, in-game editor...) reload it.
+            triggerOnResourceExternallyChanged({
+              identifier: resource.getFile(),
+            });
             forceUpdate();
           },
           layersContainer: null,
@@ -411,6 +429,18 @@ const ResourcePropertiesEditor: React.ComponentType<{
                 </AlertMessage>
               )}
             <EmbeddedResourcesMappingTable resources={resources} />
+            <ResourceUsagesList
+              project={project}
+              resources={resources}
+              onOpenLayout={onOpenLayout}
+              onOpenCustomObjectEditor={onOpenCustomObjectEditor}
+              onNavigateToEventFromGlobalSearch={
+                onNavigateToEventFromGlobalSearch
+              }
+              onOpenEventsFunctionsExtension={onOpenEventsFunctionsExtension}
+              areResourceUsagesExpanded={areResourceUsagesExpanded}
+              onResourceUsagesExpandedChange={onResourceUsagesExpandedChange}
+            />
           </ColumnStackLayout>
         </ScrollView>
       </Background>

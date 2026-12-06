@@ -427,18 +427,18 @@ namespace gdjs {
       this._requestedDeltaY = 0;
 
       const inputManager = instanceContainer.getGame().getInputManager();
+      const useDefaultControls =
+        !this.shouldIgnoreDefaultControls() && this.owner.hasInputFocus();
       this._leftKey ||
         (this._leftKey =
-          !this.shouldIgnoreDefaultControls() &&
-          inputManager.isKeyPressed(LEFTKEY));
+          useDefaultControls && inputManager.isKeyPressed(LEFTKEY));
       this._rightKey ||
         (this._rightKey =
-          !this.shouldIgnoreDefaultControls() &&
-          inputManager.isKeyPressed(RIGHTKEY));
+          useDefaultControls && inputManager.isKeyPressed(RIGHTKEY));
 
       this._jumpKey ||
         (this._jumpKey =
-          !this.shouldIgnoreDefaultControls() &&
+          useDefaultControls &&
           (inputManager.isKeyPressed(LSHIFTKEY) ||
             inputManager.isKeyPressed(RSHIFTKEY) ||
             inputManager.isKeyPressed(SPACEKEY)));
@@ -450,22 +450,17 @@ namespace gdjs {
 
       this._ladderKey ||
         (this._ladderKey =
-          !this.shouldIgnoreDefaultControls() &&
-          inputManager.isKeyPressed(UPKEY));
+          useDefaultControls && inputManager.isKeyPressed(UPKEY));
 
       this._upKey ||
-        (this._upKey =
-          !this.shouldIgnoreDefaultControls() &&
-          inputManager.isKeyPressed(UPKEY));
+        (this._upKey = useDefaultControls && inputManager.isKeyPressed(UPKEY));
       this._downKey ||
         (this._downKey =
-          !this.shouldIgnoreDefaultControls() &&
-          inputManager.isKeyPressed(DOWNKEY));
+          useDefaultControls && inputManager.isKeyPressed(DOWNKEY));
 
       this._releasePlatformKey ||
         (this._releasePlatformKey =
-          !this.shouldIgnoreDefaultControls() &&
-          inputManager.isKeyPressed(DOWNKEY));
+          useDefaultControls && inputManager.isKeyPressed(DOWNKEY));
 
       this._requestedDeltaX += this._updateSpeed(timeDelta);
 

@@ -55,6 +55,7 @@ export const addDefaultLightToLayer = (layer: gdLayer): void => {
   directionalLight.setBooleanParameter('isCastingShadow', true);
   directionalLight.setStringParameter('shadowQuality', 'medium');
   directionalLight.setDoubleParameter('minimumShadowBias', 0);
+  directionalLight.setDoubleParameter('shadowNormalBias', 1);
   directionalLight.setDoubleParameter('distanceFromCamera', 1500);
   directionalLight.setDoubleParameter('frustumSize', 4000);
   directionalLight.setStringParameter(
@@ -88,6 +89,7 @@ const getCompositeSlug = (
 ) => {
   if (creationSource === 'ai-agent-request')
     return `ai-${exampleShortHeaderSlug}`;
+  if (creationSource === 'mcp') return `mcp-${exampleShortHeaderSlug}`;
   if (creationSource === 'course-chapter')
     return `course-${exampleShortHeaderSlug}`;
   if (creationSource === 'in-app-tutorial')
@@ -101,6 +103,8 @@ export const createNewEmptyProject = ({
   creationSource: NewProjectCreationSource,
 |}): NewProjectSource => {
   const project: gdProject = gd.ProjectHelper.createNewGDJSProject();
+  // Projects loaded from a file get these folders when they don't have any.
+  project.addDefaultEventsFunctionsExtensionsFolders();
 
   const exampleSlug = 'empty-project';
 

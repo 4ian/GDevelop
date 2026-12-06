@@ -13,6 +13,7 @@
 #include "GDCore/Project/EventsBasedObject.h"
 #include "GDCore/Project/EventsFunctionsContainer.h"
 #include "GDCore/Project/EventsFunctionsExtensionChangelog.h"
+#include "GDCore/Project/NamedEasingsContainer.h"
 #include "GDCore/Project/TestsContainer.h"
 #include "GDCore/Project/VariablesContainer.h"
 #include "GDCore/String.h"
@@ -106,6 +107,15 @@ class GD_CORE_API EventsFunctionsExtension {
   const std::vector<gd::String>& GetTags() const { return tags; };
   std::vector<gd::String>& GetTags() { return tags; };
 
+  /**
+   * \brief Get the phrases describing when to use the extension, in the words
+   * of a game creator: used to find it when searching.
+   */
+  const std::vector<gd::String>& GetSearchPhrases() const {
+    return searchPhrases;
+  };
+  std::vector<gd::String>& GetSearchPhrases() { return searchPhrases; };
+
   const std::vector<gd::String>& GetAuthorIds() const { return authorIds; };
   std::vector<gd::String>& GetAuthorIds() { return authorIds; };
 
@@ -195,6 +205,12 @@ class GD_CORE_API EventsFunctionsExtension {
    * \brief Return a const reference to the tests of the extension.
    */
   const gd::TestsContainer& GetTests() const { return tests; }
+
+  gd::NamedEasingsContainer& GetNamedEasings() { return namedEasings; }
+
+  const gd::NamedEasingsContainer& GetNamedEasings() const {
+    return namedEasings;
+  }
 
   /**
    * \brief Sets an extension origin. This method is not present since the
@@ -420,6 +436,7 @@ class GD_CORE_API EventsFunctionsExtension {
   gd::String fullName;
   gd::String category;
   std::vector<gd::String> tags;
+  std::vector<gd::String> searchPhrases;
   std::vector<gd::String> authorIds;
   gd::String author;
   gd::String previewIconUrl;
@@ -439,6 +456,7 @@ class GD_CORE_API EventsFunctionsExtension {
   gd::VariablesContainer globalVariables;
   gd::VariablesContainer sceneVariables;
   gd::TestsContainer tests;  ///< The tests of the extension.
+  gd::NamedEasingsContainer namedEasings;
 };
 
 }  // namespace gd

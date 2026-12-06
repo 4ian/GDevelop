@@ -600,6 +600,8 @@ interface Project {
     long GetGameResolutionHeight();
     boolean GetAdaptGameResolutionAtRuntime();
     void SetAdaptGameResolutionAtRuntime(boolean adaptGameResolutionAtRuntime);
+    boolean GetStartDesktopAppInFullscreen();
+    void SetStartDesktopAppInFullscreen(boolean enable);
     void SetScaleMode([Const] DOMString scaleMode);
     [Const, Ref] DOMString GetScaleMode();
     void SetPixelsRounding(boolean pixelsRounding);
@@ -616,6 +618,8 @@ interface Project {
     void SetMinimumFPS(long fps);
     void SetFolderProject(boolean enable);
     boolean IsFolderProject();
+    void SetMetricsEnabled(boolean enable);
+    boolean AreMetricsEnabled();
     void SetUseDeprecatedZeroAsDefaultZOrder(boolean enable);
     boolean GetUseDeprecatedZeroAsDefaultZOrder();
     void SetUseDeprecatedZeroAsDefaultStringVariable(boolean enable);
@@ -660,6 +664,7 @@ interface Project {
     unsigned long GetExternalEventsPosition([Const] DOMString name);
 
     [Ref] TestsContainer GetTests();
+    [Ref] NamedEasingsContainer GetNamedEasings();
 
     boolean HasExternalLayoutNamed([Const] DOMString name);
     [Ref] ExternalLayout GetExternalLayout([Const] DOMString name);
@@ -704,6 +709,118 @@ interface Project {
 
     boolean STATIC_IsNameSafe([Const] DOMString name);
     [Const, Value] DOMString STATIC_GetSafeName([Const] DOMString name);
+
+    [Ref] LayoutFolderOrLayout GetLayoutsRootFolder();
+    [Ref] ExternalLayoutFolderOrExternalLayout GetExternalLayoutsRootFolder();
+    [Ref] ExternalEventsFolderOrExternalEvents GetExternalEventsRootFolder();
+    [Ref] ExtensionFolderOrExtension GetEventsFunctionsExtensionsRootFolder();
+    void AddDefaultEventsFunctionsExtensionsFolders();
+    void MoveEventsFunctionsExtensionToDefaultFolder([Const] DOMString name);
+};
+
+interface LayoutFolderOrLayout {
+    void LayoutFolderOrLayout();
+    boolean IsFolder();
+    boolean IsRootFolder();
+    [Ref] Layout GetItem();
+    [Const, Ref] DOMString GetFolderName();
+    void SetFolderName([Const] DOMString name);
+    boolean HasItemNamed([Const] DOMString name);
+    [Ref] LayoutFolderOrLayout GetItemNamed([Const] DOMString name);
+    unsigned long GetChildrenCount();
+    [Ref] LayoutFolderOrLayout GetChildAt(unsigned long pos);
+    [Ref] LayoutFolderOrLayout GetItemChild([Const] DOMString name);
+    unsigned long GetChildPosition([Const, Ref] LayoutFolderOrLayout child);
+    [Ref] LayoutFolderOrLayout GetParent();
+    [Ref] LayoutFolderOrLayout InsertNewFolder([Const] DOMString name, unsigned long newPosition);
+    void MoveFolderOrItemToAnotherFolder([Ref] LayoutFolderOrLayout folderOrItem, [Ref] LayoutFolderOrLayout newParentFolder, unsigned long newPosition);
+    void MoveChild(unsigned long oldIndex, unsigned long newIndex);
+    void RemoveFolderChild([Const, Ref] LayoutFolderOrLayout childToRemove);
+    boolean IsADescendantOf([Const, Ref] LayoutFolderOrLayout otherFolderOrItem);
+};
+
+interface ExternalLayoutFolderOrExternalLayout {
+    void ExternalLayoutFolderOrExternalLayout();
+    boolean IsFolder();
+    boolean IsRootFolder();
+    [Ref] ExternalLayout GetItem();
+    [Const, Ref] DOMString GetFolderName();
+    void SetFolderName([Const] DOMString name);
+    boolean HasItemNamed([Const] DOMString name);
+    [Ref] ExternalLayoutFolderOrExternalLayout GetItemNamed([Const] DOMString name);
+    unsigned long GetChildrenCount();
+    [Ref] ExternalLayoutFolderOrExternalLayout GetChildAt(unsigned long pos);
+    [Ref] ExternalLayoutFolderOrExternalLayout GetItemChild([Const] DOMString name);
+    unsigned long GetChildPosition([Const, Ref] ExternalLayoutFolderOrExternalLayout child);
+    [Ref] ExternalLayoutFolderOrExternalLayout GetParent();
+    [Ref] ExternalLayoutFolderOrExternalLayout InsertNewFolder([Const] DOMString name, unsigned long newPosition);
+    void MoveFolderOrItemToAnotherFolder([Ref] ExternalLayoutFolderOrExternalLayout folderOrItem, [Ref] ExternalLayoutFolderOrExternalLayout newParentFolder, unsigned long newPosition);
+    void MoveChild(unsigned long oldIndex, unsigned long newIndex);
+    void RemoveFolderChild([Const, Ref] ExternalLayoutFolderOrExternalLayout childToRemove);
+    boolean IsADescendantOf([Const, Ref] ExternalLayoutFolderOrExternalLayout otherFolderOrItem);
+};
+
+interface ExternalEventsFolderOrExternalEvents {
+    void ExternalEventsFolderOrExternalEvents();
+    boolean IsFolder();
+    boolean IsRootFolder();
+    [Ref] ExternalEvents GetItem();
+    [Const, Ref] DOMString GetFolderName();
+    void SetFolderName([Const] DOMString name);
+    boolean HasItemNamed([Const] DOMString name);
+    [Ref] ExternalEventsFolderOrExternalEvents GetItemNamed([Const] DOMString name);
+    unsigned long GetChildrenCount();
+    [Ref] ExternalEventsFolderOrExternalEvents GetChildAt(unsigned long pos);
+    [Ref] ExternalEventsFolderOrExternalEvents GetItemChild([Const] DOMString name);
+    unsigned long GetChildPosition([Const, Ref] ExternalEventsFolderOrExternalEvents child);
+    [Ref] ExternalEventsFolderOrExternalEvents GetParent();
+    [Ref] ExternalEventsFolderOrExternalEvents InsertNewFolder([Const] DOMString name, unsigned long newPosition);
+    void MoveFolderOrItemToAnotherFolder([Ref] ExternalEventsFolderOrExternalEvents folderOrItem, [Ref] ExternalEventsFolderOrExternalEvents newParentFolder, unsigned long newPosition);
+    void MoveChild(unsigned long oldIndex, unsigned long newIndex);
+    void RemoveFolderChild([Const, Ref] ExternalEventsFolderOrExternalEvents childToRemove);
+    boolean IsADescendantOf([Const, Ref] ExternalEventsFolderOrExternalEvents otherFolderOrItem);
+};
+
+interface TestFolderOrTest {
+    void TestFolderOrTest();
+    boolean IsFolder();
+    boolean IsRootFolder();
+    [Ref] Test GetItem();
+    [Const, Ref] DOMString GetFolderName();
+    void SetFolderName([Const] DOMString name);
+    boolean HasItemNamed([Const] DOMString name);
+    [Ref] TestFolderOrTest GetItemNamed([Const] DOMString name);
+    unsigned long GetChildrenCount();
+    [Ref] TestFolderOrTest GetChildAt(unsigned long pos);
+    [Ref] TestFolderOrTest GetItemChild([Const] DOMString name);
+    unsigned long GetChildPosition([Const, Ref] TestFolderOrTest child);
+    [Ref] TestFolderOrTest GetParent();
+    [Ref] TestFolderOrTest InsertNewFolder([Const] DOMString name, unsigned long newPosition);
+    void MoveFolderOrItemToAnotherFolder([Ref] TestFolderOrTest folderOrItem, [Ref] TestFolderOrTest newParentFolder, unsigned long newPosition);
+    void MoveChild(unsigned long oldIndex, unsigned long newIndex);
+    void RemoveFolderChild([Const, Ref] TestFolderOrTest childToRemove);
+    boolean IsADescendantOf([Const, Ref] TestFolderOrTest otherFolderOrItem);
+};
+
+interface ExtensionFolderOrExtension {
+    void ExtensionFolderOrExtension();
+    boolean IsFolder();
+    boolean IsRootFolder();
+    [Ref] EventsFunctionsExtension GetItem();
+    [Const, Ref] DOMString GetFolderName();
+    void SetFolderName([Const] DOMString name);
+    boolean HasItemNamed([Const] DOMString name);
+    [Ref] ExtensionFolderOrExtension GetItemNamed([Const] DOMString name);
+    unsigned long GetChildrenCount();
+    [Ref] ExtensionFolderOrExtension GetChildAt(unsigned long pos);
+    [Ref] ExtensionFolderOrExtension GetItemChild([Const] DOMString name);
+    unsigned long GetChildPosition([Const, Ref] ExtensionFolderOrExtension child);
+    [Ref] ExtensionFolderOrExtension GetParent();
+    [Ref] ExtensionFolderOrExtension InsertNewFolder([Const] DOMString name, unsigned long newPosition);
+    void MoveFolderOrItemToAnotherFolder([Ref] ExtensionFolderOrExtension folderOrItem, [Ref] ExtensionFolderOrExtension newParentFolder, unsigned long newPosition);
+    void MoveChild(unsigned long oldIndex, unsigned long newIndex);
+    void RemoveFolderChild([Const, Ref] ExtensionFolderOrExtension childToRemove);
+    boolean IsADescendantOf([Const, Ref] ExtensionFolderOrExtension otherFolderOrItem);
 };
 
 enum ObjectsContainersList_VariableExistence {
@@ -805,6 +922,7 @@ interface ProjectScopedContainers {
   [Const, Ref] ObjectsContainersList GetObjectsContainersList();
   [Const, Ref] VariablesContainersList GetVariablesContainersList();
   [Const, Ref] ResourcesContainersList GetResourcesContainersList();
+  [Const, Ref] NamedEasingsContainer GetNamedEasings();
 
   [Const, Ref] DOMString GetScopeSceneName();
   [Const, Ref] DOMString GetScopeExternalEventsName();
@@ -850,6 +968,10 @@ interface Behavior {
     void SetFolded(boolean folded);
 
     boolean IsDefaultBehavior();
+
+    boolean IsSynchronizedOverNetwork();
+    void SetSynchronizedOverNetwork(boolean isSynchronizedOverNetwork);
+    boolean IsSynchronizedOverNetworkByDefault();
 };
 
 [JSImplementation=Behavior]
@@ -1122,8 +1244,34 @@ interface TestsContainer {
     void RemoveTest([Const] DOMString name);
     void ClearTests();
     void MoveTest(unsigned long oldIndex, unsigned long newIndex);
+    [Ref] TestFolderOrTest GetRootFolder();
     unsigned long GetTestsCount();
     unsigned long GetTestPosition([Const, Ref] Test test);
+};
+
+interface NamedEasing {
+    void NamedEasing();
+    void SetName([Const] DOMString name);
+    [Const, Ref] DOMString GetName();
+    void SetX1(double x1); double GetX1();
+    void SetY1(double y1); double GetY1();
+    void SetX2(double x2); double GetX2();
+    void SetY2(double y2); double GetY2();
+    void SerializeTo([Ref] SerializerElement element);
+    void UnserializeFrom([Const, Ref] SerializerElement element);
+};
+
+interface NamedEasingsContainer {
+    [Ref] NamedEasing InsertNewNamedEasing([Const] DOMString name, unsigned long pos);
+    [Ref] NamedEasing InsertNamedEasing([Const, Ref] NamedEasing easing, unsigned long pos);
+    boolean HasNamedEasingNamed([Const] DOMString name);
+    [Ref] NamedEasing GetNamedEasing([Const] DOMString name);
+    [Ref] NamedEasing GetNamedEasingAt(unsigned long pos);
+    void RemoveNamedEasing([Const] DOMString name);
+    void ClearNamedEasings();
+    void MoveNamedEasing(unsigned long oldIndex, unsigned long newIndex);
+    unsigned long GetNamedEasingsCount();
+    unsigned long GetNamedEasingPosition([Const, Ref] NamedEasing easing);
 };
 
 interface ExternalLayout {
@@ -2172,6 +2320,7 @@ interface ObjectMetadata {
 
     [Ref] ObjectMetadata SetIncludeFile([Const] DOMString includeFile);
     [Ref] ObjectMetadata AddIncludeFile([Const] DOMString includeFile);
+    [Ref] ObjectMetadata AddInGameEditorIncludeFile([Const] DOMString includeFile);
 
     [Const, Ref] SetString GetDefaultBehaviors();
     boolean HasDefaultBehavior([Const] DOMString behaviorType);
@@ -2188,6 +2337,9 @@ interface ObjectMetadata {
 
     [Ref] ObjectMetadata SetOpenFullEditorLabel([Const] DOMString label);
     [Const, Ref] DOMString GetOpenFullEditorLabel();
+
+    [Ref] ObjectMetadata AddPropertyGroup([Const] DOMString group);
+    [Const, Ref] VectorString GetPropertyGroups();
 };
 
 interface InGameEditorResourceMetadata {
@@ -2324,8 +2476,14 @@ interface BehaviorMetadata {
     boolean IsActivatedByDefaultInEditor();
     [Ref] BehaviorMetadata MarkAsActivatedByDefaultInEditor();
 
+    boolean IsSynchronizedByDefault();
+    [Ref] BehaviorMetadata SetNotSynchronizedByDefault();
+
     [Ref] BehaviorMetadata SetOpenFullEditorLabel([Const] DOMString label);
     [Const, Ref] DOMString GetOpenFullEditorLabel();
+
+    [Ref] BehaviorMetadata AddPropertyGroup([Const] DOMString group);
+    [Const, Ref] VectorString GetPropertyGroups();
 
     [Ref] Behavior Get();
     BehaviorsSharedData GetSharedDataInstance();
@@ -2433,6 +2591,8 @@ interface PlatformExtension {
                                            [Const] DOMString smallicon);
 
     [Const, Ref] DependencyMetadata AddDependency();
+    [Ref] PlatformExtension AddGameplayTestIncludeFile([Const] DOMString includeFile);
+    [Const, Ref] VectorString GetGameplayTestIncludeFiles();
 
     [Ref] BehaviorMetadata WRAPPED_AddBehavior([Const] DOMString name,
         [Const] DOMString fullname,
@@ -2931,6 +3091,15 @@ interface WholeProjectRefactorer {
       [Ref] Project project,
       [Const] DOMString oldName,
       [Const] DOMString newName);
+    void STATIC_RenameNamedEasing(
+      [Ref] Project project,
+      [Const] DOMString oldName,
+      [Const] DOMString newName);
+    void STATIC_RenameNamedEasingInEventsFunctionsExtension(
+      [Ref] Project project,
+      [Const, Ref] EventsFunctionsExtension eventsFunctionsExtension,
+      [Const] DOMString oldName,
+      [Const] DOMString newName);
     void STATIC_RenameExternalLayout(
       [Ref] Project project,
       [Const] DOMString oldName,
@@ -3348,7 +3517,14 @@ interface VectorExpressionCompletionDescription {
 };
 
 interface ExpressionCompletionFinder {
-    [Value] VectorExpressionCompletionDescription STATIC_GetCompletionDescriptionsFor([Const, Ref] Platform platform, [Const, Ref] ProjectScopedContainers projectScopedContainers, [Const] DOMString rootType, [Ref] ExpressionNode node, unsigned long location);
+    [Value] VectorExpressionCompletionDescription STATIC_GetCompletionDescriptionsFor(
+        [Const, Ref] Platform platform,
+        [Const, Ref] ProjectScopedContainers projectScopedContainers,
+        [Const] DOMString rootType,
+        [Const] DOMString rootExtraInfo,
+        [Const] DOMString rootObjectName,
+        [Ref] ExpressionNode node,
+        unsigned long location);
 
     [Const, Ref] VectorExpressionCompletionDescription GetCompletionDescriptions();
 
@@ -3518,6 +3694,7 @@ interface AbstractEventsBasedEntity {
     [Const, Ref] DOMString GetPreviewIconUrl();
     [Const, Ref] DOMString GetIconUrl();
     [Const, Ref] DOMString GetHelpPath();
+    [Ref] VectorString GetSearchPhrases();
 
     void SerializeTo([Ref] SerializerElement element);
     void UnserializeFrom([Ref] Project project, [Const, Ref] SerializerElement element);
@@ -3536,6 +3713,9 @@ interface EventsBasedBehavior {
 
     [Ref] EventsBasedBehavior SetObjectType([Const] DOMString fullName);
     [Const, Ref] DOMString GetObjectType();
+
+    boolean IsSynchronizedOverNetworkByDefault();
+    [Ref] EventsBasedBehavior SetSynchronizedOverNetworkByDefault(boolean isSynchronizedOverNetworkByDefault);
 
     [Ref] PropertiesContainer GetSharedPropertyDescriptors();
 
@@ -3744,6 +3924,7 @@ interface EventsFunctionsExtension {
     [Ref] EventsFunctionsExtension SetCategory([Const] DOMString category);
     [Const, Ref] DOMString GetCategory();
     [Ref] VectorString GetTags();
+    [Ref] VectorString GetSearchPhrases();
     [Ref] VectorString GetAuthorIds();
     [Ref] EventsFunctionsExtension SetAuthor([Const] DOMString author);
     [Const, Ref] DOMString GetAuthor();
@@ -3774,6 +3955,7 @@ interface EventsFunctionsExtension {
     [Ref] EventsBasedObjectsList GetEventsBasedObjects();
 
     [Ref] TestsContainer GetTests();
+    [Ref] NamedEasingsContainer GetNamedEasings();
 
     void SerializeTo([Ref] SerializerElement element);
     void SerializeToExternal([Ref] SerializerElement element);
@@ -3932,6 +4114,30 @@ interface ObjectsUsingResourceCollector {
 
     //Inherited from ArbitraryObjectsWorker
     void Launch([Ref] ObjectsContainer container);
+};
+
+interface ResourceUsage {
+    [Const, Ref] DOMString GetKind();
+    [Const, Ref] DOMString GetSceneName();
+    [Const, Ref] DOMString GetExternalEventsName();
+    [Const, Ref] DOMString GetExtensionName();
+    [Const, Ref] DOMString GetEventsBasedBehaviorName();
+    [Const, Ref] DOMString GetEventsBasedObjectName();
+    [Const, Ref] DOMString GetVariantName();
+    [Const, Ref] DOMString GetFunctionName();
+    [Const, Ref] DOMString GetObjectName();
+    [Const, Ref] DOMString GetLayerName();
+    [Const, Ref] DOMString GetEffectName();
+    [Const, Ref] VectorInt GetEventPath();
+};
+
+interface VectorResourceUsage {
+    unsigned long size();
+    [Const, Ref] ResourceUsage at(unsigned long index);
+};
+
+interface ResourceUsagesFinder {
+    [Value] VectorResourceUsage STATIC_FindResourceUsages([Ref] Project project, [Const] DOMString resourceName);
 };
 
 interface ResourcesInUseHelper {
@@ -4481,6 +4687,10 @@ interface PreviewExportOptions {
         double rotationAngle,
         double elevationAngle,
         double distance);
+    [Ref] PreviewExportOptions SetEditorCameraState2D(
+        double centerX,
+        double centerY,
+        double zoom);
     [Ref] PreviewExportOptions SetNonRuntimeScriptsCacheBurst(unsigned long value);
     [Ref] PreviewExportOptions SetElectronRemoteRequirePath([Const] DOMString electronRemoteRequirePath);
     [Ref] PreviewExportOptions SetGDevelopResourceToken([Const] DOMString gdevelopResourceToken);
@@ -4490,6 +4700,7 @@ interface PreviewExportOptions {
     [Ref] PreviewExportOptions SetGDevelopVersionWithHash([Const] DOMString gdevelopVersionWithHash);
     [Ref] PreviewExportOptions SetProjectTemplateSlug([Const] DOMString projectTemplateSlug);
     [Ref] PreviewExportOptions AddScreenshotCapture(long delayTimeInSeconds, [Const] DOMString signedUrl, [Const] DOMString publicUrl);
+    [Ref] PreviewExportOptions SetPreviewVideoCapture([Const] DOMString signedUrl, [Const] DOMString publicUrl, boolean isRecordedByUser);
 };
 
 [Prefix="gdjs::"]

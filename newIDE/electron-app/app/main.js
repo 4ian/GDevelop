@@ -26,6 +26,12 @@ const {
 } = require('./MainMenu');
 const { loadExternalEditorWindow } = require('./LocalExternalEditorWindow');
 const { load, registerGdideProtocol } = require('./Utils/UrlLoader');
+const { setupMcpStdioPipe } = require('./CliMcpServerPipe');
+const { waitForPreviousCliInstance } = require('./CliInstanceLock');
+const {
+  createLiveMcpServer,
+  makeLiveMcpServerSettingsStore,
+} = require('./LiveMcpServer');
 const throttle = require('lodash.throttle');
 const { findLocalIp } = require('./Utils/LocalNetworkIpFinder');
 const setUpDiscordRichPresence = require('./DiscordRichPresence');
@@ -46,6 +52,7 @@ const {
 } = require('./LocalGDJSDevelopmentWatcher');
 const { setupWatcher, disableWatcher } = require('./LocalFilesystemWatcher');
 const { installCliInPath } = require('./InstallCliInPath');
+const { setupClipboardTextCache } = require('./ClipboardTextCache');
 const {
   setWindowFileIdentifier,
   clearWindowFileIdentifier,
@@ -59,6 +66,31 @@ const {
 
 // Initialize `@electron/remote` module
 require('@electron/remote/main').initialize();
+
+// @electron/remote 2.1.2 walks `module.parent` to the root and requires from
+// there. On Electron 45 that root is the Electron bootstrap, which cannot see
+// app/node_modules. Resolve from this file instead.
+app.on('remote-require', (event, _webContents, moduleName) => {
+  event.returnValue = require(moduleName);
+});
+
+const args = parseGDevelopArgs(process.argv.slice(isDev ? 2 : 1));
+// `--mcp`: serve the editor functions of the project on stdin/stdout, in its
+// own (headless) process, until the MCP client closes stdin.
+if (args['mcp']) args['run-command'] = 'SERVE_MCP';
+// With `--mcp` or `--json`, stdout only holds the output of the command: the
+// logs of the main process (including electron-log's) go to stderr.
+if (args['mcp'] || args['json']) {
+  const writeToStderr = (...values) =>
+    process.stderr.write(require('util').format(...values) + '\n');
+  console.log = writeToStderr;
+  console.info = writeToStderr;
+  console.debug = writeToStderr;
+  const stderrLogTransport = message => writeToStderr(...message.data);
+  stderrLogTransport.level = 'info';
+  log.transports.console.level = false;
+  log.transports.stderr = stderrLogTransport;
+}
 
 log.info('GDevelop Electron app starting...');
 
@@ -75,13 +107,25 @@ autoUpdater.autoDownload = false;
 let mainWindows = new Set();
 let mainWindow = null; // Primary window reference for backwards compatibility
 let windowCounter = 0; // Counter for creating unique session partitions
-
-const args = parseGDevelopArgs(process.argv.slice(isDev ? 2 : 1));
+// The window an agent connecting to the live MCP server is bound to.
+let lastFocusedMainWindow = null;
+let liveMcpServer = null;
 
 const devTools = !!args['dev-tools'];
 
 // See registerGdideProtocol (used for HTML modules support)
-protocol.registerSchemesAsPrivileged([{ scheme: 'gdide' }]);
+protocol.registerSchemesAsPrivileged([
+  { scheme: 'gdide', privileges: { corsEnabled: true } },
+]);
+
+// On computers having an integrated and a discrete graphics card (most gaming
+// laptops), Chromium uses the integrated one by default: the 3D editor and the
+// previews would run a lot slower than they could. Must be set before the app is ready.
+app.commandLine.appendSwitch('force_high_performance_gpu');
+
+// Chromium no longer falls back to software rendering for WebGL by itself:
+// without this, there is no 3D on computers without a usable GPU (virtual machines, blocklisted drivers).
+app.commandLine.appendSwitch('enable-unsafe-swiftshader');
 
 // Notifications on Microsoft Windows platforms show the app user model id.
 // If not set, defaults to `electron.app.{app.name}`.
@@ -95,7 +139,8 @@ if (process.platform === 'win32') {
 // a stale registry entry falls back to running headless in this process.
 const isCliRunCommand = !!args['run-command'];
 const gotTheLock =
-  isCliRunCommand && !isCliProjectAlreadyOpenElsewhere(args)
+  isCliRunCommand &&
+  (args['mcp'] || !isCliProjectAlreadyOpenElsewhere(args))
     ? true
     : app.requestSingleInstanceLock({ args });
 
@@ -176,6 +221,7 @@ function createNewWindow(windowArgs = args) {
       // Allow Node.js API access in renderer process, as long
       // as we've not removed dependency on it and on "@electron/remote".
       nodeIntegration: true,
+      sandbox: false,
       contextIsolation: false,
       // Keep timers and `requestAnimationFrame` running at full speed when
       // the window is minimized or covered by another window (Chromium
@@ -218,7 +264,8 @@ function createNewWindow(windowArgs = args) {
     options.show = false;
   }
 
-  if (isCliWindow && !windowArgs['keep-open']) {
+  // `--show`: watch an agent working on the project through the MCP server.
+  if (isCliWindow && !windowArgs['keep-open'] && !windowArgs['show']) {
     options.show = false;
     options.skipTaskbar = true;
   }
@@ -244,16 +291,35 @@ function createNewWindow(windowArgs = args) {
   // Enable `@electron/remote` module for renderer process
   require('@electron/remote/main').enable(newWindow.webContents);
 
+  // The app is loaded from file://, so no Referer is sent: YouTube embeds then fail with "Error 153".
+  newWindow.webContents.session.webRequest.onBeforeSendHeaders(
+    {
+      urls: ['https://www.youtube.com/*', 'https://www.youtube-nocookie.com/*'],
+    },
+    (details, callback) => {
+      callback({
+        requestHeaders: {
+          ...details.requestHeaders,
+          Referer: 'https://editor.gdevelop.io/',
+        },
+      });
+    }
+  );
+
   // Uses process.stdout/stderr directly (not electron-log) to avoid
   // re-entering the renderer console and causing an infinite loop.
   if (isCliWindow) {
-    newWindow.webContents.on('console-message', (_event, level, message) => {
-      if (level < 1) return;
+    newWindow.webContents.on('console-message', ({ level, message }) => {
+      if (level === 'debug') return;
       if (message.startsWith('%c')) return;
       if (message.includes('[renderer:')) return; // break recursion
-      const tag = ['verbose', 'info', 'warning', 'error'][level] || 'log';
-      const stream = level >= 2 ? process.stderr : process.stdout;
-      stream.write(`[renderer:${tag}] ${message}\n`);
+      const isWarningOrError = level === 'warning' || level === 'error';
+      // With --json, stdout only holds the result of the command.
+      const stream =
+        isWarningOrError || windowArgs['json'] || windowArgs['mcp']
+          ? process.stderr
+          : process.stdout;
+      stream.write(`[renderer:${level}] ${message}\n`);
     });
   }
 
@@ -272,7 +338,7 @@ function createNewWindow(windowArgs = args) {
   });
 
   if (isDev)
-    newWindow.webContents.session.loadExtension(
+    newWindow.webContents.session.extensions.loadExtension(
       path.join(__dirname, 'extensions/ReactDeveloperTools/4.24.3_0/')
     );
 
@@ -288,6 +354,8 @@ function createNewWindow(windowArgs = args) {
     // Remove from tracked windows
     mainWindows.delete(newWindow);
     clearWindowFileIdentifier(windowId);
+    if (lastFocusedMainWindow === newWindow) lastFocusedMainWindow = null;
+    if (liveMcpServer) liveMcpServer.onWindowClosed(windowId);
 
     // If this was the primary window, set a new primary
     if (isPrimaryWindow) {
@@ -346,6 +414,7 @@ function createNewWindow(windowArgs = args) {
             // nodeIntegration: true,
             // contextIsolation: false,
             webSecurity: false,
+            sandbox: false,
           },
         },
       };
@@ -395,12 +464,78 @@ function createNewWindow(windowArgs = args) {
   return newWindow;
 }
 
+const setupLiveMcpServer = () => {
+  const settingsStore = makeLiveMcpServerSettingsStore(app.getPath('userData'));
+  let lastError = null;
+  liveMcpServer = createLiveMcpServer({
+    getTargetWindow: () =>
+      lastFocusedMainWindow && !lastFocusedMainWindow.isDestroyed()
+        ? lastFocusedMainWindow
+        : mainWindow,
+    log,
+  });
+
+  app.on('browser-window-focus', (_event, window) => {
+    if (mainWindows.has(window)) lastFocusedMainWindow = window;
+  });
+
+  const getStatus = () => {
+    const settings = settingsStore.read();
+    const port = liveMcpServer.getPort();
+    return {
+      enabled: settings.enabled,
+      port,
+      url: port ? `http://127.0.0.1:${port}/mcp` : null,
+      token: settings.token,
+      error: lastError,
+    };
+  };
+
+  const applySettings = async () => {
+    const settings = settingsStore.read();
+    lastError = null;
+    if (!settings.enabled) {
+      await liveMcpServer.stop();
+      return;
+    }
+    try {
+      await liveMcpServer.start({ port: settings.port, token: settings.token });
+    } catch (error) {
+      lastError = error.message;
+      log.error('[MCP] Could not start the live editor server:', error);
+    }
+  };
+
+  ipcMain.on('mcp-live-send', (_event, payload) =>
+    liveMcpServer.onWindowResponse(payload)
+  );
+  ipcMain.handle('mcp-live-server-get-status', () => getStatus());
+  ipcMain.handle('mcp-live-server-set-enabled', async (_event, enabled) => {
+    settingsStore.write({ ...settingsStore.read(), enabled: !!enabled });
+    await applySettings();
+    return getStatus();
+  });
+  ipcMain.handle('mcp-live-server-reset-token', async () => {
+    settingsStore.write({ ...settingsStore.read(), token: null });
+    await applySettings();
+    return getStatus();
+  });
+
+  applySettings();
+};
+
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
-app.on('ready', function() {
+app.on('ready', async function() {
   // Handoff calls app.quit() but 'ready' still runs; without the lock, do not create a window.
   if (!gotTheLock) {
     return;
+  }
+
+  // A CLI/MCP instance started while the previous one exits would run logged
+  // out (see CliInstanceLock.js): wait for it.
+  if (isCliRunCommand) {
+    await waitForPreviousCliInstance({ app, log, timeoutMs: 10000 });
   }
 
   registerGdideProtocol({ isDev });
@@ -440,14 +575,45 @@ app.on('ready', function() {
     ]);
   }
 
+  setupClipboardTextCache();
+
   ipcMain.on('app-exit', (_event, exitCode) => {
     app.exit(typeof exitCode === 'number' ? exitCode : 0);
+  });
+
+  if (args['mcp']) setupMcpStdioPipe({ ipcMain, app });
+
+  // The result of a CLI command (with --json): resolved once written, so the
+  // app does not exit before stdout is flushed.
+  ipcMain.handle(
+    'cli-write-stdout',
+    (_event, text) =>
+      new Promise(resolve => process.stdout.write(String(text), () => resolve()))
+  );
+
+  // The input of a CLI command given as "-" (e.g. calls piped to GDevelop).
+  let cliStdinPromise = null;
+  ipcMain.handle('cli-read-stdin', () => {
+    if (!cliStdinPromise) {
+      cliStdinPromise = new Promise((resolve, reject) => {
+        const chunks = [];
+        process.stdin.on('data', chunk => chunks.push(chunk));
+        process.stdin.on('end', () =>
+          resolve(Buffer.concat(chunks).toString('utf8'))
+        );
+        process.stdin.on('error', reject);
+      });
+    }
+    return cliStdinPromise;
   });
 
   ipcMain.on('set-window-project-path', (event, fileIdentifier) => {
     const window = BrowserWindow.fromWebContents(event.sender);
     if (window) setWindowFileIdentifier(window.id, fileIdentifier);
   });
+
+  // Not in a CLI process (like `--mcp`): it has no editor the user works in.
+  if (!isCliRunCommand) setupLiveMcpServer();
 
   ipcMain.handle('install-cli-in-path', async () => {
     // Inside an AppImage, process.execPath points into a transient mount that

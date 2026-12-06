@@ -12,6 +12,31 @@ namespace gdjs {
     effectName: string;
   };
 
+  /**
+   * @returns 4 if the canvas is antialiased and the GPU can multisample
+   * half-float render targets 4 times (some can't), 0 otherwise.
+   */
+  const getHalfFloatRenderTargetSamples = (
+    threeRenderer: THREE.WebGLRenderer
+  ): integer => {
+    const gl = threeRenderer.getContext();
+    const contextAttributes = gl.getContextAttributes();
+    if (
+      !contextAttributes ||
+      !contextAttributes.antialias ||
+      typeof WebGL2RenderingContext === 'undefined' ||
+      !(gl instanceof WebGL2RenderingContext)
+    ) {
+      return 0;
+    }
+    const supportedSamples: Int32Array | null = gl.getInternalformatParameter(
+      gl.RENDERBUFFER,
+      gl.RGBA16F,
+      gl.SAMPLES
+    );
+    return supportedSamples && supportedSamples.includes(4) ? 4 : 0;
+  };
+
   const FRUSTUM_EDGES: Array<[number, number]> = [
     // near plane edges
     [0, 1],
@@ -235,6 +260,9 @@ namespace gdjs {
     private _postProcessingPasses: PostProcessingPass[] = [];
     // The antialiasing (if any) and output passes, after the effects.
     private _threeFinalPasses: THREE_ADDONS.Pass[] = [];
+    // The multisampling of the render target in which the scene is rendered
+    // with post-processing, like the canvas, so that effects keep its antialiasing.
+    private _renderTargetSamples = 0;
     private _basis: Basis | null = null;
     private static matrix4: THREE.Matrix4 | null = null;
 
@@ -357,8 +385,12 @@ namespace gdjs {
         return;
       }
       if (this._threeCamera instanceof THREE.OrthographicCamera) {
-        const width = this._layer.getWidth();
-        const height = this._layer.getHeight();
+        const inverseWorldScale = this._layer
+          .getRuntimeScene()
+          .getScene()
+          .getRenderer3DInverseWorldScale();
+        const width = this._layer.getWidth() * inverseWorldScale;
+        const height = this._layer.getHeight() * inverseWorldScale;
         this._threeCamera.left = -width / 2;
         this._threeCamera.right = width / 2;
         this._threeCamera.top = height / 2;
@@ -409,6 +441,7 @@ namespace gdjs {
       pass.setSize(renderTarget.width, renderTarget.height);
       this._postProcessingPasses.push({ pass, effectName });
       this.updatePostProcessingPassesOrder();
+      this._updateSceneRenderPass();
     }
 
     removePostProcessingPass(pass: THREE_ADDONS.Pass) {
@@ -416,6 +449,7 @@ namespace gdjs {
         (postProcessingPass) => postProcessingPass.pass !== pass
       );
       this.updatePostProcessingPassesOrder();
+      this._updateSceneRenderPass();
     }
 
     /**
@@ -495,9 +529,17 @@ namespace gdjs {
         return;
       }
       let sceneRenderPass: THREE_ADDONS.Pass = this._threeRenderPass;
+      // To keep the antialiasing of the canvas, the scene is rendered in a
+      // multisampled render target owned by a pass. The render targets of the
+      // composer are only written by full-screen passes: multisampling them
+      // would resolve them after each effect.
       if (this._customRenderPass) {
         sceneRenderPass = this._customRenderPass;
-      } else if (this._sceneDepthTextureUsersCount > 0) {
+        this._setRenderTargetSamples(this._customRenderPass.beautyRenderTarget);
+      } else if (
+        this._sceneDepthTextureUsersCount > 0 ||
+        (this._renderTargetSamples > 0 && this._postProcessingPasses.length > 0)
+      ) {
         if (!this._sceneDepthRenderPass) {
           this._sceneDepthRenderPass = new THREE_ADDONS.SceneDepthRenderPass(
             this._threeScene,
@@ -505,14 +547,36 @@ namespace gdjs {
           );
         }
         sceneRenderPass = this._sceneDepthRenderPass;
+        this._setRenderTargetSamples(this._sceneDepthRenderPass.renderTarget);
+        // The depth is only copied from the samples when an effect reads it.
+        this._sceneDepthRenderPass.renderTarget.resolveDepthBuffer =
+          this._sceneDepthTextureUsersCount > 0;
       }
-      if (this._threeEffectComposer.passes[0] === sceneRenderPass) {
+      const previousSceneRenderPass = this._threeEffectComposer.passes[0];
+      if (previousSceneRenderPass === sceneRenderPass) {
         return;
+      }
+      if (previousSceneRenderPass === this._sceneDepthRenderPass) {
+        // Free the render target until the pass is used again.
+        this._sceneDepthRenderPass.renderTarget.dispose();
       }
       // The pass was not resized with the composer while it was not in it.
       const renderTarget = this._threeEffectComposer.renderTarget1;
       sceneRenderPass.setSize(renderTarget.width, renderTarget.height);
       this._threeEffectComposer.passes[0] = sceneRenderPass;
+    }
+
+    private _setRenderTargetSamples(renderTarget: THREE.WebGLRenderTarget) {
+      // The stencil is only used while rendering the scene: never copy it from
+      // the samples. On Windows (Direct3D), WebGL copies it on the CPU, which
+      // stalls the GPU every frame (ambient occlusion, depth of field...).
+      renderTarget.resolveStencilBuffer = false;
+      if (renderTarget.samples === this._renderTargetSamples) {
+        return;
+      }
+      renderTarget.samples = this._renderTargetSamples;
+      // Recreate the WebGL buffers with the new number of samples.
+      renderTarget.dispose();
     }
 
     /**
@@ -556,8 +620,12 @@ namespace gdjs {
             this._layer.getCameraType() ===
             gdjs.RuntimeLayerCameraType.ORTHOGRAPHIC
           ) {
-            const width = this._layer.getWidth();
-            const height = this._layer.getHeight();
+            const inverseWorldScale = this._layer
+              .getRuntimeScene()
+              .getScene()
+              .getRenderer3DInverseWorldScale();
+            const width = this._layer.getWidth() * inverseWorldScale;
+            const height = this._layer.getHeight() * inverseWorldScale;
             this._threeCamera = new THREE.OrthographicCamera(
               -width / 2,
               width / 2,
@@ -577,15 +645,32 @@ namespace gdjs {
           const game = this._layer.getRuntimeScene().getGame();
           const threeRenderer = game.getRenderer().getThreeRenderer();
           if (threeRenderer) {
+            // Keep a stencil buffer when the layer is rendered through
+            // post-processing passes, like when it's rendered on the canvas.
+            const drawingBufferSize = threeRenderer.getDrawingBufferSize(
+              new THREE.Vector2()
+            );
+            this._renderTargetSamples =
+              getHalfFloatRenderTargetSamples(threeRenderer);
             this._threeEffectComposer = new THREE_ADDONS.EffectComposer(
-              threeRenderer
+              threeRenderer,
+              new THREE.WebGLRenderTarget(
+                drawingBufferSize.x,
+                drawingBufferSize.y,
+                { type: THREE.HalfFloatType, stencilBuffer: true }
+              )
             );
             this._threeRenderPass = new THREE_ADDONS.RenderPass(
               this._threeScene,
               this._threeCamera
             );
             this._threeEffectComposer.addPass(this._threeRenderPass);
-            if (game.getAntialiasingMode() !== 'none') {
+            // SMAA can't smooth thin details (like grass): it's only used
+            // when the canvas is not multisampled (on mobile, if disabled).
+            if (
+              game.getAntialiasingMode() !== 'none' &&
+              this._renderTargetSamples === 0
+            ) {
               this._threeFinalPasses.push(new THREE_ADDONS.SMAAPass());
             }
             const outputPass = new THREE_ADDONS.OutputPass();
@@ -696,7 +781,9 @@ namespace gdjs {
             // transparent ones). In most cases, the 2D rendering is composed of a lot
             // of transparent areas, and we can't risk it being displayed first and wrongly
             // occluding 3D objects shown behind.
-            this._threePlaneMesh.renderOrder = Number.MAX_SAFE_INTEGER;
+            // Leave `MAX_SAFE_INTEGER` free for objects that should always be
+            // drawn on top like editor or debugger helpers.
+            this._threePlaneMesh.renderOrder = Number.MAX_SAFE_INTEGER - 1;
             this._threeScene.add(this._threePlaneMesh);
           }
 
@@ -1013,11 +1100,20 @@ namespace gdjs {
         -inverseWorldScale,
         inverseWorldScale
       );
-
+      if (this._threeCamera instanceof THREE.OrthographicCamera) {
+        const width = this._layer.getWidth() * inverseWorldScale;
+        const height = this._layer.getHeight() * inverseWorldScale;
+        this._threeCamera.left = -width / 2;
+        this._threeCamera.right = width / 2;
+        this._threeCamera.top = height / 2;
+        this._threeCamera.bottom = -height / 2;
+      }
       this._threeCamera.near =
         this._layer.getInitialCamera3DNearPlaneDistance() * inverseWorldScale;
       this._threeCamera.far =
         this._layer.getInitialCamera3DFarPlaneDistance() * inverseWorldScale;
+
+      this._threeCamera.updateProjectionMatrix();
     }
 
     updatePosition(): void {
@@ -1343,6 +1439,12 @@ namespace gdjs {
 
       camera.updateMatrixWorld();
 
+      // The Three.js scene is scaled by the inverse world scale,
+      // so the camera is in Three.js units and not in scene units.
+      const runtimeScene = this._layer.getRuntimeScene();
+      const threeWorldZ =
+        worldZ * runtimeScene.getRenderer3DInverseWorldScale();
+
       if (camera instanceof THREE.OrthographicCamera) {
         // https://discourse.threejs.org/t/how-to-unproject-mouse2d-with-orthographic-camera/4777
         vector.set(normalizedX, normalizedY, 0);
@@ -1351,7 +1453,7 @@ namespace gdjs {
         // Find x and y for a given z along the camera direction line.
         const direction = new THREE.Vector3();
         camera.getWorldDirection(direction);
-        const distance = (worldZ - vector.z) / direction.z;
+        const distance = (threeWorldZ - vector.z) / direction.z;
         vector.x += distance * direction.x;
         vector.y += distance * direction.y;
       } else {
@@ -1362,7 +1464,7 @@ namespace gdjs {
         // Find x and y for a given z along the line between the camera and
         // the one on the frustum.
         vector.sub(camera.position).normalize();
-        const distance = (worldZ - camera.position.z) / vector.z;
+        const distance = (threeWorldZ - camera.position.z) / vector.z;
         vector.x = distance * vector.x + camera.position.x;
         vector.y = distance * vector.y + camera.position.y;
       }
@@ -1374,8 +1476,9 @@ namespace gdjs {
         return result;
       }
 
-      result[0] = vector.x;
-      result[1] = -vector.y;
+      const worldScale = runtimeScene.getRenderer3DWorldScale();
+      result[0] = vector.x * worldScale;
+      result[1] = -vector.y * worldScale;
       return result;
     }
 
@@ -1545,6 +1648,12 @@ namespace gdjs {
         const texture: any = threeRenderer.properties.get(
           this._threePlaneTexture
         );
+        if (!texture.__webglInit) {
+          // Otherwise, Three.js would create its own WebGL texture when the
+          // plane is first drawn, replacing this one: the first frame drawn
+          // (the only one in a gameplay test screenshot) would miss the 2D objects.
+          threeRenderer.initTexture(this._threePlaneTexture);
+        }
         texture.__webglTexture = glTexture.texture;
       }
     }

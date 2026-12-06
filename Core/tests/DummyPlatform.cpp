@@ -458,6 +458,29 @@ void SetupProjectWithDummyPlatform(gd::Project& project,
       .SetFunctionName("doSomethingWithResources");
 
   extension
+      ->AddAction("DoSomethingWithJsonResource",
+                  "Do something with a JSON resource",
+                  "This does something with a JSON resource",
+                  "Do something with a JSON resource please",
+                  "",
+                  "",
+                  "")
+      .AddParameter("jsonResource", "Parameter 1 (a JSON resource)")
+      .SetFunctionName("doSomethingWithJsonResource");
+
+  extension
+      ->AddAction("DoSomethingWithAudioAndVideoResources",
+                  "Do something with audio and video resources",
+                  "This does something with audio and video resources",
+                  "Do something with audio and video resources please",
+                  "",
+                  "",
+                  "")
+      .AddParameter("audioResource", "Parameter 1 (an audio resource)")
+      .AddParameter("videoResource", "Parameter 2 (a video resource)")
+      .SetFunctionName("doSomethingWithAudioAndVideoResources");
+
+  extension
       ->AddAction("DoSomethingWithAnyVariable",
                   "Do something with variables",
                   "This does something with variables",
@@ -489,6 +512,11 @@ void SetupProjectWithDummyPlatform(gd::Project& project,
           "GetVariableAsNumber", "Get me a variable value", "", "", "")
       .AddParameter("scenevar", "Scene variable")
       .SetFunctionName("returnVariable");
+  extension
+      ->AddExpression(
+          "GetGlobalVariableAsNumber", "Get me a variable value", "", "", "")
+      .AddParameter("globalvar", "Global variable")
+      .SetFunctionName("returnGlobalVariable");
   extension
       ->AddExpression(
           "GetAnyVariableAsNumber", "Get me a variable value", "", "", "")
@@ -712,6 +740,21 @@ void SetupProjectWithDummyPlatform(gd::Project& project,
                                gd::make_unique<gd::Behavior>(
                                   "Behavior", "MyExtension::MyOtherBehavior"),
                                gd::make_unique<gd::BehaviorsSharedData>());
+  }
+
+  {
+    extension
+        ->AddBehavior("MyInputMapperBehavior",
+                      "Dummy input mapper behavior",
+                      "MyInputMapperBehavior",
+                      "A dummy behavior not synchronized by default",
+                      "Group",
+                      "Icon.png",
+                      "MyInputMapperBehavior",
+                      gd::make_unique<gd::Behavior>(
+                          "Behavior", "MyExtension::MyInputMapperBehavior"),
+                      gd::make_unique<gd::BehaviorsSharedData>())
+        .SetNotSynchronizedByDefault();
   }
 
   {

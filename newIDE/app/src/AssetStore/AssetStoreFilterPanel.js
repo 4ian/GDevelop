@@ -38,13 +38,13 @@ type MultipleChoiceFilterProps = {|
   setChoiceChecked: (choice: string, checked: boolean) => void,
 |};
 
-const MultipleChoiceFilter = ({
+export const MultipleChoiceFilter = ({
   filterKey,
   title,
   choices,
   isChoiceChecked,
   setChoiceChecked,
-}: MultipleChoiceFilterProps) => {
+}: MultipleChoiceFilterProps): React.Node => {
   return (
     <I18n>
       {({ i18n }) => (

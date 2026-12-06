@@ -519,4 +519,44 @@ TEST_CASE("EventsBasedObjectVariantHelper", "[common]") {
     REQUIRE(variant.GetInitialInstances().HasInstancesOfObject("MyVariable") ==
             false);
   }
+
+  SECTION("Can remove extra instance variables on a variant safely") {
+    gd::Project project;
+    gd::Platform platform;
+    SetupProjectWithDummyPlatform(project, platform);
+    auto &eventsBasedObject = SetupEventsBasedObject(project);
+    auto &variant = eventsBasedObject.GetVariants().InsertVariant(
+        eventsBasedObject.GetDefaultVariant(), 0);
+    auto *variantInstance =
+        GetFirstInstanceOf("MyChildObject", variant.GetInitialInstances());
+    REQUIRE(variantInstance != nullptr);
+    variantInstance->GetVariables().InsertNew("ExtraVar1").SetValue(1);
+    variantInstance->GetVariables().InsertNew("ExtraVar2").SetValue(2);
+
+    gd::EventsBasedObjectVariantHelper::ComplyVariantsToEventsBasedObject(
+        project, eventsBasedObject);
+
+    REQUIRE(variantInstance->GetVariables().Has("MyVariable"));
+    REQUIRE(variantInstance->GetVariables().Has("ExtraVar1") == false);
+    REQUIRE(variantInstance->GetVariables().Has("ExtraVar2") == false);
+  }
+
+  SECTION("Finds grandchild custom object types recursively") {
+    gd::Project project;
+    gd::Platform platform;
+    SetupProjectWithDummyPlatform(project, platform);
+    auto &ext = project.InsertNewEventsFunctionsExtension("UI", 0);
+    auto &grandchild = ext.GetEventsBasedObjects().InsertNew("Icon", 0);
+    auto &child = ext.GetEventsBasedObjects().InsertNew("Button", 1);
+    child.GetObjects().InsertNewObject(project, "UI::Icon", "MyIcon", 0);
+    auto &parent = ext.GetEventsBasedObjects().InsertNew("Dialog", 2);
+    parent.GetObjects().InsertNewObject(project, "UI::Button", "MyButton", 0);
+    (void)grandchild;
+
+    auto types =
+        gd::EventsBasedObjectVariantHelper::FindAllChildrenCustomObjectType(
+            project, parent);
+    const std::vector<gd::String> expectedTypes = {"UI::Button", "UI::Icon"};
+    REQUIRE(types == expectedTypes);
+  }
 }

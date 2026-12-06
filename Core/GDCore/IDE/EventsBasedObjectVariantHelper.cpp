@@ -127,11 +127,10 @@ void EventsBasedObjectVariantHelper::ComplyVariantsToEventsBasedObject(
               return false;
             }
             auto &instanceVariables = initialInstance.GetVariables();
-            for (size_t instanceVariableIndex = 0;
-                 instanceVariableIndex < instanceVariables.Count();
-                 instanceVariableIndex++) {
+            for (size_t instanceVariableIndex = instanceVariables.Count();
+                 instanceVariableIndex > 0; --instanceVariableIndex) {
               const auto &variableName =
-                  defaultVariables.GetNameAt(instanceVariableIndex);
+                  instanceVariables.GetNameAt(instanceVariableIndex - 1);
 
               if (!defaultVariables.Has(variableName)) {
                 instanceVariables.Remove(variableName);
@@ -171,7 +170,8 @@ void EventsBasedObjectVariantHelper::FindAllChildrenCustomObjectType(
             objectTypes.end() &&
         project.HasEventsBasedObject(object.GetType())) {
       objectTypes.push_back(object.GetType());
-      FindAllChildrenCustomObjectType(project, eventsBasedObject, objectTypes);
+      FindAllChildrenCustomObjectType(
+          project, project.GetEventsBasedObject(object.GetType()), objectTypes);
     }
   }
 }

@@ -49,7 +49,9 @@ import defaultShortcuts, {
   defaultSecondaryShortcuts,
 } from '../../KeyboardShortcuts/DefaultShortcuts';
 import AlertMessage from '../../UI/AlertMessage';
+import { isWebGL2Supported } from '../../Utils/WebGL';
 import ErrorBoundary from '../../UI/ErrorBoundary';
+import { LiveMcpServerContext } from '../../LiveMcpServer/LiveMcpServerContext';
 import CompactSelectField from '../../UI/CompactSelectField';
 import useAlertDialog from '../../UI/Alert/useAlertDialog';
 import TuneIcon from '../../UI/CustomSvgIcons/Tune';
@@ -349,6 +351,11 @@ type Props = {|
    * only useful to force it, for example in Storybook.
    */
   isDesktop?: boolean,
+  /**
+   * Whether 3D rendering (WebGL2) is supported. Defaults to the detected
+   * support: only useful to force it, for example in Storybook.
+   */
+  is3DRenderingSupported?: boolean,
 |};
 
 /**
@@ -358,9 +365,11 @@ type Props = {|
 const SettingToggle = ({
   checked,
   onCheck,
+  disabled,
 }: {|
   checked: boolean,
   onCheck: (newValue: boolean) => void,
+  disabled?: boolean,
 |}) => {
   const controlIds = useSettingsRowControlIds();
   return (
@@ -371,6 +380,7 @@ const SettingToggle = ({
       ariaLabelledBy={controlIds ? controlIds.labelId : undefined}
       checked={checked}
       onCheck={onCheck}
+      disabled={disabled}
     />
   );
 };
@@ -381,6 +391,7 @@ const PreferencesDialog = ({
   initialTab,
   initialSection,
   isDesktop = !!electron,
+  is3DRenderingSupported = isWebGL2Supported(),
 }: Props) => {
   const { isMobile } = useResponsiveWindowSize();
   const { showConfirmation } = useAlertDialog();
@@ -409,6 +420,7 @@ const PreferencesDialog = ({
     showAllAnnouncements,
     showAllAskAiStandAloneForms,
     setAutoDisplayChangelog,
+    setAutoDisplayClaimableProductsDialog,
     setEventsSheetShowObjectThumbnails,
     setAutosaveOnPreview,
     setUseGDJSDevelopmentWatcher,
@@ -425,11 +437,13 @@ const PreferencesDialog = ({
     setIsAlwaysOnTopInPreview,
     setEventsSheetCancelInlineParameter,
     setShowExperimentalExtensions,
+    setShowExtensionChangesToKeepOnUpdate,
     setShowInAppTutorialDeveloperMode,
     setOpenDiagnosticReportAutomatically,
     setBlockPreviewAndExportOnDiagnosticErrors,
     setShowDeprecatedInstructionWarning,
     setUse3DEditor,
+    setUseRealTime2DEditor,
     setShowBasicProfilingCounters,
     setNewProjectsDefaultFolder,
     setUseShortcutToClosePreviewWindow,
@@ -590,10 +604,45 @@ const PreferencesDialog = ({
     defaultSecondaryShortcuts['OPEN_COMMAND_PALETTE']
   );
 
+  const liveMcpServer = React.useContext(LiveMcpServerContext);
+  const liveMcpServerStatus = liveMcpServer.status;
+  const liveMcpServerSettings: Array<SettingDefinition> =
+    isDesktop && liveMcpServer.isSupported && liveMcpServerStatus
+      ? [
+          {
+            id: 'live-mcp-server',
+            label: i18n._(
+              t`Let AI agents (Claude Code, Cursor...) connect to the editor and edit the opened project (experimental)`
+            ),
+            renderControl: () =>
+              renderToggle(liveMcpServerStatus.enabled, enabled => {
+                liveMcpServer.setEnabled(enabled);
+              }),
+          },
+          {
+            id: 'live-mcp-server-setup',
+            label: liveMcpServerStatus.error
+              ? i18n._(
+                  t`The server could not start: ${liveMcpServerStatus.error}`
+                )
+              : i18n._(t`Connect an AI agent to GDevelop`),
+            renderControl: () => (
+              <FlatButton
+                label={<Trans>Set up</Trans>}
+                onClick={liveMcpServer.openSetupDialog}
+              />
+            ),
+          },
+        ]
+      : [];
+
   const renderToggle = (
     checked: boolean,
-    onCheck: (newValue: boolean) => void
-  ) => <SettingToggle checked={checked} onCheck={onCheck} />;
+    onCheck: (newValue: boolean) => void,
+    disabled?: boolean
+  ) => (
+    <SettingToggle checked={checked} onCheck={onCheck} disabled={disabled} />
+  );
 
   const renderResetLayoutButton = (editorMosaicName: EditorMosaicName) => (
     <FlatButton
@@ -828,6 +877,17 @@ const PreferencesDialog = ({
                   setAutoDisplayChangelog
                 ),
             },
+            {
+              id: 'auto-display-claimable-products',
+              label: i18n._(
+                t`Display the free products to claim each month with your subscription`
+              ),
+              renderControl: () =>
+                renderToggle(
+                  values.autoDisplayClaimableProductsDialog,
+                  setAutoDisplayClaimableProductsDialog
+                ),
+            },
           ],
         };
       case 'events-sheet':
@@ -985,7 +1045,7 @@ const PreferencesDialog = ({
             {
               id: 'take-screenshot-on-preview',
               label: i18n._(
-                t`Take a screenshot in previews for the game dashboard and gd.games`
+                t`Take a screenshot and record a video in previews for the game dashboard and gd.games`
               ),
               renderControl: () =>
                 renderToggle(
@@ -1061,11 +1121,32 @@ const PreferencesDialog = ({
               id: 'use-3d-editor',
               label: i18n._(t`Show objects in 3D in the scene editor`),
               renderControl: () =>
-                renderToggle(values.use3DEditor, setUse3DEditor),
+                renderToggle(
+                  values.use3DEditor,
+                  setUse3DEditor,
+                  !is3DRenderingSupported
+                ),
+            },
+            {
+              id: 'use-experimental-real-time-2d-editor',
+              label: i18n._(t`Use experimental real-time 2D scene editor`),
+              renderControl: () =>
+                renderToggle(
+                  values.useRealTime2DEditor,
+                  setUseRealTime2DEditor,
+                  !is3DRenderingSupported
+                ),
             },
           ],
           renderFooter: () =>
-            initialUse3DEditor.current !== values.use3DEditor ? (
+            !is3DRenderingSupported ? (
+              <AlertMessage kind="warning">
+                <Trans>
+                  3D rendering is not available because this device does not
+                  support WebGL2.
+                </Trans>
+              </AlertMessage>
+            ) : initialUse3DEditor.current !== values.use3DEditor ? (
               <AlertMessage kind="info">
                 <Trans>
                   For the 3D change to take effect, close and reopen all
@@ -1138,6 +1219,7 @@ const PreferencesDialog = ({
                   !Object.keys(values.hiddenAskAiStandAloneForms).length
                 ),
             },
+            ...liveMcpServerSettings,
           ],
         };
       case 'other':
@@ -1216,6 +1298,17 @@ const PreferencesDialog = ({
                 renderToggle(
                   values.showExperimentalExtensions,
                   setShowExperimentalExtensions
+                ),
+            },
+            {
+              id: 'show-extension-changes-to-keep-on-update',
+              label: i18n._(
+                t`Let me keep some of my changes when updating or importing again an extension`
+              ),
+              renderControl: () =>
+                renderToggle(
+                  values.showExtensionChangesToKeepOnUpdate,
+                  setShowExtensionChangesToKeepOnUpdate
                 ),
             },
           ],

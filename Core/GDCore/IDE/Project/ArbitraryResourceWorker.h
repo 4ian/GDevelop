@@ -160,10 +160,11 @@ public:
       : project(project_), worker(worker_){};
   virtual ~ResourceWorkerInEventsWorker(){};
 
-private:
+protected:
   bool DoVisitInstruction(gd::Instruction &instruction,
                           bool isCondition) override;
 
+private:
   const gd::Project &project;
   gd::ArbitraryResourceWorker &worker;
 };
@@ -185,10 +186,11 @@ public:
         shouldCheckObject(shouldCheckObject_){};
   ~ResourceWorkerInObjectsWorker() {}
 
-private:
+protected:
   void DoVisitObject(gd::Object &object) override;
   void DoVisitBehavior(gd::Behavior &behavior) override;
 
+private:
   const gd::Project &project;
   gd::ArbitraryResourceWorker &worker;
   std::function<bool(const gd::Object &)> shouldCheckObject;

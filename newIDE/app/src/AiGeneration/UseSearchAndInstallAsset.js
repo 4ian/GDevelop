@@ -19,7 +19,11 @@ import {
 import { type ResourceManagementProps } from '../ResourcesList/ResourceSource';
 import { AssetStoreContext } from '../AssetStore/AssetStoreContext';
 import { toAssetStoreType } from '../AssetStore/AssetStoreSearchFilter';
-import { isEffectAsset } from '../Utils/GDevelopServices/Asset';
+import {
+  isEffectAsset,
+  isEffectAssetMadeFor,
+} from '../Utils/GDevelopServices/Asset';
+import { notLoggedInErrorMessage } from './UseGenerateEvents';
 
 type _FuncReturnType = {
   searchAndInstallAsset: AssetSearchAndInstallOptions => Promise<AssetSearchAndInstallResult>,
@@ -55,12 +59,13 @@ export const useSearchAndInstallAsset = ({
   const searchAndInstallEffectAsset = React.useCallback(
     async ({
       effectsContainer,
+      effectTarget,
       effectName,
       effectType,
       exactOrPartialAssetId,
       ...assetSearchOptions
     }: EffectAssetSearchAndInstallOptions): Promise<EffectAssetSearchAndInstallResult> => {
-      if (!profile) throw new Error('User should be authenticated.');
+      if (!profile) throw new Error(notLoggedInErrorMessage);
 
       let assetShortHeader = getAssetShortHeaderFromId(exactOrPartialAssetId);
       if (!assetShortHeader) {
@@ -111,6 +116,17 @@ export const useSearchAndInstallAsset = ({
           assetShortHeader: null,
         };
       }
+      if (!isEffectAssetMadeFor(assetShortHeader, effectTarget)) {
+        const otherTarget = effectTarget === 'layer' ? 'objects' : 'layers';
+        return {
+          status: 'nothing-found',
+          message: `Asset with id "${exactOrPartialAssetId}" is an effect made for ${otherTarget}, not ${effectTarget}s: choose another asset, or add a "${
+            assetShortHeader.objectType
+          }" effect without an asset and set its properties.`,
+          effect: null,
+          assetShortHeader: null,
+        };
+      }
 
       const effect = await installEffectAsset({
         assetShortHeader,
@@ -150,7 +166,7 @@ export const useSearchAndInstallAsset = ({
         exactOrPartialAssetId,
         ...assetSearchOptions
       }: AssetSearchAndInstallOptions): Promise<AssetSearchAndInstallResult> => {
-        if (!profile) throw new Error('User should be authenticated.');
+        if (!profile) throw new Error(notLoggedInErrorMessage);
 
         let assetShortHeader;
         if (exactOrPartialAssetId) {

@@ -23,7 +23,7 @@ import { type MessageDescriptor } from '../Utils/i18n/MessageDescriptor.flow';
 import type { ObjectWithContext } from '../ObjectsList/EnumerateObjects';
 import { type HTMLDataset } from '../Utils/HTMLDataset';
 import { exceptionallyGuardAgainstDeadObject } from '../Utils/IsNullPtr';
-import { removeSubFolders } from '../Utils/Folders';
+import { removeFolderAndSubFolders } from '../Utils/Folders';
 
 const gd: libGDevelop = global.gd;
 
@@ -74,6 +74,9 @@ export type ObjectFolderTreeViewItemProps = {|
   ) => void,
   addFolder: (items: Array<ObjectFolderOrObjectWithContext>) => void,
   onAddNewObject: (item: ObjectFolderOrObjectWithContext | null) => void,
+  onExportAssets: (
+    objectFolderOrObjectsWithContext: Array<ObjectFolderOrObjectWithContext>
+  ) => void,
   onMovedObjectFolderOrObjectToAnotherFolderInSameContainer: (
     objectFolderOrObjectWithContext: ObjectFolderOrObjectWithContext
   ) => void,
@@ -215,6 +218,7 @@ export class ObjectFolderTreeViewItemContent implements TreeViewItemContent {
       expandFolders,
       addFolder,
       onAddNewObject,
+      onExportAssets,
       onMovedObjectFolderOrObjectToAnotherFolderInSameContainer,
       isListLocked,
     } = this.props;
@@ -335,6 +339,14 @@ export class ObjectFolderTreeViewItemContent implements TreeViewItemContent {
         click: () =>
           expandAllSubfolders(this.objectFolder, this._isGlobal, expandFolders),
       },
+      { type: 'separator' },
+      {
+        label: i18n._(t`Export as assets`),
+        click: () =>
+          onExportAssets([
+            { objectFolderOrObject: this.objectFolder, global: this._isGlobal },
+          ]),
+      },
     ];
   }
 
@@ -361,8 +373,7 @@ export class ObjectFolderTreeViewItemContent implements TreeViewItemContent {
     if (objectsToDelete.length === 0) {
       // Folder is empty or contains only empty folders.
       selectObjectFolderOrObjectWithContext(null);
-      removeSubFolders(this.objectFolder);
-      this.objectFolder.getParent().removeFolderChild(this.objectFolder);
+      removeFolderAndSubFolders(this.objectFolder);
       onObjectModified(true);
       return true;
     }
@@ -409,8 +420,7 @@ export class ObjectFolderTreeViewItemContent implements TreeViewItemContent {
         });
       }
 
-      removeSubFolders(folderToDelete);
-      folderToDelete.getParent().removeFolderChild(folderToDelete);
+      removeFolderAndSubFolders(folderToDelete);
       forceUpdateList();
 
       onObjectModified(false);

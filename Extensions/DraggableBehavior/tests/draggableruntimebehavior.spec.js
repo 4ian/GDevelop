@@ -43,6 +43,7 @@ describe('gdjs.DraggableRuntimeBehavior', function () {
         gridColor: 0,
         gridAlpha: 1,
         snap: false,
+        windowMask: false,
       },
     },
     usedExtensionsWithVariablesData: [],
@@ -125,6 +126,104 @@ describe('gdjs.DraggableRuntimeBehavior', function () {
 
       expect(object.getX()).to.be(850);
       expect(object.getY()).to.be(700);
+    });
+
+    it('does not start a drag where the object is covered by the interface', function () {
+      object.setPosition(450, 500);
+      object.setZOrder(0);
+      // A dialog drawn above the object, blocking the pointer.
+      const dialog = new gdjs.TestRuntimeObject(runtimeScene, {
+        name: 'Dialog',
+        type: '',
+        behaviors: [
+          {
+            name: 'InterfaceElement',
+            type: 'InterfaceElement::InterfaceElement',
+            // @ts-ignore - properties are not typed
+            blocksPointer: true,
+            isModal: false,
+          },
+        ],
+        variables: [],
+        effects: [],
+      });
+      dialog.setCustomWidthAndHeight(100, 100);
+      dialog.setPosition(400, 450);
+      dialog.setZOrder(10);
+      runtimeScene.addObject(dialog);
+
+      const inputManager = runtimeGame.getInputManager();
+      runtimeScene.renderAndStep(1000 / 60);
+      inputManager.onFrameEnded();
+      inputManager.onMouseMove(455, 505);
+      inputManager.onMouseButtonPressed(gdjs.InputManager.MOUSE_LEFT_BUTTON);
+      runtimeScene.renderAndStep(1000 / 60);
+      inputManager.onFrameEnded();
+      inputManager.onMouseMove(755, 605);
+      runtimeScene.renderAndStep(1000 / 60);
+      inputManager.onFrameEnded();
+      inputManager.onMouseButtonReleased(gdjs.InputManager.MOUSE_LEFT_BUTTON);
+      runtimeScene.renderAndStep(1000 / 60);
+      inputManager.onFrameEnded();
+      expect(object.getX()).to.be(450);
+      expect(object.getY()).to.be(500);
+
+      // Once the dialog is deleted, the object can be dragged.
+      dialog.deleteFromScene();
+      inputManager.onMouseMove(455, 505);
+      inputManager.onMouseButtonPressed(gdjs.InputManager.MOUSE_LEFT_BUTTON);
+      runtimeScene.renderAndStep(1000 / 60);
+      inputManager.onFrameEnded();
+      inputManager.onMouseMove(755, 605);
+      runtimeScene.renderAndStep(1000 / 60);
+      inputManager.onFrameEnded();
+      inputManager.onMouseButtonReleased(gdjs.InputManager.MOUSE_LEFT_BUTTON);
+      runtimeScene.renderAndStep(1000 / 60);
+      inputManager.onFrameEnded();
+      expect(object.getX()).to.be(750);
+      expect(object.getY()).to.be(600);
+    });
+
+    it('keeps dragging when the pointer moves over a blocking interface element', function () {
+      object.setPosition(450, 500);
+      object.setZOrder(0);
+      const hudBar = new gdjs.TestRuntimeObject(runtimeScene, {
+        name: 'HudBar',
+        type: '',
+        behaviors: [
+          {
+            name: 'InterfaceElement',
+            type: 'InterfaceElement::InterfaceElement',
+            // @ts-ignore - properties are not typed
+            blocksPointer: true,
+            isModal: false,
+          },
+        ],
+        variables: [],
+        effects: [],
+      });
+      hudBar.setCustomWidthAndHeight(200, 200);
+      hudBar.setPosition(700, 550);
+      hudBar.setZOrder(10);
+      runtimeScene.addObject(hudBar);
+
+      const inputManager = runtimeGame.getInputManager();
+      runtimeScene.renderAndStep(1000 / 60);
+      inputManager.onFrameEnded();
+      inputManager.onMouseMove(455, 505);
+      inputManager.onMouseButtonPressed(gdjs.InputManager.MOUSE_LEFT_BUTTON);
+      runtimeScene.renderAndStep(1000 / 60);
+      inputManager.onFrameEnded();
+      // Move pointer into the HUD bar while dragging.
+      inputManager.onMouseMove(755, 605);
+      runtimeScene.renderAndStep(1000 / 60);
+      inputManager.onFrameEnded();
+      inputManager.onMouseButtonReleased(gdjs.InputManager.MOUSE_LEFT_BUTTON);
+      runtimeScene.renderAndStep(1000 / 60);
+      inputManager.onFrameEnded();
+      expect(object.getX()).to.be(750);
+      expect(object.getY()).to.be(600);
+      hudBar.deleteFromScene();
     });
 
     it('does not stay dropped when deactivated on the drop frame', function () {

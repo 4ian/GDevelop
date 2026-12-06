@@ -123,6 +123,15 @@ class GD_CORE_API AbstractEventsBasedEntity {
   }
 
   /**
+   * \brief Get the phrases describing when to use the behavior or object, in
+   * the words of a game creator: used to find it when searching.
+   */
+  const std::vector<gd::String>& GetSearchPhrases() const {
+    return searchPhrases;
+  };
+  std::vector<gd::String>& GetSearchPhrases() { return searchPhrases; };
+
+  /**
    * \brief Return a reference to the functions of the events based behavior or object.
    */
   EventsFunctionsContainer& GetEventsFunctions() {
@@ -198,6 +207,7 @@ class GD_CORE_API AbstractEventsBasedEntity {
   gd::String iconUrl;
   gd::String helpPath; ///< The relative path to the help in
                        ///< the documentation (or an absolute URL).
+  std::vector<gd::String> searchPhrases;
 };
 
 }  // namespace gd

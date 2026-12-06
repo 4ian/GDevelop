@@ -86,6 +86,81 @@ describe('libGD.js', function () {
       expect(project.hasLayoutNamed('Scene')).toBe(false);
     });
 
+    it('sorts the extensions in the default folders', function () {
+      const rootFolder = project.getEventsFunctionsExtensionsRootFolder();
+      project
+        .insertNewEventsFunctionsExtension('StoreExtension', 0)
+        .setOrigin('gdevelop-extension-store', 'StoreExtension');
+      project.insertNewEventsFunctionsExtension('CustomExtension', 1);
+      expect(rootFolder.getChildrenCount()).toBe(2);
+
+      project.addDefaultEventsFunctionsExtensionsFolders();
+      expect(rootFolder.getChildrenCount()).toBe(2);
+      const customFolder = rootFolder.getChildAt(0);
+      const storeFolder = rootFolder.getChildAt(1);
+      expect(storeFolder.getFolderName()).toBe('GDevelop Store');
+      expect(storeFolder.getChildAt(0).getItem().getName()).toBe(
+        'StoreExtension'
+      );
+      expect(customFolder.getFolderName()).toBe('Custom');
+      expect(customFolder.getChildAt(0).getItem().getName()).toBe(
+        'CustomExtension'
+      );
+
+      project.removeEventsFunctionsExtension('StoreExtension');
+      project.removeEventsFunctionsExtension('CustomExtension');
+      expect(storeFolder.getChildrenCount()).toBe(0);
+      expect(customFolder.getChildrenCount()).toBe(0);
+      rootFolder.removeFolderChild(storeFolder);
+      rootFolder.removeFolderChild(customFolder);
+    });
+
+    it('handles the layouts folder structure', function () {
+      const rootFolder = project.getLayoutsRootFolder();
+      expect(rootFolder.isFolder()).toBe(true);
+      expect(rootFolder.isRootFolder()).toBe(true);
+
+      // A new layout is added at the root of the folder structure.
+      project.insertNewLayout('Scene1', 0);
+      expect(rootFolder.getChildrenCount()).toBe(1);
+      expect(rootFolder.hasItemNamed('Scene1')).toBe(true);
+      expect(rootFolder.getChildAt(0).getItem().getName()).toBe('Scene1');
+
+      // A layout can be moved in a folder.
+      const folder = rootFolder.insertNewFolder('MyFolder', 0);
+      expect(folder.isFolder()).toBe(true);
+      expect(folder.getFolderName()).toBe('MyFolder');
+      project.insertNewLayout('Scene2', 1);
+      rootFolder.moveFolderOrItemToAnotherFolder(
+        rootFolder.getItemChild('Scene2'),
+        folder,
+        0
+      );
+      expect(folder.getChildrenCount()).toBe(1);
+      expect(folder.getChildAt(0).getItem().getName()).toBe('Scene2');
+      expect(folder.getChildAt(0).getParent()).toEqual(folder);
+
+      // A layout can be moved from a folder to another.
+      const scene1Node = rootFolder.getItemChild('Scene1');
+      rootFolder.moveFolderOrItemToAnotherFolder(scene1Node, folder, 0);
+      expect(folder.getChildrenCount()).toBe(2);
+      expect(folder.getChildAt(0).getItem().getName()).toBe('Scene1');
+      expect(rootFolder.hasItemNamed('Scene1')).toBe(true);
+      expect(rootFolder.getItemNamed('Scene1').getItem().getName()).toBe(
+        'Scene1'
+      );
+
+      // Removing a layout removes it from the folder structure.
+      project.removeLayout('Scene2');
+      expect(folder.getChildrenCount()).toBe(1);
+      expect(rootFolder.hasItemNamed('Scene2')).toBe(false);
+
+      project.removeLayout('Scene1');
+      expect(folder.getChildrenCount()).toBe(0);
+      rootFolder.removeFolderChild(folder);
+      expect(rootFolder.getChildrenCount()).toBe(0);
+    });
+
     it('handles external events', function () {
       expect(project.hasExternalEventsNamed('My events')).toBe(false);
 
@@ -127,6 +202,28 @@ describe('libGD.js', function () {
       tests.removeTest('My test');
       expect(tests.hasTestNamed('My test')).toBe(false);
       expect(tests.getTestsCount()).toBe(0);
+    });
+
+    it('handles named easings', function () {
+      const namedEasings = project.getNamedEasings();
+      expect(namedEasings.hasNamedEasingNamed('PopupOpen')).toBe(false);
+
+      const namedEasing = namedEasings.insertNewNamedEasing('PopupOpen', 0);
+      expect(namedEasings.hasNamedEasingNamed('PopupOpen')).toBe(true);
+      expect(namedEasings.getNamedEasingsCount()).toBe(1);
+      expect(namedEasing.getName()).toBe('PopupOpen');
+      namedEasing.setX1(0.34);
+      namedEasing.setY1(1.56);
+      namedEasing.setX2(0.64);
+      namedEasing.setY2(1);
+      expect(namedEasings.getNamedEasing('PopupOpen').getX1()).toBe(0.34);
+      expect(namedEasings.getNamedEasingAt(0).getY1()).toBe(1.56);
+      expect(namedEasings.getNamedEasing('PopupOpen').getX2()).toBe(0.64);
+      expect(namedEasings.getNamedEasingAt(0).getY2()).toBe(1);
+
+      namedEasings.removeNamedEasing('PopupOpen');
+      expect(namedEasings.hasNamedEasingNamed('PopupOpen')).toBe(false);
+      expect(namedEasings.getNamedEasingsCount()).toBe(0);
     });
 
     it('handles external layouts', function () {
@@ -1847,6 +1944,33 @@ describe('libGD.js', function () {
       behavior.delete();
       project.delete();
     });
+
+    it('can be set as not synchronized over the network', function () {
+      const project = gd.ProjectHelper.createNewGDJSProject();
+      const layout = project.insertNewLayout('Scene', 0);
+      const object = layout
+        .getObjects()
+        .insertNewObject(project, 'Sprite', 'MyObject', 0);
+      const behavior = object.addNewBehavior(
+        project,
+        'PlatformBehavior::PlatformerObjectBehavior',
+        'PlatformerObject'
+      );
+      expect(behavior.isSynchronizedOverNetwork()).toBe(true);
+      expect(behavior.isSynchronizedOverNetworkByDefault()).toBe(true);
+
+      behavior.setSynchronizedOverNetwork(false);
+      expect(behavior.isSynchronizedOverNetwork()).toBe(false);
+      const element = new gd.SerializerElement();
+      object.serializeTo(element);
+      const serializedObject = JSON.parse(gd.Serializer.toJSON(element));
+      element.delete();
+      expect(serializedObject.behaviors[0].isSynchronizedOverNetwork).toBe(
+        false
+      );
+
+      project.delete();
+    });
   });
 
   describe('gd.BehaviorsSharedData', function () {
@@ -2800,6 +2924,73 @@ describe('libGD.js', function () {
       expect(validateVolumeParameter('1 +')).toBe(false);
       expect(validateVolumeParameter('"Not a number"')).toBe(false);
     });
+
+    it('checks that the object has the behavior of an untyped behavior parameter', function () {
+      // `ActivateBehavior` accepts any behavior: its "behavior" parameter has
+      // no behavior type, but the object must still have the behavior.
+      const objectWithBehavior = layout
+        .getObjects()
+        .insertNewObject(project, 'Sprite', 'ObjectWithBehavior', 0);
+      objectWithBehavior.addNewBehavior(
+        project,
+        'PlatformBehavior::PlatformerObjectBehavior',
+        'PlatformerObject'
+      );
+      layout
+        .getObjects()
+        .insertNewObject(project, 'Sprite', 'ObjectWithoutBehavior', 1);
+
+      const validateParameter = (objectName, behaviorName, parameterIndex) => {
+        const action = new gd.Instruction();
+        action.setType('ActivateBehavior');
+        action.setParametersCount(3);
+        action.setParameter(0, objectName);
+        action.setParameter(1, behaviorName);
+        action.setParameter(2, 'yes');
+        const result = gd.InstructionValidator.validateParameter(
+          gd.JsPlatform.get(),
+          projectScopedContainers,
+          action,
+          gd.MetadataProvider.getActionMetadata(
+            gd.JsPlatform.get(),
+            'ActivateBehavior'
+          ),
+          parameterIndex
+        );
+        const isValid = result.isValid();
+        action.delete();
+        return isValid;
+      };
+      const behaviorParameterIndex = 1;
+      const objectParameterIndex = 0;
+
+      expect(
+        validateParameter(
+          'ObjectWithBehavior',
+          'PlatformerObject',
+          behaviorParameterIndex
+        )
+      ).toBe(true);
+      expect(
+        validateParameter(
+          'ObjectWithoutBehavior',
+          'PlatformerObject',
+          behaviorParameterIndex
+        )
+      ).toBe(false);
+      expect(
+        validateParameter('ObjectWithBehavior', '', behaviorParameterIndex)
+      ).toBe(false);
+
+      // The error is on the behavior parameter: the object stays valid.
+      expect(
+        validateParameter(
+          'ObjectWithoutBehavior',
+          'PlatformerObject',
+          objectParameterIndex
+        )
+      ).toBe(true);
+    });
   });
 
   describe('EventsRefactorer', function () {
@@ -3673,6 +3864,149 @@ describe('libGD.js', function () {
         expect(autoMetadata.getDescription).not.toBe(undefined);
         expect(autoMetadata.getProperties).not.toBe(undefined);
       });
+    });
+  });
+
+  describe('gd.ResourceUsagesFinder', function () {
+    const addImageResource = (project, name) => {
+      const resource = new gd.ImageResource();
+      resource.setName(name);
+      resource.setFile(name + '.png');
+      project.getResourcesManager().addResource(resource);
+      resource.delete();
+    };
+
+    const addPlaySoundEvent = (project, eventsList, position, soundName) => {
+      const event = eventsList.insertNewEvent(
+        project,
+        'BuiltinCommonInstructions::Standard',
+        position
+      );
+      const action = new gd.Instruction();
+      action.setType('PlaySound');
+      action.setParametersCount(5);
+      action.setParameter(1, soundName);
+      gd.asStandardEvent(event).getActions().insert(action, 0);
+      action.delete();
+      return event;
+    };
+
+    const findResourceUsages = (project, resourceName) => {
+      const usages = gd.ResourceUsagesFinder.findResourceUsages(
+        project,
+        resourceName
+      );
+      const result = mapFor(0, usages.size(), (i) => {
+        const usage = usages.at(i);
+        const eventPath = usage.getEventPath();
+        return {
+          kind: usage.getKind(),
+          sceneName: usage.getSceneName(),
+          externalEventsName: usage.getExternalEventsName(),
+          extensionName: usage.getExtensionName(),
+          eventsBasedBehaviorName: usage.getEventsBasedBehaviorName(),
+          eventsBasedObjectName: usage.getEventsBasedObjectName(),
+          variantName: usage.getVariantName(),
+          functionName: usage.getFunctionName(),
+          objectName: usage.getObjectName(),
+          layerName: usage.getLayerName(),
+          effectName: usage.getEffectName(),
+          eventPath: mapFor(0, eventPath.size(), (j) => eventPath.at(j)),
+        };
+      });
+      // The returned vector is owned by GDevelop.js: it must not be deleted.
+      return result;
+    };
+
+    const emptyUsage = {
+      sceneName: '',
+      externalEventsName: '',
+      extensionName: '',
+      eventsBasedBehaviorName: '',
+      eventsBasedObjectName: '',
+      variantName: '',
+      functionName: '',
+      objectName: '',
+      layerName: '',
+      effectName: '',
+      eventPath: [],
+    };
+
+    it('finds the objects, events and project settings using a resource', function () {
+      const project = gd.ProjectHelper.createNewGDJSProject();
+      addImageResource(project, 'Image1');
+      addImageResource(project, 'Unused');
+      const audioResource = new gd.AudioResource();
+      audioResource.setName('Sound1');
+      audioResource.setFile('Sound1.mp3');
+      project.getResourcesManager().addResource(audioResource);
+      audioResource.delete();
+
+      const layout = project.insertNewLayout('Scene', 0);
+      const object = layout
+        .getObjects()
+        .insertNewObject(project, 'Sprite', 'MyObject', 0);
+      const sprite = new gd.Sprite();
+      sprite.setImageName('Image1');
+      const animation = new gd.Animation();
+      animation.setDirectionsCount(1);
+      animation.getDirection(0).addSprite(sprite);
+      gd.asSpriteConfiguration(object.getConfiguration())
+        .getAnimations()
+        .addAnimation(animation);
+      animation.delete();
+      sprite.delete();
+      project.getLoadingScreen().setBackgroundImageResourceName('Image1');
+
+      addPlaySoundEvent(project, layout.getEvents(), 0, 'Unused');
+      const parentEvent = addPlaySoundEvent(
+        project,
+        layout.getEvents(),
+        1,
+        'Sound1'
+      );
+      addPlaySoundEvent(project, parentEvent.getSubEvents(), 0, 'Sound1');
+      const extension = project.insertNewEventsFunctionsExtension('MyExt', 0);
+      const eventsBasedBehavior = extension
+        .getEventsBasedBehaviors()
+        .insertNew('MyBehavior', 0);
+      const behaviorFunction = eventsBasedBehavior
+        .getEventsFunctions()
+        .insertNewEventsFunction('MyFunction', 0);
+      addPlaySoundEvent(project, behaviorFunction.getEvents(), 0, 'Sound1');
+
+      expect(findResourceUsages(project, 'Image1')).toEqual([
+        {
+          ...emptyUsage,
+          kind: 'object',
+          sceneName: 'Scene',
+          objectName: 'MyObject',
+        },
+        { ...emptyUsage, kind: 'loading-screen' },
+      ]);
+      expect(findResourceUsages(project, 'Sound1')).toEqual([
+        { ...emptyUsage, kind: 'events', sceneName: 'Scene', eventPath: [1] },
+        {
+          ...emptyUsage,
+          kind: 'events',
+          sceneName: 'Scene',
+          eventPath: [1, 0],
+        },
+        {
+          ...emptyUsage,
+          kind: 'events',
+          extensionName: 'MyExt',
+          eventsBasedBehaviorName: 'MyBehavior',
+          functionName: 'MyFunction',
+          eventPath: [0],
+        },
+      ]);
+      expect(findResourceUsages(project, 'Unused')).toEqual([]);
+      expect(
+        gd.ProjectResourcesAdder.getAllUseless(project, 'image').toJSArray()
+      ).toEqual(['Unused']);
+
+      project.delete();
     });
   });
 
@@ -4982,6 +5316,30 @@ describe('libGD.js', function () {
 
       project.delete();
     });
+    it('handles named easings', function () {
+      const eventsFunctionsExtension = new gd.EventsFunctionsExtension();
+      const namedEasings = eventsFunctionsExtension.getNamedEasings();
+      expect(namedEasings.hasNamedEasingNamed('PopupOpen')).toBe(false);
+
+      const namedEasing = namedEasings.insertNewNamedEasing('PopupOpen', 0);
+      expect(namedEasings.hasNamedEasingNamed('PopupOpen')).toBe(true);
+      expect(namedEasings.getNamedEasingsCount()).toBe(1);
+      expect(namedEasing.getName()).toBe('PopupOpen');
+      namedEasing.setX1(0.34);
+      namedEasing.setY1(1.56);
+      namedEasing.setX2(0.64);
+      namedEasing.setY2(1);
+      expect(namedEasings.getNamedEasing('PopupOpen').getX1()).toBe(0.34);
+      expect(namedEasings.getNamedEasingAt(0).getY1()).toBe(1.56);
+      expect(namedEasings.getNamedEasing('PopupOpen').getX2()).toBe(0.64);
+      expect(namedEasings.getNamedEasingAt(0).getY2()).toBe(1);
+
+      namedEasings.removeNamedEasing('PopupOpen');
+      expect(namedEasings.hasNamedEasingNamed('PopupOpen')).toBe(false);
+      expect(namedEasings.getNamedEasingsCount()).toBe(0);
+
+      eventsFunctionsExtension.delete();
+    });
   });
   describe('gd.EventsBasedBehavior', () => {
     it('can have a name, fullname, description', function () {
@@ -4992,6 +5350,18 @@ describe('libGD.js', function () {
       expect(eventsBasedBehavior.getName()).toBe('My name');
       expect(eventsBasedBehavior.getFullName()).toBe('My descriptive name');
       expect(eventsBasedBehavior.getDescription()).toBe('My description');
+    });
+
+    it('can be set as not synchronized over the network by default', function () {
+      const eventsBasedBehavior = new gd.EventsBasedBehavior();
+      expect(eventsBasedBehavior.isSynchronizedOverNetworkByDefault()).toBe(
+        true
+      );
+      eventsBasedBehavior.setSynchronizedOverNetworkByDefault(false);
+      expect(eventsBasedBehavior.isSynchronizedOverNetworkByDefault()).toBe(
+        false
+      );
+      eventsBasedBehavior.delete();
     });
   });
 

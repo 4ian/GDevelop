@@ -297,6 +297,18 @@ describe('SimplifiedProject', () => {
             "version": "1.0.0",
           },
         ],
+        "externalEvents": Array [
+          Object {
+            "associatedSceneName": "",
+            "eventsCount": 0,
+            "externalEventsName": "TestExternalEvents1",
+          },
+          Object {
+            "associatedSceneName": "",
+            "eventsCount": 0,
+            "externalEventsName": "TestExternalEvents2",
+          },
+        ],
         "externalLayouts": Array [],
         "globalObjectGroups": Array [],
         "globalObjects": Array [
@@ -1318,6 +1330,35 @@ describe('SimplifiedProject', () => {
     `);
   });
 
+  it('lists the external events of the scene it is scoped to, and those of no scene', () => {
+    // $FlowFixMe[invalid-constructor]
+    const project = new gd.ProjectHelper.createNewGDJSProject();
+    project.insertNewLayout('Level', 0);
+    project.insertNewLayout('Menu', 1);
+    project
+      .insertNewExternalEvents('LevelLogic', 0)
+      .setAssociatedLayout('Level');
+    project.insertNewExternalEvents('MenuLogic', 1).setAssociatedLayout('Menu');
+    project
+      .insertNewExternalEvents('Shared', 2)
+      .getEvents()
+      .insertNewEvent(project, 'BuiltinCommonInstructions::Standard', 0);
+
+    const { externalEvents } = makeSimplifiedProjectBuilder(
+      gd
+    ).getSimplifiedProject(project, { scopeToScene: 'Level' });
+
+    expect(externalEvents).toEqual([
+      {
+        externalEventsName: 'LevelLogic',
+        associatedSceneName: 'Level',
+        eventsCount: 0,
+      },
+      { externalEventsName: 'Shared', associatedSceneName: '', eventsCount: 1 },
+    ]);
+    project.delete();
+  });
+
   it('should include summaries of project specific extensions', () => {
     makeTestExtensions(gd);
 
@@ -1392,6 +1433,39 @@ describe('SimplifiedProject', () => {
         ],
       }
     `);
+
+    project.delete();
+  });
+
+  it('gives the search phrases of a project specific extension and of its behaviors', () => {
+    makeTestExtensions(gd);
+
+    const project = gd.ProjectHelper.createNewGDJSProject();
+    // Mimic the test extension "FakeBehavior" was created from a project extension:
+    const extension = project.insertNewEventsFunctionsExtension(
+      'FakeBehavior',
+      0
+    );
+    extension.getSearchPhrases().push_back('fake things in a game');
+    extension
+      .getEventsBasedBehaviors()
+      .insertNew('FakeBehavior', 0)
+      .getSearchPhrases()
+      .push_back('make an object fake');
+
+    const fakeBehaviorExtensionSummary = makeSimplifiedProjectBuilder(gd)
+      .getProjectSpecificExtensionsSummary(project)
+      .extensionSummaries.find(
+        extensionSummary => extensionSummary.extensionName === 'FakeBehavior'
+      );
+
+    expect(fakeBehaviorExtensionSummary?.searchPhrases).toEqual([
+      'fake things in a game',
+    ]);
+    expect(
+      fakeBehaviorExtensionSummary?.behaviors['FakeBehavior::FakeBehavior']
+        .searchPhrases
+    ).toEqual(['make an object fake']);
 
     project.delete();
   });

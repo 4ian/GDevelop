@@ -45,24 +45,111 @@ describe('add_scene_events', () => {
     expect(generateEvents).not.toHaveBeenCalled();
   });
 
-  it('fails when there is no related AI request ID', async () => {
-    // $FlowFixMe[underconstrained-implicit-instantiation]
-    const generateEvents = jest.fn();
+  describe('without an AI request (the CLI, the MCP server)', () => {
+    it('refuses a description of the events: only events scripts are compiled', async () => {
+      // $FlowFixMe[underconstrained-implicit-instantiation]
+      const generateEvents = jest.fn();
 
-    const result: EditorFunctionGenericOutput = await editorFunctions.add_scene_events.launchFunction(
-      {
+      const result: EditorFunctionGenericOutput = await editorFunctions.add_scene_events.launchFunction(
+        {
+          ...makeFakeLaunchFunctionOptionsWithProject(project),
+          generateEvents,
+          relatedAiRequestId: null,
+          args: makeArgs({}),
+        }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.message).toContain(
+        'Without the GDevelop AI, events are only compiled from `event_script` batches'
+      );
+      expect(generateEvents).not.toHaveBeenCalled();
+    });
+
+    it('refuses a batch without an events script', async () => {
+      // $FlowFixMe[underconstrained-implicit-instantiation]
+      const generateEvents = jest.fn();
+
+      const result: EditorFunctionGenericOutput = await editorFunctions.add_scene_events.launchFunction(
+        {
+          ...makeFakeLaunchFunctionOptionsWithProject(project),
+          generateEvents,
+          relatedAiRequestId: null,
+          args: makeArgs({
+            events_description: undefined,
+            event_batches: [
+              {
+                event_script: 'always:\n  Wait(1)',
+                placement_relation: 'append_to_end',
+              },
+              {
+                events_description: 'Make the player jump',
+                placement_relation: 'append_to_end',
+              },
+            ],
+          }),
+        }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.message).toContain(
+        'give one for each batch (an `events_description` alone is not handled)'
+      );
+      expect(generateEvents).not.toHaveBeenCalled();
+    });
+
+    it('compiles the events scripts, with no AI request', async () => {
+      const generateEvents = jest.fn<Array<any>, any>(async () => ({
+        generationCompleted: false,
+        errorMessage: 'Stopped by the test.',
+      }));
+
+      await editorFunctions.add_scene_events.launchFunction({
         ...makeFakeLaunchFunctionOptionsWithProject(project),
         generateEvents,
         relatedAiRequestId: null,
-        args: makeArgs({}),
-      }
-    );
+        args: makeArgs({
+          events_description: undefined,
+          event_batches: [
+            {
+              event_script: 'always:\n  Wait(1)',
+              placement_relation: 'append_to_end',
+            },
+            {
+              placement_relation: 'delete',
+              placement_target_event_id: 'event-0',
+            },
+          ],
+        }),
+      });
 
-    expect(result.success).toBe(false);
-    expect(result.message).toBe(
-      'No related AI request ID found for events generation.'
-    );
-    expect(generateEvents).not.toHaveBeenCalled();
+      expect(generateEvents).toHaveBeenCalledTimes(1);
+      expect(generateEvents.mock.calls[0][0]).toMatchObject({
+        relatedAiRequestId: null,
+        eventBatches: [
+          { eventScript: 'always:\n  Wait(1)' },
+          { placementRelation: 'delete' },
+        ],
+      });
+    });
+  });
+
+  it('generates the events when `extension_names_list` is omitted', async () => {
+    const generateEvents = jest.fn<Array<any>, any>(async () => ({
+      generationCompleted: false,
+      errorMessage: 'Stopped by the test.',
+    }));
+
+    await editorFunctions.add_scene_events.launchFunction({
+      ...makeFakeLaunchFunctionOptionsWithProject(project),
+      generateEvents,
+      args: makeArgs({ extension_names_list: undefined }),
+    });
+
+    expect(generateEvents).toHaveBeenCalledTimes(1);
+    expect(generateEvents.mock.calls[0][0]).toMatchObject({
+      extensionNamesList: '',
+    });
   });
 
   it('fails when no events description (and no event batches) is provided', async () => {
@@ -215,6 +302,150 @@ describe('add_scene_events', () => {
         .getEventsCount()
     ).toBe(1);
     expect(onSceneEventsModifiedOutsideEditor).toHaveBeenCalled();
+  });
+
+  describe('in external events', () => {
+    const externalEventsArgs = {
+      scope: { type: 'external_events', external_events_name: 'Movement' },
+      events_description: 'Make the player jump',
+      extension_names_list: '',
+      objects_list: 'Player',
+    };
+
+    it('changes the code of a `js` event of the external events directly', async () => {
+      const externalEvents = project.insertNewExternalEvents('Movement', 0);
+      externalEvents.setAssociatedLayout('TestScene');
+      const jsCodeEvent = gd.asJsCodeEvent(
+        externalEvents
+          .getEvents()
+          .insertNewEvent(project, 'BuiltinCommonInstructions::JsCode', 0)
+      );
+      jsCodeEvent.setInlineCode('const speed = 1;');
+      // $FlowFixMe[underconstrained-implicit-instantiation]
+      const onSceneEventsModifiedOutsideEditor = jest.fn();
+      // $FlowFixMe[underconstrained-implicit-instantiation]
+      const generateEvents = jest.fn();
+
+      const result: EditorFunctionGenericOutput = await editorFunctions.generate_events.launchFunction(
+        {
+          ...makeFakeLaunchFunctionOptionsWithProject(project),
+          generateEvents,
+          onSceneEventsModifiedOutsideEditor,
+          args: {
+            ...externalEventsArgs,
+            event_batches: [
+              {
+                placement_relation:
+                  'replace_event_but_keep_existing_sub_events',
+                placement_target_event_id: 'event-0',
+                placement_rationale: 'The same event.',
+                edits: [
+                  {
+                    old_string: 'const speed = 1;',
+                    new_string: 'const speed = 2;',
+                  },
+                ],
+              },
+            ],
+          },
+        }
+      );
+
+      expect(result.success).toBe(true);
+      expect(generateEvents).not.toHaveBeenCalled();
+      expect(jsCodeEvent.getInlineCode()).toBe('const speed = 2;');
+      expect(onSceneEventsModifiedOutsideEditor).toHaveBeenCalledWith(
+        expect.objectContaining({ scene: null, externalEvents })
+      );
+    });
+
+    it('writes the events in the external events, with the objects and variables of their scene', async () => {
+      project.insertNewLayout('OtherScene', 0);
+      project
+        .insertNewExternalEvents('Movement', 0)
+        .setAssociatedLayout('TestScene');
+      // $FlowFixMe[underconstrained-implicit-instantiation]
+      const onSceneEventsModifiedOutsideEditor = jest.fn();
+      // $FlowFixMe[underconstrained-implicit-instantiation]
+      const generateEvents = jest.fn().mockResolvedValue({
+        generationCompleted: true,
+        aiGeneratedEvent: makeFakeAiGeneratedEvent({
+          undeclaredVariables: [
+            { name: 'jumps', type: 'Number', requiredScope: 'scene' },
+          ],
+        }),
+      });
+
+      const result: EditorFunctionGenericOutput = await editorFunctions.add_scene_events.launchFunction(
+        {
+          ...makeFakeLaunchFunctionOptionsWithProject(project),
+          generateEvents,
+          onSceneEventsModifiedOutsideEditor,
+          args: externalEventsArgs,
+        }
+      );
+
+      expect(result.success).toBe(true);
+      expect(generateEvents).toHaveBeenCalledWith(
+        expect.objectContaining({
+          scope: { type: 'external_events', external_events_name: 'Movement' },
+          sceneName: 'TestScene',
+        })
+      );
+      const externalEvents = project.getExternalEvents('Movement');
+      expect(externalEvents.getEvents().getEventsCount()).toBe(1);
+      const scene = project.getLayout('TestScene');
+      expect(scene.getEvents().getEventsCount()).toBe(0);
+      expect(scene.getVariables().has('jumps')).toBe(true);
+      expect(onSceneEventsModifiedOutsideEditor).toHaveBeenCalledWith(
+        expect.objectContaining({ scene: null, externalEvents })
+      );
+    });
+
+    it('uses the scene linking to the external events when none is associated', async () => {
+      project.insertNewLayout('OtherScene', 0);
+      project.insertNewExternalEvents('Movement', 0);
+      gd.asLinkEvent(
+        project
+          .getLayout('TestScene')
+          .getEvents()
+          .insertNewEvent(project, 'BuiltinCommonInstructions::Link', 0)
+      ).setTarget('Movement');
+      // $FlowFixMe[underconstrained-implicit-instantiation]
+      const generateEvents = jest.fn().mockResolvedValue({
+        generationAborted: true,
+      });
+
+      await editorFunctions.add_scene_events.launchFunction({
+        ...makeFakeLaunchFunctionOptionsWithProject(project),
+        generateEvents,
+        args: externalEventsArgs,
+      });
+
+      expect(generateEvents).toHaveBeenCalledWith(
+        expect.objectContaining({ sceneName: 'TestScene' })
+      );
+    });
+
+    it('refuses external events used by no scene', async () => {
+      project.insertNewExternalEvents('Movement', 0);
+      // $FlowFixMe[underconstrained-implicit-instantiation]
+      const generateEvents = jest.fn();
+
+      const result: EditorFunctionGenericOutput = await editorFunctions.add_scene_events.launchFunction(
+        {
+          ...makeFakeLaunchFunctionOptionsWithProject(project),
+          generateEvents,
+          args: externalEventsArgs,
+        }
+      );
+
+      expect(result.success).toBe(false);
+      expect(result.message).toBe(
+        'External events "Movement" have no associated scene and no scene links to them: their events would have no objects nor variables. Add a `link "Movement"` event to the scene they are for first, or write the events in that scene.'
+      );
+      expect(generateEvents).not.toHaveBeenCalled();
+    });
   });
 
   it('fails with the generated event id and errors when no change could be applied', async () => {
@@ -439,6 +670,54 @@ describe('add_scene_events', () => {
       ].join('\n')
     );
     expect(eventBatches[0].expectedEventSource).toBe('js(Player) """');
+  });
+
+  it('refuses an `expected_event_source` copied from a read where events were not displayed', async () => {
+    const groupEvent = gd.asGroupEvent(
+      project
+        .getLayout('TestScene')
+        .getEvents()
+        .insertNewEvent(project, 'BuiltinCommonInstructions::Group', 0)
+    );
+    groupEvent.setName('Race');
+    groupEvent
+      .getSubEvents()
+      .insertNewEvent(project, 'BuiltinCommonInstructions::Standard', 0)
+      .getSubEvents()
+      .insertNewEvent(project, 'BuiltinCommonInstructions::JsCode', 0);
+    // $FlowFixMe[underconstrained-implicit-instantiation]
+    const generateEvents = jest.fn();
+
+    const result: EditorFunctionGenericOutput = await editorFunctions.generate_events.launchFunction(
+      {
+        ...makeFakeLaunchFunctionOptionsWithProject(project),
+        generateEvents,
+        args: {
+          scope: { type: 'scene', scene_name: 'TestScene' },
+          extension_names_list: '',
+          objects_list: 'Player',
+          event_batches: [
+            {
+              event_script: 'group "Race":\n  always:\n    pass',
+              placement_relation: 'replace_entire_event_and_sub_events',
+              placement_target_event_id: 'Race',
+              // As a read of the whole events sheet shows the group.
+              expected_event_source: [
+                'group "Race":  # event-0',
+                '  always:  # event-0.0',
+                '    # ... 1 sub-event(s) (0 action(s)) not shown: read event_ids: ["event-0.0"] to see them.',
+              ].join('\n'),
+            },
+          ],
+        },
+      }
+    );
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain(
+      'The `expected_event_source` of the event "Race" is not its whole source: it has `# ...` lines standing for events that were not displayed by the read it was copied from. Read it with `read_events_source` and `event_ids: ["Race"]`'
+    );
+    expect(generateEvents).not.toHaveBeenCalled();
   });
 
   describe('edits', () => {

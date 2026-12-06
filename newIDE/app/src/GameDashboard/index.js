@@ -14,6 +14,7 @@ import {
   type MarketingPlan,
   type GameUpdatePayload,
   updateGame,
+  getGame,
   getGameUrl,
   getPublicGame,
   setGameSlug,
@@ -59,7 +60,6 @@ import { showErrorBox } from '../UI/Messages/MessageBox';
 import ProjectsWidget from './Widgets/ProjectsWidget';
 import { useResponsiveWindowSize } from '../UI/Responsive/ResponsiveWindowMeasurer';
 import { formatISO, subDays } from 'date-fns';
-import { daysShownForYear } from './GameAnalyticsEvaluator';
 
 const styles = {
   mobileFooter: {
@@ -154,7 +154,8 @@ const GameDashboard = ({
   const [leaderboards, setLeaderboards] = React.useState<?Array<Leaderboard>>(
     null
   );
-  const lastYearIsoDate = formatISO(subDays(new Date(), daysShownForYear), {
+  // The widget only shows the last 7 days: the analytics panel loads the rest itself.
+  const lastWeekIsoDate = formatISO(subDays(new Date(), 7), {
     representation: 'date',
   });
 
@@ -398,6 +399,12 @@ const GameDashboard = ({
         });
         return false;
       }
+      // Fetch the game again, as the slug is not part of the first update.
+      updatedGame = await getGame(
+        getAuthorizationHeader,
+        profile.id,
+        publicGame.id
+      );
       _onGameUpdated(updatedGame);
     } catch (error) {
       console.error(
@@ -433,6 +440,19 @@ const GameDashboard = ({
       fetchPublicGame();
     },
     [fetchPublicGame]
+  );
+
+  // A video recorded in a preview is saved on the game when the preview is closed:
+  // refresh the public game to display it.
+  const thumbnailVideoUrl = game.thumbnailVideoUrl;
+  const previousThumbnailVideoUrlRef = React.useRef(thumbnailVideoUrl);
+  React.useEffect(
+    () => {
+      if (previousThumbnailVideoUrlRef.current === thumbnailVideoUrl) return;
+      previousThumbnailVideoUrlRef.current = thumbnailVideoUrl;
+      fetchPublicGame();
+    },
+    [thumbnailVideoUrl, fetchPublicGame]
   );
 
   React.useEffect(
@@ -478,7 +498,7 @@ const GameDashboard = ({
           getAuthorizationHeader,
           profile.id,
           game.id,
-          lastYearIsoDate
+          lastWeekIsoDate
         ),
         listGameActiveLeaderboards(getAuthorizationHeader, profile.id, game.id),
         getRecommendedMarketingPlan(getAuthorizationHeader, {
@@ -498,7 +518,7 @@ const GameDashboard = ({
       game.id,
       getAuthorizationHeader,
       profile,
-      lastYearIsoDate,
+      lastWeekIsoDate,
     ]
   );
 
@@ -558,6 +578,7 @@ const GameDashboard = ({
                 gameFeaturings={gameFeaturings}
                 fetchGameFeaturings={fetchGameFeaturings}
                 recommendedMarketingPlan={recommendedMarketingPlan}
+                builds={builds}
               />
             ) : currentView === 'leaderboards' ? (
               <LeaderboardAdmin

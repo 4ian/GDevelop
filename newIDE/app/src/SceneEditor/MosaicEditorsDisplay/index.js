@@ -13,6 +13,7 @@ import LayersList, { type LayersListInterface } from '../../LayersList';
 import FullSizeInstancesEditorWithScrollbars from '../../InstancesEditor/FullSizeInstancesEditorWithScrollbars';
 import CloseButton from '../../UI/EditorMosaic/CloseButton';
 import ObjectsList, { type ObjectsListInterface } from '../../ObjectsList';
+import { type ObjectFolderOrObjectWithContext } from '../../ObjectsList/EnumerateObjectFolderOrObject';
 import ObjectGroupsList, {
   type ObjectGroupsListInterface,
 } from '../../ObjectGroupsList';
@@ -34,6 +35,8 @@ import {
 import { useDoNowOrAfterRender } from '../../Utils/UseDoNowOrAfterRender';
 import { preventGameFramePointerEvents } from '../../EmbeddedGame/EmbeddedGameFrame';
 import { EmbeddedGameFrameHole } from '../../EmbeddedGame/EmbeddedGameFrameHole';
+import { InGameEditorUnavailableMessage } from '../../EmbeddedGame/InGameEditorUnavailableMessage';
+import { useInGameEditorUnavailabilityReason } from '../../EmbeddedGame/InGameEditorAvailability';
 import { exceptionallyGuardAgainstDeadObject } from '../../Utils/IsNullPtr';
 
 const initialMosaicEditorNodes = {
@@ -98,6 +101,7 @@ const MosaicEditorsDisplay: React.ComponentType<{
       onCreateNewExtensionWithBehavior,
       isActive,
       onRestartInGameEditor,
+      onSwitchToInstancesEditor,
       showRestartInGameEditorAfterErrorButton,
     } = props;
     const {
@@ -129,6 +133,18 @@ const MosaicEditorsDisplay: React.ComponentType<{
     const forceUpdateObjectsList = React.useCallback(() => {
       if (objectsListRef.current) objectsListRef.current.forceUpdateList();
     }, []);
+    const scrollObjectsListToObjectFolderOrObject = React.useCallback(
+      (objectFolderOrObjectWithContext: ObjectFolderOrObjectWithContext) => {
+        objectsListDoNowOrAfterRender((objectsList: ?ObjectsListInterface) => {
+          if (objectsList) {
+            objectsList.scrollToObjectFolderOrObject(
+              objectFolderOrObjectWithContext
+            );
+          }
+        });
+      },
+      [objectsListDoNowOrAfterRender]
+    );
     const forceUpdateObjectGroupsList = React.useCallback(() => {
       if (objectGroupsListRef.current)
         objectGroupsListRef.current.forceUpdate();
@@ -207,6 +223,8 @@ const MosaicEditorsDisplay: React.ComponentType<{
       [isEditorVisible, toggleEditorView, objectsListDoNowOrAfterRender]
     );
 
+    const inGameEditorUnavailabilityReason = useInGameEditorUnavailabilityReason();
+
     // $FlowFixMe[incompatible-type]
     React.useImperativeHandle(ref, () => {
       const { current: editor } = editorRef;
@@ -215,6 +233,7 @@ const MosaicEditorsDisplay: React.ComponentType<{
         forceUpdateInstancesList,
         forceUpdatePropertiesEditor,
         forceUpdateObjectsList,
+        scrollObjectsListToObjectFolderOrObject,
         forceUpdateObjectGroupsList,
         scrollObjectGroupsListToObjectGroup,
         forceUpdateLayersList,
@@ -364,6 +383,7 @@ const MosaicEditorsDisplay: React.ComponentType<{
                   props.onRenderer3DWorldScaleFieldChanged
                 }
                 openSceneVariables={props.openSceneVariables}
+                previewDebuggerServer={props.previewDebuggerServer}
               />
             )}
           </I18n>
@@ -413,7 +433,19 @@ const MosaicEditorsDisplay: React.ComponentType<{
         ),
       },
       'instances-editor':
-        gameEditorMode === 'embedded-game'
+        gameEditorMode === 'embedded-game' && inGameEditorUnavailabilityReason
+          ? {
+              type: 'primary',
+              noTitleBar: true,
+              noSoftKeyboardAvoidance: true,
+              renderEditor: () => (
+                <InGameEditorUnavailableMessage
+                  reason={inGameEditorUnavailabilityReason}
+                  onSwitchToInstancesEditor={onSwitchToInstancesEditor}
+                />
+              ),
+            }
+          : gameEditorMode === 'embedded-game'
           ? {
               type: 'primary',
               noTitleBar: true,
@@ -585,7 +617,10 @@ const MosaicEditorsDisplay: React.ComponentType<{
           // $FlowFixMe[incompatible-type]
           getDefaultEditorMosaicNode('scene-editor') || initialMosaicEditorNodes
         }
-        isTransparent={gameEditorMode === 'embedded-game'}
+        isTransparent={
+          gameEditorMode === 'embedded-game' &&
+          !inGameEditorUnavailabilityReason
+        }
         onDragOrResizedStarted={() => {
           preventGameFramePointerEvents(true);
         }}

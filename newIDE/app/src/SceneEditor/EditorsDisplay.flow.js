@@ -21,6 +21,7 @@ import { ProjectScopedContainersAccessor } from '../InstructionOrExpression/Even
 import { type TileMapTileSelection } from '../InstancesEditor/TileSetVisualizer';
 import { type EditorViewPosition2D } from '../InstancesEditor';
 import { type ObjectGroupEditorTab } from '../ObjectGroupEditor/EditedObjectGroupEditorDialog';
+import { type PreviewDebuggerServer } from '../ExportAndShare/PreviewLauncher.flow';
 
 export type LastSelectionType = 'instance' | 'object' | 'layer' | 'objectGroup';
 
@@ -96,7 +97,9 @@ export type SceneEditorsDisplayProps = {|
     Array<ObjectFolderOrObjectWithContext>
   ) => void,
   onSetAsGlobalObject: (object: gdObject) => void,
-  onExportAssets: () => void,
+  onExportAssets: (
+    objectFolderOrObjectsWithContext: Array<ObjectFolderOrObjectWithContext> | null
+  ) => void,
   onImportAssets: () => void,
   onDeleteObjects: (
     i18n: I18nType,
@@ -173,11 +176,13 @@ export type SceneEditorsDisplayProps = {|
 
   onOpenedEditorsChanged: () => void,
   onRestartInGameEditor: (reason: string) => void,
+  onSwitchToInstancesEditor: () => void,
   showRestartInGameEditorAfterErrorButton: boolean,
   onEventsBasedObjectChildrenEdited: (
     eventsBasedObject: gdEventsBasedObject,
     options?: {| editedObject?: ?gdObject, hasResourceChanged?: boolean |}
   ) => void,
+  previewDebuggerServer: ?PreviewDebuggerServer,
 |};
 
 export type SceneEditorsDisplayInterface = {|
@@ -185,6 +190,9 @@ export type SceneEditorsDisplayInterface = {|
   forceUpdateInstancesList: () => void,
   forceUpdatePropertiesEditor: () => void,
   forceUpdateObjectsList: () => void,
+  scrollObjectsListToObjectFolderOrObject: (
+    objectFolderOrObjectWithContext: ObjectFolderOrObjectWithContext
+  ) => void,
   forceUpdateObjectGroupsList: () => void,
   scrollObjectGroupsListToObjectGroup: (objectGroup: gdObjectGroup) => void,
   forceUpdateLayersList: () => void,

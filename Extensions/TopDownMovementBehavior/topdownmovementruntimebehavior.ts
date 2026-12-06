@@ -352,22 +352,20 @@ namespace gdjs {
       const DOWNKEY = 40;
 
       //Get the player input:
+      const useDefaultControls =
+        !this.shouldIgnoreDefaultControls() && this.owner.hasInputFocus();
+      const inputManager = instanceContainer.getGame().getInputManager();
       this._leftKey ||
         (this._leftKey =
-          !this.shouldIgnoreDefaultControls() &&
-          instanceContainer.getGame().getInputManager().isKeyPressed(LEFTKEY));
+          useDefaultControls && inputManager.isKeyPressed(LEFTKEY));
       this._rightKey ||
         (this._rightKey =
-          !this.shouldIgnoreDefaultControls() &&
-          instanceContainer.getGame().getInputManager().isKeyPressed(RIGHTKEY));
+          useDefaultControls && inputManager.isKeyPressed(RIGHTKEY));
       this._downKey ||
         (this._downKey =
-          !this.shouldIgnoreDefaultControls() &&
-          instanceContainer.getGame().getInputManager().isKeyPressed(DOWNKEY));
+          useDefaultControls && inputManager.isKeyPressed(DOWNKEY));
       this._upKey ||
-        (this._upKey =
-          !this.shouldIgnoreDefaultControls() &&
-          instanceContainer.getGame().getInputManager().isKeyPressed(UPKEY));
+        (this._upKey = useDefaultControls && inputManager.isKeyPressed(UPKEY));
 
       const elapsedTime = this.owner.getElapsedTime();
 

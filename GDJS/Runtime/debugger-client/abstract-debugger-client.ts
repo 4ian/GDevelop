@@ -14,6 +14,19 @@ namespace gdjs {
     'gameplayTest.stop',
   ]);
 
+  /**
+   * The identifier of the frame "load" the game is running in, as put in the URL by
+   * the editor. Sent along the status so that the editor can tell a status coming from
+   * the load it is waiting for from a leftover one sent by a previous load.
+   */
+  const getGameFrameLoadId = (): string | null => {
+    try {
+      return new URLSearchParams(window.location.search).get('gameFrameLoadId');
+    } catch (error) {
+      return null;
+    }
+  };
+
   const originalConsole = {
     log: console.log,
     info: console.info,
@@ -46,6 +59,22 @@ namespace gdjs {
     // used to reach each of them.
     const stack: Array<any> = [],
       keys: Array<string> = [];
+    // Objects replaced by a copy by the replacer, to still find cycles to the original.
+    const originals = new WeakMap<object, object>();
+    const replace = function (holder: any, key: string, value: any): any {
+      if (replacer == null) return value;
+      const replacedValue = replacer.call(holder, key, value);
+      if (
+        replacedValue !== value &&
+        replacedValue &&
+        typeof replacedValue === 'object' &&
+        value &&
+        typeof value === 'object'
+      ) {
+        originals.set(replacedValue, value);
+      }
+      return replacedValue;
+    };
     if (cycleReplacer === undefined || cycleReplacer === null) {
       cycleReplacer = function (key, value) {
         if (stack[0] === value) {
@@ -62,10 +91,11 @@ namespace gdjs {
       if (stack.length === 0) {
         // First call: the root object itself.
         stack.push(value);
-        return replacer == null ? value : replacer.call(this, key, value);
+        return replace(this, key, value);
       }
 
-      const holderPosition = stack.indexOf(this);
+      const holder = originals.get(this) || this;
+      const holderPosition = stack.indexOf(holder);
       const isHolderAlreadyInStack = holderPosition !== -1;
       if (isHolderAlreadyInStack) {
         // Back to an object already seen: drop everything deeper than it.
@@ -73,7 +103,7 @@ namespace gdjs {
         keys.splice(holderPosition, Infinity, key);
       } else {
         // Entered a new nested object.
-        stack.push(this);
+        stack.push(holder);
         keys.push(key);
       }
 
@@ -85,13 +115,34 @@ namespace gdjs {
       const isCircularReference = stack.indexOf(value) !== -1;
       if (isCircularReference) {
         value = (cycleReplacer as DebuggerClientCycleReplacer).call(
-          this,
+          holder,
           key,
           value
         );
       }
-      return replacer == null ? value : replacer.call(this, key, value);
+      return replace(holder, key, value);
     };
+  };
+
+  const isThreeObject = (value: any): boolean =>
+    !!value &&
+    !!(
+      value.isObject3D ||
+      value.isBufferGeometry ||
+      value.isMaterial ||
+      value.isTexture
+    );
+
+  // Done on the holder: `JSON.stringify` calls `toJSON` (exporting all buffers and textures) before the replacer.
+  const withoutThreeObjects = (value: any): any => {
+    if (!value || typeof value !== 'object') return value;
+    let copy: any = null;
+    for (const key of Object.keys(value)) {
+      if (!isThreeObject(value[key])) continue;
+      if (!copy) copy = Array.isArray(value) ? value.slice() : { ...value };
+      copy[key] = '[Three.js object removed from the debugger]';
+    }
+    return copy || value;
   };
 
   /**
@@ -202,6 +253,11 @@ namespace gdjs {
     _inGameEditorExtensionErrors = new Map<
       string,
       { count: integer; lastSentTime: number }
+    >();
+
+    private extensionMessageListeners = new Map<
+      string,
+      gdjs.AbstractDebuggerClient.ExtensionMessageListener
     >();
 
     constructor(runtimeGame: RuntimeGame) {
@@ -569,11 +625,40 @@ namespace gdjs {
           if (inGameEditor) {
             this.sendSelectionAABB(data.messageId);
           }
+        } else if (data.command === 'raycast') {
+          if (inGameEditor) {
+            // Rays must hit the instances as the editor last sent them.
+            this._hotReloader.onceIdle(() =>
+              this.sendRaycastResult(data.messageId, data.payload)
+            );
+          }
+        } else if (data.command === 'sendExtensionMessage') {
+          if (inGameEditor) {
+            let extensionMessageListener = this.extensionMessageListeners.get(
+              data.extension
+            );
+            if (!extensionMessageListener) {
+              extensionMessageListener =
+                gdjs.AbstractDebuggerClient.createExtensionMessageListener(
+                  data.extension,
+                  inGameEditor
+                );
+              if (extensionMessageListener) {
+                this.extensionMessageListeners.set(
+                  data.extension,
+                  extensionMessageListener
+                );
+              }
+            }
+            if (extensionMessageListener) {
+              extensionMessageListener.handleCommand(data.payload);
+            }
+          }
         } else if (data.command === 'gameplayTest.run') {
           if (gdjs.gameplayTests) {
             gdjs.gameplayTests
-              .runGameplayTest(runtimeGame, data.payload, (frame) => {
-                that.sendGameplayTestProgress(data.messageId, frame);
+              .runGameplayTest(runtimeGame, data.payload, (progress) => {
+                that.sendGameplayTestProgress(data.messageId, progress);
               })
               .then((result) => {
                 that.sendGameplayTestResult(data.messageId, result);
@@ -612,6 +697,16 @@ namespace gdjs {
       } catch (error) {
         this.onUncaughtException(error as Error);
       }
+    }
+
+    registerExtensionMessageListener(
+      extensionName: string,
+      extensionMessageListener: gdjs.AbstractDebuggerClient.ExtensionMessageListener
+    ) {
+      this.extensionMessageListeners.set(
+        extensionName,
+        extensionMessageListener
+      );
     }
 
     /**
@@ -862,7 +957,11 @@ namespace gdjs {
     }
 
     sendRuntimeGameStatus(): void {
-      const currentScene = this._runtimegame.getSceneStack().getCurrentScene();
+      // The status is also sent as soon as the debugger client is connected, at which
+      // point the game is still being constructed and has no scene stack yet.
+      const sceneStack = this._runtimegame.getSceneStack();
+      const currentScene = sceneStack ? sceneStack.getCurrentScene() : null;
+      const gameRenderer = this._runtimegame.getRenderer();
       this._sendMessage(
         circularSafeStringify({
           command: 'status',
@@ -870,6 +969,11 @@ namespace gdjs {
             isPaused: this._runtimegame.isPaused(),
             isInGameEdition: this._runtimegame.isInGameEdition(),
             sceneName: currentScene ? currentScene.getName() : null,
+            gameFrameLoadId: getGameFrameLoadId(),
+            // Unknown (null) until the renderers are initialized.
+            is3DRenderingAvailable: gameRenderer.getPIXIRenderer()
+              ? !!gameRenderer.getThreeRenderer()
+              : null,
           },
         })
       );
@@ -911,6 +1015,12 @@ namespace gdjs {
         // Pathfinding
         'owner',
         // Avoid circular reference from behavior to parent runtimeObject
+        // Physics: each behavior would repeat the shared data and the behaviors in contact (and their own contacts)
+        '_sharedData',
+        '_currentContacts',
+        '_previousContacts',
+        '_contactsStartedThisFrame',
+        '_contactsEndedThisFrame',
         // Exclude rendering related objects:
         '_renderer',
         '_gameRenderer',
@@ -930,7 +1040,11 @@ namespace gdjs {
           ) {
             return '[Removed from the debugger]';
           }
-          return value;
+          // Typed arrays (heightmaps, geometry buffers...) can have millions of entries.
+          if (ArrayBuffer.isView(value)) {
+            return '[' + value.constructor.name + ' removed from the debugger]';
+          }
+          return withoutThreeObjects(value);
         },
         /* Limit maximum depth to prevent any crashes */
         22
@@ -1150,12 +1264,15 @@ namespace gdjs {
     /**
      * Send a progress update about the gameplay test being run.
      */
-    sendGameplayTestProgress(messageId: number, frame: number): void {
+    sendGameplayTestProgress(
+      messageId: number,
+      progress: gdjs.gameplayTests.GameplayTestProgress
+    ): void {
       this._sendMessage(
         circularSafeStringify({
           command: 'gameplayTest.progress',
           messageId,
-          payload: { frame },
+          payload: progress,
         })
       );
     }
@@ -1169,6 +1286,27 @@ namespace gdjs {
           command: 'gameplayTest.result',
           messageId,
           payload: result,
+        })
+      );
+    }
+
+    /**
+     * Send the instances hit by rays in the scene shown by the in-game editor.
+     */
+    sendRaycastResult(
+      messageId: number,
+      request: gdjs.InGameEditorRaycastRequest
+    ): void {
+      const inGameEditor = this._runtimegame.getInGameEditor();
+      if (!inGameEditor) {
+        return;
+      }
+      this._sendMessage(
+        circularSafeStringify({
+          command: 'raycastResult',
+          editorId: inGameEditor.getEditorId(),
+          messageId,
+          payload: inGameEditor.raycast(request),
         })
       );
     }
@@ -1260,7 +1398,7 @@ namespace gdjs {
             initialRuntimeGameStatus?.eventsBasedObjectType || '',
           eventsBasedObjectVariantName:
             initialRuntimeGameStatus?.eventsBasedObjectVariantName || '',
-          editorCamera3D: this._runtimegame.getInGameEditor()?.getCameraState(),
+          editorCamera: this._runtimegame.getInGameEditor()?.getCameraState(),
         };
 
         reloadUrl.searchParams.set(
@@ -1276,5 +1414,70 @@ namespace gdjs {
         location.reload();
       }
     }
+
+    sendExtensionMessage(
+      editorExtensionName: string,
+      extensionMessage: gdjs.AbstractDebuggerClient.ExtensionMessage
+    ): void {
+      const inGameEditor = this._runtimegame.getInGameEditor();
+      if (!inGameEditor) {
+        return;
+      }
+      this._sendMessage(
+        circularSafeStringify({
+          command: 'handleExtensionMessage',
+          editorId: inGameEditor.getEditorId(),
+          extension: editorExtensionName,
+          payload: extensionMessage,
+        })
+      );
+    }
+  }
+
+  export namespace AbstractDebuggerClient {
+    /** @internal */
+    export interface ExtensionMessage {
+      command: string;
+      payload: any;
+    }
+
+    /** @internal */
+    export class ExtensionMessageListener {
+      inGameEditor: gdjs.InGameEditor;
+
+      constructor(inGameEditor: gdjs.InGameEditor) {
+        this.inGameEditor = inGameEditor;
+      }
+      handleCommand(data: ExtensionMessage): void {}
+    }
+
+    /** @internal */
+    export const extensionMessageListenerClasses = new Map<
+      string,
+      typeof ExtensionMessageListener
+    >();
+
+    /** @internal */
+    export const createExtensionMessageListener = (
+      editorExtensionName: string,
+      inGameEditor: gdjs.InGameEditor
+    ): ExtensionMessageListener | undefined => {
+      const listenerClass =
+        gdjs.AbstractDebuggerClient.extensionMessageListenerClasses.get(
+          editorExtensionName
+        );
+      return listenerClass ? new listenerClass(inGameEditor) : undefined;
+    };
+
+    /** @internal */
+    export const registerExtensionMessageListener = (
+      editorExtensionName: string,
+      Ctor: typeof ExtensionMessageListener
+    ): void => {
+      gdjs.AbstractDebuggerClient.extensionMessageListenerClasses.set(
+        editorExtensionName,
+        Ctor
+      );
+    };
   }
 }

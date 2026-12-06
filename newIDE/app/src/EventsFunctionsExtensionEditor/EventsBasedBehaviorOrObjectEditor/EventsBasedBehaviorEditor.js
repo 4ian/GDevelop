@@ -18,6 +18,7 @@ import { CompactTextAreaField } from '../../UI/CompactTextAreaField';
 import CompactSemiControlledTextField from '../../UI/CompactSemiControlledTextField';
 import { CompactToggleField } from '../../UI/CompactToggleField';
 import { CompactIconField } from '../OptionsEditorDialog/CompactIconField';
+import SearchPhrasesField from '../SearchPhrasesField';
 
 const gd: libGDevelop = global.gd;
 
@@ -110,6 +111,11 @@ export default function EventsBasedBehaviorEditor({
               onChange();
             }}
           />
+          <SearchPhrasesField
+            key={eventsBasedBehavior.ptr}
+            searchPhrases={eventsBasedBehavior.getSearchPhrases()}
+            onChange={onChange}
+          />
           <CompactIconField
             onLoadChange={setIsLoading}
             isLoading={isLoading}
@@ -176,6 +182,17 @@ export default function EventsBasedBehaviorEditor({
                     t`This behavior will be visible in the scene and events editors.`
                   )
             }
+          />
+          <CompactToggleField
+            label={i18n._(t`Synchronized over the network by default`)}
+            checked={eventsBasedBehavior.isSynchronizedOverNetworkByDefault()}
+            onCheck={checked => {
+              eventsBasedBehavior.setSynchronizedOverNetworkByDefault(checked);
+              onChange();
+            }}
+            markdownDescription={i18n._(
+              t`For multiplayer objects. Uncheck for behaviors reacting to the inputs of the player (keyboard, mouse or touch "mappers"): their state won't be sent to other players, so they can stay deactivated on the objects owned by other players.`
+            )}
           />
           {eventsBasedBehavior
             .getEventsFunctions()

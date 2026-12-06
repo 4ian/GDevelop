@@ -96,6 +96,9 @@ void UsedExtensionsFinder::DoVisitObject(gd::Object &object) {
   for (auto &&includeFile : metadata.GetMetadata().includeFiles) {
     result.AddUsedIncludeFiles(includeFile);
   }
+  for (auto &&includeFile : metadata.GetMetadata().inGameEditorIncludeFiles) {
+    result.AddUsedInGameEditorIncludeFiles(includeFile);
+  }
   for (auto &&inGameEditorResource : metadata.GetMetadata().GetInGameEditorResources()) {
     result.AddUsedInGameEditorResource(inGameEditorResource);
   }

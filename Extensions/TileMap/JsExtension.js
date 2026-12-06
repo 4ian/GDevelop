@@ -1141,7 +1141,9 @@ const defineSimpleTileMap = function (extension, _, gd) {
     .addIncludeFile('Extensions/TileMap/pixi-tilemap/dist/pixi-tilemap.umd.js')
     .addIncludeFile('Extensions/TileMap/collision/TransformedTileMap.js')
     .addIncludeFile('Extensions/TileMap/pako/dist/pako.min.js')
-    .addIncludeFile('Extensions/TileMap/helper/TileMapHelper.js');
+    .addIncludeFile('Extensions/TileMap/helper/TileMapHelper.js')
+
+    .addInGameEditorIncludeFile('Extensions/TileMap/SimpleTileMapEditor.js');
 
   object
     .addExpression(
@@ -2108,8 +2110,9 @@ module.exports = {
 
       onRemovedFromScene() {
         super.onRemovedFromScene();
-        // Keep textures because they are shared by all tile maps.
-        this._pixiObject.destroy(false);
+        // Destroy the children too, as each one holds a vertex buffer in the
+        // GPU memory. Keep textures because they are shared by all tile maps.
+        this._pixiObject.destroy({ children: true });
 
         // Not strictly necessary, but helps finding wrong
         // handling of this._pixiObject in its container.
@@ -2566,8 +2569,9 @@ module.exports = {
 
       onRemovedFromScene() {
         super.onRemovedFromScene();
-        // Keep textures because they are shared by all tile maps.
-        this._pixiObject.destroy(false);
+        // Destroy the children too, as each one holds a vertex buffer in the
+        // GPU memory. Keep textures because they are shared by all tile maps.
+        this._pixiObject.destroy({ children: true });
 
         // Not strictly necessary, but helps finding wrong
         // handling of this._pixiObject in its container.

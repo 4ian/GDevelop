@@ -30,6 +30,7 @@ import {
   selectLanguageOrLocale,
 } from '../../Utils/Language';
 import { type GamesDashboardOrderBy } from '../../GameDashboard/GamesList';
+import { isWebGL2Supported } from '../../Utils/WebGL';
 import {
   CHECK_APP_UPDATES_TIMEOUT,
   PERIODIC_APP_UPDATES_TIMEOUT,
@@ -79,6 +80,11 @@ export const loadPreferencesFromLocalStorage = (): ?PreferencesValues => {
         : 'no';
     }
 
+    // 3D rendering requires WebGL2 (the preference used to only require WebGL1).
+    if (values.use3DEditor && !isWebGL2Supported()) {
+      values.use3DEditor = false;
+    }
+
     return values;
   } catch (e) {
     return null;
@@ -90,6 +96,7 @@ export const getInitialPreferences = (): {
   autoDownloadUpdates: boolean,
   autoOpenMostRecentProject: boolean,
   automaticallyApplyAiRequestEditsByProjectId: { [string]: boolean },
+  preferredAiConfigurationPresetId: string | null,
   automaticallyUseCreditsForAiRequests: boolean,
   autosaveOnPreview: boolean,
   backdropClickBehavior: string,
@@ -115,6 +122,8 @@ export const getInitialPreferences = (): {
   isAlwaysOnTopInPreview: boolean,
   isMenuBarHiddenInPreview: boolean,
   language: string,
+  lastClaimableProductsDialogMonth: null,
+  autoDisplayClaimableProductsDialog: boolean,
   lastLaunchedVersion: void,
   newFeaturesAcknowledgements: {},
   newObjectDialogDefaultTab: any,
@@ -138,10 +147,12 @@ export const getInitialPreferences = (): {
   gameplayTestFramePosition: {| left: number, bottom: number |} | null,
   gameplayTestFrameZoomFactor: number | null,
   themeName: any,
-  use3DEditor: any,
+  use3DEditor: boolean,
+  useRealTime2DEditor: boolean,
   useBackgroundSerializerForSaving: boolean,
   showJsTypeError: boolean,
   canonicalEventSerialization: boolean,
+  showExtensionChangesToKeepOnUpdate: boolean,
   useGDJSDevelopmentWatcher: boolean,
   useShortcutToClosePreviewWindow: boolean,
   userShortcutMap: {},
@@ -355,6 +366,10 @@ export default class PreferencesProvider extends React.Component<Props, State> {
     // $FlowFixMe[method-unbinding]
     getUse3DEditor: (this._getUse3DEditor.bind(this): any),
     // $FlowFixMe[method-unbinding]
+    setUseRealTime2DEditor: (this._setUseRealTime2DEditor.bind(this): any),
+    // $FlowFixMe[method-unbinding]
+    getUseRealTime2DEditor: (this._getUseRealTime2DEditor.bind(this): any),
+    // $FlowFixMe[method-unbinding]
     setShowBasicProfilingCounters: (this._setShowBasicProfilingCounters.bind(
       this
     ): any),
@@ -380,6 +395,14 @@ export default class PreferencesProvider extends React.Component<Props, State> {
     ): any),
     // $FlowFixMe[method-unbinding]
     setWatchProjectFolderFilesForLocalProjects: (this._setWatchProjectFolderFilesForLocalProjects.bind(
+      this
+    ): any),
+    // $FlowFixMe[method-unbinding]
+    setLastClaimableProductsDialogMonth: (this._setLastClaimableProductsDialogMonth.bind(
+      this
+    ): any),
+    // $FlowFixMe[method-unbinding]
+    setAutoDisplayClaimableProductsDialog: (this._setAutoDisplayClaimableProductsDialog.bind(
       this
     ): any),
     // $FlowFixMe[method-unbinding]
@@ -427,6 +450,10 @@ export default class PreferencesProvider extends React.Component<Props, State> {
       this
     ): any),
     // $FlowFixMe[method-unbinding]
+    setPreferredAiConfigurationPresetId: (this._setPreferredAiConfigurationPresetId.bind(
+      this
+    ): any),
+    // $FlowFixMe[method-unbinding]
     setUseBackgroundSerializerForSaving: (this._setUseBackgroundSerializerForSaving.bind(
       this
     ): any),
@@ -434,6 +461,10 @@ export default class PreferencesProvider extends React.Component<Props, State> {
     setShowJsTypeError: (this._setShowJsTypeError.bind(this): any),
     // $FlowFixMe[method-unbinding]
     setCanonicalEventSerialization: (this._setCanonicalEventSerialization.bind(
+      this
+    ): any),
+    // $FlowFixMe[method-unbinding]
+    setShowExtensionChangesToKeepOnUpdate: (this._setShowExtensionChangesToKeepOnUpdate.bind(
       this
     ): any),
   };
@@ -801,6 +832,22 @@ export default class PreferencesProvider extends React.Component<Props, State> {
 
   _getUse3DEditor(): any {
     return this.state.values.use3DEditor;
+  }
+
+  _setUseRealTime2DEditor(useRealTime2DEditor: boolean) {
+    this.setState(
+      state => ({
+        values: {
+          ...state.values,
+          useRealTime2DEditor,
+        },
+      }),
+      () => this._persistValuesToLocalStorage(this.state)
+    );
+  }
+
+  _getUseRealTime2DEditor(): any {
+    return this.state.values.useRealTime2DEditor;
   }
 
   _setShowBasicProfilingCounters(showBasicProfilingCounters: boolean) {
@@ -1278,6 +1325,32 @@ export default class PreferencesProvider extends React.Component<Props, State> {
     );
   }
 
+  _setAutoDisplayClaimableProductsDialog(
+    autoDisplayClaimableProductsDialog: boolean
+  ) {
+    this.setState(
+      state => ({
+        values: {
+          ...state.values,
+          autoDisplayClaimableProductsDialog,
+        },
+      }),
+      () => this._persistValuesToLocalStorage(this.state)
+    );
+  }
+
+  _setLastClaimableProductsDialogMonth(month: string) {
+    this.setState(
+      state => ({
+        values: {
+          ...state.values,
+          lastClaimableProductsDialogMonth: month,
+        },
+      }),
+      () => this._persistValuesToLocalStorage(this.state)
+    );
+  }
+
   _setNewFeaturesAcknowledgements(newFeaturesAcknowledgements: {
     [featureId: string]: {| dates: [number] |},
   }) {
@@ -1326,6 +1399,18 @@ export default class PreferencesProvider extends React.Component<Props, State> {
     this.setState(
       state => ({
         values: { ...state.values, canonicalEventSerialization: newValue },
+      }),
+      () => this._persistValuesToLocalStorage(this.state)
+    );
+  }
+
+  _setShowExtensionChangesToKeepOnUpdate(newValue: boolean) {
+    this.setState(
+      state => ({
+        values: {
+          ...state.values,
+          showExtensionChangesToKeepOnUpdate: newValue,
+        },
       }),
       () => this._persistValuesToLocalStorage(this.state)
     );
@@ -1502,6 +1587,18 @@ export default class PreferencesProvider extends React.Component<Props, State> {
             ...state.values.automaticallyApplyAiRequestEditsByProjectId,
             [projectId]: newValue,
           },
+        },
+      }),
+      () => this._persistValuesToLocalStorage(this.state)
+    );
+  }
+
+  _setPreferredAiConfigurationPresetId(newValue: string) {
+    this.setState(
+      state => ({
+        values: {
+          ...state.values,
+          preferredAiConfigurationPresetId: newValue,
         },
       }),
       () => this._persistValuesToLocalStorage(this.state)

@@ -583,6 +583,8 @@ export class Project extends EmscriptenObject {
   getGameResolutionHeight(): number;
   getAdaptGameResolutionAtRuntime(): boolean;
   setAdaptGameResolutionAtRuntime(adaptGameResolutionAtRuntime: boolean): void;
+  getStartDesktopAppInFullscreen(): boolean;
+  setStartDesktopAppInFullscreen(enable: boolean): void;
   setScaleMode(scaleMode: string): void;
   getScaleMode(): string;
   setPixelsRounding(pixelsRounding: boolean): void;
@@ -599,6 +601,8 @@ export class Project extends EmscriptenObject {
   setMinimumFPS(fps: number): void;
   setFolderProject(enable: boolean): void;
   isFolderProject(): boolean;
+  setMetricsEnabled(enable: boolean): void;
+  areMetricsEnabled(): boolean;
   setUseDeprecatedZeroAsDefaultZOrder(enable: boolean): void;
   getUseDeprecatedZeroAsDefaultZOrder(): boolean;
   setUseDeprecatedZeroAsDefaultStringVariable(enable: boolean): void;
@@ -637,6 +641,7 @@ export class Project extends EmscriptenObject {
   removeExternalEvents(name: string): void;
   getExternalEventsPosition(name: string): number;
   getTests(): TestsContainer;
+  getNamedEasings(): NamedEasingsContainer;
   hasExternalLayoutNamed(name: string): boolean;
   getExternalLayout(name: string): ExternalLayout;
   getExternalLayoutAt(index: number): ExternalLayout;
@@ -673,6 +678,117 @@ export class Project extends EmscriptenObject {
   getWholeProjectDiagnosticReport(): WholeProjectDiagnosticReport;
   static isNameSafe(name: string): boolean;
   static getSafeName(name: string): string;
+  getLayoutsRootFolder(): LayoutFolderOrLayout;
+  getExternalLayoutsRootFolder(): ExternalLayoutFolderOrExternalLayout;
+  getExternalEventsRootFolder(): ExternalEventsFolderOrExternalEvents;
+  getEventsFunctionsExtensionsRootFolder(): ExtensionFolderOrExtension;
+  addDefaultEventsFunctionsExtensionsFolders(): void;
+  moveEventsFunctionsExtensionToDefaultFolder(name: string): void;
+}
+
+export class LayoutFolderOrLayout extends EmscriptenObject {
+  constructor();
+  isFolder(): boolean;
+  isRootFolder(): boolean;
+  getItem(): Layout;
+  getFolderName(): string;
+  setFolderName(name: string): void;
+  hasItemNamed(name: string): boolean;
+  getItemNamed(name: string): LayoutFolderOrLayout;
+  getChildrenCount(): number;
+  getChildAt(pos: number): LayoutFolderOrLayout;
+  getItemChild(name: string): LayoutFolderOrLayout;
+  getChildPosition(child: LayoutFolderOrLayout): number;
+  getParent(): LayoutFolderOrLayout;
+  insertNewFolder(name: string, newPosition: number): LayoutFolderOrLayout;
+  moveFolderOrItemToAnotherFolder(folderOrItem: LayoutFolderOrLayout, newParentFolder: LayoutFolderOrLayout, newPosition: number): void;
+  moveChild(oldIndex: number, newIndex: number): void;
+  removeFolderChild(childToRemove: LayoutFolderOrLayout): void;
+  isADescendantOf(otherFolderOrItem: LayoutFolderOrLayout): boolean;
+}
+
+export class ExternalLayoutFolderOrExternalLayout extends EmscriptenObject {
+  constructor();
+  isFolder(): boolean;
+  isRootFolder(): boolean;
+  getItem(): ExternalLayout;
+  getFolderName(): string;
+  setFolderName(name: string): void;
+  hasItemNamed(name: string): boolean;
+  getItemNamed(name: string): ExternalLayoutFolderOrExternalLayout;
+  getChildrenCount(): number;
+  getChildAt(pos: number): ExternalLayoutFolderOrExternalLayout;
+  getItemChild(name: string): ExternalLayoutFolderOrExternalLayout;
+  getChildPosition(child: ExternalLayoutFolderOrExternalLayout): number;
+  getParent(): ExternalLayoutFolderOrExternalLayout;
+  insertNewFolder(name: string, newPosition: number): ExternalLayoutFolderOrExternalLayout;
+  moveFolderOrItemToAnotherFolder(folderOrItem: ExternalLayoutFolderOrExternalLayout, newParentFolder: ExternalLayoutFolderOrExternalLayout, newPosition: number): void;
+  moveChild(oldIndex: number, newIndex: number): void;
+  removeFolderChild(childToRemove: ExternalLayoutFolderOrExternalLayout): void;
+  isADescendantOf(otherFolderOrItem: ExternalLayoutFolderOrExternalLayout): boolean;
+}
+
+export class ExternalEventsFolderOrExternalEvents extends EmscriptenObject {
+  constructor();
+  isFolder(): boolean;
+  isRootFolder(): boolean;
+  getItem(): ExternalEvents;
+  getFolderName(): string;
+  setFolderName(name: string): void;
+  hasItemNamed(name: string): boolean;
+  getItemNamed(name: string): ExternalEventsFolderOrExternalEvents;
+  getChildrenCount(): number;
+  getChildAt(pos: number): ExternalEventsFolderOrExternalEvents;
+  getItemChild(name: string): ExternalEventsFolderOrExternalEvents;
+  getChildPosition(child: ExternalEventsFolderOrExternalEvents): number;
+  getParent(): ExternalEventsFolderOrExternalEvents;
+  insertNewFolder(name: string, newPosition: number): ExternalEventsFolderOrExternalEvents;
+  moveFolderOrItemToAnotherFolder(folderOrItem: ExternalEventsFolderOrExternalEvents, newParentFolder: ExternalEventsFolderOrExternalEvents, newPosition: number): void;
+  moveChild(oldIndex: number, newIndex: number): void;
+  removeFolderChild(childToRemove: ExternalEventsFolderOrExternalEvents): void;
+  isADescendantOf(otherFolderOrItem: ExternalEventsFolderOrExternalEvents): boolean;
+}
+
+export class TestFolderOrTest extends EmscriptenObject {
+  constructor();
+  isFolder(): boolean;
+  isRootFolder(): boolean;
+  getItem(): Test;
+  getFolderName(): string;
+  setFolderName(name: string): void;
+  hasItemNamed(name: string): boolean;
+  getItemNamed(name: string): TestFolderOrTest;
+  getChildrenCount(): number;
+  getChildAt(pos: number): TestFolderOrTest;
+  getItemChild(name: string): TestFolderOrTest;
+  getChildPosition(child: TestFolderOrTest): number;
+  getParent(): TestFolderOrTest;
+  insertNewFolder(name: string, newPosition: number): TestFolderOrTest;
+  moveFolderOrItemToAnotherFolder(folderOrItem: TestFolderOrTest, newParentFolder: TestFolderOrTest, newPosition: number): void;
+  moveChild(oldIndex: number, newIndex: number): void;
+  removeFolderChild(childToRemove: TestFolderOrTest): void;
+  isADescendantOf(otherFolderOrItem: TestFolderOrTest): boolean;
+}
+
+export class ExtensionFolderOrExtension extends EmscriptenObject {
+  constructor();
+  isFolder(): boolean;
+  isRootFolder(): boolean;
+  getItem(): EventsFunctionsExtension;
+  getFolderName(): string;
+  setFolderName(name: string): void;
+  hasItemNamed(name: string): boolean;
+  getItemNamed(name: string): ExtensionFolderOrExtension;
+  getChildrenCount(): number;
+  getChildAt(pos: number): ExtensionFolderOrExtension;
+  getItemChild(name: string): ExtensionFolderOrExtension;
+  getChildPosition(child: ExtensionFolderOrExtension): number;
+  getParent(): ExtensionFolderOrExtension;
+  insertNewFolder(name: string, newPosition: number): ExtensionFolderOrExtension;
+  moveFolderOrItemToAnotherFolder(folderOrItem: ExtensionFolderOrExtension, newParentFolder: ExtensionFolderOrExtension, newPosition: number): void;
+  moveChild(oldIndex: number, newIndex: number): void;
+  removeFolderChild(childToRemove: ExtensionFolderOrExtension): void;
+  isADescendantOf(otherFolderOrItem: ExtensionFolderOrExtension): boolean;
 }
 
 export class ObjectsContainersList extends EmscriptenObject {
@@ -707,6 +823,7 @@ export class ProjectScopedContainers extends EmscriptenObject {
   getObjectsContainersList(): ObjectsContainersList;
   getVariablesContainersList(): VariablesContainersList;
   getResourcesContainersList(): ResourcesContainersList;
+  getNamedEasings(): NamedEasingsContainer;
   getScopeSceneName(): string;
   getScopeExternalEventsName(): string;
   getScopeExtensionName(): string;
@@ -743,6 +860,9 @@ export class Behavior extends EmscriptenObject {
   isFolded(): boolean;
   setFolded(folded: boolean): void;
   isDefaultBehavior(): boolean;
+  isSynchronizedOverNetwork(): boolean;
+  setSynchronizedOverNetwork(isSynchronizedOverNetwork: boolean): void;
+  isSynchronizedOverNetworkByDefault(): boolean;
 }
 
 export class BehaviorJsImplementation extends Behavior {
@@ -937,8 +1057,38 @@ export class TestsContainer extends EmscriptenObject {
   removeTest(name: string): void;
   clearTests(): void;
   moveTest(oldIndex: number, newIndex: number): void;
+  getRootFolder(): TestFolderOrTest;
   getTestsCount(): number;
   getTestPosition(test: Test): number;
+}
+
+export class NamedEasing extends EmscriptenObject {
+  constructor();
+  setName(name: string): void;
+  getName(): string;
+  setX1(x1: number): void;
+  getX1(): number;
+  setY1(y1: number): void;
+  getY1(): number;
+  setX2(x2: number): void;
+  getX2(): number;
+  setY2(y2: number): void;
+  getY2(): number;
+  serializeTo(element: SerializerElement): void;
+  unserializeFrom(element: SerializerElement): void;
+}
+
+export class NamedEasingsContainer extends EmscriptenObject {
+  insertNewNamedEasing(name: string, pos: number): NamedEasing;
+  insertNamedEasing(easing: NamedEasing, pos: number): NamedEasing;
+  hasNamedEasingNamed(name: string): boolean;
+  getNamedEasing(name: string): NamedEasing;
+  getNamedEasingAt(pos: number): NamedEasing;
+  removeNamedEasing(name: string): void;
+  clearNamedEasings(): void;
+  moveNamedEasing(oldIndex: number, newIndex: number): void;
+  getNamedEasingsCount(): number;
+  getNamedEasingPosition(easing: NamedEasing): number;
 }
 
 export class ExternalLayout extends EmscriptenObject {
@@ -1755,6 +1905,7 @@ export class ObjectMetadata extends EmscriptenObject {
   getAllStrExpressions(): MapStringExpressionMetadata;
   setIncludeFile(includeFile: string): ObjectMetadata;
   addIncludeFile(includeFile: string): ObjectMetadata;
+  addInGameEditorIncludeFile(includeFile: string): ObjectMetadata;
   getDefaultBehaviors(): SetString;
   hasDefaultBehavior(behaviorType: string): boolean;
   addDefaultBehavior(behaviorType: string): ObjectMetadata;
@@ -1766,6 +1917,8 @@ export class ObjectMetadata extends EmscriptenObject {
   isRenderedIn3D(): boolean;
   setOpenFullEditorLabel(label: string): ObjectMetadata;
   getOpenFullEditorLabel(): string;
+  addPropertyGroup(group: string): ObjectMetadata;
+  getPropertyGroups(): VectorString;
 }
 
 export class InGameEditorResourceMetadata extends EmscriptenObject {
@@ -1828,8 +1981,12 @@ export class BehaviorMetadata extends EmscriptenObject {
   markAsIrrelevantForChildObjects(): BehaviorMetadata;
   isActivatedByDefaultInEditor(): boolean;
   markAsActivatedByDefaultInEditor(): BehaviorMetadata;
+  isSynchronizedByDefault(): boolean;
+  setNotSynchronizedByDefault(): BehaviorMetadata;
   setOpenFullEditorLabel(label: string): BehaviorMetadata;
   getOpenFullEditorLabel(): string;
+  addPropertyGroup(group: string): BehaviorMetadata;
+  getPropertyGroups(): VectorString;
   get(): Behavior;
   getSharedDataInstance(): BehaviorsSharedData;
   getProperties(): MapStringPropertyDescriptor;
@@ -1886,6 +2043,8 @@ export class PlatformExtension extends EmscriptenObject {
   addExpression(name: string, fullname: string, description: string, group: string, smallicon: string): ExpressionMetadata;
   addStrExpression(name: string, fullname: string, description: string, group: string, smallicon: string): ExpressionMetadata;
   addDependency(): DependencyMetadata;
+  addGameplayTestIncludeFile(includeFile: string): PlatformExtension;
+  getGameplayTestIncludeFiles(): VectorString;
   addBehavior(name: string, fullname: string, defaultName: string, description: string, group: string, icon24x24: string, className: string, instance: Behavior, sharedDatasInstance: BehaviorsSharedData): BehaviorMetadata;
   addObject(name: string, fullname: string, description: string, icon24x24: string, instance: ObjectConfiguration): ObjectMetadata;
   addEffect(name: string): EffectMetadata;
@@ -2176,6 +2335,8 @@ export class WholeProjectRefactorer extends EmscriptenObject {
   static moveEventsBasedObject(project: Project, eventsFunctionsExtension: EventsFunctionsExtension, oldExtensionName: string, newExtensionName: string, oldObjectName: string, newObjectName: string): void;
   static updateObjectNameInEventsBasedObject(project: Project, eventsFunctionsExtension: EventsFunctionsExtension, eventsBasedObject: EventsBasedObject, sourceObjectName: string): void;
   static renameLayout(project: Project, oldName: string, newName: string): void;
+  static renameNamedEasing(project: Project, oldName: string, newName: string): void;
+  static renameNamedEasingInEventsFunctionsExtension(project: Project, eventsFunctionsExtension: EventsFunctionsExtension, oldName: string, newName: string): void;
   static renameExternalLayout(project: Project, oldName: string, newName: string): void;
   static renameExternalEvents(project: Project, oldName: string, newName: string): void;
   static renameLayerInScene(project: Project, scene: Layout, oldName: string, newName: string): void;
@@ -2400,7 +2561,7 @@ export class VectorExpressionCompletionDescription extends EmscriptenObject {
 }
 
 export class ExpressionCompletionFinder extends EmscriptenObject {
-  static getCompletionDescriptionsFor(platform: Platform, projectScopedContainers: ProjectScopedContainers, rootType: string, node: ExpressionNode, location: number): VectorExpressionCompletionDescription;
+  static getCompletionDescriptionsFor(platform: Platform, projectScopedContainers: ProjectScopedContainers, rootType: string, rootExtraInfo: string, rootObjectName: string, node: ExpressionNode, location: number): VectorExpressionCompletionDescription;
   getCompletionDescriptions(): VectorExpressionCompletionDescription;
 }
 
@@ -2529,6 +2690,7 @@ export class AbstractEventsBasedEntity extends EmscriptenObject {
   getPreviewIconUrl(): string;
   getIconUrl(): string;
   getHelpPath(): string;
+  getSearchPhrases(): VectorString;
   serializeTo(element: SerializerElement): void;
   unserializeFrom(project: Project, element: SerializerElement): void;
 }
@@ -2544,6 +2706,8 @@ export class EventsBasedBehavior extends AbstractEventsBasedEntity {
   setHelpPath(helpPath: string): EventsBasedBehavior;
   setObjectType(fullName: string): EventsBasedBehavior;
   getObjectType(): string;
+  isSynchronizedOverNetworkByDefault(): boolean;
+  setSynchronizedOverNetworkByDefault(isSynchronizedOverNetworkByDefault: boolean): EventsBasedBehavior;
   getSharedPropertyDescriptors(): PropertiesContainer;
   static getPropertyActionName(propertyName: string): string;
   static getPropertyConditionName(propertyName: string): string;
@@ -2729,6 +2893,7 @@ export class EventsFunctionsExtension extends EmscriptenObject {
   setCategory(category: string): EventsFunctionsExtension;
   getCategory(): string;
   getTags(): VectorString;
+  getSearchPhrases(): VectorString;
   getAuthorIds(): VectorString;
   setAuthor(author: string): EventsFunctionsExtension;
   getAuthor(): string;
@@ -2753,6 +2918,7 @@ export class EventsFunctionsExtension extends EmscriptenObject {
   getEventsBasedBehaviors(): EventsBasedBehaviorsList;
   getEventsBasedObjects(): EventsBasedObjectsList;
   getTests(): TestsContainer;
+  getNamedEasings(): NamedEasingsContainer;
   serializeTo(element: SerializerElement): void;
   serializeToExternal(element: SerializerElement): void;
   unserializeFrom(project: Project, element: SerializerElement): void;
@@ -2872,6 +3038,30 @@ export class ObjectsUsingResourceCollector extends EmscriptenObject {
   constructor(resourcesManager: ResourcesContainer, resourceName: string);
   getObjectNames(): VectorString;
   launch(container: ObjectsContainer): void;
+}
+
+export class ResourceUsage extends EmscriptenObject {
+  getKind(): string;
+  getSceneName(): string;
+  getExternalEventsName(): string;
+  getExtensionName(): string;
+  getEventsBasedBehaviorName(): string;
+  getEventsBasedObjectName(): string;
+  getVariantName(): string;
+  getFunctionName(): string;
+  getObjectName(): string;
+  getLayerName(): string;
+  getEffectName(): string;
+  getEventPath(): VectorInt;
+}
+
+export class VectorResourceUsage extends EmscriptenObject {
+  size(): number;
+  at(index: number): ResourceUsage;
+}
+
+export class ResourceUsagesFinder extends EmscriptenObject {
+  static findResourceUsages(project: Project, resourceName: string): VectorResourceUsage;
 }
 
 export class ResourcesInUseHelper extends ArbitraryResourceWorker {
@@ -3304,6 +3494,7 @@ export class PreviewExportOptions extends EmscriptenObject {
   setInGameEditorSettingsJson(inGameEditorSettingsJson: string): PreviewExportOptions;
   setEditorId(editorId: string): PreviewExportOptions;
   setEditorCameraState3D(cameraMode: string, positionX: number, positionY: number, positionZ: number, rotationAngle: number, elevationAngle: number, distance: number): PreviewExportOptions;
+  setEditorCameraState2D(centerX: number, centerY: number, zoom: number): PreviewExportOptions;
   setNonRuntimeScriptsCacheBurst(value: number): PreviewExportOptions;
   setElectronRemoteRequirePath(electronRemoteRequirePath: string): PreviewExportOptions;
   setGDevelopResourceToken(gdevelopResourceToken: string): PreviewExportOptions;
@@ -3313,6 +3504,7 @@ export class PreviewExportOptions extends EmscriptenObject {
   setGDevelopVersionWithHash(gdevelopVersionWithHash: string): PreviewExportOptions;
   setProjectTemplateSlug(projectTemplateSlug: string): PreviewExportOptions;
   addScreenshotCapture(delayTimeInSeconds: number, signedUrl: string, publicUrl: string): PreviewExportOptions;
+  setPreviewVideoCapture(signedUrl: string, publicUrl: string, isRecordedByUser: boolean): PreviewExportOptions;
 }
 
 export class ExportOptions extends EmscriptenObject {

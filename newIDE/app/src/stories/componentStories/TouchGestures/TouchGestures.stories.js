@@ -320,13 +320,26 @@ export const ProjectManagerStory = (): React.Node => {
                 )}
                 onSceneAdded={action('onSceneAdded')}
                 onExternalLayoutAdded={action('onExternalLayoutAdded')}
-                onDeleteLayout={action('onDeleteLayout')}
-                onDeleteExternalLayout={action('onDeleteExternalLayout')}
-                onDeleteEventsFunctionsExtension={action(
-                  'onDeleteEventsFunctionsExtension'
-                )}
-                onDeleteExternalEvents={action('onDeleteExternalEvents')}
-                onDeleteGameplayTest={action('onDeleteGameplayTest')}
+                onDeleteLayouts={async () => {
+                  action('onDeleteLayouts')();
+                  return false;
+                }}
+                onDeleteExternalLayouts={async () => {
+                  action('onDeleteExternalLayouts')();
+                  return false;
+                }}
+                onDeleteEventsFunctionsExtensions={async () => {
+                  action('onDeleteEventsFunctionsExtensions')();
+                  return true;
+                }}
+                onDeleteExternalEventsList={async () => {
+                  action('onDeleteExternalEventsList')();
+                  return false;
+                }}
+                onDeleteGameplayTests={async () => {
+                  action('onDeleteGameplayTests')();
+                  return false;
+                }}
                 onRenameGameplayTest={action('onRenameGameplayTest')}
                 onOpenGameplayTest={action('onOpenGameplayTest')}
                 onRunGameplayTest={action('onRunGameplayTest')}

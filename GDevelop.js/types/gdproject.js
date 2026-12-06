@@ -34,6 +34,8 @@ declare class gdProject {
   getGameResolutionHeight(): number;
   getAdaptGameResolutionAtRuntime(): boolean;
   setAdaptGameResolutionAtRuntime(adaptGameResolutionAtRuntime: boolean): void;
+  getStartDesktopAppInFullscreen(): boolean;
+  setStartDesktopAppInFullscreen(enable: boolean): void;
   setScaleMode(scaleMode: string): void;
   getScaleMode(): string;
   setPixelsRounding(pixelsRounding: boolean): void;
@@ -50,6 +52,8 @@ declare class gdProject {
   setMinimumFPS(fps: number): void;
   setFolderProject(enable: boolean): void;
   isFolderProject(): boolean;
+  setMetricsEnabled(enable: boolean): void;
+  areMetricsEnabled(): boolean;
   setUseDeprecatedZeroAsDefaultZOrder(enable: boolean): void;
   getUseDeprecatedZeroAsDefaultZOrder(): boolean;
   setUseDeprecatedZeroAsDefaultStringVariable(enable: boolean): void;
@@ -88,6 +92,7 @@ declare class gdProject {
   removeExternalEvents(name: string): void;
   getExternalEventsPosition(name: string): number;
   getTests(): gdTestsContainer;
+  getNamedEasings(): gdNamedEasingsContainer;
   hasExternalLayoutNamed(name: string): boolean;
   getExternalLayout(name: string): gdExternalLayout;
   getExternalLayoutAt(index: number): gdExternalLayout;
@@ -124,6 +129,12 @@ declare class gdProject {
   getWholeProjectDiagnosticReport(): gdWholeProjectDiagnosticReport;
   static isNameSafe(name: string): boolean;
   static getSafeName(name: string): string;
+  getLayoutsRootFolder(): gdLayoutFolderOrLayout;
+  getExternalLayoutsRootFolder(): gdExternalLayoutFolderOrExternalLayout;
+  getExternalEventsRootFolder(): gdExternalEventsFolderOrExternalEvents;
+  getEventsFunctionsExtensionsRootFolder(): gdExtensionFolderOrExtension;
+  addDefaultEventsFunctionsExtensionsFolders(): void;
+  moveEventsFunctionsExtensionToDefaultFolder(name: string): void;
   delete(): void;
   ptr: number;
 };

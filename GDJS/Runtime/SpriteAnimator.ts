@@ -544,10 +544,15 @@ namespace gdjs {
       if (!newAnimationName) {
         return false;
       }
+      if (
+        this._currentAnimation < this._animations.length &&
+        this._animations[this._currentAnimation].name === newAnimationName
+      ) {
+        return false;
+      }
       for (let i = 0; i < this._animations.length; ++i) {
         if (this._animations[i].name === newAnimationName) {
-          this.setAnimationIndex(i);
-          return true;
+          return this.setAnimationIndex(i);
         }
       }
       return false;

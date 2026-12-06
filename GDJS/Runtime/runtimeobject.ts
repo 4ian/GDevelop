@@ -67,6 +67,73 @@ namespace gdjs {
   };
 
   /**
+   * A surface given as triangles (see `gdjs.Surface`).
+   * @category Core Engine > Object
+   */
+  export type SurfaceTriangles = {
+    /** The X, Y and Z positions of the vertices, from 0 to 1 in the object box. */
+    positions: Float32Array;
+    /**
+     * The 3 vertex indices of each triangle, in the order giving a normal,
+     * `(b - a) x (c - a)`, going out of the surface (up for a ground).
+     */
+    indices: Uint32Array;
+  };
+
+  /**
+   * A surface given as the heights of a grid covering the object box (see
+   * `gdjs.Surface`).
+   * @category Core Engine > Object
+   */
+  export type SurfaceHeightField = {
+    /** The number of samples along X (at least 2), from the left of the box to its right. */
+    columns: integer;
+    /** The number of samples along Y (at least 2), from the top of the box to its bottom. */
+    rows: integer;
+    /**
+     * The heights, row after row, from 0 (bottom of the box) to 1 (top), or
+     * NaN where the surface has a hole.
+     */
+    heights: Float32Array;
+  };
+
+  /**
+   * A part of a surface, from 0 to 1 in the object box (see `gdjs.Surface`).
+   * @category Core Engine > Object
+   */
+  export type SurfaceArea = {
+    minX: float;
+    minY: float;
+    maxX: float;
+    maxY: float;
+  };
+
+  /**
+   * The exact shape of an object, used instead of its box by navigation
+   * meshes and physics engines. It's given as triangles or as a height field,
+   * whichever suits the object: each feature uses the one it handles best and
+   * converts the other.
+   *
+   * Positions are relative to the object box before its rotation, from 0 to 1
+   * on each axis: (0, 0, 0) is its left, top and bottom corner. This way, the
+   * surface follows the object size without changing.
+   * @category Core Engine > Object
+   */
+  export interface Surface {
+    /** A number changing each time the surface changes. */
+    getVersion(): integer;
+    /**
+     * The part of the surface that changed since a version, to only update
+     * this part, or null to update the whole surface.
+     */
+    getChangedArea(sinceVersion: integer): gdjs.SurfaceArea | null;
+    /** The triangles of the surface, or null if it's given as a height field. */
+    getTriangles(): gdjs.SurfaceTriangles | null;
+    /** The height field of the surface, or null if it's given as triangles. */
+    getHeightField(): gdjs.SurfaceHeightField | null;
+  }
+
+  /**
    * @category Core Engine > Object
    */
   export type RendererObjectInterface = {
@@ -284,6 +351,7 @@ namespace gdjs {
      */
     protected _behaviorsTable: Hashtable<gdjs.RuntimeBehavior>;
     protected _timers: Hashtable<gdjs.Timer>;
+    private _surface: gdjs.Surface | null = null;
 
     /**
      * @param instanceContainer The scene or custom object the object belongs to.
@@ -417,6 +485,7 @@ namespace gdjs {
       this.aabb.max[1] = 0;
       this._variables = new gdjs.VariablesContainer(objectData.variables);
       this.clearForces();
+      this._surface = null;
 
       // Reinitialize behaviors.
       this._behaviorsTable.clear();
@@ -783,6 +852,7 @@ namespace gdjs {
       }
       this.destroyCallbacks.forEach((c) => c());
       this.clearEffects();
+      this.getRuntimeScene().getInputFocusManager().removeObject(this);
     }
 
     /**
@@ -1133,6 +1203,22 @@ namespace gdjs {
     }
 
     /**
+     * The exact shape of the object, if the object (or the extension defining
+     * it) gives one. It's used instead of the object box by navigation meshes
+     * and physics engines.
+     */
+    getSurface(): gdjs.Surface | null {
+      return this._surface;
+    }
+
+    /**
+     * Give the exact shape of the object (see `getSurface`).
+     */
+    setSurface(surface: gdjs.Surface | null): void {
+      this._surface = surface;
+    }
+
+    /**
      * Get the container of the object variables
      * @return The variables of the object
      */
@@ -1312,7 +1398,8 @@ namespace gdjs {
       if (array.getChildrenCount() === 0) {
         return '';
       }
-      return array.getAllChildrenArray()[0].getAsString();
+      const firstChild = array.getAllChildrenArray()[0];
+      return firstChild ? firstChild.getAsString() : '';
     };
 
     /**
@@ -1322,7 +1409,8 @@ namespace gdjs {
       if (array.getChildrenCount() === 0) {
         return 0;
       }
-      return array.getAllChildrenArray()[0].getAsNumber();
+      const firstChild = array.getAllChildrenArray()[0];
+      return firstChild ? firstChild.getAsNumber() : 0;
     };
 
     /**
@@ -1330,9 +1418,11 @@ namespace gdjs {
      */
     static getLastVariableString = function (array: gdjs.Variable): string {
       const children = array.getAllChildrenArray();
-      return children.length === 0
-        ? ''
-        : children[children.length - 1].getAsString();
+      if (children.length === 0) {
+        return '';
+      }
+      const lastChild = children[children.length - 1];
+      return lastChild ? lastChild.getAsString() : '';
     };
 
     /**
@@ -1340,9 +1430,11 @@ namespace gdjs {
      */
     static getLastVariableNumber = function (array: gdjs.Variable): number {
       const children = array.getAllChildrenArray();
-      return children.length === 0
-        ? 0
-        : children[children.length - 1].getAsNumber();
+      if (children.length === 0) {
+        return 0;
+      }
+      const lastChild = children[children.length - 1];
+      return lastChild ? lastChild.getAsNumber() : 0;
     };
 
     /**
@@ -2899,16 +2991,12 @@ namespace gdjs {
      *
      */
     insideObject(x: float, y: float): boolean {
-      if (this.hitBoxesDirty) {
-        this.updateHitBoxes();
-        this.updateAABB();
-        this.hitBoxesDirty = false;
-      }
+      const aabb = this.getAABB();
       return (
-        this.aabb.min[0] <= x &&
-        this.aabb.max[0] >= x &&
-        this.aabb.min[1] <= y &&
-        this.aabb.max[1] >= y
+        aabb.min[0] <= x &&
+        aabb.max[0] >= x &&
+        aabb.min[1] <= y &&
+        aabb.max[1] >= y
       );
     }
 
@@ -2925,17 +3013,61 @@ namespace gdjs {
     }
 
     /**
+     * Return true if the object can react to the keyboard and the gamepad: no
+     * modal object has the focus, or the object having it is this object or
+     * contains it (like a dialog containing its buttons).
+     */
+    hasInputFocus(): boolean {
+      return this.getRuntimeScene().getInputFocusManager().hasFocus(this);
+    }
+
+    /**
+     * Return true if a position (in the coordinates of the layer of the
+     * object, like the position of a touch on this layer) is covered by a
+     * visible object blocking the pointer and drawn above this object.
+     */
+    isCoveredAt(x: float, y: float): boolean {
+      const inputFocusManager = this.getRuntimeScene().getInputFocusManager();
+      if (!inputFocusManager.hasPointerBlockingObjects()) {
+        return false;
+      }
+      const workingPoint: FloatPoint = gdjs.staticArray(
+        RuntimeObject.prototype.isCoveredAt
+      ) as FloatPoint;
+      workingPoint.length = 2;
+      const canvasPosition = this.getInstanceContainer()
+        .getLayer(this.layer)
+        .convertInverseCoords(x, y, 0, workingPoint);
+      return inputFocusManager.isCoveredAt(
+        this,
+        canvasPosition[0],
+        canvasPosition[1]
+      );
+    }
+
+    /**
      * Return true if the cursor, or any touch, is on the object.
      *
+     * @param ignoreCovered If true, the cursor or a touch is not counted where
+     * the object is covered by an object blocking the pointer.
      * @return true if the cursor, or any touch, is on the object.
      */
-    cursorOnObject(): boolean {
+    cursorOnObject(ignoreCovered: boolean = false): boolean {
       const workingPoint: FloatPoint = gdjs.staticArray(
         RuntimeObject.prototype.cursorOnObject
       ) as FloatPoint;
       workingPoint.length = 2;
       const instanceContainer = this.getInstanceContainer();
       const inputManager = instanceContainer.getGame().getInputManager();
+      const sceneInputFocusManager =
+        ignoreCovered === true
+          ? this.getRuntimeScene().getInputFocusManager()
+          : null;
+      const inputFocusManager =
+        sceneInputFocusManager &&
+        sceneInputFocusManager.hasPointerBlockingObjects()
+          ? sceneInputFocusManager
+          : null;
       const layer = instanceContainer.getLayer(this.layer);
       const mousePos = layer.convertCoords(
         inputManager.getCursorX(),
@@ -2943,18 +3075,27 @@ namespace gdjs {
         0,
         workingPoint
       );
-      if (this.insideObject(mousePos[0], mousePos[1])) {
+      if (
+        this.insideObject(mousePos[0], mousePos[1]) &&
+        (!inputFocusManager ||
+          !inputFocusManager.isCoveredAt(
+            this,
+            inputManager.getCursorX(),
+            inputManager.getCursorY()
+          ))
+      ) {
         return true;
       }
       const touchIds = inputManager.getAllTouchIdentifiers();
       for (let i = 0; i < touchIds.length; ++i) {
-        const touchPos = layer.convertCoords(
-          inputManager.getTouchX(touchIds[i]),
-          inputManager.getTouchY(touchIds[i]),
-          0,
-          workingPoint
-        );
-        if (this.insideObject(touchPos[0], touchPos[1])) {
+        const touchX = inputManager.getTouchX(touchIds[i]);
+        const touchY = inputManager.getTouchY(touchIds[i]);
+        const touchPos = layer.convertCoords(touchX, touchY, 0, workingPoint);
+        if (
+          this.insideObject(touchPos[0], touchPos[1]) &&
+          (!inputFocusManager ||
+            !inputFocusManager.isCoveredAt(this, touchX, touchY))
+        ) {
           return true;
         }
       }

@@ -63,6 +63,7 @@
 #include <GDCore/IDE/Project/ProjectResourcesAdder.h>
 #include <GDCore/IDE/Project/ProjectResourcesCopier.h>
 #include <GDCore/IDE/Project/ResourcesInUseHelper.h>
+#include <GDCore/IDE/Project/ResourceUsagesFinder.h>
 #include <GDCore/IDE/Project/ResourcesMergingHelper.h>
 #include <GDCore/IDE/Project/ResourcesRenamer.h>
 #include <GDCore/IDE/Project/EventsBasedObjectDependencyFinder.h>
@@ -82,10 +83,13 @@
 #include <GDCore/Project/ExternalLayout.h>
 #include <GDCore/Project/Test.h>
 #include <GDCore/Project/TestsContainer.h>
+#include <GDCore/Project/NamedEasing.h>
+#include <GDCore/Project/NamedEasingsContainer.h>
 #include <GDCore/Project/FunctionFolderOrFunction.h>
 #include <GDCore/Project/InitialInstance.h>
 #include <GDCore/Project/InitialInstancesContainer.h>
 #include <GDCore/Project/Layout.h>
+#include <GDCore/Project/ProjectItemFolderOrItem.h>
 #include <GDCore/Project/LayersContainer.h>
 #include <GDCore/Project/MeasurementBaseUnit.h>
 #include <GDCore/Project/MeasurementUnitElement.h>
@@ -489,6 +493,7 @@ typedef std::vector<Point> VectorPoint;
 typedef std::vector<Polygon2d> VectorPolygon2d;
 typedef std::vector<gd::Vector2f> VectorVector2f;
 typedef std::vector<EventsSearchResult> VectorEventsSearchResult;
+typedef std::vector<gd::ResourceUsage> VectorResourceUsage;
 typedef std::vector<gd::DependencyMetadata> VectorDependencyMetadata;
 typedef std::vector<gd::SourceFileMetadata> VectorSourceFileMetadata;
 typedef std::vector<gd::EventsFunction> VectorEventsFunction;
@@ -626,6 +631,7 @@ typedef std::vector<gd::PropertyDescriptorChoice> VectorPropertyDescriptorChoice
 #define STATIC_ConvertPropertyTypeToValueType ConvertPropertyTypeToValueType
 #define STATIC_Get Get
 #define STATIC_GetAllUseless GetAllUseless
+#define STATIC_FindResourceUsages FindResourceUsages
 #define STATIC_RemoveAllUseless RemoveAllUseless
 #define STATIC_MakeNewObjectsContainersListForProjectAndLayout \
   MakeNewObjectsContainersListForProjectAndLayout
@@ -853,6 +859,9 @@ typedef std::vector<gd::PropertyDescriptorChoice> VectorPropertyDescriptorChoice
 #define STATIC_MoveEventsBasedObject MoveEventsBasedObject
 #define STATIC_UpdateObjectNameInEventsBasedObject UpdateObjectNameInEventsBasedObject
 #define STATIC_RenameLayout RenameLayout
+#define STATIC_RenameNamedEasing RenameNamedEasing
+#define STATIC_RenameNamedEasingInEventsFunctionsExtension \
+  RenameNamedEasingInEventsFunctionsExtension
 #define STATIC_RenameExternalLayout RenameExternalLayout
 #define STATIC_RenameExternalEvents RenameExternalEvents
 #define STATIC_RenameLayerInScene RenameLayerInScene
@@ -972,6 +981,7 @@ typedef std::vector<gd::PropertyDescriptorChoice> VectorPropertyDescriptorChoice
 #define GetEventsFunctionAt GetEventsFunction
 #define GetVariantAt GetVariant
 #define GetTestAt GetTest
+#define GetNamedEasingAt GetNamedEasing
 #define GetEffectAt GetEffect
 #define GetParameterAt GetParameter
 

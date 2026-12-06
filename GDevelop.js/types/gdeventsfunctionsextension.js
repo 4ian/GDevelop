@@ -18,6 +18,7 @@ declare class gdEventsFunctionsExtension {
   setCategory(category: string): gdEventsFunctionsExtension;
   getCategory(): string;
   getTags(): gdVectorString;
+  getSearchPhrases(): gdVectorString;
   getAuthorIds(): gdVectorString;
   setAuthor(author: string): gdEventsFunctionsExtension;
   getAuthor(): string;
@@ -42,6 +43,7 @@ declare class gdEventsFunctionsExtension {
   getEventsBasedBehaviors(): gdEventsBasedBehaviorsList;
   getEventsBasedObjects(): gdEventsBasedObjectsList;
   getTests(): gdTestsContainer;
+  getNamedEasings(): gdNamedEasingsContainer;
   serializeTo(element: gdSerializerElement): void;
   serializeToExternal(element: gdSerializerElement): void;
   unserializeFrom(project: gdProject, element: gdSerializerElement): void;

@@ -38,6 +38,17 @@ import type {
   WillDeleteExtensionItemChanges,
 } from '../../EditorFunctions/OutsideEditorChanges';
 
+export type OpenLayoutOptions = {|
+  openEventsEditor: boolean,
+  openSceneEditor: boolean,
+  focusWhenOpened: 'scene-or-events-otherwise' | 'scene' | 'events' | 'none',
+  +selectedObjectName?: ?string,
+|};
+
+export type OpenCustomObjectEditorOptions = {|
+  +selectedObjectName?: ?string,
+|};
+
 export type EditorContainerExtraProps = {|
   // Events function extension editor
   initiallyFocusedFunctionName?: ?string,
@@ -58,6 +69,7 @@ export type RenderEditorContainerProps = {|
   paneIdentifier: string,
   gameEditorMode: 'embedded-game' | 'instances-editor',
   setGameEditorMode: ('embedded-game' | 'instances-editor') => void,
+  setEditorMode: ('2d-editor' | '3d-editor') => void,
   projectItemName: ?string,
   editorId: string,
   project: ?gdProject,
@@ -88,25 +100,15 @@ export type RenderEditorContainerProps = {|
 
   // Opening other editors:
   onOpenExternalEvents: string => void,
-  onOpenLayout: (
-    sceneName: string,
-    options?: {|
-      openEventsEditor: boolean,
-      openSceneEditor: boolean,
-      focusWhenOpened:
-        | 'scene-or-events-otherwise'
-        | 'scene'
-        | 'events'
-        | 'none',
-    |}
-  ) => void,
+  onOpenLayout: (sceneName: string, options?: OpenLayoutOptions) => void,
   onOpenEvents: (sceneName: string) => void,
   onOpenExternalLayout: (externalLayoutName: string) => void,
   openInstructionOrExpression: (type: string) => void,
   onOpenCustomObjectEditor: (
     gdEventsFunctionsExtension,
     gdEventsBasedObject,
-    variantName: string
+    variantName: string,
+    options?: OpenCustomObjectEditorOptions
   ) => void,
   onOpenEventsFunctionsExtension: (
     extensionName: string,

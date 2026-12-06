@@ -107,3 +107,58 @@ describe('gdjs.circularSafeStringify', function () {
     expect(root._children.Child0._children.Child1).to.be('[Max depth reached]');
   });
 });
+
+describe('gdjs.AbstractDebuggerClient.sendRuntimeGameDump', function () {
+  it('does not serialize typed arrays and Three.js objects', function () {
+    const runtimeGame = gdjs.getPixiRuntimeGame();
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      'position',
+      new THREE.BufferAttribute(new Float32Array(300), 3)
+    );
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(geometry));
+    const texture = new THREE.DataTexture(new Uint8Array(400), 10, 10);
+    const material = new THREE.MeshStandardMaterial({ map: texture });
+    // Exporting Three.js objects is slow, even if the result is not sent.
+    const threeObjects = [group, geometry, texture, material];
+    threeObjects.forEach((threeObject) => {
+      threeObject.toJSON = () => {
+        throw new Error('toJSON should not be called.');
+      };
+    });
+    const terrain = {
+      heights: new Float32Array(1000),
+      size: 10,
+      group,
+      geometry,
+      material,
+      uniforms: { map: { value: texture } },
+      chunks: [group, 'other'],
+    };
+    terrain.renderer = { terrain };
+    // @ts-ignore - simulate data attached by an extension.
+    runtimeGame.__terrain = terrain;
+
+    let message = '';
+    gdjs.AbstractDebuggerClient.prototype.sendRuntimeGameDump.call({
+      _runtimegame: runtimeGame,
+      _sendMessage: (sentMessage) => {
+        message = sentMessage;
+      },
+    });
+
+    expect(JSON.parse(message).payload.__terrain).to.eql({
+      heights: '[Float32Array removed from the debugger]',
+      size: 10,
+      group: '[Three.js object removed from the debugger]',
+      geometry: '[Three.js object removed from the debugger]',
+      material: '[Three.js object removed from the debugger]',
+      uniforms: {
+        map: { value: '[Three.js object removed from the debugger]' },
+      },
+      chunks: ['[Three.js object removed from the debugger]', 'other'],
+      renderer: { terrain: '[Circular ~.payload.__terrain]' },
+    });
+  });
+});

@@ -24,6 +24,8 @@ import ProfileDialog from '../Profile/ProfileDialog';
 import PurchaseClaimDialog from '../Profile/PurchaseClaimDialog';
 import Window from '../Utils/Window';
 import { markLegacySkyboxes } from '../Utils/LegacySkyboxOrientation';
+import { isWebGL2Supported } from '../Utils/WebGL';
+import { setInGameEditorRendererCreationFailed } from '../EmbeddedGame/InGameEditorAvailability';
 import { showErrorBox } from '../UI/Messages/MessageBox';
 import EditorTabsPane, {
   type EditorTabsPaneCommonProps,
@@ -62,7 +64,10 @@ import {
 import { renderDebuggerEditorContainer } from './EditorContainers/DebuggerEditorContainer';
 import { renderEventsEditorContainer } from './EditorContainers/EventsEditorContainer';
 import { renderExternalEventsEditorContainer } from './EditorContainers/ExternalEventsEditorContainer';
-import { renderSceneEditorContainer } from './EditorContainers/SceneEditorContainer';
+import {
+  SceneEditorContainer,
+  renderSceneEditorContainer,
+} from './EditorContainers/SceneEditorContainer';
 import { renderExternalLayoutEditorContainer } from './EditorContainers/ExternalLayoutEditorContainer';
 import { renderEventsFunctionsExtensionEditorContainer } from './EditorContainers/EventsFunctionsExtensionEditorContainer';
 import { renderCustomObjectEditorContainer } from './EditorContainers/CustomObjectEditorContainer';
@@ -102,8 +107,12 @@ import { requestAskAiPrefill } from '../AiGeneration/AskAiPrefill';
 import {
   isInGameEditorExtensionErrorFromStore,
   getAskAiToFixInGameEditorExtensionErrorsText,
+  buildInGameEditorExtensionErrorGameCrashReport,
 } from '../InGameEditorExtensionErrors';
+import { createGameCrashReport } from '../Utils/GDevelopServices/Analytics';
 import InGameEditorExtensionErrorsIndicator from '../InGameEditorExtensionErrors/InGameEditorExtensionErrorsIndicator';
+import SlowGraphicsRenderingIndicator from '../SlowGraphicsRendering/SlowGraphicsRenderingIndicator';
+import { LineStackLayout } from '../UI/Layout';
 import { renderResourcesEditorContainer } from './EditorContainers/ResourcesEditorContainer';
 import { renderGlobalEventsSearchEditorContainer } from './EditorContainers/GlobalEventsSearchEditorContainer';
 import { type RenderEditorContainerPropsWithRef } from './EditorContainers/BaseEditor';
@@ -141,6 +150,7 @@ import {
 } from './UpdaterTools';
 import ChangelogDialogContainer from './Changelog/ChangelogDialogContainer';
 import { type MessageDescriptor } from '../Utils/i18n/MessageDescriptor.flow';
+import { type ShowConfirmDeleteDialogOptions } from '../UI/Alert/AlertContext';
 import { getNotNullTranslationFunction } from '../Utils/i18n/getTranslationFunction';
 import { type I18n } from '@lingui/core';
 import { t } from '@lingui/macro';
@@ -192,6 +202,10 @@ import {
   type ImportExtension,
   type SaveProject,
 } from './LocalCliCommandRunner';
+import {
+  type CliEditorFunctionsEditorCallbacks,
+  type CliProjectCreationCallbacks,
+} from './CliEditorFunctions';
 import { isExtensionNameTaken } from '../ProjectManager/EventFunctionExtensionNameVerifier';
 import {
   type PreviewState,
@@ -218,6 +232,7 @@ import {
   sendEventsExtractedAsFunction,
   sendPreviewStarted,
   sendProjectOpened,
+  setCurrentProjectUuid,
 } from '../Utils/Analytics/EventSender';
 import { useLeaderboardReplacer } from '../Leaderboard/UseLeaderboardReplacer';
 import useAlertDialog from '../UI/Alert/useAlertDialog';
@@ -251,6 +266,7 @@ import { addDefaultLightToAllLayers } from '../ProjectCreation/CreateProject';
 import { type NewProjectSetup } from '../ProjectCreation/NewProjectSetupDialog';
 import useEditorTabsStateSaving from './EditorTabs/UseEditorTabsStateSaving';
 import PixiResourcesLoader from '../ObjectsRendering/PixiResourcesLoader';
+import { burstResource3DPreviewCache } from '../ResourcesList/ResourcePreview/Resource3DPreviewCache';
 import useResourcesWatcher from './ResourcesWatcher';
 import { useResourcesAccessRefresh } from './UseResourcesAccessRefresh';
 import { extractGDevelopApiErrorStatusAndCode } from '../Utils/GDevelopServices/Errors';
@@ -266,6 +282,9 @@ import { useAuthenticatedPlayer } from './UseAuthenticatedPlayer';
 import ListIcon from '../UI/ListIcon';
 import { type ObjectWithContext } from '../ObjectsList/EnumerateObjects';
 import useGamesList from '../GameDashboard/UseGamesList';
+import PreviewVideoRecordingContext, {
+  type PreviewVideoRecording,
+} from './PreviewVideoRecordingContext';
 import useCapturesManager from './UseCapturesManager';
 import {
   readProjectSettings,
@@ -407,6 +426,37 @@ const usePreviewLoadingState = () => {
   };
 };
 
+type CliCommandRunnerOptions = {|
+  project: ?gdProject,
+  i18n: I18n,
+  fileMetadata: ?FileMetadata,
+  fileIdentifier: ?string,
+  storageProviderName: ?string,
+  resourceManagementProps: ResourceManagementProps,
+  editorFunctionsEditorCallbacks: CliEditorFunctionsEditorCallbacks,
+  commandPaletteRef: {| current: ?CommandPaletteInterface |},
+  importExtension: ImportExtension,
+  onWillInstallExtension: (extensionNames: Array<string>) => void,
+  onExtensionInstalled: (extensionNames: Array<string>) => void,
+  saveProject: SaveProject,
+  ensureProjectSettingsApplied: () => Promise<void>,
+  projectCreationCallbacks: CliProjectCreationCallbacks,
+  openAskAi: (?OpenAskAiOptions) => void,
+|};
+
+// A child component, so that the editor services the CLI runner subscribes to
+// (the object and extension stores) re-render it rather than the MainFrame.
+const CliCommandRunner = ({
+  useCliCommandRunner,
+  options,
+}: {|
+  useCliCommandRunner: (options: CliCommandRunnerOptions) => void,
+  options: CliCommandRunnerOptions,
+|}) => {
+  useCliCommandRunner(options);
+  return null;
+};
+
 export type Props = {|
   renderMainMenu?: (
     BuildMainMenuProps,
@@ -438,17 +488,7 @@ export type Props = {|
   initialFileMetadataToOpen: ?FileMetadata,
   initialExampleSlugToOpen: ?string,
   i18n: I18n,
-  useCliCommandRunner: ({|
-    project: ?gdProject,
-    i18n: I18n,
-    fileIdentifier: ?string,
-    commandPaletteRef: {| current: ?CommandPaletteInterface |},
-    importExtension: ImportExtension,
-    onWillInstallExtension: (extensionNames: Array<string>) => void,
-    onExtensionInstalled: (extensionNames: Array<string>) => void,
-    saveProject: SaveProject,
-    ensureProjectSettingsApplied: () => Promise<void>,
-  |}) => void,
+  useCliCommandRunner: (options: CliCommandRunnerOptions) => void,
   onExportHtml5External?: (project: gdProject, i18n: I18n) => Promise<void>,
 |};
 
@@ -706,6 +746,13 @@ const MainFrame = (props: Props): React.MixedElement => {
   const [gameEditorMode, setGameEditorMode] = React.useState<
     'embedded-game' | 'instances-editor'
   >('instances-editor');
+  const onEnableInGameEditor = React.useCallback(
+    () => setGameEditorMode('embedded-game'),
+    []
+  );
+  const [editorMode, setEditorMode] = React.useState<'2d-editor' | '3d-editor'>(
+    '2d-editor'
+  );
 
   // This is just for testing, to check if we're getting the right state
   // and gives us an idea about the number of re-renders.
@@ -716,6 +763,15 @@ const MainFrame = (props: Props): React.MixedElement => {
   const { currentFileMetadata, updateStatus } = state;
   const currentProject = exceptionallyGuardAgainstDeadObject(
     state.currentProject
+  );
+
+  React.useEffect(
+    () => {
+      setCurrentProjectUuid(
+        currentProject ? currentProject.getProjectUuid() : null
+      );
+    },
+    [currentProject]
   );
 
   const fileIdentifier = currentFileMetadata
@@ -799,6 +855,38 @@ const MainFrame = (props: Props): React.MixedElement => {
    * See `isCurrentProjectFresh`.
    */
   const currentProjectRef = useStableUpToDateRef(currentProject);
+
+  // An error comes back after each hot reload: only report it once.
+  const reportedStoreExtensionErrorKeys = React.useRef<Set<string>>(new Set());
+  React.useEffect(
+    () => {
+      if (
+        !currentProject ||
+        preferences.values.previewCrashReportUploadLevel === 'none'
+      ) {
+        return;
+      }
+      inGameEditorExtensionErrors.forEach(error => {
+        if (
+          reportedStoreExtensionErrorKeys.current.has(error.key) ||
+          !isInGameEditorExtensionErrorFromStore(currentProject, error)
+        ) {
+          return;
+        }
+        reportedStoreExtensionErrorKeys.current.add(error.key);
+        createGameCrashReport(
+          buildInGameEditorExtensionErrorGameCrashReport(currentProject, error)
+        ).catch(requestError => {
+          console.error('Error while sending the crash report:', requestError);
+        });
+      });
+    },
+    [
+      inGameEditorExtensionErrors,
+      currentProject,
+      preferences.values.previewCrashReportUploadLevel,
+    ]
+  );
 
   const getEditorOpeningOptions = React.useCallback(
     ({
@@ -1106,8 +1194,15 @@ const MainFrame = (props: Props): React.MixedElement => {
 
   useDiscordRichPresence(currentProject);
 
+  const hideAskAi =
+    !!authenticatedUser.limits &&
+    !!authenticatedUser.limits.capabilities.classrooms &&
+    authenticatedUser.limits.capabilities.classrooms.hideAskAi;
+
   const openAskAi = React.useCallback(
     (options: ?OpenAskAiOptions) => {
+      if (hideAskAi) return;
+
       const {
         aiRequestId,
         paneIdentifier,
@@ -1184,7 +1279,7 @@ const MainFrame = (props: Props): React.MixedElement => {
         }
       });
     },
-    [setState, getEditorOpeningOptions, currentProject]
+    [setState, getEditorOpeningOptions, currentProject, hideAskAi]
   );
 
   const closeAskAi = React.useCallback(
@@ -1349,7 +1444,8 @@ const MainFrame = (props: Props): React.MixedElement => {
       // the URL to a resource with a name in the old project is not re-used
       // for another resource with the same name in the new project.
       ResourcesLoader.burstAllUrlsCache();
-      PixiResourcesLoader.burstCache();
+      await PixiResourcesLoader.burstCache();
+      burstResource3DPreviewCache();
 
       // Set the on-disk path before exposing the project via state so that
       // consumers (like the CLI command dispatcher) can call getProjectFile()
@@ -1737,94 +1833,228 @@ const MainFrame = (props: Props): React.MixedElement => {
     [openProjectManager]
   );
 
-  const deleteLayout = (layout: gdLayout) => {
-    const { currentProject } = state;
-    const { i18n } = props;
-    if (!currentProject) return;
-
-    const answer = Window.showConfirmDialog(
-      i18n._(
-        t`Are you sure you want to remove this scene? This can't be undone.`
-      )
+  /**
+   * Ask before removing project items, like the objects list: one sentence for
+   * a single item, for several items or for a folder and its content.
+   */
+  const confirmItemsRemoval = ({
+    count,
+    folderName,
+    single,
+    several,
+    folder,
+  }: {|
+    count: number,
+    folderName: ?string,
+    single: ShowConfirmDeleteDialogOptions,
+    several: ShowConfirmDeleteDialogOptions,
+    folder: ShowConfirmDeleteDialogOptions,
+  |}): Promise<boolean> =>
+    showDeleteConfirmation(
+      folderName != null ? folder : count === 1 ? single : several
     );
-    if (!answer) return;
 
-    onWillDeleteScene({ scene: layout }).then(() => {
-      if (currentProject.getFirstLayout() === layout.getName())
-        currentProject.setFirstLayout('');
-      currentProject.removeLayout(layout.getName());
-      _onProjectItemModified();
+  /** Where the removed items come from, to say it when confirming. */
+  type ItemsRemovalOptions = {| folderName?: string |};
+
+  /** Resolves to true once removed, false if the user did not confirm. */
+  const deleteLayouts = async (
+    layouts: Array<gdLayout>,
+    { folderName }: ItemsRemovalOptions = {}
+  ): Promise<boolean> => {
+    const { currentProject } = state;
+    if (!currentProject || layouts.length === 0) return false;
+
+    const names = layouts.map(layout => layout.getName());
+    const answer = await confirmItemsRemoval({
+      count: names.length,
+      folderName,
+      single: {
+        title: t`Remove scene`,
+        message: t`Are you sure you want to remove this scene? This can't be undone.`,
+      },
+      several: {
+        title: t`Remove scenes`,
+        message: t`Are you sure you want to remove these ${
+          names.length
+        } scenes? This can't be undone.`,
+      },
+      folder: {
+        title: t`Remove folder and scenes`,
+        message: t`Are you sure you want to remove this folder and all its content (scenes ${names.join(
+          ', '
+        )})? This can't be undone.`,
+      },
     });
+    if (!answer) return false;
+
+    // One after the other: each scene closes its own editors first.
+    return layouts
+      .reduce(
+        (previousDeletion, layout) =>
+          previousDeletion
+            .then(() => onWillDeleteScene({ scene: layout }))
+            .then(() => {
+              if (currentProject.getFirstLayout() === layout.getName())
+                currentProject.setFirstLayout('');
+              currentProject.removeLayout(layout.getName());
+            }),
+        Promise.resolve()
+      )
+      .then(() => {
+        _onProjectItemModified();
+        return true;
+      });
   };
 
-  const deleteExternalLayout = (externalLayout: gdExternalLayout) => {
-    const { currentProject } = state;
-    const { i18n } = props;
-    if (!currentProject) return;
+  /** Resolves to true once removed, false if the user did not confirm. */
+  const deleteExternalLayouts = async (
+    externalLayouts: Array<gdExternalLayout>,
+    { folderName }: ItemsRemovalOptions = {}
+  ): Promise<boolean> => {
+    if (!state.currentProject || externalLayouts.length === 0) return false;
 
-    const answer = Window.showConfirmDialog(
-      i18n._(
-        t`Are you sure you want to remove this external layout? This can't be undone.`
-      )
+    const names = externalLayouts.map(externalLayout =>
+      externalLayout.getName()
     );
-    if (!answer) return;
-
-    setState(state => ({
-      ...state,
-      editorTabs: closeExternalLayoutTabs(state.editorTabs, externalLayout),
-    })).then(state => {
-      if (state.currentProject)
-        state.currentProject.removeExternalLayout(externalLayout.getName());
-      _onProjectItemModified();
+    const answer = await confirmItemsRemoval({
+      count: names.length,
+      folderName,
+      single: {
+        title: t`Remove external layout`,
+        message: t`Are you sure you want to remove this external layout? This can't be undone.`,
+      },
+      several: {
+        title: t`Remove external layouts`,
+        message: t`Are you sure you want to remove these ${
+          names.length
+        } external layouts? This can't be undone.`,
+      },
+      folder: {
+        title: t`Remove folder and external layouts`,
+        message: t`Are you sure you want to remove this folder and all its content (external layouts ${names.join(
+          ', '
+        )})? This can't be undone.`,
+      },
     });
-  };
+    if (!answer) return false;
 
-  const deleteExternalEvents = (externalEvents: gdExternalEvents) => {
-    const { i18n } = props;
-    if (!state.currentProject) return;
-
-    const answer = Window.showConfirmDialog(
-      i18n._(
-        t`Are you sure you want to remove these external events? This can't be undone.`
-      )
-    );
-    if (!answer) return;
-
-    setState(state => ({
+    return setState(state => ({
       ...state,
-      editorTabs: closeExternalEventsTabs(state.editorTabs, externalEvents),
-    })).then(state => {
-      if (state.currentProject)
-        state.currentProject.removeExternalEvents(externalEvents.getName());
-      _onProjectItemModified();
-    });
-  };
-
-  const deleteGameplayTest = (scope: GameplayTestScope, test: gdTest) => {
-    const { i18n } = props;
-    const { currentProject } = state;
-    if (!currentProject) return;
-
-    const answer = Window.showConfirmDialog(
-      i18n._(
-        t`Are you sure you want to remove this gameplay test? This can't be undone.`
-      )
-    );
-    if (!answer) return;
-
-    const testName = test.getName();
-    setState(state => ({
-      ...state,
-      editorTabs: closeGameplayTestTabs(
-        state.editorTabs,
-        getGameplayTestProjectItemName(scope, testName)
+      editorTabs: externalLayouts.reduce(
+        (editorTabs, externalLayout) =>
+          closeExternalLayoutTabs(editorTabs, externalLayout),
+        state.editorTabs
       ),
     })).then(state => {
-      if (!state.currentProject) return;
-      const testsContainer = getTestsContainer(state.currentProject, scope);
-      if (testsContainer) testsContainer.removeTest(testName);
+      const { currentProject } = state;
+      if (currentProject)
+        names.forEach(name => currentProject.removeExternalLayout(name));
       _onProjectItemModified();
+      return true;
     });
+  };
+
+  /** Resolves to true once removed, false if the user did not confirm. */
+  const deleteExternalEventsList = async (
+    externalEventsList: Array<gdExternalEvents>,
+    { folderName }: ItemsRemovalOptions = {}
+  ): Promise<boolean> => {
+    if (!state.currentProject || externalEventsList.length === 0) return false;
+
+    const names = externalEventsList.map(externalEvents =>
+      externalEvents.getName()
+    );
+    const answer = await confirmItemsRemoval({
+      count: names.length,
+      folderName,
+      single: {
+        title: t`Remove external events`,
+        message: t`Are you sure you want to remove these external events? This can't be undone.`,
+      },
+      several: {
+        title: t`Remove external events`,
+        message: t`Are you sure you want to remove these ${
+          names.length
+        } external events? This can't be undone.`,
+      },
+      folder: {
+        title: t`Remove folder and external events`,
+        message: t`Are you sure you want to remove this folder and all its content (external events ${names.join(
+          ', '
+        )})? This can't be undone.`,
+      },
+    });
+    if (!answer) return false;
+
+    return setState(state => ({
+      ...state,
+      editorTabs: externalEventsList.reduce(
+        (editorTabs, externalEvents) =>
+          closeExternalEventsTabs(editorTabs, externalEvents),
+        state.editorTabs
+      ),
+    })).then(state => {
+      const { currentProject } = state;
+      if (currentProject)
+        names.forEach(name => currentProject.removeExternalEvents(name));
+      _onProjectItemModified();
+      return true;
+    });
+  };
+
+  /** Resolves to true once removed, false if the user did not confirm. */
+  const deleteGameplayTests = async (
+    scope: GameplayTestScope,
+    tests: Array<gdTest>,
+    { folderName }: ItemsRemovalOptions = {}
+  ): Promise<boolean> => {
+    if (!state.currentProject || tests.length === 0) return false;
+
+    const testNames = tests.map(test => test.getName());
+    const answer = await confirmItemsRemoval({
+      count: testNames.length,
+      folderName,
+      single: {
+        title: t`Remove gameplay test`,
+        message: t`Are you sure you want to remove this gameplay test? This can't be undone.`,
+      },
+      several: {
+        title: t`Remove gameplay tests`,
+        message: t`Are you sure you want to remove these ${
+          testNames.length
+        } gameplay tests? This can't be undone.`,
+      },
+      folder: {
+        title: t`Remove folder and gameplay tests`,
+        message: t`Are you sure you want to remove this folder and all its content (gameplay tests ${testNames.join(
+          ', '
+        )})? This can't be undone.`,
+      },
+    });
+    if (!answer) return false;
+
+    return setState(state => ({
+      ...state,
+      editorTabs: testNames.reduce(
+        (editorTabs, testName) =>
+          closeGameplayTestTabs(
+            editorTabs,
+            getGameplayTestProjectItemName(scope, testName)
+          ),
+        state.editorTabs
+      ),
+    })).then(state => {
+      if (!state.currentProject) return false;
+      const testsContainer = getTestsContainer(state.currentProject, scope);
+      if (testsContainer)
+        testNames.forEach(testName => testsContainer.removeTest(testName));
+      _onProjectItemModified();
+      return true;
+    });
+  };
+  const deleteGameplayTest = (scope: GameplayTestScope, test: gdTest) => {
+    deleteGameplayTests(scope, [test]);
   };
 
   const renameGameplayTest = (
@@ -1930,51 +2160,81 @@ const MainFrame = (props: Props): React.MixedElement => {
     [state]
   );
 
-  const deleteEventsFunctionsExtension = async (
-    eventsFunctionsExtension: gdEventsFunctionsExtension
-  ) => {
+  /** Resolves to true once removed, false if the user did not confirm. */
+  const deleteEventsFunctionsExtensions = async (
+    eventsFunctionsExtensions: Array<gdEventsFunctionsExtension>,
+    { folderName }: ItemsRemovalOptions = {}
+  ): Promise<boolean> => {
     const { currentProject } = state;
     const { i18n } = props;
-    if (!currentProject) return;
+    if (!currentProject || eventsFunctionsExtensions.length === 0) return false;
 
-    const dependentExtensionNames = gd.UsedExtensionsFinder.findExtensionsDependentOn(
-      currentProject,
-      eventsFunctionsExtension
-    ).toJSArray();
+    const extensionNames = eventsFunctionsExtensions.map(
+      eventsFunctionsExtension => eventsFunctionsExtension.getName()
+    );
+    // The extensions removed together don't need to warn about each other.
+    const dependentExtensionNames = [
+      ...new Set(
+        eventsFunctionsExtensions.flatMap(eventsFunctionsExtension =>
+          gd.UsedExtensionsFinder.findExtensionsDependentOn(
+            currentProject,
+            eventsFunctionsExtension
+          ).toJSArray()
+        )
+      ),
+    ].filter(extensionName => !extensionNames.includes(extensionName));
+    const dependentExtensionsWarning =
+      dependentExtensionNames.length > 0
+        ? i18n._(
+            `This extension is used by the following extensions:${'\n\n' +
+              dependentExtensionNames
+                .map(
+                  extensionName =>
+                    `- ${(currentProject.hasEventsFunctionsExtensionNamed(
+                      extensionName
+                    )
+                      ? currentProject
+                          .getEventsFunctionsExtension(extensionName)
+                          .getFullName()
+                      : extensionName) || extensionName}\n`
+                )
+                .join('') +
+              '\n'}`
+          )
+        : '';
 
-    const deleteAnswer = await showDeleteConfirmation({
-      title: t`Remove the extension`,
-      message: t`${
-        dependentExtensionNames.length > 0
-          ? i18n._(
-              `This extension is used by the following extensions:${'\n\n' +
-                dependentExtensionNames
-                  .map(
-                    extensionName =>
-                      `- ${(currentProject.hasEventsFunctionsExtensionNamed(
-                        extensionName
-                      )
-                        ? currentProject
-                            .getEventsFunctionsExtension(extensionName)
-                            .getFullName()
-                        : extensionName) || extensionName}\n`
-                  )
-                  .join('') +
-                '\n'}`
-            )
-          : ''
-      }Are you sure you want to remove this extension? This can't be undone.`,
+    const deleteAnswer = await confirmItemsRemoval({
+      count: extensionNames.length,
+      folderName,
+      single: {
+        title: t`Remove the extension`,
+        message: t`${dependentExtensionsWarning}Are you sure you want to remove this extension? This can't be undone.`,
+      },
+      several: {
+        title: t`Remove extensions`,
+        message: t`${dependentExtensionsWarning}Are you sure you want to remove these ${
+          extensionNames.length
+        } extensions? This can't be undone.`,
+      },
+      folder: {
+        title: t`Remove folder and extensions`,
+        message: t`${dependentExtensionsWarning}Are you sure you want to remove this folder and all its content (extensions ${extensionNames.join(
+          ', '
+        )})? This can't be undone.`,
+      },
     });
-    if (!deleteAnswer) return;
+    if (!deleteAnswer) return false;
 
-    const extensionName = eventsFunctionsExtension.getName();
-    const hasCustomObject =
-      eventsFunctionsExtension.getEventsBasedObjects().size() > 0;
-    setState(state => ({
+    const hasCustomObject = eventsFunctionsExtensions.some(
+      eventsFunctionsExtension =>
+        eventsFunctionsExtension.getEventsBasedObjects().size() > 0
+    );
+    return setState(state => ({
       ...state,
-      editorTabs: closeEventsFunctionsExtensionTabs(
-        state.editorTabs,
-        extensionName
+      editorTabs: extensionNames.reduce(
+        (editorTabs, extensionName) =>
+          closeEventsFunctionsExtensionTabs(editorTabs, extensionName),
+        state.editorTabs
       ),
     })).then(async state => {
       // Ensure no other previous call to this method is happening on an
@@ -1983,13 +2243,15 @@ const MainFrame = (props: Props): React.MixedElement => {
         currentProject
       );
 
-      // Unload the Platform extension that was generated from the events
-      // functions extension.
-      eventsFunctionsExtensionsState.unloadProjectEventsFunctionsExtension(
-        currentProject,
-        extensionName
-      );
-      currentProject.removeEventsFunctionsExtension(extensionName);
+      extensionNames.forEach(extensionName => {
+        // Unload the Platform extension that was generated from the events
+        // functions extension.
+        eventsFunctionsExtensionsState.unloadProjectEventsFunctionsExtension(
+          currentProject,
+          extensionName
+        );
+        currentProject.removeEventsFunctionsExtension(extensionName);
+      });
 
       // Reload extensions to make sure any extension that would have been relying
       // on the unloaded extension is updated.
@@ -2015,6 +2277,7 @@ const MainFrame = (props: Props): React.MixedElement => {
         });
       }
       _onProjectItemModified();
+      return true;
     });
   };
 
@@ -2158,6 +2421,8 @@ const MainFrame = (props: Props): React.MixedElement => {
   const onRestartInGameEditor = React.useCallback(
     (reason: string) => {
       setShowRestartInGameEditorAfterErrorButton(false);
+      // Reported again by the in-game editor once restarted.
+      setInGameEditorRendererCreationFailed(false);
       notifyChangesToInGameEditor({
         shouldReloadProjectData: true,
         shouldReloadLibraries: true,
@@ -2171,7 +2436,10 @@ const MainFrame = (props: Props): React.MixedElement => {
 
   React.useEffect(
     () => {
-      if (gameEditorMode === 'embedded-game') {
+      if (
+        gameEditorMode === 'embedded-game' ||
+        preferences.getUseRealTime2DEditor()
+      ) {
         // The in-game editor is never hot-reloaded:
         // - in 2D mode
         // - from a tab without 3D editor
@@ -2183,13 +2451,20 @@ const MainFrame = (props: Props): React.MixedElement => {
         // Hot-reloads are triggered right away from a 3D editor.
         // Which means this call won't do any hot-reload when switching between
         // 2 3D editors but only switch the scene.
-        notifyChangesToInGameEditor({
-          shouldReloadProjectData: false,
-          shouldReloadLibraries: false,
-          shouldReloadResources: false,
-          shouldHardReload: false,
-          reasons: ['switched-tab-while-using-3d-editor'],
+        //
+        // When switching to a tab using the 2D editor, the mode is still the
+        // one of the previous tab until this tab sets it: wait for it, so that
+        // its scene is not loaded for nothing in the 3D editor.
+        const timeoutId = setTimeout(() => {
+          notifyChangesToInGameEditor({
+            shouldReloadProjectData: false,
+            shouldReloadLibraries: false,
+            shouldReloadResources: false,
+            shouldHardReload: false,
+            reasons: ['switched-tab-while-using-3d-editor'],
+          });
         });
+        return () => clearTimeout(timeoutId);
       } else {
         // Switch the 3D editor to the same scene as the 2D one.
         // It allows to keep the 3D editor up to date for a fast switch
@@ -2206,12 +2481,14 @@ const MainFrame = (props: Props): React.MixedElement => {
         }
       }
     },
-    [gameEditorMode, state.editorTabs, notifyChangesToInGameEditor]
+    [gameEditorMode, state.editorTabs, notifyChangesToInGameEditor, preferences]
   );
 
   useAutomatedRegularInGameEditorRestart({
     onRestartInGameEditor,
-    gameEditorMode,
+    gameEditorMode: preferences.getUseRealTime2DEditor()
+      ? 'embedded-game'
+      : gameEditorMode,
   });
 
   const onExternalLayoutAssociationChanged = React.useCallback(
@@ -2960,8 +3237,8 @@ const MainFrame = (props: Props): React.MixedElement => {
           isForInGameEdition: !!isForInGameEdition,
           isForGameplayTest: false,
           editorId: isForInGameEdition ? isForInGameEdition.editorId : '',
-          editorCameraState3D: isForInGameEdition
-            ? isForInGameEdition.editorCameraState3D
+          editorCameraState: isForInGameEdition
+            ? isForInGameEdition.editorCameraState
             : null,
           inGameEditorSettings: isForInGameEdition
             ? inGameEditorSettings
@@ -3088,6 +3365,28 @@ const MainFrame = (props: Props): React.MixedElement => {
     [currentProject, launchPreview, getHotReloadPreviewLaunchCaptureOptions]
   );
 
+  const recordPreviewVideo = React.useCallback(
+    () =>
+      launchPreview({
+        networkPreview: false,
+        launchCaptureOptions: {
+          screenshots: [],
+          previewVideo: 'recorded-by-user',
+        },
+      }),
+    [launchPreview]
+  );
+
+  const previewVideoRecording = React.useMemo(
+    (): PreviewVideoRecording => ({
+      currentProjectGameId: currentProject
+        ? currentProject.getProjectUuid()
+        : null,
+      onRecordPreviewVideo: recordPreviewVideo,
+    }),
+    [currentProject, recordPreviewVideo]
+  );
+
   const launchNetworkPreview = React.useCallback(
     () => launchPreview({ networkPreview: true, hotReload: false }),
     [launchPreview]
@@ -3109,11 +3408,11 @@ const MainFrame = (props: Props): React.MixedElement => {
       shouldReloadLibraries,
       shouldReloadResources,
       shouldHardReload,
-      editorCameraState3D,
+      editorCameraState,
     }: {|
       ...PreviewInGameEditorTarget,
       ...HotReloadSteps,
-      editorCameraState3D: EditorCameraState | null,
+      editorCameraState: EditorCameraState | null,
     |}) => {
       await _launchPreview({
         networkPreview: false,
@@ -3130,7 +3429,7 @@ const MainFrame = (props: Props): React.MixedElement => {
           forcedExternalLayoutName: externalLayoutName,
           eventsBasedObjectType,
           eventsBasedObjectVariantName,
-          editorCameraState3D,
+          editorCameraState,
         },
         numberOfWindows: 0,
       });
@@ -3231,6 +3530,7 @@ const MainFrame = (props: Props): React.MixedElement => {
           | 'scene'
           | 'events'
           | 'none',
+        +selectedObjectName?: ?string,
       |} = {
         openEventsEditor: true,
         openSceneEditor: true,
@@ -3238,6 +3538,7 @@ const MainFrame = (props: Props): React.MixedElement => {
       },
       editorTabs?: EditorTabsState
     ): void => {
+      const selectedObjectName = options.selectedObjectName;
       setState(state => ({
         ...state,
         editorTabs: getEditorsTabStateWithScene(
@@ -3249,7 +3550,19 @@ const MainFrame = (props: Props): React.MixedElement => {
             focusWhenOpened: options.focusWhenOpened,
           }
         ),
-      }));
+      })).then(newState => {
+        if (!selectedObjectName) return;
+        const openedTab = getEditorTabOpenedWithKey(
+          newState.editorTabs,
+          `layout ${name}`
+        );
+        if (
+          openedTab &&
+          openedTab.editorTab.editorRef instanceof SceneEditorContainer
+        ) {
+          openedTab.editorTab.editorRef.selectObjectByName(selectedObjectName);
+        }
+      });
     },
     [setState, getEditorsTabStateWithScene]
   );
@@ -3519,47 +3832,77 @@ const MainFrame = (props: Props): React.MixedElement => {
     (
       eventsFunctionsExtension: gdEventsFunctionsExtension,
       eventsBasedObject: gdEventsBasedObject,
-      variantName: string
+      variantName: string,
+      options?: {| +selectedObjectName?: ?string |}
     ) => {
       const { currentProject, editorTabs } = state;
       if (!currentProject) return;
 
+      const selectedObjectName = options ? options.selectedObjectName : null;
       const foundTab = getCustomObjectEditor(
         editorTabs,
         eventsFunctionsExtension,
         eventsBasedObject,
         variantName
       );
-      if (foundTab) {
-        setState(state => ({
-          ...state,
-          editorTabs: changeCurrentTab(
-            editorTabs,
-            foundTab.paneIdentifier,
-            foundTab.tabIndex
-          ),
-        }));
-      } else {
-        // Open a new editor for the extension and the given function
-        setState(state => ({
-          ...state,
-          // $FlowFixMe[incompatible-type]
-          editorTabs: openEditorTab(state.editorTabs, {
-            ...getEditorOpeningOptions({
-              kind: 'custom object',
-              name: makeCustomObjectEditorTabName({
-                extensionName: eventsFunctionsExtension.getName(),
-                objectName: eventsBasedObject.getName(),
-                variantName: eventsBasedObject
-                  .getVariants()
-                  .hasVariantNamed(variantName)
-                  ? variantName
-                  : undefined,
+      const stateUpdatePromise = foundTab
+        ? setState(state => ({
+            ...state,
+            editorTabs: changeCurrentTab(
+              editorTabs,
+              foundTab.paneIdentifier,
+              foundTab.tabIndex
+            ),
+          }))
+        : // Open a new editor for the extension and the given function
+          setState(state => ({
+            ...state,
+            // $FlowFixMe[incompatible-type]
+            editorTabs: openEditorTab(state.editorTabs, {
+              ...getEditorOpeningOptions({
+                kind: 'custom object',
+                name: makeCustomObjectEditorTabName({
+                  extensionName: eventsFunctionsExtension.getName(),
+                  objectName: eventsBasedObject.getName(),
+                  variantName: eventsBasedObject
+                    .getVariants()
+                    .hasVariantNamed(variantName)
+                    ? variantName
+                    : undefined,
+                }),
+                project: currentProject,
               }),
-              project: currentProject,
             }),
-          }),
-        }));
+          }));
+
+      if (selectedObjectName) {
+        const extensionName = eventsFunctionsExtension.getName();
+        const eventsBasedObjectName = eventsBasedObject.getName();
+        stateUpdatePromise.then(newState => {
+          const project = newState.currentProject;
+          if (
+            !project ||
+            !project.hasEventsFunctionsExtensionNamed(extensionName)
+          ) {
+            return;
+          }
+          const extension = project.getEventsFunctionsExtension(extensionName);
+          if (!extension.getEventsBasedObjects().has(eventsBasedObjectName)) {
+            return;
+          }
+          const latestEventsBasedObject = extension
+            .getEventsBasedObjects()
+            .get(eventsBasedObjectName);
+          const customObjectEditor = getCustomObjectEditor(
+            newState.editorTabs,
+            extension,
+            latestEventsBasedObject,
+            variantName
+          );
+          if (customObjectEditor) {
+            customObjectEditor.editor.selectObjectByName(selectedObjectName);
+          }
+        });
       }
     },
     [getEditorOpeningOptions, setState, state]
@@ -4895,6 +5238,8 @@ const MainFrame = (props: Props): React.MixedElement => {
           return;
         }
 
+        if (originalProjectUuid)
+          setCurrentProjectUuid(upToDateProject.getProjectUuid());
         sealUnsavedChanges();
         _replaceSnackMessage(i18n._(t`Project properly saved`));
         setCloudProjectSaveChoiceOpen(false);
@@ -5742,6 +6087,9 @@ const MainFrame = (props: Props): React.MixedElement => {
               initialExampleSlugToOpen
             );
           } else if (
+            // A command of the CLI given without a project (see
+            // `RUN_AI_REQUEST`) must not run on the last opened one.
+            !Window.isRunningCommandFromCli() &&
             getAutoOpenMostRecentProject() &&
             hadProjectOpenedDuringLastSession() &&
             getRecentProjectFiles()[0]
@@ -5869,18 +6217,6 @@ const MainFrame = (props: Props): React.MixedElement => {
     },
   });
 
-  useCliCommandRunner({
-    project: state.currentProject,
-    i18n,
-    fileIdentifier,
-    commandPaletteRef,
-    importExtension,
-    onWillInstallExtension,
-    onExtensionInstalled,
-    saveProject,
-    ensureProjectSettingsApplied,
-  });
-
   const resourceManagementProps: ResourceManagementProps = React.useMemo(
     () => ({
       resourceSources,
@@ -5907,6 +6243,44 @@ const MainFrame = (props: Props): React.MixedElement => {
       resourceCustomPropertyConfigs,
     ]
   );
+
+  const editorFunctionsEditorCallbacks: CliEditorFunctionsEditorCallbacks = {
+    notifications: {
+      onSceneEventsModifiedOutsideEditor,
+      onInstancesModifiedOutsideEditor,
+      onObjectsModifiedOutsideEditor,
+      onEffectsModifiedOutsideEditor: onEffectAdded,
+      onObjectGroupsModifiedOutsideEditor,
+      onExtensionsModifiedOutsideEditor,
+    },
+    onProjectItemRenamedOutsideEditor,
+    onWillDeleteScene,
+    onWillDeleteGameplayTest,
+    onWillDeleteObject,
+    onWillDeleteExtensionItem,
+  };
+
+  const cliCommandRunnerOptions: CliCommandRunnerOptions = {
+    project: state.currentProject,
+    i18n,
+    fileMetadata: currentFileMetadata,
+    fileIdentifier,
+    storageProviderName: getStorageProvider().internalName,
+    resourceManagementProps,
+    editorFunctionsEditorCallbacks,
+    commandPaletteRef,
+    importExtension,
+    onWillInstallExtension,
+    onExtensionInstalled,
+    saveProject,
+    ensureProjectSettingsApplied,
+    projectCreationCallbacks: {
+      createEmptyProject,
+      createProjectFromExample,
+      saveProjectAsWithStorageProvider,
+    },
+    openAskAi,
+  };
 
   const projectScopedContainersAccessor: ProjectScopedContainersAccessor | null = React.useMemo(
     () =>
@@ -5960,10 +6334,6 @@ const MainFrame = (props: Props): React.MixedElement => {
   });
 
   const previewLoading = previewLoadingRef.current;
-  const hideAskAi =
-    !!authenticatedUser.limits &&
-    !!authenticatedUser.limits.capabilities.classrooms &&
-    authenticatedUser.limits.capabilities.classrooms.hideAskAi;
   const showLoaderAfterDelay =
     previewLoading === 'hot-reload-for-in-game-edition';
   const showLoaderImmediately =
@@ -6023,8 +6393,11 @@ const MainFrame = (props: Props): React.MixedElement => {
   };
 
   const editorTabsPaneProps: EditorTabsPaneCommonProps = {
-    gameEditorMode,
+    gameEditorMode: preferences.getUseRealTime2DEditor()
+      ? 'embedded-game'
+      : gameEditorMode,
     setGameEditorMode,
+    setEditorMode,
     editorTabs: state.editorTabs,
     currentProject: currentProject,
     currentFileMetadata: currentFileMetadata,
@@ -6144,477 +6517,501 @@ const MainFrame = (props: Props): React.MixedElement => {
   const hasEditorsInRightPane = hasEditorsInPane(state.editorTabs, 'right');
 
   return (
-    <div
-      className={
-        'main-frame' /* The root styling, done in CSS to read some CSS variables. */
-      }
-    >
-      {!!renderPreviewLauncher &&
-        renderPreviewLauncher(
-          {
-            crashReportUploadLevel:
-              preferences.values.previewCrashReportUploadLevel ||
-              'exclude-javascript-code-events',
-            getIncludeFileHashs:
-              eventsFunctionsExtensionsContext.getIncludeFileHashs,
-            onExport: () => {
-              openShareDialog('publish');
-            },
-            onCaptureFinished,
-          },
-          (previewLauncher: ?PreviewLauncherInterface) => {
-            _previewLauncher.current = previewLauncher;
-          }
-        )}
-      <EmbeddedGameFrame
-        key={currentProject ? currentProject.ptr : 0}
-        enabled={gameEditorMode === 'embedded-game'}
-        previewDebuggerServer={previewDebuggerServer || null}
-        onLaunchPreviewForInGameEdition={onLaunchPreviewForInGameEdition}
-      >
-        <InGameEditorExtensionErrorsIndicator
-          errors={inGameEditorExtensionErrors}
-          isFromStore={error =>
-            isInGameEditorExtensionErrorFromStore(currentProject, error)
-          }
-          onAskAiToFix={() =>
-            openAskAi({
-              prefilledUserRequest: getAskAiToFixInGameEditorExtensionErrorsText(
-                inGameEditorExtensionErrors
-              ),
-              prefillInCurrentChat: true,
-            })
-          }
-          onDismiss={clearInGameEditorExtensionErrors}
-        />
-      </EmbeddedGameFrame>
-      <GameplayTestFrame
-        previewDebuggerServer={previewDebuggerServer || null}
-        onStopRequested={stopRunningProjectGameplayTest}
-      />
-      {!!renderMainMenu &&
-        renderMainMenu(
-          { ...buildMainMenuProps, isApplicationTopLevelMenu: true },
-          mainMenuCallbacks,
-          {
-            onClosePreview:
-              _previewLauncher.current && _previewLauncher.current.closePreview
-                ? _previewLauncher.current.closePreview
-                : null,
-          }
-        )}
-      <ProjectTitlebar
-        projectName={currentProject ? currentProject.getName() : null}
-        fileMetadata={currentFileMetadata}
-        storageProvider={getStorageProvider()}
-        i18n={i18n}
-      />
-      <ProjectManagerDrawer
-        projectManagerOpen={projectManagerOpen}
-        toggleProjectManager={toggleProjectManager}
-        title={
-          state.currentProject
-            ? state.currentProject.getName()
-            : i18n._(t`Menu`)
+    <PreviewVideoRecordingContext.Provider value={previewVideoRecording}>
+      <div
+        className={
+          'main-frame' /* The root styling, done in CSS to read some CSS variables. */
         }
       >
-        <ProjectManager
-          project={currentProject}
-          onChangeProjectName={onChangeProjectName}
-          onSaveProjectProperties={onSaveProjectProperties}
-          onOpenExternalEvents={openExternalEvents}
-          onOpenLayout={(name, options) => openLayout(name, options)}
-          onOpenExternalLayout={openExternalLayout}
-          onOpenEventsFunctionsExtension={openEventsFunctionsExtension}
-          onDeleteLayout={deleteLayout}
-          onDeleteExternalLayout={deleteExternalLayout}
-          onDeleteEventsFunctionsExtension={deleteEventsFunctionsExtension}
-          onDeleteExternalEvents={deleteExternalEvents}
-          onDeleteGameplayTest={(test: gdTest) =>
-            deleteGameplayTest({ type: 'project' }, test)
-          }
-          onRenameLayout={renameLayout}
-          onRenameExternalLayout={renameExternalLayout}
-          onRenameEventsFunctionsExtension={renameEventsFunctionsExtension}
-          onRenameExternalEvents={renameExternalEvents}
-          onRenameGameplayTest={(oldName: string, newName: string) =>
-            renameGameplayTest({ type: 'project' }, oldName, newName)
-          }
-          onOpenGameplayTest={(testName: string) =>
-            openGameplayTest({ type: 'project' }, testName)
-          }
-          onRunGameplayTest={(testName: string) =>
-            runGameplayTestFromUi({ type: 'project' }, testName)
-          }
-          onOpenResources={openResources}
-          onReloadEventsFunctionsExtensions={onReloadEventsFunctionsExtensions}
-          onWillInstallExtension={onWillInstallExtension}
-          onExtensionInstalled={onExtensionInstalled}
-          onSceneAdded={onSceneAdded}
-          onExternalLayoutAdded={onExternalLayoutAdded}
-          onShareProject={() => {
-            openShareDialog();
-          }}
-          isOpen={projectManagerOpen}
-          hotReloadPreviewButtonProps={hotReloadPreviewButtonProps}
-          resourceManagementProps={resourceManagementProps}
-          projectScopedContainersAccessor={projectScopedContainersAccessor}
-          gamesList={gamesList}
-          onOpenHomePage={openHomePage}
-          toggleProjectManager={toggleProjectManager}
-          mainMenuCallbacks={mainMenuCallbacks}
-          // $FlowFixMe[incompatible-type]
-          buildMainMenuProps={buildMainMenuProps}
+        <CliCommandRunner
+          useCliCommandRunner={useCliCommandRunner}
+          options={cliCommandRunnerOptions}
         />
-      </ProjectManagerDrawer>
-      {// Render games platform frame before the editors, so the editor have priority
-      // in what to display (ex: Loader of play section)
-      gamesPlatformFrameTools.renderGamesPlatformFrame()}
-      <PoppedOutWindows
-        {...editorTabsPaneProps}
-        onClose={onExternalWindowClose}
-        onPopIn={onPopInTab}
-      />
-      {/* Editors of the main window register their commands in their own
+        {!!renderPreviewLauncher &&
+          renderPreviewLauncher(
+            {
+              crashReportUploadLevel:
+                preferences.values.previewCrashReportUploadLevel ||
+                'exclude-javascript-code-events',
+              getIncludeFileHashs:
+                eventsFunctionsExtensionsContext.getIncludeFileHashs,
+              onExport: () => {
+                openShareDialog('publish');
+              },
+              onCaptureFinished,
+            },
+            (previewLauncher: ?PreviewLauncherInterface) => {
+              _previewLauncher.current = previewLauncher;
+            }
+          )}
+        <EmbeddedGameFrame
+          key={currentProject ? currentProject.ptr : 0}
+          // The in-game editor requires WebGL2 (a message is shown instead).
+          enabled={
+            (gameEditorMode === 'embedded-game' ||
+              preferences.getUseRealTime2DEditor()) &&
+            isWebGL2Supported()
+          }
+          onEnable={onEnableInGameEditor}
+          previewDebuggerServer={previewDebuggerServer || null}
+          onLaunchPreviewForInGameEdition={onLaunchPreviewForInGameEdition}
+          editorMode={editorMode}
+        >
+          <LineStackLayout noMargin>
+            <SlowGraphicsRenderingIndicator />
+            <InGameEditorExtensionErrorsIndicator
+              errors={inGameEditorExtensionErrors}
+              isFromStore={error =>
+                isInGameEditorExtensionErrorFromStore(currentProject, error)
+              }
+              onAskAiToFix={() =>
+                openAskAi({
+                  prefilledUserRequest: getAskAiToFixInGameEditorExtensionErrorsText(
+                    inGameEditorExtensionErrors
+                  ),
+                  prefillInCurrentChat: true,
+                })
+              }
+              onDismiss={clearInGameEditorExtensionErrors}
+            />
+          </LineStackLayout>
+        </EmbeddedGameFrame>
+        <GameplayTestFrame
+          previewDebuggerServer={previewDebuggerServer || null}
+          onStopRequested={stopRunningProjectGameplayTest}
+        />
+        {!!renderMainMenu &&
+          renderMainMenu(
+            { ...buildMainMenuProps, isApplicationTopLevelMenu: true },
+            mainMenuCallbacks,
+            {
+              onClosePreview:
+                _previewLauncher.current &&
+                _previewLauncher.current.closePreview
+                  ? _previewLauncher.current.closePreview
+                  : null,
+            }
+          )}
+        <ProjectTitlebar
+          projectName={currentProject ? currentProject.getName() : null}
+          fileMetadata={currentFileMetadata}
+          storageProvider={getStorageProvider()}
+          i18n={i18n}
+        />
+        <ProjectManagerDrawer
+          projectManagerOpen={projectManagerOpen}
+          toggleProjectManager={toggleProjectManager}
+          title={
+            state.currentProject
+              ? state.currentProject.getName()
+              : i18n._(t`Menu`)
+          }
+        >
+          <ProjectManager
+            project={currentProject}
+            onChangeProjectName={onChangeProjectName}
+            onSaveProjectProperties={onSaveProjectProperties}
+            onOpenExternalEvents={openExternalEvents}
+            onOpenLayout={(name, options) => openLayout(name, options)}
+            onOpenExternalLayout={openExternalLayout}
+            onOpenEventsFunctionsExtension={openEventsFunctionsExtension}
+            onDeleteLayouts={deleteLayouts}
+            onDeleteExternalLayouts={deleteExternalLayouts}
+            onDeleteEventsFunctionsExtensions={deleteEventsFunctionsExtensions}
+            onDeleteExternalEventsList={deleteExternalEventsList}
+            onDeleteGameplayTests={(tests: Array<gdTest>, options) =>
+              deleteGameplayTests({ type: 'project' }, tests, options)
+            }
+            onRenameLayout={renameLayout}
+            onRenameExternalLayout={renameExternalLayout}
+            onRenameEventsFunctionsExtension={renameEventsFunctionsExtension}
+            onRenameExternalEvents={renameExternalEvents}
+            onRenameGameplayTest={(oldName: string, newName: string) =>
+              renameGameplayTest({ type: 'project' }, oldName, newName)
+            }
+            onOpenGameplayTest={(testName: string) =>
+              openGameplayTest({ type: 'project' }, testName)
+            }
+            onRunGameplayTest={(testName: string) =>
+              runGameplayTestFromUi({ type: 'project' }, testName)
+            }
+            onOpenResources={openResources}
+            onReloadEventsFunctionsExtensions={
+              onReloadEventsFunctionsExtensions
+            }
+            onWillInstallExtension={onWillInstallExtension}
+            onExtensionInstalled={onExtensionInstalled}
+            onSceneAdded={onSceneAdded}
+            onExternalLayoutAdded={onExternalLayoutAdded}
+            onShareProject={() => {
+              openShareDialog();
+            }}
+            isOpen={projectManagerOpen}
+            hotReloadPreviewButtonProps={hotReloadPreviewButtonProps}
+            resourceManagementProps={resourceManagementProps}
+            projectScopedContainersAccessor={projectScopedContainersAccessor}
+            gamesList={gamesList}
+            onOpenHomePage={openHomePage}
+            toggleProjectManager={toggleProjectManager}
+            mainMenuCallbacks={mainMenuCallbacks}
+            // $FlowFixMe[incompatible-type]
+            buildMainMenuProps={buildMainMenuProps}
+          />
+        </ProjectManagerDrawer>
+        {// Render games platform frame before the editors, so the editor have priority
+        // in what to display (ex: Loader of play section)
+        gamesPlatformFrameTools.renderGamesPlatformFrame()}
+        <PoppedOutWindows
+          {...editorTabsPaneProps}
+          onClose={onExternalWindowClose}
+          onPopIn={onPopInTab}
+        />
+        {/* Editors of the main window register their commands in their own
       command manager, so that they stay separated from the ones of the popped
       out windows (rendered above, outside of this provider): a keyboard
       shortcut must always run the command of the window where it was pressed. */}
-      <WindowCommandsProvider>
-        <LeaderboardProvider
-          gameId={currentProject ? currentProject.getProjectUuid() : ''}
-        >
-          {renderNpmScriptConfirmDialog()}
-          <PanesContainer
-            hasEditorsInLeftPane={hasEditorsInLeftPane}
-            hasEditorsInRightPane={hasEditorsInRightPane}
-            onRequestDrawerClose={requestCloseAskAiDrawerInPane}
-            renderPane={({
-              paneIdentifier,
-              isLeftMostPane,
-              isRightMostPane,
-              isDrawer,
-              areSidePanesDrawers,
-              onSetPointerEventsNone,
-              onSetPaneDrawerState,
-              onRequestPaneClose,
-              drawerState,
-              rightPaneDrawerOpen,
-            }) => (
-              <EditorTabsPane
-                {...editorTabsPaneProps}
-                paneIdentifier={paneIdentifier}
-                isLeftMostPane={isLeftMostPane}
-                isRightMostPane={isRightMostPane}
-                isDrawer={isDrawer}
-                areSidePanesDrawers={areSidePanesDrawers}
-                onSetPointerEventsNone={onSetPointerEventsNone}
-                onSetPaneDrawerState={onSetPaneDrawerState}
-                onPopOutTab={onPopOutTab}
-                onRequestPaneClose={onRequestPaneClose}
-                drawerState={drawerState}
-                rightPaneDrawerOpen={rightPaneDrawerOpen}
-              />
-            )}
-          />
-        </LeaderboardProvider>
-        <CommandPalette ref={commandPaletteRef} />
-      </WindowCommandsProvider>
-      <LoaderModal
-        showImmediately={showLoaderImmediately}
-        showAfterDelay={showLoaderAfterDelay}
-        progress={fileMetadataOpeningProgress}
-        message={
-          loaderModalOpeningMessage ||
-          fileMetadataOpeningMessage ||
-          (previewLoading ? t`Loading preview...` : null)
-        }
-      />
-      <Snackbar
-        open={state.snackMessageOpen}
-        autoHideDuration={state.snackDuration}
-        onClose={_closeSnackMessage}
-        ContentProps={{
-          'aria-describedby': 'snackbar-message',
-        }}
-        message={<span id="snackbar-message">{state.snackMessage}</span>}
-      />
-      {shareDialogOpen &&
-        renderShareDialog({
-          onClose: closeShareDialog,
-          onChangeSubscription: closeShareDialog,
-          project: state.currentProject,
-          onSaveProject: saveProject,
-          isSavingProject: isSavingProject,
+        <WindowCommandsProvider>
+          <LeaderboardProvider
+            gameId={currentProject ? currentProject.getProjectUuid() : ''}
+          >
+            {renderNpmScriptConfirmDialog()}
+            <PanesContainer
+              hasEditorsInLeftPane={hasEditorsInLeftPane}
+              hasEditorsInRightPane={hasEditorsInRightPane}
+              onRequestDrawerClose={requestCloseAskAiDrawerInPane}
+              renderPane={({
+                paneIdentifier,
+                isLeftMostPane,
+                isRightMostPane,
+                isDrawer,
+                areSidePanesDrawers,
+                onSetPointerEventsNone,
+                onSetPaneDrawerState,
+                onRequestPaneClose,
+                drawerState,
+                rightPaneDrawerOpen,
+              }) => (
+                <EditorTabsPane
+                  {...editorTabsPaneProps}
+                  paneIdentifier={paneIdentifier}
+                  isLeftMostPane={isLeftMostPane}
+                  isRightMostPane={isRightMostPane}
+                  isDrawer={isDrawer}
+                  areSidePanesDrawers={areSidePanesDrawers}
+                  onSetPointerEventsNone={onSetPointerEventsNone}
+                  onSetPaneDrawerState={onSetPaneDrawerState}
+                  onPopOutTab={onPopOutTab}
+                  onRequestPaneClose={onRequestPaneClose}
+                  drawerState={drawerState}
+                  rightPaneDrawerOpen={rightPaneDrawerOpen}
+                />
+              )}
+            />
+          </LeaderboardProvider>
+          <CommandPalette ref={commandPaletteRef} />
+        </WindowCommandsProvider>
+        <LoaderModal
+          showImmediately={showLoaderImmediately}
+          showAfterDelay={showLoaderAfterDelay}
+          progress={fileMetadataOpeningProgress}
+          message={
+            loaderModalOpeningMessage ||
+            fileMetadataOpeningMessage ||
+            (previewLoading ? t`Loading preview...` : null)
+          }
+        />
+        <Snackbar
+          open={state.snackMessageOpen}
+          autoHideDuration={state.snackDuration}
+          onClose={_closeSnackMessage}
+          ContentProps={{
+            'aria-describedby': 'snackbar-message',
+          }}
+          message={<span id="snackbar-message">{state.snackMessage}</span>}
+        />
+        {shareDialogOpen &&
+          renderShareDialog({
+            onClose: closeShareDialog,
+            onChangeSubscription: closeShareDialog,
+            project: state.currentProject,
+            onSaveProject: saveProject,
+            isSavingProject: isSavingProject,
+            fileMetadata: currentFileMetadata,
+            storageProvider: getStorageProvider(),
+            initialTab: shareDialogInitialTab,
+            gamesList,
+          })}
+        {renderNewResourceDialog({
+          project: currentProject,
           fileMetadata: currentFileMetadata,
-          storageProvider: getStorageProvider(),
-          initialTab: shareDialogInitialTab,
-          gamesList,
+          getStorageProvider,
+          i18n,
+          resourceSources,
         })}
-      {renderNewResourceDialog({
-        project: currentProject,
-        fileMetadata: currentFileMetadata,
-        getStorageProvider,
-        i18n,
-        resourceSources,
-      })}
-      {profileDialogOpen && (
-        // ProfileDialog is dependent on multiple contexts,
-        // which are dependent of AuthenticatedUserContext.
-        // So it cannot be moved inside the AuthenticatedUserProvider,
-        // otherwise, those contexts would not be correctly mounted,
-        // as they are defined after the AuthenticatedUserProvider in Providers.js.
-        <ProfileDialog
-          onClose={() => {
-            openProfileDialog(false);
-          }}
-        />
-      )}
-      {authenticatedUser.claimedProductOptions && (
-        // PurchaseClaimDialog is dependent on SubscriptionContext,
-        // which is defined after the AuthenticatedUserProvider in Providers.js.
-        // So it cannot be rendered inside the AuthenticatedUserProvider.
-        <PurchaseClaimDialog
-          claimedProductOptions={authenticatedUser.claimedProductOptions}
-          onClose={authenticatedUser.onClosePurchaseClaimDialog}
-        />
-      )}
-      {renderNewProjectDialog()}
-      {cloudProjectFileMetadataToRecover && (
-        <CloudProjectRecoveryDialog
-          cloudProjectId={cloudProjectFileMetadataToRecover.fileIdentifier}
-          onClose={() => setCloudProjectFileMetadataToRecover(null)}
-          onOpenPreviousVersion={onOpenCloudProjectOnSpecificVersionForRecovery}
-        />
-      )}
-      {cloudProjectSaveChoiceOpen && (
-        <CloudProjectSaveChoiceDialog
-          isLoading={isSavingProject}
-          onClose={() => setCloudProjectSaveChoiceOpen(false)}
-          onSaveAsMainVersion={saveProject}
-          onSaveAsDuplicate={saveProjectAs}
-        />
-      )}
-      {preferencesDialogOpen && (
-        <PreferencesDialog
-          i18n={props.i18n}
-          onClose={options => {
-            openPreferencesDialog(false);
-            if (options.languageDidChange) _languageDidChange();
-          }}
-        />
-      )}
-      {languageDialogOpen && (
-        <LanguageDialog
-          open
-          onClose={options => {
-            openLanguageDialog(false);
-            if (options.languageDidChange) _languageDidChange();
-          }}
-        />
-      )}
-      {aboutDialogOpen && (
-        <AboutDialog
-          open
-          onClose={() => openAboutDialog(false)}
-          updateStatus={updateStatus}
-        />
-      )}
-      {state.openFromStorageProviderDialogOpen && (
-        <OpenFromStorageProviderDialog
-          onClose={() => openOpenFromStorageProviderDialog(false)}
-          storageProviders={props.storageProviders}
-          onChooseProvider={storageProvider => {
-            openOpenFromStorageProviderDialog(false);
-            getStorageProviderOperations(storageProvider);
-            chooseProjectWithStorageProviderPicker();
-          }}
-        />
-      )}
-      {state.saveToStorageProviderDialogOpen && (
-        <SaveToStorageProviderDialog
-          onClose={() => openSaveToStorageProviderDialog(false)}
-          storageProviders={props.storageProviders}
-          onChooseProvider={storageProvider => {
-            openSaveToStorageProviderDialog(false);
-            saveProjectAsWithStorageProvider({
-              requestedStorageProvider: storageProvider,
-            });
-          }}
-        />
-      )}
-      {renderOpenConfirmDialog()}
-      {renderLeaderboardReplacerDialog()}
-      {renderResourceMoverDialog()}
-      {renderResourceFetcherDialog()}
-      {renderVersionHistoryPanel()}
-      {renderSaveReminder()}
-      {renderExtensionLoadErrorDialog()}
-      <CloseConfirmDialog
-        shouldPrompt={!!state.currentProject}
-        i18n={props.i18n}
-        language={props.i18n.language}
-        hasUnsavedChanges={hasUnsavedChanges}
-      />
-      {!Window.isRunningCommandFromCli() && <ChangelogDialogContainer />}
-      {selectedInAppTutorialInfo && (
-        <StartInAppTutorialDialog
-          open
-          tutorialCompletionStatus={
-            !selectedInAppTutorialInfo.userProgress
-              ? 'notStarted'
-              : selectedInAppTutorialInfo.userProgress.progress.every(
-                  item => item === 100
-                )
-              ? 'complete'
-              : 'started'
-          }
-          tutorialId={selectedInAppTutorialInfo.tutorialId}
-          startTutorial={startSelectedTutorial}
-          onClose={() => {
-            setSelectedInAppTutorialInfo(null);
-          }}
-          isProjectOpening={isProjectOpening}
-        />
-      )}
-      {state.gdjsDevelopmentWatcherEnabled &&
-        renderGDJSDevelopmentWatcher &&
-        renderGDJSDevelopmentWatcher({
-          onGDJSUpdated: relaunchAndThenHardReloadAllPreviews,
-        })}
-      {gameHotReloadLogs.length > 0 && (
-        <HotReloadLogsDialog
-          logs={gameHotReloadLogs}
-          onClose={clearGameHotReloadLogs}
-          onLaunchNewPreview={() => {
-            clearGameHotReloadLogs();
-            launchNewPreview();
-          }}
-        />
-      )}
-      {(editorHotReloadLogs.length > 0 || editorUncaughtError !== null) && (
-        <HotReloadLogsDialog
-          isForEditor
-          logs={
-            editorUncaughtError
-              ? [
-                  ...editorHotReloadLogs,
-                  { kind: 'error', message: editorUncaughtError.message },
-                ]
-              : editorHotReloadLogs
-          }
-          onClose={() => {
-            clearEditorHotReloadLogs();
-            clearEditorUncaughtError();
-            setShowRestartInGameEditorAfterErrorButton(true);
-          }}
-          onLaunchNewPreview={() => {
-            clearEditorHotReloadLogs();
-            clearEditorUncaughtError();
-            onRestartInGameEditor(
-              'relaunched-after-uncaught-error-or-hot-reload-error'
-            );
-          }}
-        />
-      )}
-      {currentlyRunningInAppTutorial && (
-        <InAppTutorialOrchestrator
-          ref={inAppTutorialOrchestratorRef}
-          tutorial={currentlyRunningInAppTutorial}
-          startStepIndex={startStepIndex}
-          startProjectData={startProjectData}
-          project={currentProject}
-          quitInAppTutorialDialogOpen={quitInAppTutorialDialogOpen}
-          i18n={props.i18n}
-          endTutorial={({
-            shouldCloseProject,
-            shouldWarnAboutUnsavedChanges,
-          }: {|
-            shouldCloseProject: boolean,
-            shouldWarnAboutUnsavedChanges: boolean,
-          |}) => {
-            if (
-              shouldWarnAboutUnsavedChanges &&
-              currentProject &&
-              (!currentFileMetadata || hasUnsavedChanges)
-            ) {
-              setQuitInAppTutorialDialogOpen(true);
-            } else {
-              endTutorial(shouldCloseProject);
+        {profileDialogOpen && (
+          // ProfileDialog is dependent on multiple contexts,
+          // which are dependent of AuthenticatedUserContext.
+          // So it cannot be moved inside the AuthenticatedUserProvider,
+          // otherwise, those contexts would not be correctly mounted,
+          // as they are defined after the AuthenticatedUserProvider in Providers.js.
+          <ProfileDialog
+            onClose={() => {
+              openProfileDialog(false);
+            }}
+          />
+        )}
+        {authenticatedUser.claimedProductOptions && (
+          // PurchaseClaimDialog is dependent on SubscriptionContext,
+          // which is defined after the AuthenticatedUserProvider in Providers.js.
+          // So it cannot be rendered inside the AuthenticatedUserProvider.
+          <PurchaseClaimDialog
+            claimedProductOptions={authenticatedUser.claimedProductOptions}
+            onClose={authenticatedUser.onClosePurchaseClaimDialog}
+          />
+        )}
+        {renderNewProjectDialog()}
+        {cloudProjectFileMetadataToRecover && (
+          <CloudProjectRecoveryDialog
+            cloudProjectId={cloudProjectFileMetadataToRecover.fileIdentifier}
+            onClose={() => setCloudProjectFileMetadataToRecover(null)}
+            onOpenPreviousVersion={
+              onOpenCloudProjectOnSpecificVersionForRecovery
             }
-          }}
-          {...orchestratorProps}
+          />
+        )}
+        {cloudProjectSaveChoiceOpen && (
+          <CloudProjectSaveChoiceDialog
+            isLoading={isSavingProject}
+            onClose={() => setCloudProjectSaveChoiceOpen(false)}
+            onSaveAsMainVersion={saveProject}
+            onSaveAsDuplicate={saveProjectAs}
+          />
+        )}
+        {preferencesDialogOpen && (
+          <PreferencesDialog
+            i18n={props.i18n}
+            onClose={options => {
+              openPreferencesDialog(false);
+              if (options.languageDidChange) _languageDidChange();
+            }}
+          />
+        )}
+        {languageDialogOpen && (
+          <LanguageDialog
+            open
+            onClose={options => {
+              openLanguageDialog(false);
+              if (options.languageDidChange) _languageDidChange();
+            }}
+          />
+        )}
+        {aboutDialogOpen && (
+          <AboutDialog
+            open
+            onClose={() => openAboutDialog(false)}
+            updateStatus={updateStatus}
+          />
+        )}
+        {state.openFromStorageProviderDialogOpen && (
+          <OpenFromStorageProviderDialog
+            onClose={() => openOpenFromStorageProviderDialog(false)}
+            storageProviders={props.storageProviders}
+            onChooseProvider={storageProvider => {
+              openOpenFromStorageProviderDialog(false);
+              getStorageProviderOperations(storageProvider);
+              chooseProjectWithStorageProviderPicker();
+            }}
+          />
+        )}
+        {state.saveToStorageProviderDialogOpen && (
+          <SaveToStorageProviderDialog
+            onClose={() => openSaveToStorageProviderDialog(false)}
+            storageProviders={props.storageProviders}
+            onChooseProvider={storageProvider => {
+              openSaveToStorageProviderDialog(false);
+              saveProjectAsWithStorageProvider({
+                requestedStorageProvider: storageProvider,
+              });
+            }}
+          />
+        )}
+        {renderOpenConfirmDialog()}
+        {renderLeaderboardReplacerDialog()}
+        {renderResourceMoverDialog()}
+        {renderResourceFetcherDialog()}
+        {renderVersionHistoryPanel()}
+        {renderSaveReminder()}
+        {renderExtensionLoadErrorDialog()}
+        <CloseConfirmDialog
+          shouldPrompt={!!state.currentProject}
+          i18n={props.i18n}
+          language={props.i18n.language}
+          hasUnsavedChanges={hasUnsavedChanges}
         />
-      )}
-      {quitInAppTutorialDialogOpen && (
-        <QuitInAppTutorialDialog
-          onSaveProject={saveProject}
-          onClose={() => setQuitInAppTutorialDialogOpen(false)}
-          isSavingProject={isSavingProject}
-          canEndTutorial={!!currentFileMetadata && !hasUnsavedChanges}
-          endTutorial={() => {
-            endTutorial(true);
-          }}
-        />
-      )}
-      {diagnosticReportDialogOpen && currentProject && (
-        <DiagnosticReportDialog
-          project={currentProject}
-          wholeProjectDiagnosticReport={currentProject.getWholeProjectDiagnosticReport()}
-          onClose={() => setDiagnosticReportDialogOpen(false)}
-          onNavigateToLayoutEvent={(layoutName, eventPath) => {
-            setPendingEventNavigation({
-              name: layoutName,
-              locationType: 'layout',
-              eventPath,
-            });
-            openLayout(layoutName, {
-              openEventsEditor: true,
-              openSceneEditor: false,
-              focusWhenOpened: 'events',
-            });
-          }}
-          onNavigateToExternalEventsEvent={(externalEventsName, eventPath) => {
-            setPendingEventNavigation({
-              name: externalEventsName,
-              locationType: 'external-events',
-              eventPath,
-            });
-            openExternalEvents(externalEventsName);
-          }}
-          onNavigateToExtensionEvent={({
-            extensionName,
-            functionName,
-            behaviorName,
-            objectName,
-            eventPath,
-          }) => {
-            setPendingEventNavigation({
-              name: extensionName,
-              locationType: 'extension',
-              eventPath,
-              functionName,
-              behaviorName,
-              objectName,
-            });
-            openEventsFunctionsExtension(
+        {!Window.isRunningCommandFromCli() && <ChangelogDialogContainer />}
+        {selectedInAppTutorialInfo && (
+          <StartInAppTutorialDialog
+            open
+            tutorialCompletionStatus={
+              !selectedInAppTutorialInfo.userProgress
+                ? 'notStarted'
+                : selectedInAppTutorialInfo.userProgress.progress.every(
+                    item => item === 100
+                  )
+                ? 'complete'
+                : 'started'
+            }
+            tutorialId={selectedInAppTutorialInfo.tutorialId}
+            startTutorial={startSelectedTutorial}
+            onClose={() => {
+              setSelectedInAppTutorialInfo(null);
+            }}
+            isProjectOpening={isProjectOpening}
+          />
+        )}
+        {state.gdjsDevelopmentWatcherEnabled &&
+          renderGDJSDevelopmentWatcher &&
+          renderGDJSDevelopmentWatcher({
+            onGDJSUpdated: relaunchAndThenHardReloadAllPreviews,
+          })}
+        {gameHotReloadLogs.length > 0 && (
+          <HotReloadLogsDialog
+            logs={gameHotReloadLogs}
+            onClose={clearGameHotReloadLogs}
+            onLaunchNewPreview={() => {
+              clearGameHotReloadLogs();
+              launchNewPreview();
+            }}
+          />
+        )}
+        {(editorHotReloadLogs.length > 0 || editorUncaughtError !== null) && (
+          <HotReloadLogsDialog
+            isForEditor
+            logs={
+              editorUncaughtError
+                ? [
+                    ...editorHotReloadLogs,
+                    { kind: 'error', message: editorUncaughtError.message },
+                  ]
+                : editorHotReloadLogs
+            }
+            onClose={() => {
+              clearEditorHotReloadLogs();
+              clearEditorUncaughtError();
+              setShowRestartInGameEditorAfterErrorButton(true);
+            }}
+            onLaunchNewPreview={() => {
+              clearEditorHotReloadLogs();
+              clearEditorUncaughtError();
+              onRestartInGameEditor(
+                'relaunched-after-uncaught-error-or-hot-reload-error'
+              );
+            }}
+          />
+        )}
+        {currentlyRunningInAppTutorial && (
+          <InAppTutorialOrchestrator
+            ref={inAppTutorialOrchestratorRef}
+            tutorial={currentlyRunningInAppTutorial}
+            startStepIndex={startStepIndex}
+            startProjectData={startProjectData}
+            project={currentProject}
+            quitInAppTutorialDialogOpen={quitInAppTutorialDialogOpen}
+            i18n={props.i18n}
+            endTutorial={({
+              shouldCloseProject,
+              shouldWarnAboutUnsavedChanges,
+            }: {|
+              shouldCloseProject: boolean,
+              shouldWarnAboutUnsavedChanges: boolean,
+            |}) => {
+              if (
+                shouldWarnAboutUnsavedChanges &&
+                currentProject &&
+                (!currentFileMetadata || hasUnsavedChanges)
+              ) {
+                setQuitInAppTutorialDialogOpen(true);
+              } else {
+                endTutorial(shouldCloseProject);
+              }
+            }}
+            {...orchestratorProps}
+          />
+        )}
+        {quitInAppTutorialDialogOpen && (
+          <QuitInAppTutorialDialog
+            onSaveProject={saveProject}
+            onClose={() => setQuitInAppTutorialDialogOpen(false)}
+            isSavingProject={isSavingProject}
+            canEndTutorial={!!currentFileMetadata && !hasUnsavedChanges}
+            endTutorial={() => {
+              endTutorial(true);
+            }}
+          />
+        )}
+        {diagnosticReportDialogOpen && currentProject && (
+          <DiagnosticReportDialog
+            project={currentProject}
+            wholeProjectDiagnosticReport={currentProject.getWholeProjectDiagnosticReport()}
+            onClose={() => setDiagnosticReportDialogOpen(false)}
+            onNavigateToLayoutEvent={(layoutName, eventPath) => {
+              setPendingEventNavigation({
+                name: layoutName,
+                locationType: 'layout',
+                eventPath,
+              });
+              openLayout(layoutName, {
+                openEventsEditor: true,
+                openSceneEditor: false,
+                focusWhenOpened: 'events',
+              });
+            }}
+            onNavigateToExternalEventsEvent={(
+              externalEventsName,
+              eventPath
+            ) => {
+              setPendingEventNavigation({
+                name: externalEventsName,
+                locationType: 'external-events',
+                eventPath,
+              });
+              openExternalEvents(externalEventsName);
+            }}
+            onNavigateToExtensionEvent={({
               extensionName,
               functionName,
               behaviorName,
-              objectName
-            );
-          }}
-        />
-      )}
-      {standaloneDialogOpen && (
-        <StandaloneDialog onClose={() => setStandaloneDialogOpen(false)} />
-      )}
-      {memoryTrackerRegistryDialogOpen && (
-        <MemoryTrackedRegistryDialog
-          onClose={() => setMemoryTrackedRegistryDialogOpen(false)}
-        />
-      )}
-      <CustomDragLayer />
-    </div>
+              objectName,
+              eventPath,
+            }) => {
+              setPendingEventNavigation({
+                name: extensionName,
+                locationType: 'extension',
+                eventPath,
+                functionName,
+                behaviorName,
+                objectName,
+              });
+              openEventsFunctionsExtension(
+                extensionName,
+                functionName,
+                behaviorName,
+                objectName
+              );
+            }}
+          />
+        )}
+        {standaloneDialogOpen && (
+          <StandaloneDialog onClose={() => setStandaloneDialogOpen(false)} />
+        )}
+        {memoryTrackerRegistryDialogOpen && (
+          <MemoryTrackedRegistryDialog
+            onClose={() => setMemoryTrackedRegistryDialogOpen(false)}
+          />
+        )}
+        <CustomDragLayer />
+      </div>
+    </PreviewVideoRecordingContext.Provider>
   );
 };
 

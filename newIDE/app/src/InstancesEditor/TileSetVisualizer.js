@@ -21,6 +21,7 @@ import Text from '../UI/Text';
 import EmptyMessage from '../UI/EmptyMessage';
 import { isTileSetBadlyConfigured } from '../Utils/TileMap';
 import { useCommand } from '../CommandPalette/CommandHooks';
+import { type PreviewDebuggerServer } from '../ExportAndShare/PreviewLauncher.flow';
 
 const styles = {
   tilesetAndTooltipsContainer: {
@@ -303,6 +304,7 @@ type Props = {|
    * a long touch to make a tile selection on the tile set.
    */
   onScrollY: number => void,
+  previewDebuggerServer?: ?PreviewDebuggerServer,
 |};
 
 const TileSetVisualizer = ({
@@ -316,6 +318,7 @@ const TileSetVisualizer = ({
   interactive,
   onAtlasImageLoaded,
   onScrollY,
+  previewDebuggerServer,
 }: Props): React.Node => {
   const forceUpdate = useForceUpdate();
   const atlasResourceName = objectConfiguration
@@ -904,6 +907,62 @@ const TileSetVisualizer = ({
   useCommand('TILEMAP_FLIP_VERTICALLY', showPaintingToolbar && canFlip, {
     handler: paintingCommandHandlers.flipVertically,
   });
+
+  React.useEffect(
+    () => {
+      if (!previewDebuggerServer) return;
+
+      const unregister = previewDebuggerServer.registerCallbacks({
+        onErrorReceived: () => {},
+        onServerStateChanged: () => {},
+        onConnectionClosed: () => {},
+        onConnectionOpened: () => {},
+        onConnectionErrored: () => {},
+        onHandleParsedMessage: ({ id, parsedMessage }) => {
+          if (
+            parsedMessage.command !== 'handleExtensionMessage' ||
+            parsedMessage.extension !== 'TileMap::SimpleTileMap'
+          ) {
+            return;
+          }
+          const message = parsedMessage.payload;
+
+          if (message.command === 'setPickedTile') {
+            const { x, y } = getGridCoordinatesFromTileId({
+              id: message.payload.tileId,
+              columnCount,
+            });
+            // Select the clicked tile and restore the previous tool
+            const newSelection = createSelectionWithPreviousTool(
+              previousToolRef.current,
+              [{ x, y }, { x, y }],
+              {
+                horizontal: shouldFlipHorizontally,
+                vertical: shouldFlipVertically,
+              }
+            );
+            onSelectTileMapTile(newSelection);
+            previousToolRef.current = null;
+          } else if (message.command === 'setTool') {
+            onSelectTileMapTile(
+              message.payload.tool ? { kind: message.payload.tool } : null
+            );
+          }
+        },
+      });
+
+      return () => {
+        unregister();
+      };
+    },
+    [
+      columnCount,
+      onSelectTileMapTile,
+      previewDebuggerServer,
+      shouldFlipHorizontally,
+      shouldFlipVertically,
+    ]
+  );
 
   return (
     <Column noMargin>

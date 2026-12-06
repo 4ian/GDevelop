@@ -422,7 +422,7 @@ void WholeProjectRefactorer::ApplyRefactoringForGroupVariablesContainer(
       originalSerializedVariables);
   gd::ObjectRefactorer::ApplyChangesToObjects(
       globalObjectsContainer, objectsContainer, groupVariablesContainer,
-      objectGroup, changeset);
+      objectGroup, changeset, originalSerializedVariables);
 
   // Switch types of instructions for the group objects.
   for (const gd::String &objectName : objectGroup.GetAllObjectsNames()) {
@@ -1861,6 +1861,29 @@ void WholeProjectRefactorer::RenameLayout(gd::Project &project,
       project.GetCurrentPlatform(), oldName, newName);
   gd::ProjectBrowserHelper::ExposeProjectEvents(project,
                                                 linkEventTargetRenamer);
+}
+
+void WholeProjectRefactorer::RenameNamedEasing(gd::Project &project,
+                                               const gd::String &oldName,
+                                               const gd::String &newName) {
+  if (oldName == newName || newName.empty() || oldName.empty())
+    return;
+  gd::ProjectElementRenamer projectElementRenamer(
+      project.GetCurrentPlatform(), "easing", oldName, newName);
+  gd::ProjectBrowserHelper::ExposeProjectEventsWithoutExtensions(
+      project, projectElementRenamer);
+}
+
+void WholeProjectRefactorer::RenameNamedEasingInEventsFunctionsExtension(
+    gd::Project &project,
+    const gd::EventsFunctionsExtension &eventsFunctionsExtension,
+    const gd::String &oldName, const gd::String &newName) {
+  if (oldName == newName || newName.empty() || oldName.empty())
+    return;
+  gd::ProjectElementRenamer projectElementRenamer(
+      project.GetCurrentPlatform(), "easing", oldName, newName);
+  gd::ProjectBrowserHelper::ExposeEventsFunctionsExtensionEvents(
+      project, eventsFunctionsExtension, projectElementRenamer);
 }
 
 void WholeProjectRefactorer::RenameExternalLayout(gd::Project &project,

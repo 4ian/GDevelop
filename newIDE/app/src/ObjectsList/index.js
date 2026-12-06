@@ -23,6 +23,7 @@ import { type MenuItemTemplate } from '../UI/Menu/Menu.flow';
 import { type UnsavedChanges } from '../MainFrame/UnsavedChangesContext';
 import { type HotReloadPreviewButtonProps } from '../HotReload/HotReloadPreviewButton';
 import useForceUpdate from '../Utils/UseForceUpdate';
+import { useOnResource3DPreviewRendered } from '../ResourcesList/ResourcePreview/Resource3DPreviewContext';
 import { type ResourceManagementProps } from '../ResourcesList/ResourceSource';
 import { Column } from '../UI/Grid';
 import Add from '../UI/CustomSvgIcons/Add';
@@ -457,6 +458,9 @@ export type ObjectsListInterface = {|
   forceUpdateList: () => void,
   openNewObjectDialog: () => void,
   closeNewObjectDialog: () => void,
+  scrollToObjectFolderOrObject: (
+    objectFolderOrObjectWithContext: ObjectFolderOrObjectWithContext
+  ) => void,
 |};
 
 type Props = {|
@@ -511,7 +515,14 @@ type Props = {|
     eventsBasedObjectName: string,
     variantName: string
   ) => void,
-  onExportAssets: () => void,
+  /**
+   * Export objects as an asset pack.
+   * @param objectFolderOrObjectsWithContext The objects and folders to export,
+   * or null to export all the objects of the scene.
+   */
+  onExportAssets: (
+    objectFolderOrObjectsWithContext: Array<ObjectFolderOrObjectWithContext> | null
+  ) => void,
   onImportAssets: () => void,
   onObjectCreated: (
     objects: Array<gdObject>,
@@ -601,10 +612,17 @@ const ObjectsList = React.forwardRef<Props, ObjectsListInterface>(
       },
       [forceUpdate]
     );
+    useOnResource3DPreviewRendered(forceUpdateList);
 
     const [newObjectDialogOpen, setNewObjectDialogOpen] = React.useState<{
       from: ObjectFolderOrObjectWithContext | null,
     } | null>(null);
+
+    const scrollToItem = React.useCallback((itemId: string) => {
+      if (treeViewRef.current) {
+        treeViewRef.current.scrollToItemFromId(itemId);
+      }
+    }, []);
 
     React.useImperativeHandle(ref, () => ({
       forceUpdateList: () => {
@@ -616,6 +634,33 @@ const ObjectsList = React.forwardRef<Props, ObjectsListInterface>(
       },
       closeNewObjectDialog: () => {
         setNewObjectDialogOpen(null);
+      },
+      scrollToObjectFolderOrObject: (
+        objectFolderOrObjectWithContext: ObjectFolderOrObjectWithContext
+      ) => {
+        setSearchText('');
+        const {
+          objectFolderOrObject,
+          global,
+        } = objectFolderOrObjectWithContext;
+        const rootFolderId = global
+          ? globalObjectsRootFolderId
+          : sceneObjectsRootFolderId;
+        const ancestorFolderIds = getFoldersAscendanceWithoutRootFolder(
+          objectFolderOrObject
+        ).map(folder => getObjectFolderTreeViewItemId(folder));
+        if (treeViewRef.current) {
+          treeViewRef.current.openItems([rootFolderId, ...ancestorFolderIds]);
+        }
+
+        const itemId = getTreeViewItemIdFromObjectFolderOrObject(
+          objectFolderOrObject
+        );
+        scrollToItem(itemId);
+        // Wait a few ms for any newly opened folders or cleared search filter to render.
+        setTimeout(() => {
+          scrollToItem(itemId);
+        }, 100);
       },
     }));
 
@@ -633,12 +678,6 @@ const ObjectsList = React.forwardRef<Props, ObjectsListInterface>(
         shortcutCallbacks: {},
       })
     );
-
-    const scrollToItem = React.useCallback((itemId: string) => {
-      if (treeViewRef.current) {
-        treeViewRef.current.scrollToItemFromId(itemId);
-      }
-    }, []);
 
     const addObject = React.useCallback(
       (objectType: string) => {
@@ -1077,6 +1116,7 @@ const ObjectsList = React.forwardRef<Props, ObjectsListInterface>(
       bulkCut,
       bulkPaste,
       bulkDuplicate,
+      bulkMoveToNewFolder,
       bulkSetAsGlobalObject,
       buildBulkMenuTemplate,
     } = useBulkObjectOperations({
@@ -1094,6 +1134,7 @@ const ObjectsList = React.forwardRef<Props, ObjectsListInterface>(
       onMovedObjectFolderOrObjectToAnotherFolderInSameContainer,
       onSetAsGlobalObject,
       beforeSetAsGlobalObject,
+      onExportAssets,
       showDeleteConfirmation,
       forceUpdateList,
       onNewFolderCreated,
@@ -1147,6 +1188,7 @@ const ObjectsList = React.forwardRef<Props, ObjectsListInterface>(
         onObjectModified,
         onObjectCreated,
         swapObjectAsset,
+        onExportAssets,
         onMovedObjectFolderOrObjectToAnotherFolderInSameContainer,
         canSetAsGlobalObject,
         setAsGlobalObject,
@@ -1177,6 +1219,7 @@ const ObjectsList = React.forwardRef<Props, ObjectsListInterface>(
         onObjectModified,
         onObjectCreated,
         swapObjectAsset,
+        onExportAssets,
         onMovedObjectFolderOrObjectToAnotherFolderInSameContainer,
         canSetAsGlobalObject,
         setAsGlobalObject,
@@ -1203,6 +1246,7 @@ const ObjectsList = React.forwardRef<Props, ObjectsListInterface>(
         expandFolders,
         addFolder,
         onAddNewObject,
+        onExportAssets,
         onMovedObjectFolderOrObjectToAnotherFolderInSameContainer,
         onRenameObjectFolderOrObjectWithContextFinish,
         onDeleteObjects,
@@ -1224,6 +1268,7 @@ const ObjectsList = React.forwardRef<Props, ObjectsListInterface>(
         expandFolders,
         addFolder,
         onAddNewObject,
+        onExportAssets,
         onMovedObjectFolderOrObjectToAnotherFolderInSameContainer,
         onRenameObjectFolderOrObjectWithContextFinish,
         onDeleteObjects,
@@ -1364,8 +1409,8 @@ const ObjectsList = React.forwardRef<Props, ObjectsListInterface>(
                 },
                 { type: 'separator' },
                 {
-                  label: i18n._(t`Export as assets`),
-                  click: () => onExportAssets(),
+                  label: i18n._(t`Export all objects as assets`),
+                  click: () => onExportAssets(null),
                 },
                 {
                   label: i18n._(t`Import assets`),
@@ -1489,6 +1534,10 @@ const ObjectsList = React.forwardRef<Props, ObjectsListInterface>(
             }
           });
           keyboardShortcutsRef.current.setShortcutCallback(
+            'onGroupInFolder',
+            bulkMoveToNewFolder
+          );
+          keyboardShortcutsRef.current.setShortcutCallback(
             'onSelectAll',
             selectAllInSection
           );
@@ -1507,6 +1556,7 @@ const ObjectsList = React.forwardRef<Props, ObjectsListInterface>(
         bulkCut,
         bulkPaste,
         bulkDuplicate,
+        bulkMoveToNewFolder,
         pasteIntoFolder,
         globalObjectsRootFolder,
         objectsRootFolder,

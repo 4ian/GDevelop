@@ -389,4 +389,14 @@ ObjectMetadata& ObjectMetadata::AddIncludeFile(const gd::String& includeFile) {
   return *this;
 }
 
+ObjectMetadata &
+ObjectMetadata::AddInGameEditorIncludeFile(const gd::String &includeFile) {
+  if (std::find(inGameEditorIncludeFiles.begin(),
+                inGameEditorIncludeFiles.end(),
+                includeFile) == inGameEditorIncludeFiles.end()) {
+    inGameEditorIncludeFiles.push_back(includeFile);
+  }
+  return *this;
+}
+
 }  // namespace gd

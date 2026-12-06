@@ -83,6 +83,8 @@ BaseObjectExtension::BaseObjectExtension() {
       "runtimeobject.js");
   // End of compatibility code
   objectConditions["Visible"].SetFunctionName("isVisible");
+  objectConditions["HasInputFocus"].SetFunctionName("hasInputFocus");
+  objectConditions["IsCoveredAt"].SetFunctionName("isCoveredAt");
   objectConditions["Invisible"].SetFunctionName("isHidden");
   objectConditions["IsEffectEnabled"].SetFunctionName("isEffectEnabled");
   objectActions["Delete"].SetFunctionName("deleteFromScene");
@@ -243,6 +245,8 @@ BaseObjectExtension::BaseObjectExtension() {
       "gdjs.evtTools.object.raycastObjectToPosition");
   GetAllConditions()["Distance"].SetFunctionName(
       "gdjs.evtTools.object.distanceTest");
+  GetAllConditions()["Distance3D"].SetFunctionName(
+      "gdjs.evtTools.object.distanceTest3D");
   GetAllConditions()["IsTotalForceAngleTowardObject"].SetFunctionName(
       "gdjs.evtTools.object.movesTowardTest");
   // Compatibility with GD <= 5.6.251
@@ -253,8 +257,12 @@ BaseObjectExtension::BaseObjectExtension() {
       "gdjs.evtTools.object.turnedTowardTest");
   GetAllConditions()["IsTurnedTowardObject"].SetFunctionName(
       "gdjs.evtTools.object.isTurnedTowardObject");
+  GetAllConditions()["IsTurnedTowardObject3D"].SetFunctionName(
+      "gdjs.evtTools.object.isTurnedTowardObject3D");
   GetAllConditions()["IsCursorOnObject"].SetFunctionName(
       "gdjs.evtTools.input.cursorOnObject");
+  GetAllConditions()["IsCursorOnPointerBlockingObject"].SetFunctionName(
+      "gdjs.evtTools.input.isCursorOnPointerBlockingObject");
   // Compatibility with GD <= 5.6.251
   GetAllConditions()["SourisSurObjet"].SetFunctionName(
       "gdjs.evtTools.input.cursorOnObject");

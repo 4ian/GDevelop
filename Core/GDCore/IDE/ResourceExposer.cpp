@@ -12,19 +12,44 @@
 #include "GDCore/IDE/Project/ArbitraryResourceWorker.h"
 #include "GDCore/IDE/ProjectBrowserHelper.h"
 #include "GDCore/Project/Effect.h"
+#include "GDCore/Project/EventsBasedObject.h"
+#include "GDCore/Project/EventsBasedObjectVariant.h"
 #include "GDCore/Project/EventsFunctionsExtension.h"
+#include "GDCore/Project/LayersContainer.h"
 #include "GDCore/Project/Layout.h"
-#include "GDCore/Project/Project.h"
 #include "GDCore/Project/Object.h"
+#include "GDCore/Project/Project.h"
 #include "GDCore/String.h"
 
 namespace gd {
+
+namespace {
+
+void ExposeLayersEffectResources(gd::Project &project,
+                                 gd::LayersContainer &layers,
+                                 gd::ArbitraryResourceWorker &worker) {
+  for (std::size_t layerIndex = 0; layerIndex < layers.GetLayersCount();
+       layerIndex++) {
+    auto &layer = layers.GetLayer(layerIndex);
+    auto &effects = layer.GetEffects();
+    for (std::size_t effectIndex = 0; effectIndex < effects.GetEffectsCount();
+         effectIndex++) {
+      auto &effect = effects.GetEffect(effectIndex);
+      gd::ResourceExposer::ExposeEffectResources(project.GetCurrentPlatform(),
+                                                 effect, worker);
+    }
+  }
+}
+
+}  // namespace
 
 void ResourceExposer::ExposeWholeProjectResources(
     gd::Project &project, gd::ArbitraryResourceWorker &worker) {
   // See also gd::ProjectBrowserHelper::ExposeProjectEvents for a method that
   // traverse the whole project (this time for events) and ExposeProjectEffects
   // (this time for effects).
+  // gd::ResourceUsagesFinder browses the same places to tell where a resource
+  // is used: update it when exposing resources from a new place.
 
   // Expose any project resources as files.
   worker.ExposeResources();
@@ -39,21 +64,22 @@ void ResourceExposer::ExposeWholeProjectResources(
   auto objectWorker = gd::GetResourceWorkerOnObjects(project, worker);
   gd::ProjectBrowserHelper::ExposeProjectObjects(project, objectWorker);
 
-  // Expose layer effect resources
+  // Expose layer effect resources (scenes and custom object variants)
   for (std::size_t layoutIndex = 0; layoutIndex < project.GetLayoutsCount();
        layoutIndex++) {
-    auto &layout = project.GetLayout(layoutIndex);
-
-    for (std::size_t layerIndex = 0; layerIndex < layout.GetLayersCount();
-         layerIndex++) {
-      auto &layer = layout.GetLayer(layerIndex);
-
-      auto &effects = layer.GetEffects();
-      for (size_t effectIndex = 0; effectIndex < effects.GetEffectsCount();
-           effectIndex++) {
-        auto &effect = effects.GetEffect(effectIndex);
-        gd::ResourceExposer::ExposeEffectResources(
-            project.GetCurrentPlatform(), effect, worker);
+    ExposeLayersEffectResources(
+        project, project.GetLayout(layoutIndex).GetLayers(), worker);
+  }
+  for (std::size_t e = 0; e < project.GetEventsFunctionsExtensionsCount();
+       e++) {
+    auto &eventsFunctionsExtension = project.GetEventsFunctionsExtension(e);
+    for (auto &&eventsBasedObject :
+         eventsFunctionsExtension.GetEventsBasedObjects().GetInternalVector()) {
+      ExposeLayersEffectResources(project, eventsBasedObject->GetLayers(),
+                                  worker);
+      for (auto &&variant :
+           eventsBasedObject->GetVariants().GetInternalVector()) {
+        ExposeLayersEffectResources(project, variant->GetLayers(), worker);
       }
     }
   }
@@ -107,18 +133,7 @@ void ResourceExposer::ExposeLayoutResources(
   gd::ProjectBrowserHelper::ExposeLayoutObjects(layout, objectWorker);
 
   // Expose layer effect resources
-  for (std::size_t layerIndex = 0; layerIndex < layout.GetLayersCount();
-       layerIndex++) {
-    auto &layer = layout.GetLayer(layerIndex);
-
-    auto &effects = layer.GetEffects();
-    for (size_t effectIndex = 0; effectIndex < effects.GetEffectsCount();
-         effectIndex++) {
-      auto &effect = effects.GetEffect(effectIndex);
-      gd::ResourceExposer::ExposeEffectResources(
-          project.GetCurrentPlatform(), effect, worker);
-    }
-  }
+  ExposeLayersEffectResources(project, layout.GetLayers(), worker);
 
   // Expose event resources
   auto eventWorker = gd::GetResourceWorkerOnEvents(project, worker);
@@ -136,19 +151,8 @@ void ResourceExposer::ExposeEventsBasedObjectVariantResources(
       eventsBasedObjectVariant, objectWorker);
 
   // Expose layer effect resources
-  auto &layers = eventsBasedObjectVariant.GetLayers();
-  for (std::size_t layerIndex = 0; layerIndex < layers.GetLayersCount();
-       layerIndex++) {
-    auto &layer = layers.GetLayer(layerIndex);
-
-    auto &effects = layer.GetEffects();
-    for (size_t effectIndex = 0; effectIndex < effects.GetEffectsCount();
-         effectIndex++) {
-      auto &effect = effects.GetEffect(effectIndex);
-      gd::ResourceExposer::ExposeEffectResources(project.GetCurrentPlatform(),
-                                                 effect, worker);
-    }
-  }
+  ExposeLayersEffectResources(project, eventsBasedObjectVariant.GetLayers(),
+                              worker);
   // We don't check the events because it would cost too much to do it for every
   // variant. Resource usage in events-based object events and their
   // dependencies should be rare.

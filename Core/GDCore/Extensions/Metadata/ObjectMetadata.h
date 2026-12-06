@@ -296,9 +296,14 @@ class GD_CORE_API ObjectMetadata : public InstructionOrExpressionContainerMetada
   ObjectMetadata& SetIncludeFile(const gd::String& includeFile) override;
 
   /**
-   * \brief Add a file to the already existing include files.
+   * \brief Add a file to the include files.
    */
   ObjectMetadata& AddIncludeFile(const gd::String& includeFile) override;
+
+  /**
+   * \brief Add a file to the include files only for the in-game editor.
+   */
+  ObjectMetadata& AddInGameEditorIncludeFile(const gd::String& includeFile);
 
   /**
    * \brief Return a reference to a map containing the names of the actions
@@ -374,6 +379,19 @@ class GD_CORE_API ObjectMetadata : public InstructionOrExpressionContainerMetada
   }
 
   /**
+   * \brief Add a group of properties. Editors show the added groups first, in
+   * this order, then the other groups sorted alphabetically.
+   */
+  ObjectMetadata &AddPropertyGroup(const gd::String& group) {
+    propertyGroups.push_back(group);
+    return *this;
+  }
+
+  const std::vector<gd::String>& GetPropertyGroups() const {
+    return propertyGroups;
+  }
+
+  /**
    * \brief Declare a new resource to be used in the in-game editor.
    */
   InGameEditorResourceMetadata& AddInGameEditorResource() {
@@ -392,6 +410,8 @@ class GD_CORE_API ObjectMetadata : public InstructionOrExpressionContainerMetada
   std::map<gd::String, gd::ExpressionMetadata> strExpressionsInfos;
 
   std::vector<gd::String> includeFiles;
+  std::vector<gd::String> inGameEditorIncludeFiles;
+  
   gd::String className;
   CreateFunPtr createFunPtr = nullptr;
 
@@ -410,6 +430,7 @@ class GD_CORE_API ObjectMetadata : public InstructionOrExpressionContainerMetada
   bool hidden = false;
   bool isRenderedIn3D = false;
   gd::String openFullEditorLabel;
+  std::vector<gd::String> propertyGroups;
   std::vector<gd::InGameEditorResourceMetadata> inGameEditorResources;
 
   std::shared_ptr<gd::ObjectConfiguration>

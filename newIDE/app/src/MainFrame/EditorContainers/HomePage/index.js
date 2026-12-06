@@ -56,6 +56,7 @@ import {
 import { type CreateProjectResult } from '../../../Utils/UseCreateProject';
 import { CreditsPackageStoreContext } from '../../../AssetStore/CreditsPackages/CreditsPackageStoreContext';
 import { type OpenAskAiOptions } from '../../../AiGeneration/Utils';
+import ClaimableProductsDialogContainer from '../../../AssetStore/ClaimableProducts/ClaimableProductsDialogContainer';
 
 const noop = () => {};
 
@@ -621,14 +622,6 @@ export const HomePage: React.ComponentType<Props> = React.memo<Props>(
                       currentFileMetadata={fileMetadata}
                       onOpenProject={onOpenRecentFile}
                       storageProviders={storageProviders}
-                      storageProvider={storageProvider}
-                      resourceManagementProps={resourceManagementProps}
-                      onCreateEmptyProject={onCreateEmptyProject}
-                      onOpenLayout={onOpenLayout}
-                      onWillInstallExtension={onWillInstallExtension}
-                      onExtensionInstalled={onExtensionInstalled}
-                      onCloseAskAi={onCloseAskAi}
-                      onOpenAskAi={onOpenAskAi}
                       closeProject={closeProject}
                       games={games}
                       onRefreshGames={fetchGames}
@@ -641,11 +634,6 @@ export const HomePage: React.ComponentType<Props> = React.memo<Props>(
                       canOpen={canOpen}
                       onOpenProfile={onOpenProfile}
                       askToCloseProject={askToCloseProject}
-                      onCreateProjectFromExample={onCreateProjectFromExample}
-                      onSelectExampleShortHeader={onSelectExampleShortHeader}
-                      onSelectPrivateGameTemplateListingData={
-                        onSelectPrivateGameTemplateListingData
-                      }
                       i18n={i18n}
                       onOpenNewProjectSetupDialog={onOpenNewProjectSetupDialog}
                       onChooseProject={onChooseProject}
@@ -747,6 +735,7 @@ export const HomePage: React.ComponentType<Props> = React.memo<Props>(
                   onOpenAbout={onOpenAbout}
                 />
               </div>
+              <ClaimableProductsDialogContainer isActive={isActive} />
             </TeamProvider>
           )}
         </I18n>

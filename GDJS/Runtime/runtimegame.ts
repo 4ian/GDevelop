@@ -59,7 +59,7 @@ namespace gdjs {
     eventsBasedObjectType: string | null;
     eventsBasedObjectVariantName: string | null;
     editorId: string | null;
-    editorCamera3D?: EditorCameraState;
+    editorCamera?: EditorCameraState;
   };
 
   /**
@@ -85,7 +85,7 @@ namespace gdjs {
         eventsBasedObjectVariantName:
           parsedRuntimeGameStatus.eventsBasedObjectVariantName,
         editorId: parsedRuntimeGameStatus.editorId,
-        editorCamera3D: parsedRuntimeGameStatus.editorCamera3D,
+        editorCamera: parsedRuntimeGameStatus.editorCamera,
       };
     } catch (e) {
       return null;
@@ -199,6 +199,7 @@ namespace gdjs {
     _sceneAndExtensionsData: Array<SceneAndExtensionsData> = [];
     _eventsBasedObjectDatas: Map<String, EventsBasedObjectData>;
     _effectsManager: EffectsManager;
+    _namedEasingsManager: gdjs.NamedEasingsManager;
     _maxFPS: integer;
     _minFPS: integer;
     _gameResolutionWidth: integer;
@@ -264,6 +265,9 @@ namespace gdjs {
      */
     _debuggerClient: gdjs.AbstractDebuggerClient | null;
     _sessionMetricsInitialized: boolean = false;
+    _sendSessionHit: (() => void) | null = null;
+    _loadingDurationInSeconds: float | null = null;
+    _firstSceneStartTime: number | null = null;
     _disableMetrics: boolean = false;
     _isPreview: boolean;
     _isInGameEdition: boolean;
@@ -338,6 +342,7 @@ namespace gdjs {
         ? new gdjs.DebuggerClient(this)
         : null;
       this._effectsManager = new gdjs.EffectsManager();
+      this._namedEasingsManager = new gdjs.NamedEasingsManager(data);
       this._maxFPS = this._data.properties.maxFPS;
       this._minFPS = this._data.properties.minFPS;
       this._gameResolutionWidth = this._data.properties.windowWidth;
@@ -365,13 +370,11 @@ namespace gdjs {
       this._sceneStack = new gdjs.SceneStack(this);
       this._inputManager = new gdjs.InputManager();
       this._captureManager = gdjs.CaptureManager
-        ? new gdjs.CaptureManager(
-            this._renderer,
-            this._options.captureOptions || {}
-          )
+        ? new gdjs.CaptureManager(this, this._options.captureOptions || {})
         : null;
       this._sessionId = null;
       this._playerId = null;
+      this._disableMetrics = this._data.properties.areMetricsEnabled === false;
 
       this._embeddedResourcesMappings = new Map();
       this._updateEmbeddedResourcesMappings();
@@ -400,6 +403,7 @@ namespace gdjs {
         getGlobalResourceNames(projectData),
         projectData.layouts
       );
+      this._namedEasingsManager = new gdjs.NamedEasingsManager(projectData);
     }
 
     private _updateSceneAndExtensionsData(): void {
@@ -567,6 +571,10 @@ namespace gdjs {
      */
     getEffectsManager(): gdjs.EffectsManager {
       return this._effectsManager;
+    }
+
+    getNamedEasingsManager(): gdjs.NamedEasingsManager {
+      return this._namedEasingsManager;
     }
 
     /**
@@ -1145,6 +1153,10 @@ namespace gdjs {
       progressCallback?: (progress: float) => void
     ): Promise<void> {
       this._hasGameStartupBegun = true;
+      // The session starts even if the game is still loading, to know the players leaving before the end.
+      setTimeout(() => {
+        this._setupSessionMetrics();
+      }, 4000);
       try {
         // Download the loading screen background image first to be able to
         // display the loading screen as soon as possible.
@@ -1285,15 +1297,15 @@ namespace gdjs {
               ?.eventsBasedObjectVariantName || null;
           const editorId =
             this._options.initialRuntimeGameStatus?.editorId || null;
-          const editorCamera3D =
-            this._options.initialRuntimeGameStatus?.editorCamera3D || null;
+          const editorCamera =
+            this._options.initialRuntimeGameStatus?.editorCamera || null;
           this._inGameEditor.switchToSceneOrVariant(
             editorId,
             sceneName,
             externalLayoutName,
             eventsBasedObjectType,
             eventsBasedObjectVariantName,
-            editorCamera3D
+            editorCamera
           );
         } else {
           if (sceneName) {
@@ -1418,9 +1430,11 @@ namespace gdjs {
             throw e;
           }
         });
-        setTimeout(() => {
-          this._setupSessionMetrics();
-        }, 4000);
+        this._firstSceneStartTime = Date.now();
+        // Measured from the opening of the page to the first scene starting.
+        if (typeof performance !== 'undefined')
+          this._loadingDurationInSeconds =
+            Math.round(performance.now() / 100) / 10;
         if (this._captureManager) {
           this._captureManager.setupCaptureOptions(this._isPreview);
         }
@@ -1540,7 +1554,16 @@ namespace gdjs {
        * either in sendedDuration or notYetSentDuration.
        **/
       let lastSessionResumeTime = Date.now();
+      // The duration is only counted while the game is visible.
+      let isGameVisible =
+        typeof document === 'undefined' ||
+        document.visibilityState !== 'hidden';
       const platform = this.getPlatformInfo();
+      // The loading is only measured on the web: the files of an installed game are already on the device.
+      const isOnWeb =
+        !platform.isCordova && window.location.protocol !== 'file:';
+      let isLoadingDurationSent =
+        !isOnWeb || this._loadingDurationInSeconds !== null;
       fetch(baseUrl + '/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1562,6 +1585,8 @@ namespace gdjs {
             navigatorPlatform: platform.navigatorPlatform,
             hasTouch: platform.hasTouch,
           },
+          // Null when the game is still loading: it's then sent with a session hit.
+          loadingDuration: isOnWeb ? this._loadingDurationInSeconds : undefined,
         }),
       })
         .then((response) => {
@@ -1585,14 +1610,21 @@ namespace gdjs {
         }
 
         const now = Date.now();
-        notYetSentDuration += now - lastSessionResumeTime;
+        // The duration is counted from the start of the first scene, not while the game loads.
+        if (isGameVisible && this._firstSceneStartTime !== null)
+          notYetSentDuration +=
+            now - Math.max(lastSessionResumeTime, this._firstSceneStartTime);
         lastSessionResumeTime = now;
 
+        const hasLoadingDurationToSend =
+          !isLoadingDurationSent && this._loadingDurationInSeconds !== null;
         // Group repeated calls to sendSessionHit - which could
         // happen because of multiple event listeners being fired.
-        if (notYetSentDuration < 5 * 1000) {
+        if (notYetSentDuration < 5 * 1000 && !hasLoadingDurationToSend) {
           return;
         }
+        isLoadingDurationSent =
+          isLoadingDurationSent || hasLoadingDurationToSend;
         // The backend use seconds for duration.
         // The milliseconds will stay in notYetSentDuration.
         const toBeSentDuration = Math.floor(notYetSentDuration / 1000) * 1000;
@@ -1606,29 +1638,34 @@ namespace gdjs {
             playerId: this._playerId,
             sessionId: this._sessionId,
             duration: Math.floor(sentDuration / 1000),
+            loadingDuration: hasLoadingDurationToSend
+              ? this._loadingDurationInSeconds
+              : undefined,
           })
         );
       };
+      this._sendSessionHit = sendSessionHit;
       if (typeof navigator !== 'undefined' && typeof document !== 'undefined') {
+        const onGameHidden = () => {
+          sendSessionHit();
+          isGameVisible = false;
+        };
+        const onGameVisible = () => {
+          // Skip the duration the game was hidden.
+          lastSessionResumeTime = Date.now();
+          isGameVisible = true;
+        };
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') {
-            // Skip the duration the game was hidden.
-            lastSessionResumeTime = Date.now();
+            onGameVisible();
           } else {
-            sendSessionHit();
+            onGameHidden();
           }
         });
         window.addEventListener('pagehide', sendSessionHit, false);
         // Cordova events
-        window.addEventListener('pause', sendSessionHit, false);
-        window.addEventListener(
-          'resume',
-          () => {
-            // Skip the duration the game was hidden.
-            lastSessionResumeTime = Date.now();
-          },
-          false
-        );
+        window.addEventListener('pause', onGameHidden, false);
+        window.addEventListener('resume', onGameVisible, false);
 
         // Detect Safari to work around Safari-specific bugs:
         // - https://bugs.webkit.org/show_bug.cgi?id=151610
@@ -1644,6 +1681,14 @@ namespace gdjs {
       }
       this._sessionMetricsInitialized = true;
       this._sessionId = this._sessionId;
+    }
+
+    /**
+     * Send the duration played so far. Called when the game is about to close itself,
+     * as no event tells it then.
+     */
+    sendSessionHit(): void {
+      if (this._sendSessionHit) this._sendSessionHit();
     }
 
     /**

@@ -106,6 +106,7 @@ namespace gdjs {
     _wrapping: boolean = false;
     // A wrapping of 1 makes games crash on Firefox
     _wrappingWidth: float = 100;
+    _requestedHeight: float = 0;
 
     _isOutlineEnabled: boolean;
     _outlineThickness: float;
@@ -369,8 +370,11 @@ namespace gdjs {
       initialInstanceData: InstanceData
     ) {
       if (initialInstanceData.customSize) {
-        this.setWrappingWidth(initialInstanceData.width);
-        this.setWrapping(true);
+        this._wrapping = true;
+        this._wrappingWidth = Math.max(1, initialInstanceData.width);
+        this._requestedHeight = initialInstanceData.height;
+        this._renderer.updateStyle();
+        this.invalidateHitboxes();
       } else {
         this.setWrapping(false);
       }
@@ -629,7 +633,16 @@ namespace gdjs {
      * @param rgbOrHexColor color as a "R;G;B" string, for example: "255;0;0"
      */
     setColor(rgbOrHexColor: string): void {
-      this._color = gdjs.rgbOrHexToRGBColor(rgbOrHexColor);
+      const color = gdjs.rgbOrHexToRGBColor(rgbOrHexColor);
+      if (
+        !this._useGradient &&
+        color[0] === this._color[0] &&
+        color[1] === this._color[1] &&
+        color[2] === this._color[2]
+      ) {
+        return;
+      }
+      this._color = color;
       this._useGradient = false;
       this._renderer.updateStyle();
     }
@@ -723,6 +736,14 @@ namespace gdjs {
 
     override setWidth(width: float): void {
       this.setWrappingWidth(width);
+    }
+
+    getRequestedHeight(): float {
+      return this._requestedHeight;
+    }
+
+    override setHeight(height: float): void {
+      this._requestedHeight = height;
     }
 
     override getDrawableY(): float {

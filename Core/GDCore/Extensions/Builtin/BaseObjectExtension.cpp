@@ -81,6 +81,10 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
       .SetResourceName("InGameEditor-HiddenInstanceIcon")
       .SetFilePath("InGameEditor/HiddenInstanceIcon.svg")
       .SetKind("internal-in-game-editor-only-svg");
+  extension.AddInGameEditorResource()
+      .SetResourceName("InGameEditor-rotate24_black")
+      .SetFilePath("InGameEditor/rotate24_black.png")
+      .SetKind("image");
 
   gd::ObjectMetadata& obj = extension.AddObject<gd::ObjectConfiguration>(
       "", _("Base object"), _("Base object"), "res/functions/object_black.svg");
@@ -756,7 +760,7 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
                    _("Z order"),
                    _("Compare the Z order of the specified object."),
                    _("the Z order"),
-                   _("Layer"),
+                   _("Layers and cameras"),
                    "res/conditions/planicon24.png",
                    "res/conditions/planicon.png")
 
@@ -773,7 +777,7 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
                    _("Current layer"),
                    _("Check if the object is on the specified layer."),
                    _("_PARAM0_ is on layer _PARAM1_"),
-                   _("Layer"),
+                   _("Layers and cameras"),
                    "res/conditions/layer24.png",
                    "res/conditions/layer.png")
 
@@ -791,6 +795,36 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
 
       .AddParameter("object", _("Object"))
       .MarkAsSimple();
+
+  obj.AddCondition(
+         "HasInputFocus",
+         _("Has the keyboard and gamepad focus"),
+         _("Check if the object can react to the keyboard and the gamepad: no "
+           "modal object (like a dialog with the \"Interface element\" "
+           "behavior) has the focus, or the object having it is this object or "
+           "contains it (like the buttons of a dialog)."),
+         _("_PARAM0_ has the keyboard and gamepad focus"),
+         _("Keyboard and gamepad focus"),
+         "res/conditions/keyboard24.png",
+         "res/conditions/keyboard.png")
+      .AddParameter("object", _("Object"))
+      .MarkAsAdvanced();
+
+  obj.AddCondition(
+         "IsCoveredAt",
+         _("Covered by the interface at a position"),
+         _("Check if a position (on the layer of the object, like the "
+           "position of a touch) is covered by a visible object blocking the "
+           "pointer (with the \"Interface element\" behavior) drawn above the "
+           "object. The objects containing it or inside it don't cover it."),
+         _("_PARAM0_ is covered by the interface at _PARAM1_; _PARAM2_"),
+         _("Mouse and touch"),
+         "res/conditions/surObjet24.png",
+         "res/conditions/surObjet.png")
+      .AddParameter("object", _("Object"))
+      .AddParameter("expression", _("X position"))
+      .AddParameter("expression", _("Y position"))
+      .MarkAsAdvanced();
 
   obj.AddCondition("Invisible",
                    "Invisibility of an object",
@@ -1270,21 +1304,46 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
       .MarkAsSimple();
 
   extension
-      .AddCondition("IsCursorOnObject",
-                    _("The cursor/touch is on an object"),
-                    _("Test if the cursor is over an object, or if the object "
-                      "is being touched."),
-                    _("The cursor/touch is on _PARAM0_"),
-                    _("Mouse and touch"),
-                    "res/conditions/surObjet24.png",
-                    "res/conditions/surObjet.png")
+      .AddCondition(
+          "IsCursorOnObject",
+          _("The cursor/touch is on an object"),
+          _("Test if the cursor is over an object, or if the object is being "
+            "touched. By default, the object is not counted where an object "
+            "blocking the pointer (like a dialog with the \"Interface "
+            "element\" behavior) is drawn above it."),
+          _("The cursor/touch is on _PARAM0_"),
+          _("Mouse and touch"),
+          "res/conditions/surObjet24.png",
+          "res/conditions/surObjet.png")
 
       .AddParameter("objectList", _("Object"))
       .AddCodeOnlyParameter("currentScene", "")
       .AddParameter("yesorno", _("Accurate test (yes by default)"), "", true)
       .SetDefaultValue("yes")
       .AddCodeOnlyParameter("conditionInverted", "")
+      .AddParameter(
+          "yesorno", _("Ignore the parts covered by the interface"), "", true)
+      .SetParameterLongDescription(
+          _("If yes, the object is not counted where an object blocking the "
+            "pointer (with the \"Interface element\" behavior) is drawn "
+            "above it."))
+      .SetDefaultValue("yes")
       .MarkAsSimple();
+
+  extension
+      .AddCondition(
+          "IsCursorOnPointerBlockingObject",
+          _("The cursor/touch is on an object blocking the pointer"),
+          _("Check if the cursor, or a touch, is on a visible object blocking "
+            "the pointer (with the \"Interface element\" behavior), like a "
+            "button or a dialog. Use it to ignore the clicks and touches on "
+            "the interface in the gameplay events."),
+          _("The cursor/touch is on an object blocking the pointer"),
+          _("Mouse and touch"),
+          "res/conditions/surObjet24.png",
+          "res/conditions/surObjet.png")
+      .AddCodeOnlyParameter("currentScene", "")
+      .MarkAsAdvanced();
 
   // Compatibility with GD <= 5.6.251
   extension.AddDuplicatedCondition("SourisSurObjet", "IsCursorOnObject")
@@ -1501,26 +1560,29 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
       .SetHidden();
 
   obj.AddExpression("Distance",
-                    _("Distance between two objects"),
-                    _("Distance between two objects, on the X/Y plane only (Z "
-                      "is ignored)"),
+                    _("Distance between two objects (2D)"),
+                    _("Distance between the centers of two objects, on the "
+                      "X/Y plane only. To include Z, use ‘Distance between "
+                      "two objects (3D)’."),
                     _("Position"),
                     "res/conditions/distance.png")
       .AddParameter("object", _("Object"))
       .AddParameter("objectPtr", _("Object"));
 
   obj.AddExpression("SqDistance",
-                    _("Square distance between two objects"),
-                    _("Square distance between two objects, on the X/Y plane "
-                      "only (Z is ignored)"),
+                    _("Square distance between two objects (2D)"),
+                    _("Square distance between the centers of two objects, on "
+                      "the X/Y plane only."),
                     _("Position"),
                     "res/conditions/distance.png")
       .AddParameter("object", _("Object"))
       .AddParameter("objectPtr", _("Object"));
 
   obj.AddExpression("DistanceToPosition",
-                    _("Distance between an object and a position"),
-                    _("Distance between an object and a position"),
+                    _("Distance between an object and a position (2D)"),
+                    _("Distance between the center of an object and a "
+                      "position, on the X/Y plane only. To include Z, use "
+                      "‘Distance between an object and a position (3D)’."),
                     _("Position"),
                     "res/conditions/distance.png")
       .AddParameter("object", _("Object"))
@@ -1528,8 +1590,9 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
       .AddParameter("expression", _("Target Y position"));
 
   obj.AddExpression("SqDistanceToPosition",
-                    _("Square distance between an object and a position"),
-                    _("Square distance between an object and a position"),
+                    _("Square distance between an object and a position (2D)"),
+                    _("Square distance between the center of an object and a "
+                      "position, on the X/Y plane only."),
                     _("Position"),
                     "res/conditions/distance.png")
       .AddParameter("object", _("Object"))
@@ -1845,9 +1908,11 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
 
   extension
       .AddCondition("Distance",
-                    _("Distance between two objects"),
-                    _("Compare the distance between two objects.\nIf condition "
-                      "is inverted, only objects that have a distance greater "
+                    _("Distance between two objects (2D)"),
+                    _("Compare the distance between the centers of two "
+                      "objects, on the X/Y plane only. To include Z, use "
+                      "‘Distance between two objects (3D)’.\nIf condition is "
+                      "inverted, only objects that have a distance greater "
                       "than specified to any other object will be picked."),
                     _("_PARAM0_ distance to _PARAM1_ is below _PARAM2_ pixels"),
                     _("Position"),
@@ -1859,8 +1924,28 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
       .AddCodeOnlyParameter("conditionInverted", "")
       .SetHint(
           "The distance is measured on the X/Y plane only: Z is ignored. For "
-          "3D games, also compare the Z difference between the objects, or "
-          "compute the full 3D distance in an expression.")
+          "3D games, use the condition comparing the distance in 3D "
+          "(Distance3D).")
+      .MarkAsSimple();
+
+  extension
+      .AddCondition("Distance3D",
+                    _("Distance between two objects (3D)"),
+                    _("Compare the distance between the centers of two "
+                      "objects, on the X, Y and Z axes (a 2D object is at a Z "
+                      "of 0). To ignore Z, use ‘Distance between two objects "
+                      "(2D)’.\nIf condition is inverted, only objects that "
+                      "have a distance greater than specified to any other "
+                      "object will be picked."),
+                    _("_PARAM0_ distance to _PARAM1_ in 3D is below _PARAM2_ "
+                      "pixels"),
+                    _("Position"),
+                    "res/conditions/distance24.png",
+                    "res/conditions/distance.png")
+      .AddParameter("objectList", _("Object"))
+      .AddParameter("objectList", _("Object 2"))
+      .AddParameter("expression", _("Distance"))
+      .AddCodeOnlyParameter("conditionInverted", "")
       .MarkAsSimple();
 
   extension
@@ -2008,9 +2093,31 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
 
   extension
       .AddCondition("IsTurnedTowardObject",
-                    _("An object is turned toward another"),
-                    _("Check if an object is turned toward another"),
+                    _("An object is turned toward another (2D)"),
+                    _("Check if the angle of an object points toward the "
+                      "center of another one, on the X/Y plane only. To "
+                      "include Z, use ‘An object is turned toward another "
+                      "(3D)’."),
                     _("_PARAM0_ is turned toward _PARAM1_ ± _PARAM2_°"),
+                    _("Angle"),
+                    "res/conditions/estTourne24.png",
+                    "res/conditions/estTourne.png")
+      .AddParameter("objectList", _("Name of the object"))
+      .AddParameter("objectList", _("Name of the second object"))
+      .AddParameter("expression",
+                    _("Angle of tolerance, in degrees (0: minimum tolerance)"))
+      .AddCodeOnlyParameter("conditionInverted", "")
+      .MarkAsAdvanced();
+
+  extension
+      .AddCondition("IsTurnedTowardObject3D",
+                    _("An object is turned toward another (3D)"),
+                    _("Check if the forward direction of an object (with its "
+                      "rotations on X, Y and Z) points toward the center of "
+                      "another one, on the X, Y and Z axes (a 2D object is at "
+                      "a Z of 0 and points along its angle). To ignore Z, use "
+                      "‘An object is turned toward another (2D)’."),
+                    _("_PARAM0_ is turned toward _PARAM1_ ± _PARAM2_° in 3D"),
                     _("Angle"),
                     "res/conditions/estTourne24.png",
                     "res/conditions/estTourne.png")

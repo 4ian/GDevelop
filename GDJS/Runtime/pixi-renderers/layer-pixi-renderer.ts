@@ -639,6 +639,10 @@ namespace gdjs {
             );
           }
           this._threeCamera.rotation.order = 'ZYX';
+          // Layer 0 is enable by default for camera and all objects.
+          // Layer 1 is used by InGameEditor to display helpers without having
+          // them casting rays.
+          this._threeCamera.layers.enable(1);
 
           this.updateWorldScale();
 

@@ -693,7 +693,9 @@ export const GameAnalyticsPanel = ({
                       formatValue={formatUSD}
                       change={null}
                       caption={
-                        <Trans>{sessionsWithAdsCount} sessions with ads</Trans>
+                        <Trans>
+                          {sessionsWithAdsCount} sessions with ads enabled
+                        </Trans>
                       }
                       note={
                         <Trans>

@@ -34,7 +34,7 @@ export type GameMetrics = {
     d0Sessions: number,
     /** Total, cumulative, duration of sessions for this day. */
     d0SessionsDurationTotal: ?number,
-    /** Number of sessions for this day played on gd.games with ads shown. */
+    /** Number of sessions for this day played on gd.games with ads enabled (an ad is not necessarily shown). */
     d0GDAdsSessions?: number,
     /** Number of sessions of a game measuring its loading: only on the web, and not the games exported before 2026-12. */
     d0SessionsMeasuringLoading?: number,
@@ -50,7 +50,7 @@ export type GameMetrics = {
     d0NewPlayers: number,
     /** Number of players whose played duration is known for this day. Not set before it was counted. */
     d0PlayersWithDuration?: ?number,
-    /** Number of players for this day who played on gd.games with ads shown. */
+    /** Number of players for this day who played on gd.games with ads enabled (an ad is not necessarily shown). */
     d0GDAdsPlayers?: number,
     /** Number of players who played the game less than 1 minute for this day. */
     d0PlayersBelow60s: ?number,

@@ -516,6 +516,67 @@ export const ReadyAiRequestWithEvenMoreAiResponses = (): React.Node => (
   <WrappedChatComponent aiRequest={aiRequestWithEvenMoreAiResponses} />
 );
 
+// A long chat that the AI summarized to keep going: the messages before the
+// summary stay displayed.
+export const ReadyAiRequestCompacted = (): React.Node => (
+  <WrappedChatComponent
+    aiRequest={{
+      ...fakeAiRequest,
+      contextStats: { totalTokens: 31000, usedPercentage: 0.12 },
+      output: [
+        ...fakeOutputWithUserRequestOnly,
+        {
+          type: 'message',
+          status: 'completed',
+          role: 'assistant',
+          content: [
+            {
+              type: 'output_text',
+              status: 'completed',
+              text:
+                'The player can now run, jump and double jump, and the camera follows them across the level.',
+              annotations: [],
+            },
+          ],
+        },
+        {
+          type: 'compaction',
+          trigger: 'auto',
+          messageId: 'fake-compaction-message-id',
+          summary:
+            '**User requests**\n\nThe user is making a platformer and asked for a double jump: *"Add a double jump, but keep the jump height as it is"*.\n\n**State of the game**\n\n- Scene `Level1` with the objects `Player` (Sprite, platformer character), `Platform` and `Coin`.\n- Scene variable `Score`.\n\n**What was changed**\n\n- `Level1`: events added for the double jump, using the object variable `JumpsLeft` of `Player`.\n- The camera follows `Player`.\n\n**Pending work and next step**\n\nNothing is in progress.',
+        },
+        {
+          type: 'message',
+          status: 'completed',
+          role: 'user',
+          content: [
+            {
+              type: 'user_request',
+              status: 'completed',
+              text: 'Great! Now add coins to collect.',
+            },
+          ],
+        },
+        {
+          type: 'message',
+          status: 'completed',
+          role: 'assistant',
+          content: [
+            {
+              type: 'output_text',
+              status: 'completed',
+              text:
+                'Done: 12 coins are placed in the level, and picking one up adds 1 to the score.',
+              annotations: [],
+            },
+          ],
+        },
+      ],
+    }}
+  />
+);
+
 // Function calls run by the orchestrator
 // ---------------------------------------
 

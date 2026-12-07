@@ -1,0 +1,98 @@
+.container {
+  font-family: var(--gdevelop-modern-font-family);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  margin: 4px 0;
+}
+
+/* A divider across the chat, with the toggle in its middle. */
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background-color: var(--theme-list-item-separator-color);
+}
+
+.toggle {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 3px 6px 3px 10px;
+  border: 1px solid var(--theme-list-item-separator-color);
+  border-radius: 12px;
+  background: none;
+  color: var(--theme-text-secondary-color);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.toggle:hover {
+  background-color: var(--theme-hover-background-color);
+  color: var(--theme-text-default-color);
+}
+
+.toggle:focus-visible {
+  box-shadow: 0 0 0 2px var(--theme-text-field-active-border-color);
+}
+
+.chevron {
+  display: flex;
+  font-size: 14px;
+  transition: transform 150ms ease;
+}
+
+.chevronExpanded {
+  transform: rotate(180deg);
+}
+
+.summary {
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 2px 14px 6px;
+  border: 1px solid var(--theme-list-item-separator-color);
+  border-radius: 8px;
+  color: var(--theme-text-secondary-color);
+  animation: compactionSummaryAppear 180ms ease-out;
+}
+
+.caption {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+@keyframes compactionSummaryAppear {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summary {
+    animation: none;
+  }
+  .chevron {
+    transition: none;
+  }
+}

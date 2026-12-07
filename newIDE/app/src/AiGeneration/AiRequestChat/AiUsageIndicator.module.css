@@ -190,3 +190,28 @@
   background-color: var(--theme-hover-background-color);
   opacity: 1;
 }
+
+.compactButton {
+  appearance: none;
+  align-self: flex-start;
+  margin: 2px 0 0;
+  padding: 3px 10px;
+  border: 1px solid var(--theme-list-item-separator-color);
+  border-radius: 12px;
+  background: none;
+  color: var(--theme-text-default-color);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 120ms ease;
+}
+
+.compactButton:hover {
+  background-color: var(--theme-hover-background-color);
+}
+
+.compactButton:focus-visible {
+  box-shadow: 0 0 0 2px var(--theme-text-field-active-border-color);
+}

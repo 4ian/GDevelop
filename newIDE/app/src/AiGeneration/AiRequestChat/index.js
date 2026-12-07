@@ -18,7 +18,6 @@ import {
 } from '../../UI/CompactTextAreaFieldWithControls';
 import { Column, Line, Spacer } from '../../UI/Grid';
 import ScrollView, { type ScrollViewInterface } from '../../UI/ScrollView';
-import AlertMessage from '../../UI/AlertMessage';
 import classes from './AiRequestChat.module.css';
 import RobotIcon from '../../ProjectCreation/RobotIcon';
 import {
@@ -72,9 +71,6 @@ import { AttachFilesButton } from '../AiAttachments/AttachFilesButton';
 import { useFileDropZone } from '../AiAttachments/UseFileDropZone';
 import attachmentsClasses from '../AiAttachments/AiAttachments.module.css';
 import { LiveMcpServerContext } from '../../LiveMcpServer/LiveMcpServerContext';
-
-const TOO_MANY_USER_MESSAGES_WARNING_COUNT = 15;
-const TOO_MANY_USER_MESSAGES_ERROR_COUNT = 20;
 
 const styles = {
   chatScrollView: {
@@ -183,6 +179,8 @@ type Props = {|
   // Continues a request that stopped on an error, from where it stopped.
   // Absent in contexts that can't resume a request (e.g. the standalone form).
   onRetryAfterError?: ?() => Promise<void>,
+  // Summarizes the chat for the AI. Absent in contexts that can't do it.
+  onCompactAiRequest?: ?() => Promise<void>,
   // Error that occurred while sending the last request.
   lastSendError: ?Error,
 
@@ -253,6 +251,7 @@ export const AiRequestChat: React.ComponentType<{
       pendingEditApproval,
       onResolveEditApproval,
       onRetryAfterError,
+      onCompactAiRequest,
     }: Props,
     ref
   ) => {
@@ -572,6 +571,15 @@ export const AiRequestChat: React.ComponentType<{
         contextUsedRatio={
           aiRequest && aiRequest.contextStats
             ? aiRequest.contextStats.usedPercentage
+            : null
+        }
+        onCompactChat={
+          onCompactAiRequest &&
+          aiRequest &&
+          aiRequest.status === 'ready' &&
+          aiRequest.contextStats &&
+          aiRequest.contextStats.canBeCompacted
+            ? onCompactAiRequest
             : null
         }
         onOpenSubscriptionDialog={() =>
@@ -1087,10 +1095,6 @@ export const AiRequestChat: React.ComponentType<{
       );
     }
 
-    const userMessagesCount = (aiRequest.output || []).filter(
-      message => message.type === 'message' && message.role === 'user'
-    ).length;
-
     const isForAnotherProjectText = isForAnotherProject ? (
       <Text size="body-small" color="secondary" align="center">
         <Trans>
@@ -1155,21 +1159,6 @@ export const AiRequestChat: React.ComponentType<{
                 onResolveEditApproval={onResolveEditApproval}
                 onAcceptAndEnableAutoEdit={acceptEditAndEnableAutoEdit}
               />
-            ) : null}
-            {userMessagesCount >= TOO_MANY_USER_MESSAGES_WARNING_COUNT ? (
-              <AlertMessage
-                kind={
-                  userMessagesCount >= TOO_MANY_USER_MESSAGES_ERROR_COUNT
-                    ? 'error'
-                    : 'warning'
-                }
-              >
-                <Trans>
-                  The chat is becoming long - consider creating a new chat to
-                  ask other questions. The AI will better analyze your game and
-                  request in a new chat.
-                </Trans>
-              </AlertMessage>
             ) : null}
           </ColumnStackLayout>
         </ScrollView>

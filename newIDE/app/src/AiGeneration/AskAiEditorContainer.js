@@ -36,6 +36,7 @@ import {
   sendAiRequestFeedback,
   forkAiRequest,
   retryAiRequest,
+  compactAiRequest,
   getAiRequest,
   type AiRequest,
   type AiRequestMessage,
@@ -1088,6 +1089,29 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
         ]
       );
 
+      const onCompactAiRequest = React.useCallback(
+        async () => {
+          if (!selectedAiRequestId || !profile) return;
+          try {
+            const aiRequest = await compactAiRequest(getAuthorizationHeader, {
+              userId: profile.id,
+              aiRequestId: selectedAiRequestId,
+            });
+            updateAiRequest(aiRequest.id, () => aiRequest);
+          } catch (error) {
+            console.error('Error while compacting the AI request:', error);
+            setLastSendError(selectedAiRequestId, error);
+          }
+        },
+        [
+          selectedAiRequestId,
+          profile,
+          getAuthorizationHeader,
+          updateAiRequest,
+          setLastSendError,
+        ]
+      );
+
       useActivatePendingSubAgents({ selectedAiRequest });
       useLoadSubAgentRequests({ selectedAiRequest });
 
@@ -1871,6 +1895,7 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
                   });
                 }}
                 onRetryAfterError={onRetryAfterError}
+                onCompactAiRequest={onCompactAiRequest}
                 onIsAutoEditEnabledChange={enabled => {
                   isAutoEditEnabledRef.current = enabled;
                   // Toggling auto-edit revokes any blanket approvals already

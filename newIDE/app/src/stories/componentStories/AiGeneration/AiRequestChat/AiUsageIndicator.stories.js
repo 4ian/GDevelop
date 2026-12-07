@@ -193,6 +193,7 @@ const PopoverContent = (props: {|
   availableCredits: number,
   automaticallyUseCreditsForAiRequests: boolean,
   contextUsedRatio: ?number,
+  onCompactChat?: () => void,
 |}) => (
   <Paper background="light" style={{ borderRadius: 10, width: 'fit-content' }}>
     <AiUsagePopoverContent
@@ -271,5 +272,25 @@ export const PopoverRollingMonthLimitReached = (): React.Node => (
     availableCredits={0}
     automaticallyUseCreditsForAiRequests={false}
     contextUsedRatio={0.2}
+  />
+);
+
+export const PopoverChatThatCanBeSummarized = (): React.Node => (
+  <PopoverContent
+    quota={quotaWithPlentyLeft}
+    availableCredits={400}
+    automaticallyUseCreditsForAiRequests={false}
+    contextUsedRatio={0.32}
+    onCompactChat={action('onCompactChat')}
+  />
+);
+
+export const PopoverLongChatThatCanBeSummarized = (): React.Node => (
+  <PopoverContent
+    quota={quotaWithPlentyLeft}
+    availableCredits={400}
+    automaticallyUseCreditsForAiRequests={false}
+    contextUsedRatio={0.92}
+    onCompactChat={action('onCompactChat')}
   />
 );

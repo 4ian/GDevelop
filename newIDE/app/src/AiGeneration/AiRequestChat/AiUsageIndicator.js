@@ -30,6 +30,8 @@ type UsageProps = {|
    * exceed 1), or null when no chat is opened or when it's not known.
    */
   contextUsedRatio: ?number,
+  /** Summarize the opened chat for the AI, or null when it cannot be now. */
+  onCompactChat?: ?() => mixed,
 |};
 
 const getAiCreditsLeft = (quota: Quota) => {
@@ -154,6 +156,7 @@ export const AiUsagePopoverContent = ({
   availableCredits,
   automaticallyUseCreditsForAiRequests,
   contextUsedRatio,
+  onCompactChat,
   onOpenSubscriptionDialog,
 }: {|
   ...UsageProps,
@@ -242,20 +245,24 @@ export const AiUsagePopoverContent = ({
                 </div>
                 <UsageBar ratio={contextUsedRatio || 0} level={contextLevel} />
                 <span className={classes.caption}>
-                  {contextLevel === 'error' ? (
-                    <Trans>
-                      This chat is full: the AI wraps up. Start a new chat to
-                      continue.
-                    </Trans>
-                  ) : contextLevel === 'warning' ? (
-                    <Trans>
-                      This chat is getting long: a new chat will be faster and
-                      cheaper.
-                    </Trans>
-                  ) : (
+                  {contextLevel === 'normal' ? (
                     <Trans>The memory of this chat used so far.</Trans>
+                  ) : (
+                    <Trans>
+                      This chat is getting long: the AI summarizes it by itself
+                      to keep going.
+                    </Trans>
                   )}
                 </span>
+                {onCompactChat && (
+                  <button
+                    type="button"
+                    className={classes.compactButton}
+                    onClick={onCompactChat}
+                  >
+                    <Trans>Summarize now</Trans>
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -296,6 +303,7 @@ type Props = {|
   /** Show only the bar and the icon, for narrow layouts. */
   hideLabel?: boolean,
   contextUsedRatio: ?number,
+  onCompactChat?: ?() => mixed,
   onOpenSubscriptionDialog: () => void,
 |};
 
@@ -312,6 +320,7 @@ export const AiUsageIndicator = ({
   isRefreshingLimits,
   hideLabel,
   contextUsedRatio,
+  onCompactChat,
   onOpenSubscriptionDialog,
 }: Props): React.Node => {
   const gdevelopTheme = React.useContext(GDevelopThemeContext);
@@ -411,6 +420,14 @@ export const AiUsageIndicator = ({
               automaticallyUseCreditsForAiRequests
             }
             contextUsedRatio={contextUsedRatio}
+            onCompactChat={
+              onCompactChat
+                ? () => {
+                    setAnchorElement(null);
+                    onCompactChat();
+                  }
+                : null
+            }
             onOpenSubscriptionDialog={() => {
               setAnchorElement(null);
               onOpenSubscriptionDialog();

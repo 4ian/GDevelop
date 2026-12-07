@@ -144,11 +144,11 @@ const SemiControlledMultiAutoComplete: React.ComponentType<{
                 variant="filled"
                 error={!!props.error}
                 inputRef={inputRef}
-                disabled={props.disabled || props.loading}
+                disabled={props.disabled}
               />
             )}
             fullWidth={props.fullWidth}
-            disabled={props.disabled || props.loading}
+            disabled={props.disabled}
             noOptionsText={
               <Text noMargin>
                 <Trans>No options</Trans>

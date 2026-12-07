@@ -64,6 +64,51 @@ namespace gdjs {
   const traverseToSetBasicMaterialFromMeshes = (node: THREE.Object3D) =>
     node.traverse(setBasicMaterialTo);
 
+  type BoneBox = { boneIndex: integer; box: THREE.Box3 };
+
+  const boneBoxesByGeometry = new WeakMap<
+    THREE.BufferGeometry,
+    Array<BoneBox>
+  >();
+  const workVector = new THREE.Vector3();
+  const workMatrix = new THREE.Matrix4();
+  const workBoneBox = new THREE.Box3();
+  const workMeshBox = new THREE.Box3();
+
+  /**
+   * Return, for each bone moving some vertices of the mesh, the box of these
+   * vertices in the bone space. A box stays valid for any pose of its bone.
+   */
+  const getBoneBoxes = (skinnedMesh: THREE.SkinnedMesh): Array<BoneBox> => {
+    const geometry = skinnedMesh.geometry;
+    let boneBoxes = boneBoxesByGeometry.get(geometry);
+    if (boneBoxes) return boneBoxes;
+
+    const boneInverses = skinnedMesh.skeleton.boneInverses;
+    const boxes = boneInverses.map(() => new THREE.Box3());
+    const positions = geometry.getAttribute('position');
+    const skinIndices = geometry.getAttribute('skinIndex');
+    const skinWeights = geometry.getAttribute('skinWeight');
+    for (let vertexIndex = 0; vertexIndex < positions.count; vertexIndex++) {
+      for (let component = 0; component < 4; component++) {
+        if (skinWeights.getComponent(vertexIndex, component) === 0) continue;
+        const boneIndex = skinIndices.getComponent(vertexIndex, component);
+        workVector
+          .fromBufferAttribute(positions, vertexIndex)
+          .applyMatrix4(skinnedMesh.bindMatrix)
+          .applyMatrix4(boneInverses[boneIndex]);
+        boxes[boneIndex].expandByPoint(workVector);
+      }
+    }
+    boneBoxes = [];
+    for (let boneIndex = 0; boneIndex < boxes.length; boneIndex++) {
+      if (!boxes[boneIndex].isEmpty())
+        boneBoxes.push({ boneIndex, box: boxes[boneIndex] });
+    }
+    boneBoxesByGeometry.set(geometry, boneBoxes);
+    return boneBoxes;
+  };
+
   class Model3DRuntimeObject3DRenderer extends gdjs.RuntimeObject3DRenderer {
     private _model3DRuntimeObject: gdjs.Model3DRuntimeObject;
     /**
@@ -71,6 +116,7 @@ namespace gdjs {
      */
     private _threeObject: THREE.Object3D;
     private _originalModel: THREE_ADDONS.GLTF;
+    private _skinnedMeshes: Array<THREE.SkinnedMesh> = [];
     private _animationMixer: THREE.AnimationMixer;
     private _action: THREE.AnimationAction | null;
 
@@ -115,6 +161,37 @@ namespace gdjs {
 
     updateAnimation(timeDelta: float) {
       this._animationMixer.update(timeDelta);
+      this._updateSkinnedMeshesBounds();
+    }
+
+    /**
+     * Make the bounds used to cull skinned meshes follow their bones, as
+     * Three.js only evaluates them once, for the first pose rendered.
+     */
+    private _updateSkinnedMeshesBounds() {
+      if (this._skinnedMeshes.length === 0) return;
+
+      this._threeObject.updateMatrixWorld();
+      for (let index = 0; index < this._skinnedMeshes.length; index++) {
+        const skinnedMesh = this._skinnedMeshes[index];
+        const bones = skinnedMesh.skeleton.bones;
+        const boneBoxes = getBoneBoxes(skinnedMesh);
+        workMeshBox.makeEmpty();
+        for (let boxIndex = 0; boxIndex < boneBoxes.length; boxIndex++) {
+          const boneBox = boneBoxes[boxIndex];
+          workMatrix.multiplyMatrices(
+            skinnedMesh.bindMatrixInverse,
+            bones[boneBox.boneIndex].matrixWorld
+          );
+          workMeshBox.union(
+            workBoneBox.copy(boneBox.box).applyMatrix4(workMatrix)
+          );
+        }
+        if (!skinnedMesh.boundingSphere) {
+          skinnedMesh.boundingSphere = new THREE.Sphere();
+        }
+        workMeshBox.getBoundingSphere(skinnedMesh.boundingSphere);
+      }
     }
 
     override updatePosition() {
@@ -366,6 +443,11 @@ namespace gdjs {
       this.get3DRendererObject().remove(this._threeObject);
       this.get3DRendererObject().add(threeObject);
       this._threeObject = threeObject;
+      this._skinnedMeshes = [];
+      threeObject.traverse((child) => {
+        const skinnedMesh = child as THREE.SkinnedMesh;
+        if (skinnedMesh.isSkinnedMesh) this._skinnedMeshes.push(skinnedMesh);
+      });
       this.updatePosition();
       this._updateShadow();
 

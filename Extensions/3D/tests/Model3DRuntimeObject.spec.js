@@ -50,11 +50,10 @@ describe('gdjs.Model3DRuntimeObject', () => {
   });
 
   /**
-   * @returns {gdjs.RuntimeScene} A scene where the only model is a box that is
-   * away from the model origin.
+   * @returns {THREE.Group} A model with a box that is away from the model
+   * origin.
    */
-  const makeSceneWithModel = () => {
-    const runtimeGame = gdjs.getPixiRuntimeGame();
+  const makeBoxModel = () => {
     const model = new THREE.Group();
     const box = new THREE.Mesh(
       new THREE.BoxGeometry(2, 4, 6),
@@ -62,10 +61,67 @@ describe('gdjs.Model3DRuntimeObject', () => {
     );
     box.position.set(2, 3, 5);
     model.add(box);
+    return model;
+  };
+
+  /**
+   * @returns {{model: THREE.Group, animations: Array<THREE.AnimationClip>}}
+   * A model with a skinned box and a "Move" animation moving its bone far from
+   * the bind pose.
+   */
+  const makeSkinnedBoxModel = () => {
+    const geometry = new THREE.BoxGeometry(1, 1, 1);
+    const vertexCount = geometry.getAttribute('position').count;
+    const skinIndices = [];
+    const skinWeights = [];
+    for (let index = 0; index < vertexCount; index++) {
+      skinIndices.push(1, 0, 0, 0);
+      skinWeights.push(1, 0, 0, 0);
+    }
+    geometry.setAttribute(
+      'skinIndex',
+      new THREE.Uint16BufferAttribute(skinIndices, 4)
+    );
+    geometry.setAttribute(
+      'skinWeight',
+      new THREE.Float32BufferAttribute(skinWeights, 4)
+    );
+    const rootBone = new THREE.Bone();
+    rootBone.name = 'Root';
+    const movingBone = new THREE.Bone();
+    movingBone.name = 'Moving';
+    rootBone.add(movingBone);
+    const skinnedMesh = new THREE.SkinnedMesh(
+      geometry,
+      new THREE.MeshBasicMaterial()
+    );
+    skinnedMesh.add(rootBone);
+    skinnedMesh.bind(new THREE.Skeleton([rootBone, movingBone]));
+    const model = new THREE.Group();
+    model.add(skinnedMesh);
+    const animations = [
+      new THREE.AnimationClip('Move', 1, [
+        new THREE.VectorKeyframeTrack(
+          'Moving.position',
+          [0, 1],
+          [0, 0, 0, 20, 0, 0]
+        ),
+      ]),
+    ];
+    return { model, animations };
+  };
+
+  /**
+   * @param {THREE.Group} model
+   * @param {Array<THREE.AnimationClip>} animations
+   * @returns {gdjs.RuntimeScene} A scene where it's the only model.
+   */
+  const makeSceneWithModel = (model = makeBoxModel(), animations = []) => {
+    const runtimeGame = gdjs.getPixiRuntimeGame();
     // @ts-ignore - only the scene and the animations are used.
     runtimeGame.getModel3DManager().getModel = () => ({
       scene: model,
-      animations: [],
+      animations,
     });
     const runtimeScene = new gdjs.RuntimeScene(runtimeGame);
     runtimeScene.addLayer({
@@ -145,5 +201,48 @@ describe('gdjs.Model3DRuntimeObject', () => {
       }
     }
     expect(differences).to.eql([]);
+  });
+
+  it('is still rendered when an animation moves a skinned mesh away from its first pose', () => {
+    const { model, animations } = makeSkinnedBoxModel();
+    const runtimeScene = makeSceneWithModel(model, animations);
+    const objectData = makeModelObjectData('ModelOrigin', 'ModelOrigin');
+    objectData.content.animations = [
+      { name: 'Move', source: 'Move', loop: false },
+    ];
+    const object = new gdjs.Model3DRuntimeObject(runtimeScene, objectData);
+
+    const threeObject = object.get3DRendererObject();
+    let threeScene = threeObject;
+    while (threeScene.parent) threeScene = threeScene.parent;
+    /** @type {Array<THREE.SkinnedMesh>} */
+    const skinnedMeshes = [];
+    threeObject.traverse((child) => {
+      // @ts-ignore
+      if (child.isSkinnedMesh) skinnedMeshes.push(child);
+    });
+    const skinnedMesh = skinnedMeshes[0];
+
+    const renderer = new THREE.WebGLRenderer();
+    const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+    /** @returns {number} The triangles drawn by a camera aimed at the mesh. */
+    const renderLookingAtMesh = () => {
+      threeScene.updateMatrixWorld(true);
+      const target = new THREE.Vector3();
+      skinnedMesh.getVertexPosition(0, target);
+      target.applyMatrix4(skinnedMesh.matrixWorld);
+      camera.position.set(target.x, target.y, target.z + 5);
+      camera.lookAt(target);
+      renderer.render(threeScene, camera);
+      return renderer.info.render.triangles;
+    };
+
+    expect(renderLookingAtMesh()).to.be(12);
+
+    // @ts-ignore - the renderer is private.
+    object._renderer.updateAnimation(0.5);
+    expect(renderLookingAtMesh()).to.be(12);
+
+    renderer.dispose();
   });
 });

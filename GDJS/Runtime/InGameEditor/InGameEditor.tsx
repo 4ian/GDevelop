@@ -8118,10 +8118,7 @@ namespace gdjs {
           this._transformControlsMode === 'rotate' &&
           !this.threeTransformControls.dragging
         ) {
-          this._updateDummyRotationPivot(
-            this.dummyThreeObject,
-            lastEditableSelectedObject
-          );
+          this._updateDummyRotationPivot(this.dummyThreeObject);
         }
 
         // Update the rotation snap.
@@ -8223,10 +8220,7 @@ namespace gdjs {
         dummyThreeObject.rotation.y = -dummyThreeObject.rotation.y;
         dummyThreeObject.rotation.z = -dummyThreeObject.rotation.z;
 
-        this._updateDummyRotationPivot(
-          dummyThreeObject,
-          lastEditableSelectedObject
-        );
+        this._updateDummyRotationPivot(dummyThreeObject);
       } else {
         dummyThreeObject.position.set(
           lastEditableSelectedObject.getX(),
@@ -8239,45 +8233,30 @@ namespace gdjs {
     }
 
     /**
-     * The whole selection rotates around its center (like in the 2D editor),
-     * so the rotation gizmo is shown there.
+     * The whole selection rotates around the average of the center points of
+     * its objects, so the rotation gizmo is shown there. Unlike the center of
+     * the selection bounds, it stays at the same place after a rotation.
      */
-    private _updateDummyRotationPivot(
-      dummyThreeObject: THREE.Object3D,
-      lastEditableSelectedObject: gdjs.RuntimeObject
-    ) {
-      const rotationPivot = this._getSelectionRotationPivot();
-      if (rotationPivot) {
-        dummyThreeObject.position.set(
-          rotationPivot[0],
-          rotationPivot[1],
-          rotationPivot[2]
-        );
-      } else {
-        dummyThreeObject.position.set(
-          lastEditableSelectedObject.getCenterXInScene(),
-          lastEditableSelectedObject.getCenterYInScene(),
-          is3D(lastEditableSelectedObject)
-            ? lastEditableSelectedObject.getCenterZInScene()
-            : 0
-        );
+    private _updateDummyRotationPivot(dummyThreeObject: THREE.Object3D) {
+      let centerX = 0;
+      let centerY = 0;
+      let centerZ = 0;
+      let objectsCount = 0;
+      for (const object of this.editor.getSelectedObjects()) {
+        if (this.editor.isInstanceLocked(object)) {
+          continue;
+        }
+        centerX += object.getCenterXInScene();
+        centerY += object.getCenterYInScene();
+        centerZ += is3D(object) ? object.getCenterZInScene() : 0;
+        objectsCount++;
       }
-    }
-
-    /**
-     * The center of the movable 3D objects of the selection, in scene
-     * coordinates (or null if none).
-     */
-    private _getSelectionRotationPivot(): Point3D | null {
-      const aabb = this.editor.getSelectionAABB({
-        ignoreIf: (object) => this.editor.isInstanceLocked(object),
-      });
-      if (!aabb) return null;
-      return [
-        (aabb.min[0] + aabb.max[0]) / 2,
-        (aabb.min[1] + aabb.max[1]) / 2,
-        (aabb.min[2] + aabb.max[2]) / 2,
-      ];
+      if (objectsCount === 0) return;
+      dummyThreeObject.position.set(
+        centerX / objectsCount,
+        centerY / objectsCount,
+        centerZ / objectsCount
+      );
     }
 
     hasActuallyMoved(): boolean {

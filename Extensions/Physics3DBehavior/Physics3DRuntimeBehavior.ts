@@ -859,11 +859,12 @@ namespace gdjs {
           this._shapeHalfHeight = boxHeight / 2;
           this._shapeHalfDepth = boxDepth / 2;
         } else if (this._shape === 'Capsule') {
+          const objectRadius = Math.sqrt(width * height) / 2;
           const radius =
             shapeDimensionA > 0
               ? shapeDimensionA
-              : width > 0
-                ? Math.sqrt(width * height) / 2
+              : objectRadius > 0
+                ? objectRadius
                 : onePixel;
           const capsuleDepth =
             shapeDimensionB > 0
@@ -883,11 +884,12 @@ namespace gdjs {
           this._shapeHalfDepth =
             this.shapeOrientation === 'Z' ? capsuleDepth / 2 : radius;
         } else if (this._shape === 'Cylinder') {
+          const objectRadius = Math.sqrt(width * height) / 2;
           const radius =
             shapeDimensionA > 0
               ? shapeDimensionA
-              : width > 0
-                ? Math.sqrt(width * height) / 2
+              : objectRadius > 0
+                ? objectRadius
                 : onePixel;
           const cylinderDepth =
             shapeDimensionB > 0
@@ -914,11 +916,12 @@ namespace gdjs {
             this.shapeOrientation === 'Z' ? cylinderDepth / 2 : radius;
         } else {
           // Create a 'Sphere' by default.
+          const objectRadius = Math.pow(width * height * depth, 1 / 3) / 2;
           const radius =
             shapeDimensionA > 0
               ? shapeDimensionA
-              : width > 0
-                ? Math.pow(width * height * depth, 1 / 3) / 2
+              : objectRadius > 0
+                ? objectRadius
                 : onePixel;
           convexShapeSettings = new Jolt.SphereShapeSettings(radius);
           quat = this.getQuat(0, 0, 0, 1);

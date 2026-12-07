@@ -432,4 +432,33 @@ describe('gdjs.Physics3DRuntimeBehavior', () => {
 
     expect(box.getZ()).to.be.within(198, 202);
   });
+
+  for (const shape of ['Sphere', 'Capsule', 'Cylinder']) {
+    it(`can use a ${shape} shape on a flat object`, () => {
+      const runtimeScene = createScene();
+      addGround(
+        runtimeScene,
+        createSurface('heightField', () => 0.5)
+      );
+      const flatObject = new gdjs.Cube3DRuntimeObject(runtimeScene, {
+        name: 'Flat',
+        type: 'Scene3D::Cube3DObject',
+        effects: [],
+        variables: [],
+        behaviors: [{ ...physics3DBehaviorData('Dynamic'), shape }],
+        // @ts-ignore - the content is not fully typed.
+        content: { width: 20, height: 20, depth: 20 },
+      });
+      runtimeScene.addObject(flatObject);
+      flatObject.setHeight(0);
+      flatObject.setDepth(0);
+      flatObject.setCenterXInScene(500);
+      flatObject.setCenterYInScene(500);
+      flatObject.setZ(250);
+
+      stepSeconds(runtimeScene, 3);
+
+      expect(flatObject.getZ()).to.be.within(98, 102);
+    });
+  }
 });

@@ -840,6 +840,46 @@ TEST_CASE("ExpressionCompletionFinder", "[common][events]") {
       REQUIRE(getCompletionsFor("number", "MyExtension::MouseX(\"", 20) ==
               expectedCompletions);
     }
+    SECTION("Function with a Layer as argument, without any argument written") {
+      // clang-format off
+      std::vector<gd::String> expectedCompletions{
+          gd::ExpressionCompletionDescription::ForTextWithPrefix(
+              "layer",
+              gd::MetadataProvider::GetExpressionMetadata(platform, "MyExtension::MouseX").GetParameter(0),
+              "",
+              20,
+              20,
+              false)
+              .ToString(),
+          gd::ExpressionCompletionDescription::ForExpressionWithPrefix(
+              "number", "MyExtension::MouseX", 0, 19)
+              .SetIsExact(true)
+              .ToString()
+      };
+      // clang-format on
+      REQUIRE(getCompletionsFor("number", "MyExtension::MouseX()", 20) ==
+              expectedCompletions);
+    }
+    SECTION("Function with an empty last argument") {
+      // clang-format off
+      std::vector<gd::String> expectedCompletions{
+          gd::ExpressionCompletionDescription::ForTextWithPrefix(
+              "layerEffectName",
+              gd::MetadataProvider::GetExpressionMetadata(platform, "MyExtension::LayerEffectParameter").GetParameter(1),
+              "",
+              38,
+              38,
+              false)
+              .ToString(),
+          gd::ExpressionCompletionDescription::ForExpressionWithPrefix(
+              "number", "MyExtension::LayerEffectParameter", 0, 33)
+              .SetIsExact(true)
+              .ToString()
+      };
+      // clang-format on
+      REQUIRE(getCompletionsFor("number", "MyExtension::LayerEffectParameter(\"\", )", 38) ==
+              expectedCompletions);
+    }
   }
 
   SECTION("Partial object or behavior function") {

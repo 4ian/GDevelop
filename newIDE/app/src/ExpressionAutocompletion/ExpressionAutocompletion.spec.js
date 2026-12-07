@@ -383,6 +383,57 @@ describe('ExpressionAutocompletion', () => {
       );
     });
 
+    it('can autocomplete object points when no parameter is written', () => {
+      const { project, testLayout, parser } = makeTestContext();
+      const scope = { project, layout: testLayout };
+
+      const expression = 'MySpriteObject.PointX()';
+      const expressionNode = parser.parseExpression(expression).get();
+      const projectScopedContainersAccessor = new ProjectScopedContainersAccessor(
+        // $FlowFixMe[incompatible-type]
+        scope
+      );
+      const completionDescriptions = gd.ExpressionCompletionFinder.getCompletionDescriptionsFor(
+        gd.JsPlatform.get(),
+        projectScopedContainersAccessor.get(),
+        'number',
+        '',
+        '',
+        expressionNode,
+        22
+      );
+      const autocompletions = getAutocompletionsFromDescriptions(
+        {
+          gd,
+          project: project,
+          projectScopedContainersAccessor,
+          // $FlowFixMe[incompatible-type]
+          scope,
+        },
+        completionDescriptions,
+        project,
+        makeFakeI18n()
+      );
+      const headAutocompletion = autocompletions.find(
+        autocompletion => autocompletion.completion === '"Head"'
+      );
+      if (!headAutocompletion) throw new Error('Point completion not found.');
+      // Points are listed first, so that they can be directly chosen.
+      expect(autocompletions[0].kind).toBe('Text');
+      expect(
+        insertAutocompletionInExpression(
+          { expression, caretLocation: 22 },
+          {
+            completion: headAutocompletion.completion,
+            replacementStartPosition:
+              headAutocompletion.replacementStartPosition,
+            replacementEndPosition: headAutocompletion.replacementEndPosition,
+            addParameterSeparator: headAutocompletion.addParameterSeparator,
+          }
+        )
+      ).toMatchObject({ expression: 'MySpriteObject.PointX("Head")' });
+    });
+
     it('can autocomplete behaviors (1)', () => {
       const { project, testLayout, parser } = makeTestContext();
       const scope = { project, layout: testLayout };

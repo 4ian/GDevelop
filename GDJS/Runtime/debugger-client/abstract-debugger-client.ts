@@ -1009,11 +1009,13 @@ namespace gdjs {
         '_debuggerClient',
         // Exclude some RuntimeScene fields:
         '_allInstancesList',
+        '_baseLayer',
         // Exclude circular references to parent runtimeGame or runtimeScene:
         '_runtimeGame',
         '_runtimeScene',
         // Exclude some runtimeObject duplicated data:
         '_behaviorsTable',
+        '_cachedLayer',
         // Exclude some objects data:
         '_animations',
         '_animationFrame',

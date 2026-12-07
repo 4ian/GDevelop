@@ -16,7 +16,7 @@ export type GameAnalyticsSummary = {|
   newPlayersCount: number,
   returningPlayersCount: number,
   sessionsCount: number,
-  /** Sessions played on gd.games with ads shown. */
+  /** Sessions played on gd.games with ads enabled (an ad is not necessarily shown). */
   sessionsWithAdsCount: number,
   /** Null when there are too few players for the rate to mean something. */
   bounceRatePercent: number | null,

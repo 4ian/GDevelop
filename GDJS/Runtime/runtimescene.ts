@@ -76,6 +76,11 @@ namespace gdjs {
 
     private _renderer3DWorldScale: float = 100;
     private _renderer3DInverseWorldScale: float = 0.01;
+    /**
+     * Incremented on mid-frame layer or time-scale mutations (`setTimeScale`,
+     * `CustomRuntimeObject.setLayer`, `addLayer`, `removeLayer`) so nested custom
+     * object elapsed-time caches invalidate in O(1) within the same frame.
+     */
     _timeScaleVersion: integer = 0;
 
     /**
@@ -401,11 +406,15 @@ namespace gdjs {
     }
 
     _invalidateElapsedTimeCache(): void {
-      // Negative stamp prevents reading previous frame's cache before _updateObjectsPreEvents.
+      // Flip to a new negative generation so reads before `_updateObjectsPreEvents`
+      // (or after `loadFromScene` / network time sync) fall back to live computation
+      // and no previous positive stamp can ever be reused.
       this._frameStamp = -(Math.abs(this._frameStamp) + 1);
     }
 
     private _stampLayersElapsedTime(): void {
+      // Advance to a fresh positive generation and pre-multiply each layer's dt once
+      // per frame so `RuntimeObject.getElapsedTime()` only compares stamps.
       const stamp = Math.abs(this._frameStamp) + 1;
       this._frameStamp = stamp;
       const sceneDt = this.getElapsedTime();

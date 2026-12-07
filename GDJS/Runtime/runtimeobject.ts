@@ -555,6 +555,11 @@ namespace gdjs {
       }
     }
 
+    /**
+     * Resolve and cache the object's `RuntimeLayer` to avoid a hashtable lookup on
+     * every `getElapsedTime()` / `setZOrder()`. Re-resolves if `this.layer` changes
+     * (even via direct mutation) or if layers are added/removed (`_layerCacheVersion`).
+     */
     private _getRuntimeLayer(): gdjs.RuntimeLayer {
       const container = this._runtimeScene;
       const layerName = this.layer;
@@ -581,9 +586,11 @@ namespace gdjs {
       const container = this._runtimeScene;
       const cachedLayer = this._getRuntimeLayer();
       if (container._frameStamp > 0) {
+        // Root-scene layer already stamped this frame: return pre-multiplied dt directly.
         if (cachedLayer._frameElapsedTimeStamp === container._frameStamp) {
           return cachedLayer._frameElapsedTime;
         }
+        // Custom-object container (or layer added mid-frame): reuse container's cached dt.
         const cachedContainerDt = container._getCachedFrameElapsedTime();
         if (cachedContainerDt !== null) {
           const ts = cachedLayer._timeScale;

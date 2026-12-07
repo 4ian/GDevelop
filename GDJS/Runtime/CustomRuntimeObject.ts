@@ -388,12 +388,19 @@ namespace gdjs {
       const previousLayer = this.layer;
       super.setLayer(layer);
       if (layer !== previousLayer) {
+        // Moving the custom object to another layer may change the effective time
+        // scale of its children (and any nested custom objects), so invalidate caches.
         this._instanceContainer._frameStamp = 0;
         this._instanceContainer._runtimeScene._timeScaleVersion++;
       }
     }
 
     override update(parent: gdjs.RuntimeInstanceContainer): void {
+      // Only the root `RuntimeScene` owns the frame stamp (`_frameStamp`) and
+      // time-scale version. Inside a stamped frame (`rootStamp > 0`), cache this
+      // object's effective elapsed time on its child container so children don't
+      // re-walk the parent hierarchy. Outside a stamped frame (e.g. in-game editor
+      // or direct test calls), reset to 0 so children compute elapsed time live.
       const rootScene = this._instanceContainer._runtimeScene;
       const rootStamp = rootScene._frameStamp;
       if (rootStamp > 0) {

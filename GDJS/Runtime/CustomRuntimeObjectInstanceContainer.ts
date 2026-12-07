@@ -470,6 +470,9 @@ namespace gdjs {
 
     override _getCachedFrameElapsedTime(): float | null {
       const rootScene = this._runtimeScene;
+      // Valid only if the root scene cache is active, this container was stamped
+      // during this same frame (in `CustomRuntimeObject.update`), and no layer or
+      // time-scale mutation occurred since.
       if (
         rootScene._frameStamp > 0 &&
         this._frameStamp === rootScene._frameStamp &&

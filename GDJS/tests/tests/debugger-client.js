@@ -161,4 +161,29 @@ describe('gdjs.AbstractDebuggerClient.sendRuntimeGameDump', function () {
       renderer: { terrain: '[Circular ~.payload.__terrain]' },
     });
   });
+
+  it('excludes cached layer references (_baseLayer and _cachedLayer)', function () {
+    const runtimeGame = gdjs.getPixiRuntimeGame();
+    // @ts-ignore - simulate cached layer references on container and object.
+    runtimeGame.__cachedLayerSample = {
+      _baseLayer: { _name: '', _timeScale: 1 },
+      object: { name: 'Player', _cachedLayer: { _name: '', _timeScale: 1 } },
+    };
+
+    let message = '';
+    gdjs.AbstractDebuggerClient.prototype.sendRuntimeGameDump.call({
+      _runtimegame: runtimeGame,
+      _sendMessage: (sentMessage) => {
+        message = sentMessage;
+      },
+    });
+
+    expect(JSON.parse(message).payload.__cachedLayerSample).to.eql({
+      _baseLayer: '[Removed from the debugger]',
+      object: {
+        name: 'Player',
+        _cachedLayer: '[Removed from the debugger]',
+      },
+    });
+  });
 });

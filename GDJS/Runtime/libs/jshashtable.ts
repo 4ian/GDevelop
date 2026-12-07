@@ -5,6 +5,11 @@
  * GDevelop generated events.
  */
 class Hashtable<T> {
+  /**
+   * Cached `Object.prototype.hasOwnProperty` so key checks stay safe even if
+   * `items` is a null-prototype object (e.g. `Hashtable.newFrom(Object.create(null))`)
+   * or contains a key named `"hasOwnProperty"`.
+   */
   private static readonly _hasOwn = Object.prototype.hasOwnProperty;
 
   /**

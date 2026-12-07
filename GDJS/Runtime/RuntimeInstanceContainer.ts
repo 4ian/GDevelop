@@ -60,6 +60,13 @@ namespace gdjs {
     _layersCameraCoordinates: Record<string, [float, float, float, float]> = {};
     _baseLayer: RuntimeLayer | null = null;
     _layerCacheVersion: integer = 0;
+    /**
+     * Monotonic frame generation counter for O(1) elapsed-time cache invalidation.
+     * Positive (> 0) when `_frameElapsedTime` is valid for the current frame;
+     * zero or negative when invalidated (callers fall back to live computation).
+     * Advancing it each frame automatically invalidates layers and custom object
+     * containers from previous frames without walking them.
+     */
     _frameStamp: integer = 0;
     _frameElapsedTime: float = 0;
 
@@ -784,6 +791,8 @@ namespace gdjs {
     protected _invalidateLayerCache(): void {
       this._baseLayer = null;
       this._layerCacheVersion++;
+      // Adding or removing a layer can change which layer a custom object resolves to
+      // (and therefore its effective time scale), so invalidate child elapsed-time caches.
       const scene = this.getScene();
       if (scene) {
         scene._timeScaleVersion++;

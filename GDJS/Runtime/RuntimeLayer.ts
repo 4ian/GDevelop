@@ -853,6 +853,9 @@ namespace gdjs {
         if (!container) {
           return;
         }
+        // Bump `_timeScaleVersion` so custom objects on this layer (and nested ones)
+        // immediately invalidate their cached elapsed time. For root-scene layers,
+        // refresh `_frameElapsedTime` in place when a frame stamp is active.
         const rootScene = container.getScene();
         rootScene._timeScaleVersion++;
         if (container === rootScene) {
@@ -890,6 +893,9 @@ namespace gdjs {
       if (container._frameStamp > 0) {
         const rootScene = container.getScene();
         if (container === rootScene) {
+          // Fast path for root-scene layers: reuse the per-frame pre-multiplied dt
+          // stamped in `RuntimeScene._stampLayersElapsedTime` (or populate it lazily
+          // for layers added mid-frame).
           if (this._frameElapsedTimeStamp === container._frameStamp) {
             return this._frameElapsedTime;
           }
@@ -898,6 +904,8 @@ namespace gdjs {
           this._frameElapsedTimeStamp = container._frameStamp;
           return dt;
         }
+        // Fast path for custom-object layers: reuse the parent custom object's
+        // cached elapsed time if it was stamped in the current frame.
         const cachedContainerDt = container._getCachedFrameElapsedTime();
         if (cachedContainerDt !== null) {
           return this._timeScale === 1

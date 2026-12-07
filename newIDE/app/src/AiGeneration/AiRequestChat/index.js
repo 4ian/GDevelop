@@ -18,7 +18,6 @@ import {
 } from '../../UI/CompactTextAreaFieldWithControls';
 import { Column, Line, Spacer } from '../../UI/Grid';
 import ScrollView, { type ScrollViewInterface } from '../../UI/ScrollView';
-import AlertMessage from '../../UI/AlertMessage';
 import classes from './AiRequestChat.module.css';
 import RobotIcon from '../../ProjectCreation/RobotIcon';
 import {
@@ -72,9 +71,6 @@ import { AttachFilesButton } from '../AiAttachments/AttachFilesButton';
 import { useFileDropZone } from '../AiAttachments/UseFileDropZone';
 import attachmentsClasses from '../AiAttachments/AiAttachments.module.css';
 import { LiveMcpServerContext } from '../../LiveMcpServer/LiveMcpServerContext';
-
-const TOO_MANY_USER_MESSAGES_WARNING_COUNT = 15;
-const TOO_MANY_USER_MESSAGES_ERROR_COUNT = 20;
 
 const styles = {
   chatScrollView: {
@@ -1098,10 +1094,6 @@ export const AiRequestChat: React.ComponentType<{
       );
     }
 
-    const userMessagesCount = (aiRequest.output || []).filter(
-      message => message.type === 'message' && message.role === 'user'
-    ).length;
-
     const isForAnotherProjectText = isForAnotherProject ? (
       <Text size="body-small" color="secondary" align="center">
         <Trans>
@@ -1166,21 +1158,6 @@ export const AiRequestChat: React.ComponentType<{
                 onResolveEditApproval={onResolveEditApproval}
                 onAcceptAndEnableAutoEdit={acceptEditAndEnableAutoEdit}
               />
-            ) : null}
-            {userMessagesCount >= TOO_MANY_USER_MESSAGES_WARNING_COUNT ? (
-              <AlertMessage
-                kind={
-                  userMessagesCount >= TOO_MANY_USER_MESSAGES_ERROR_COUNT
-                    ? 'error'
-                    : 'warning'
-                }
-              >
-                <Trans>
-                  The chat is becoming long - consider creating a new chat to
-                  ask other questions. The AI will better analyze your game and
-                  request in a new chat.
-                </Trans>
-              </AlertMessage>
             ) : null}
           </ColumnStackLayout>
         </ScrollView>

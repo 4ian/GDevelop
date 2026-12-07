@@ -255,15 +255,13 @@ export const AiUsagePopoverContent = ({
                   )}
                 </span>
                 {onCompactChat && (
-                  <div>
-                    <button
-                      type="button"
-                      className={classes.needMoreButton}
-                      onClick={onCompactChat}
-                    >
-                      <Trans>Summarize now</Trans>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className={classes.compactButton}
+                    onClick={onCompactChat}
+                  >
+                    <Trans>Summarize now</Trans>
+                  </button>
                 )}
               </div>
             </>

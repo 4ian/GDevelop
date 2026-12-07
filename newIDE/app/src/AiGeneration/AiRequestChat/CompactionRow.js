@@ -1,10 +1,10 @@
 // @flow
 import * as React from 'react';
 import { Trans } from '@lingui/macro';
-import { ColumnStackLayout } from '../../UI/Layout';
-import Text from '../../UI/Text';
-import Link from '../../UI/Link';
+import classNames from 'classnames';
+import ChevronArrowBottom from '../../UI/CustomSvgIcons/ChevronArrowBottom';
 import { ChatMarkdownText } from './ChatMarkdownText';
+import classes from './CompactionRow.module.css';
 
 type Props = {|
   summary: string,
@@ -18,22 +18,35 @@ export const CompactionRow = ({ summary }: Props): React.Node => {
   const [isSummaryShown, setIsSummaryShown] = React.useState(false);
 
   return (
-    <ColumnStackLayout noMargin>
-      <Text size="body-small" noMargin color="secondary">
-        <Trans>The AI summarized the chat above to keep going.</Trans>{' '}
-        <Link
-          href="#"
-          color="secondary"
+    <div className={classes.container}>
+      <div className={classes.divider}>
+        <button
+          type="button"
+          className={classes.toggle}
+          aria-expanded={isSummaryShown}
           onClick={() => setIsSummaryShown(!isSummaryShown)}
         >
-          {isSummaryShown ? (
-            <Trans>Hide summary</Trans>
-          ) : (
-            <Trans>Show summary</Trans>
-          )}
-        </Link>
-      </Text>
-      {isSummaryShown && <ChatMarkdownText source={summary} />}
-    </ColumnStackLayout>
+          <Trans>Chat summarized</Trans>
+          <span
+            className={classNames(classes.chevron, {
+              [classes.chevronExpanded]: isSummaryShown,
+            })}
+          >
+            <ChevronArrowBottom fontSize="inherit" />
+          </span>
+        </button>
+      </div>
+      {isSummaryShown && (
+        <div className={classes.summary}>
+          <p className={classes.caption}>
+            <Trans>
+              The chat was getting long: the AI continues from this summary of
+              the messages above.
+            </Trans>
+          </p>
+          <ChatMarkdownText source={summary} />
+        </div>
+      )}
+    </div>
   );
 };

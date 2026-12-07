@@ -577,7 +577,8 @@ export const AiRequestChat: React.ComponentType<{
           onCompactAiRequest &&
           aiRequest &&
           aiRequest.status === 'ready' &&
-          (aiRequest.output || []).length > 1
+          aiRequest.contextStats &&
+          aiRequest.contextStats.canBeCompacted
             ? onCompactAiRequest
             : null
         }

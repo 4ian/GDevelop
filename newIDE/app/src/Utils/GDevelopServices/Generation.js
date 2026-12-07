@@ -151,6 +151,8 @@ export type AiRequestContextStats = {
   // The share of the context budget used, from 0 to 1 (it can exceed 1 once
   // the budget is passed, the AI is then asked to wrap up).
   usedPercentage: number,
+  // Whether the user can ask for the conversation to be summarized.
+  canBeCompacted?: boolean,
 };
 
 export type AiRequest = {

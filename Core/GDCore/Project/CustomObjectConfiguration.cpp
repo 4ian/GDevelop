@@ -31,9 +31,19 @@ void CustomObjectConfiguration::Init(const gd::CustomObjectConfiguration& object
   for (auto& it : objectConfiguration.childObjectConfigurations) {
     childObjectConfigurations[it.first] = it.second->Clone();
   }
+  initialChildObjectConfigurationsJson =
+      objectConfiguration.initialChildObjectConfigurationsJson;
 }
 
 gd::ObjectConfiguration CustomObjectConfiguration::badObjectConfiguration;
+
+namespace {
+gd::String GetConfigurationJson(const gd::ObjectConfiguration &configuration) {
+  SerializerElement element;
+  configuration.SerializeTo(element);
+  return gd::Serializer::ToJSON(element);
+}
+}  // namespace
 
 std::unique_ptr<gd::ObjectConfiguration> CustomObjectConfiguration::Clone() const {
   return gd::make_unique<gd::CustomObjectConfiguration>(*this);
@@ -64,6 +74,7 @@ bool CustomObjectConfiguration::
 
 void CustomObjectConfiguration::ClearChildrenConfiguration() {
   childObjectConfigurations.clear();
+  initialChildObjectConfigurationsJson.clear();
 }
 
 gd::ObjectConfiguration &CustomObjectConfiguration::GetChildObjectConfiguration(const gd::String &objectName) {
@@ -96,7 +107,10 @@ gd::ObjectConfiguration &CustomObjectConfiguration::GetChildObjectConfiguration(
     childObjectConfigurations.insert(std::make_pair(
         objectName,
         childObject.GetConfiguration().Clone()));
-    return *(childObjectConfigurations[objectName]);
+    auto &configuration = *(childObjectConfigurations[objectName]);
+    initialChildObjectConfigurationsJson[objectName] =
+        GetConfigurationJson(configuration);
+    return configuration;
   }
   else {
     auto &pair = *configurationPosition;
@@ -182,12 +196,23 @@ void CustomObjectConfiguration::DoSerializeTo(SerializerElement& element) const 
 
   element.SetAttribute("variant", variantName);
   if (IsOverridingEventsBasedObjectChildrenConfiguration()) {
-    auto &childrenContentElement = element.AddChild("childrenContent");
+    SerializerElement childrenContentElement;
     for (auto &pair : childObjectConfigurations) {
       auto &childName = pair.first;
       auto &childConfiguration = pair.second;
+      // A child that was only read must keep following the events-based object.
+      auto initialJson = initialChildObjectConfigurationsJson.find(childName);
+      if (!isMarkedAsOverridingEventsBasedObjectChildrenConfiguration &&
+          initialJson != initialChildObjectConfigurationsJson.end() &&
+          initialJson->second == GetConfigurationJson(*childConfiguration)) {
+        continue;
+      }
       auto &childElement = childrenContentElement.AddChild(childName);
       childConfiguration->SerializeTo(childElement);
+    }
+    if (isMarkedAsOverridingEventsBasedObjectChildrenConfiguration ||
+        !childrenContentElement.GetAllChildren().empty()) {
+      element.AddChild("childrenContent") = childrenContentElement;
     }
   }
 }

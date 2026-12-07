@@ -171,6 +171,8 @@ protected:
   gd::String variantName = "";
   bool isMarkedAsOverridingEventsBasedObjectChildrenConfiguration = false;
   mutable std::map<gd::String, std::unique_ptr<gd::ObjectConfiguration>> childObjectConfigurations;
+  // The JSON of the children configurations when they were copied from the events-based object.
+  mutable std::map<gd::String, gd::String> initialChildObjectConfigurationsJson;
 
   static gd::ObjectConfiguration badObjectConfiguration;
 

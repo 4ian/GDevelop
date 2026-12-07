@@ -19,6 +19,7 @@ namespace gdjs {
     _customObject: gdjs.CustomRuntimeObject;
     // TODO Remove this attribute
     _isLoaded: boolean = false;
+    _frameTimeScaleVersion: integer = 0;
     /**
      * The default size defined by users in the custom object initial instances editor.
      *
@@ -59,6 +60,7 @@ namespace gdjs {
       const layer = new gdjs.RuntimeCustomObjectLayer(layerData, this);
       this._layers.put(layerData.name, layer);
       this._orderedLayers.push(layer);
+      this._invalidateLayerCache();
     }
 
     _unloadContent() {
@@ -68,6 +70,8 @@ namespace gdjs {
       // It's not great to do this here, but it allows to keep it private.
       this._layers.clear();
       this._orderedLayers.length = 0;
+      this._frameStamp = 0;
+      this._invalidateLayerCache();
     }
 
     override createObject(
@@ -464,11 +468,27 @@ namespace gdjs {
         .convertInverseCoords(position[0], position[1], 0, position);
     }
 
+    override _getCachedFrameElapsedTime(): float | null {
+      const rootScene = this._runtimeScene;
+      if (
+        rootScene._frameStamp > 0 &&
+        this._frameStamp === rootScene._frameStamp &&
+        this._frameTimeScaleVersion === rootScene._timeScaleVersion
+      ) {
+        return this._frameElapsedTime;
+      }
+      return null;
+    }
+
     /**
      * Return the time elapsed since the last frame,
      * in milliseconds, for objects on the layer.
      */
     getElapsedTime(): float {
+      const cached = this._getCachedFrameElapsedTime();
+      if (cached !== null) {
+        return cached;
+      }
       return this._customObject.getElapsedTime();
     }
   }

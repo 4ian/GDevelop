@@ -53,4 +53,60 @@ describe('gdjs.RuntimeObject', function() {
 
         console.log(benchmarkSuite.run());
     });
+
+    it('benchmark getElapsedTime, OnceTriggers, and Hashtable.clear', function () {
+        this.timeout(20000);
+        const benchScene = new gdjs.RuntimeScene(runtimeGame);
+        benchScene.addLayer({
+            name: '',
+            visibility: true,
+            cameras: [],
+            effects: [],
+            ambientLightColorR: 0,
+            ambientLightColorG: 0,
+            ambientLightColorB: 0,
+            isLightingLayer: false,
+            followBaseLayerCamera: false,
+        });
+        var object = new gdjs.RuntimeObject(benchScene, {name: "obj1", type: "", behaviors: [], effects: []});
+        benchScene.addObject(object);
+        benchScene.renderAndStep(16);
+        var triggers = new gdjs.OnceTriggers();
+        var map = new Hashtable();
+        var activeMap = new Hashtable();
+        var srcOne = [object];
+        var dstOne = [object];
+
+        const benchmarkSuite = makeBenchmarkSuite({
+            benchmarksCount: 60,
+            iterationsCount: 100000,
+        });
+        benchmarkSuite
+          .add('RuntimeObject.getElapsedTime', () => {
+            object.getElapsedTime();
+          })
+          .add('RuntimeScene.getLayer (base)', () => {
+            benchScene.getLayer('');
+          })
+          .add('gdjs.copyArray (1 element)', () => {
+            gdjs.copyArray(srcOne, dstOne);
+          })
+          .add('OnceTriggers.startNewFrame (idle)', () => {
+            triggers.startNewFrame();
+          })
+          .add('OnceTriggers.startNewFrame (active)', (i) => {
+            triggers.triggerOnce(i & 7);
+            triggers.startNewFrame();
+          })
+          .add('Hashtable.clear (empty)', () => {
+            map.clear();
+          })
+          .add('Hashtable.put/clear/get (active)', () => {
+            activeMap.put('KeyA', true);
+            activeMap.clear();
+            activeMap.get('KeyA');
+          });
+
+        console.log(benchmarkSuite.run());
+    });
 });

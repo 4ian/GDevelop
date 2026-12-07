@@ -586,4 +586,60 @@ describe('gdjs.RuntimeObject', () => {
     expect(object.getX()).to.be(15);
     expect(object.getY()).to.be(20);
   });
+
+  it('computes identical hitboxes for unrotated objects (including custom center)', () => {
+    const object = new gdjs.TestRuntimeObject(runtimeScene, {
+      name: 'obj1',
+      type: '',
+      variables: [],
+      behaviors: [],
+      effects: [],
+    });
+    object.setCustomWidthAndHeight(30, 50);
+    object.setCustomCenter(5, 10);
+    object.setPosition(100, 200);
+    object.setAngle(0);
+
+    const hitBoxes = object.getHitBoxes();
+    expect(hitBoxes[0].vertices).to.eql([
+      [100, 200],
+      [130, 200],
+      [130, 250],
+      [100, 250],
+    ]);
+
+    object.setAngle(90);
+    const rotated = object.getHitBoxes();
+    expect(rotated[0].vertices[0][0]).to.be.within(114.999, 115.001);
+
+    object.setAngle(0);
+    object.setPosition(-12.5, -20.25);
+    object.setCustomWidthAndHeight(15, 25);
+    expect(object.getHitBoxes()[0].vertices).to.eql([
+      [-12.5, -20.25],
+      [2.5, -20.25],
+      [2.5, 4.75],
+      [-12.5, 4.75],
+    ]);
+
+    object.setAngle(90);
+    const rotatedFractional = object.getHitBoxes();
+    expect(rotatedFractional[0].vertices[0][0]).to.be.within(2.499, 2.501);
+
+    // Negative zero and 360 degrees (general rotated path) must match angle 0.
+    object.setAngle(-0);
+    const negZeroVertices = object.getHitBoxes()[0].vertices.map((v) => [...v]);
+    object.setAngle(360);
+    const fullTurnVertices = object.getHitBoxes()[0].vertices;
+    for (let i = 0; i < 4; ++i) {
+      expect(negZeroVertices[i][0]).to.be.within(
+        fullTurnVertices[i][0] - 1e-9,
+        fullTurnVertices[i][0] + 1e-9
+      );
+      expect(negZeroVertices[i][1]).to.be.within(
+        fullTurnVertices[i][1] - 1e-9,
+        fullTurnVertices[i][1] + 1e-9
+      );
+    }
+  });
 });

@@ -1,7 +1,6 @@
 // @ts-check
-describe('gdjs.NavMeshBridgeRuntimeBehavior', function () {
+describe('NavMesh bridges (gdjs.NavMeshObstacleBridge)', function () {
   const characterBehaviorName = 'NavMeshCharacter';
-  const bridgeBehaviorName = 'NavMeshBridge';
   const frameDuration = 1000 / 60;
   const delay = (ms) => new Promise((res) => setTimeout(res, ms));
 
@@ -240,43 +239,52 @@ describe('gdjs.NavMeshBridgeRuntimeBehavior', function () {
     return character;
   };
 
+  /** @returns {gdjs.NavMeshObstacleRuntimeBehavior} */
+  const getObstacleBehavior = (object) =>
+    // @ts-ignore - the behavior is from this extension.
+    object.getBehavior('NavMeshObstacle');
+
+  /** The platform at X 0: the bridges start on it. */
+  const getWestPlatform = (runtimeScene) =>
+    runtimeScene
+      .getObjects('Platform')
+      .find((platform) => platform.getX() === 0);
+
   /**
+   * Add a bridge over the gap, stored on the west platform: from X 360 on
+   * the west platform to X 640 on the east one. The west platform is at the
+   * origin: the start relative to it is also its position in the scene.
    * @param {gdjs.RuntimeScene} runtimeScene
-   * @param {{x: number, y: number, z?: number, end?: 'Start' | 'End', bridgeName?: string, bidirectional?: boolean, jumpHeight?: number}} options
+   * @param {{name?: string, direction?: gdjs.NavMeshBridgeDirection, jumpHeight?: number, startY?: number, endY?: number}} options
+   * @returns {gdjs.NavMeshObstacleRuntimeBehavior} the obstacle behavior of the west platform.
    */
-  const addBridgeEnd = (
+  const addBridge = (
     runtimeScene,
     {
-      x,
-      y,
-      z = 20,
-      end = 'Start',
-      bridgeName = 'Bridge',
-      bidirectional = true,
+      name = 'Bridge',
+      direction = 'BothWays',
       jumpHeight = 50,
-    }
+      startY = 200,
+      endY = 200,
+    } = {}
   ) => {
-    const object = addCube(runtimeScene, 'BridgeEnd', [
+    const westObstacle = getObstacleBehavior(getWestPlatform(runtimeScene));
+    westObstacle.setBridges([
+      ...westObstacle.getBridges(),
       {
-        type: 'NavMeshPathfinding::NavMeshBridgeBehavior',
-        name: bridgeBehaviorName,
-        // @ts-ignore - properties are not typed
-        bridgeName,
-        end,
-        bidirectional,
+        name,
+        startX: 360,
+        startY,
+        startZ: 20,
+        endX: 640,
+        endY,
+        endZ: 20,
+        direction,
         jumpHeight,
-        radius: 0,
       },
     ]);
-    object.setPosition(x - 10, y - 10);
-    object.setZ(z);
-    return object;
+    return westObstacle;
   };
-
-  const addBridge = (runtimeScene, options = {}) => ({
-    start: addBridgeEnd(runtimeScene, { x: 360, y: 200, ...options }),
-    end: addBridgeEnd(runtimeScene, { x: 640, y: 200, end: 'End', ...options }),
-  });
 
   /** @returns {gdjs.NavMeshCharacterRuntimeBehavior} */
   const getCharacterBehavior = (character) =>
@@ -406,10 +414,10 @@ describe('gdjs.NavMeshBridgeRuntimeBehavior', function () {
     expect(character.getCenterXInScene()).to.be.within(90, 110);
   });
 
-  it('only enters one-way bridges from their start', function () {
+  it('only enters a one-way bridge from its start', function () {
     const runtimeScene = createScene();
     addPlatforms(runtimeScene);
-    addBridge(runtimeScene, { bidirectional: false });
+    addBridge(runtimeScene, { direction: 'StartToEnd' });
     const character = addCharacter(runtimeScene);
     stepOneSecond(runtimeScene);
 
@@ -424,10 +432,36 @@ describe('gdjs.NavMeshBridgeRuntimeBehavior', function () {
     expect(character.getCenterXInScene()).to.be.above(600);
   });
 
-  it('builds the navigation mesh again when an end of the bridge moves', function () {
+  it('only enters a bridge from its end when it goes from its end to its start', function () {
     const runtimeScene = createScene();
     addPlatforms(runtimeScene);
-    const { end } = addBridge(runtimeScene);
+    const westObstacle = addBridge(runtimeScene, { direction: 'EndToStart' });
+    const character = addCharacter(runtimeScene);
+    stepOneSecond(runtimeScene);
+
+    // The bridge goes from the east platform to the west one.
+    expect(crossTheGap(runtimeScene, character, 900).hasCrossedBridge).to.be(
+      false
+    );
+
+    // Changed at runtime, the bridge goes from the west platform.
+    westObstacle.setBridges(
+      westObstacle
+        .getBridges()
+        .map((bridge) => ({ ...bridge, direction: 'StartToEnd' }))
+    );
+    stepOneSecond(runtimeScene);
+    character.setPosition(100 - 10, 200 - 10);
+    character.setZ(20);
+    const crossing = crossTheGap(runtimeScene, character, 900);
+    expect(crossing.hasCrossedBridge).to.be(true);
+    expect(crossing.startX).to.be.within(350, 370);
+  });
+
+  it('builds the navigation mesh again when the end of a bridge changes', function () {
+    const runtimeScene = createScene();
+    addPlatforms(runtimeScene);
+    const westObstacle = addBridge(runtimeScene);
     const character = addCharacter(runtimeScene);
     stepOneSecond(runtimeScene);
     expect(crossTheGap(runtimeScene, character, 900).landingY).to.be.within(
@@ -436,7 +470,9 @@ describe('gdjs.NavMeshBridgeRuntimeBehavior', function () {
     );
 
     // The end of the bridge is moved on the other platform.
-    end.setY(300 - 10);
+    westObstacle.setBridges(
+      westObstacle.getBridges().map((bridge) => ({ ...bridge, endY: 300 }))
+    );
     stepOneSecond(runtimeScene);
     character.setPosition(100 - 10, 200 - 10);
     character.setZ(20);
@@ -447,17 +483,40 @@ describe('gdjs.NavMeshBridgeRuntimeBehavior', function () {
     expect(getCharacterBehavior(character).destinationReached()).to.be(true);
   });
 
-  it('removes the bridge when an end is deleted', function () {
+  it('moves the start of a bridge with its obstacle', function () {
     const runtimeScene = createScene();
     addPlatforms(runtimeScene);
-    const { end } = addBridge(runtimeScene);
+    addBridge(runtimeScene);
+    const character = addCharacter(runtimeScene);
+    stepOneSecond(runtimeScene);
+
+    // The west platform moves 100 pixels south: so does the start.
+    getWestPlatform(runtimeScene).setY(100);
+    stepOneSecond(runtimeScene);
+    character.setPosition(100 - 10, 300 - 10);
+    character.setZ(20);
+    const behavior = getCharacterBehavior(character);
+    behavior.moveTo(900, 300, 20);
+    let startY = 0;
+    stepUntilDestinationIsReached(runtimeScene, character, () => {
+      if (behavior.isCrossingBridge()) {
+        startY = behavior.getBridgeStartY();
+      }
+    });
+    expect(startY).to.be.within(290, 310);
+  });
+
+  it('removes the bridges of an obstacle', function () {
+    const runtimeScene = createScene();
+    addPlatforms(runtimeScene);
+    const westObstacle = addBridge(runtimeScene);
     const character = addCharacter(runtimeScene);
     stepOneSecond(runtimeScene);
     expect(crossTheGap(runtimeScene, character, 900).hasCrossedBridge).to.be(
       true
     );
 
-    end.deleteFromScene();
+    westObstacle.setBridges([]);
     stepOneSecond(runtimeScene);
     character.setPosition(100 - 10, 200 - 10);
     character.setZ(20);
@@ -466,24 +525,40 @@ describe('gdjs.NavMeshBridgeRuntimeBehavior', function () {
     expect(getCharacterBehavior(character).destinationReached()).to.be(false);
   });
 
-  it('pairs the ends of bridges by their name', function () {
+  it('reads the bridges overridden on an instance, as JSON', function () {
     const runtimeScene = createScene();
     addPlatforms(runtimeScene);
-    // The ends of 2 bridges, with the same object.
-    addBridgeEnd(runtimeScene, { x: 360, y: 100, bridgeName: 'North' });
-    addBridgeEnd(runtimeScene, { x: 360, y: 300, bridgeName: 'South' });
-    addBridgeEnd(runtimeScene, {
-      x: 640,
-      y: 300,
-      end: 'End',
-      bridgeName: 'South',
+    const westObstacle = getObstacleBehavior(getWestPlatform(runtimeScene));
+    westObstacle.applyBehaviorOverriding({
+      name: 'NavMeshObstacle',
+      type: 'NavMeshPathfinding::NavMeshObstacleBehavior',
+      // @ts-ignore - properties are not typed
+      bridges: JSON.stringify([
+        {
+          name: 'North',
+          startX: 360,
+          startY: 100,
+          startZ: 20,
+          endX: 640,
+          endY: 100,
+          endZ: 20,
+          direction: 'BothWays',
+          jumpHeight: 50,
+        },
+        {
+          name: 'South',
+          startX: 360,
+          startY: 300,
+          startZ: 20,
+          endX: 640,
+          endY: 300,
+          endZ: 20,
+          direction: 'BothWays',
+          jumpHeight: 50,
+        },
+      ]),
     });
-    addBridgeEnd(runtimeScene, {
-      x: 640,
-      y: 100,
-      end: 'End',
-      bridgeName: 'North',
-    });
+    expect(westObstacle.getBridges().length).to.be(2);
     const character = addCharacter(runtimeScene);
     character.setPosition(100 - 10, 300 - 10);
     stepOneSecond(runtimeScene);
@@ -493,6 +568,18 @@ describe('gdjs.NavMeshBridgeRuntimeBehavior', function () {
     expect(crossing.bridgeName).to.be('South');
     expect(crossing.landingY).to.be.within(285, 315);
     expect(getCharacterBehavior(character).destinationReached()).to.be(true);
+  });
+
+  it('ignores invalid bridges', function () {
+    expect(gdjs.parseNavMeshObstacleBridges('')).to.eql([]);
+    expect(gdjs.parseNavMeshObstacleBridges('not JSON')).to.eql([]);
+    expect(gdjs.parseNavMeshObstacleBridges('{}')).to.eql([]);
+    const bridges = gdjs.parseNavMeshObstacleBridges(
+      JSON.stringify([null, { name: 'Bridge', endX: 'far', direction: 'Up' }])
+    );
+    expect(bridges.length).to.be(1);
+    expect(bridges[0].endX).to.be(0);
+    expect(bridges[0].direction).to.be('BothWays');
   });
 
   describe('with a 3D physics character', function () {

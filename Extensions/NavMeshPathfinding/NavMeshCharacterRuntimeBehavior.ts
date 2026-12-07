@@ -78,7 +78,7 @@ namespace gdjs {
 
     _manager: NavMeshObstaclesManager;
 
-    // The bridge being crossed (see `NavMeshBridgeRuntimeBehavior`):
+    // The bridge being crossed (see `NavMeshObstacleBridge`):
     /** How the character crosses the bridge, or 'none' when it doesn't. */
     _bridgeCrossing: 'none' | 'crowd' | 'physics' = 'none';
     _bridge: gdjs.NavMeshBridge | null = null;

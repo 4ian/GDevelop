@@ -1652,6 +1652,31 @@ namespace gdjs {
   };
 
   /**
+   * The properties overridden on an instance, with some of them changed: the
+   * other properties overridden on the instance are kept.
+   */
+  const mergeBehaviorOverridings = (
+    behaviorOverridings: Array<BehaviorData & any> | undefined,
+    changedBehaviorOverridings: Array<BehaviorData & any>
+  ): Array<BehaviorData & any> => {
+    const mergedBehaviorOverridings = (behaviorOverridings || []).map(
+      (behaviorOverriding) => ({ ...behaviorOverriding })
+    );
+    for (const changedBehaviorOverriding of changedBehaviorOverridings) {
+      const existingBehaviorOverriding = mergedBehaviorOverridings.find(
+        (behaviorOverriding) =>
+          behaviorOverriding.name === changedBehaviorOverriding.name
+      );
+      if (existingBehaviorOverriding) {
+        Object.assign(existingBehaviorOverriding, changedBehaviorOverriding);
+      } else {
+        mergedBehaviorOverridings.push({ ...changedBehaviorOverriding });
+      }
+    }
+    return mergedBehaviorOverridings;
+  };
+
+  /**
    * An item of a toolbar shown by an extension (see `InGameEditor.showToolbar`).
    * @category In-Game Editor
    */
@@ -3024,6 +3049,53 @@ namespace gdjs {
       });
     }
 
+    /**
+     * Change behavior properties overridden on instances of the edited scene,
+     * like the properties panel of the IDE does, for tools of extensions (for
+     * example, to reverse a bridge). Each behavior overriding has the `name`
+     * and `type` of the behavior, and the changed properties: the other
+     * properties overridden on the instance are kept.
+     */
+    updateInstancesBehaviorOverridings(
+      changedInstances: Array<{
+        object: gdjs.RuntimeObject;
+        behaviorOverridings: Array<BehaviorData & any>;
+      }>
+    ): void {
+      const updatedBehaviorOverridings: Array<{
+        persistentUuid: string;
+        behaviorOverridings: Array<BehaviorData & any>;
+      }> = [];
+      for (const { object, behaviorOverridings } of changedInstances) {
+        if (!object.persistentUuid || behaviorOverridings.length === 0) {
+          continue;
+        }
+        applyBehaviorOverridings(object, behaviorOverridings);
+        const instanceData = this._getInstanceData(object.persistentUuid);
+        if (instanceData) {
+          instanceData.behaviorOverridings = mergeBehaviorOverridings(
+            instanceData.behaviorOverridings,
+            behaviorOverridings
+          );
+        } else if (this._newInstanceBehaviorOverridings.has(object)) {
+          this._newInstanceBehaviorOverridings.set(
+            object,
+            mergeBehaviorOverridings(
+              this._newInstanceBehaviorOverridings.get(object),
+              behaviorOverridings
+            )
+          );
+        }
+        updatedBehaviorOverridings.push({
+          persistentUuid: object.persistentUuid,
+          behaviorOverridings,
+        });
+      }
+      if (updatedBehaviorOverridings.length > 0) {
+        this._sendSelectionUpdate({ updatedBehaviorOverridings });
+      }
+    }
+
     private _updateSelectionBox() {
       const inputManager = this._runtimeGame.getInputManager();
       const runtimeGame = this._runtimeGame;
@@ -3483,6 +3555,11 @@ namespace gdjs {
       addedObjects?: Array<gdjs.RuntimeObject>;
       removedObjects?: Array<gdjs.RuntimeObject>;
       objectToEdit?: gdjs.RuntimeObject | null;
+      /** See `updateInstancesBehaviorOverridings`. */
+      updatedBehaviorOverridings?: Array<{
+        persistentUuid: string;
+        behaviorOverridings: Array<BehaviorData & any>;
+      }>;
     }) {
       const debuggerClient = this._runtimeGame._debuggerClient;
       if (!debuggerClient) return;
@@ -3553,6 +3630,10 @@ namespace gdjs {
           options && options.objectToEdit
             ? options.objectToEdit.getName()
             : null,
+        updatedBehaviorOverridings:
+          options && options.updatedBehaviorOverridings
+            ? options.updatedBehaviorOverridings
+            : [],
       });
     }
 

@@ -219,20 +219,26 @@ describe('Size of instances edited in the in-game editor', function () {
     const inGameEditor = await createInGameEditor();
     expect(getInstanceSize(inGameEditor)).to.eql([160, 160, 160]);
 
-    inGameEditor.reloadInstances([createInstanceData({ locked: true })]);
+    inGameEditor.reloadInstances(
+      [createInstanceData({ locked: true })],
+      () => {}
+    );
     expect(getInstanceSize(inGameEditor)).to.eql([160, 160, 160]);
 
-    inGameEditor.reloadInstances([
-      createInstanceData({
-        customSize: true,
-        width: 320,
-        height: 320,
-        depth: 320,
-      }),
-    ]);
+    inGameEditor.reloadInstances(
+      [
+        createInstanceData({
+          customSize: true,
+          width: 320,
+          height: 320,
+          depth: 320,
+        }),
+      ],
+      () => {}
+    );
     expect(getInstanceSize(inGameEditor)).to.eql([320, 320, 320]);
 
-    inGameEditor.reloadInstances([createInstanceData({})]);
+    inGameEditor.reloadInstances([createInstanceData({})], () => {});
     expect(getInstanceSize(inGameEditor)).to.eql([160, 160, 160]);
   });
 });

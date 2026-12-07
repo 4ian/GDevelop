@@ -3,9 +3,7 @@ import * as React from 'react';
 import { useState } from 'react';
 import { t } from '@lingui/macro';
 import { useDebounce } from '../Utils/UseDebounce';
-import SemiControlledMultiAutoComplete, {
-  type SemiControlledMultiAutoCompleteInterface,
-} from '../UI/SemiControlledMultiAutoComplete';
+import SemiControlledMultiAutoComplete from '../UI/SemiControlledMultiAutoComplete';
 import {
   searchCreatorPublicProfilesByUsername,
   type UserPublicProfile,
@@ -38,7 +36,10 @@ export const UsersAutocomplete = ({
   const forceUpdate = useForceUpdate();
   const [users, setUsers] = React.useState<Array<AutocompleteOption>>([]);
   const [userInput, setUserInput] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const userInputRef = React.useRef(userInput);
+  userInputRef.current = userInput;
   const { profile } = React.useContext(AuthenticatedUserContext);
   const completionOwnUserProfile = !!profile
     ? [
@@ -53,22 +54,22 @@ export const UsersAutocomplete = ({
     setCompletionUserPublicProfiles,
   ] = React.useState<Array<UserPublicProfile>>([]);
   const [error, setError] = React.useState(null);
-  const autocompleteRef = React.useRef<?SemiControlledMultiAutoCompleteInterface>(
-    null
-  );
 
   // Recalculate if the userInput has changed.
   const searchUserPublicProfiles = useDebounce(async () => {
     setError(null);
     if (!userInput) {
       setCompletionUserPublicProfiles([]);
+      setIsSearching(false);
       return;
     }
     try {
-      setLoading(true);
+      setIsSearching(true);
       const userPublicProfiles = await searchCreatorPublicProfilesByUsername(
         userInput
       );
+      // Ignore results of a search that is not the latest one.
+      if (userInputRef.current !== userInput) return;
       const filteredPublicProfiles = profile
         ? userPublicProfiles.filter(({ id }) => id !== profile.id)
         : userPublicProfiles;
@@ -77,8 +78,7 @@ export const UsersAutocomplete = ({
       setError(err);
       console.error('Could not load the users: ', err);
     } finally {
-      setLoading(false);
-      focusInput();
+      if (userInputRef.current === userInput) setIsSearching(false);
     }
   }, 500);
 
@@ -99,7 +99,7 @@ export const UsersAutocomplete = ({
         return;
       }
       try {
-        setLoading(true);
+        setIsLoadingUsers(true);
         const userPublicProfilesByIds = await getUserPublicProfilesByIds(
           userIds
         );
@@ -128,15 +128,11 @@ export const UsersAutocomplete = ({
         setError(err);
         console.error('Could not load the users: ', err);
       } finally {
-        setLoading(false);
+        setIsLoadingUsers(false);
       }
     },
     [userIds, profile]
   );
-
-  const focusInput = React.useCallback(() => {
-    if (autocompleteRef.current) autocompleteRef.current.focusInput();
-  }, []);
 
   // Do only once.
   React.useEffect(
@@ -171,7 +167,6 @@ export const UsersAutocomplete = ({
       onInputChange={(event, value) => {
         setUserInput(value);
       }}
-      ref={autocompleteRef}
       // $FlowFixMe[incompatible-type]
       dataSource={completionOwnUserProfile.concat(
         completionUserPublicProfiles
@@ -187,7 +182,8 @@ export const UsersAutocomplete = ({
           })
           .filter(Boolean)
       )}
-      loading={loading || disabled}
+      loading={isLoadingUsers || isSearching}
+      disabled={isLoadingUsers || disabled}
       fullWidth
       error={getErrorMessage(error)}
       disableAutoTranslate

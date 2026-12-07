@@ -16,13 +16,8 @@
 
 /* Stays visible during the 1s reveal, then vanishes. */
 @keyframes cursorBlink {
-  0%,
-  90% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
+  0%,  90% { opacity: 1; }
+  100%     { opacity: 0; }
 }
 
 .cursorWrapper {
@@ -36,12 +31,8 @@
 }
 
 @keyframes cursorMove {
-  from {
-    left: 0;
-  }
-  to {
-    left: 100%;
-  }
+  from { left: 0; }
+  to   { left: 100%; }
 }
 
 .cursor {
@@ -51,7 +42,9 @@
   left: 0;
   width: 8px;
   background: currentColor;
-  animation: cursorMove 1s ease-out forwards, cursorBlink 1s linear 1 forwards;
+  animation:
+    cursorMove 1s ease-out forwards,
+    cursorBlink 1s linear 1 forwards;
 }
 
 .feedbackButtonsContainer {

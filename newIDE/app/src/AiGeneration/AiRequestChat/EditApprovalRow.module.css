@@ -4,8 +4,7 @@
   gap: 8px;
   padding: 10px 12px;
   border-radius: 8px;
-  border: 1px solid
-    color-mix(in srgb, var(--theme-primary-light) 40%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-primary-light) 40%, transparent);
   /* A purple tint, matching the AI accent of the chat, kept discreet enough to
      stay readable on both light and dark themes. */
   background: linear-gradient(

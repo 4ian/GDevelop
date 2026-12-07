@@ -4144,7 +4144,13 @@ namespace gdjs {
       return projectedCursor;
     }
 
-    reloadInstances(instances: Array<InstanceData>) {
+    reloadInstances(
+      instances: Array<InstanceData>,
+      hotReloadBehaviorOverridings: (
+        newInstance: InstanceData,
+        runtimeObject: gdjs.RuntimeObject
+      ) => void
+    ) {
       const editedInstanceContainer = this.getEditedInstanceContainer();
       if (!editedInstanceContainer) return;
 
@@ -4188,6 +4194,7 @@ namespace gdjs {
               );
             }
             runtimeObject.extraInitializationFromInitialInstance(instance);
+            hotReloadBehaviorOverridings(instance, runtimeObject);
             gdjs.RuntimeObject.applyInGameEditorMinimumOpacity(runtimeObject);
           }
         });

@@ -185,6 +185,13 @@ namespace gdjs {
           newObjectData.content.materialType
         );
       }
+      // The center and the origin are applied to the model by `_updateModel`.
+      this._centerPoint = getPointForLocation(
+        newObjectData.content.centerLocation
+      );
+      this._originPoint = getPointForLocation(
+        newObjectData.content.originLocation
+      );
       if (
         oldObjectData.content.modelResourceName !==
         newObjectData.content.modelResourceName
@@ -202,22 +209,11 @@ namespace gdjs {
         oldObjectData.content.materialType !==
           newObjectData.content.materialType ||
         oldObjectData.content.centerLocation !==
-          newObjectData.content.centerLocation
-      ) {
-        // The center is applied to the model by `_updateModel`.
-        this._centerPoint = getPointForLocation(
-          newObjectData.content.centerLocation
-        );
-        this.onModelChanged(newObjectData);
-      }
-      if (
+          newObjectData.content.centerLocation ||
         oldObjectData.content.originLocation !==
-        newObjectData.content.originLocation
-      ) {
-        this._originPoint = getPointForLocation(
           newObjectData.content.originLocation
-        );
-        this._renderer.updatePosition();
+      ) {
+        this.onModelChanged(newObjectData);
       }
       if (
         oldObjectData.content.isCastingShadow !==

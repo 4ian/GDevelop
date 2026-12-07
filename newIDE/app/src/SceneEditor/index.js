@@ -109,6 +109,7 @@ import {
 } from './CustomObjectResourceReload';
 import { type LastSelectionType } from './EditorsDisplay.flow';
 import { type ObjectGroupEditorTab } from '../ObjectGroupEditor/EditedObjectGroupEditorDialog';
+import { updateProperty } from '../InstancesEditor/CompactInstancePropertiesEditor/CompactInstanceBehaviorPropertiesEditor';
 
 const gd: libGDevelop = global.gd;
 
@@ -168,6 +169,8 @@ interface InstanceData extends InstancePersistentUuidData {
   numberProperties: InstanceNumberProperty[];
   stringProperties: InstanceStringProperty[];
   initialVariables: any[];
+
+  behaviorOverridings: any[];
 }
 
 type InstanceChanges = {|
@@ -525,6 +528,7 @@ export default class SceneEditor extends React.Component<Props, State> {
         defaultDepth,
         stringProperties,
         numberProperties,
+        behaviorOverridings,
       } = instanceData;
       const instance = getInstanceInLayoutWithPersistentUuid(
         this.props.initialInstances,
@@ -563,6 +567,33 @@ export default class SceneEditor extends React.Component<Props, State> {
       }
       for (const property of numberProperties) {
         instance.setRawDoubleProperty(property.name, property.value);
+      }
+      if (behaviorOverridings && behaviorOverridings.length > 0) {
+        const object = getObjectByName(
+          this.props.globalObjectsContainer,
+          this.props.objectsContainer,
+          instance.getObjectName()
+        );
+        if (object) {
+          for (const behaviorData of behaviorOverridings) {
+            if (!object.hasBehaviorNamed(behaviorData.name)) {
+              continue;
+            }
+            const behavior = object.getBehavior(behaviorData.name);
+            for (const propertyName in behaviorData) {
+              if (propertyName === 'name' || propertyName === 'type') {
+                continue;
+              }
+              updateProperty(
+                this.props.project,
+                behavior,
+                propertyName,
+                '' + behaviorData[propertyName],
+                instance
+              );
+            }
+          }
+        }
       }
 
       modifiedInstances.push(instance);

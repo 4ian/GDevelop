@@ -9,7 +9,10 @@ namespace gdjs {
     'BulgePinch',
     new (class extends gdjs.PixiFiltersTools.PixiFilterCreator {
       makePIXIFilter(target: EffectsTarget, effectData) {
-        const bulgePinchFilter = new PIXI.filters.BulgePinchFilter();
+        // pixi-filters shares its default arrays between all instances: give each filter its own.
+        const bulgePinchFilter = new PIXI.filters.BulgePinchFilter({
+          center: [0.5, 0.5],
+        });
         return bulgePinchFilter;
       }
       updatePreRender(filter: PIXI.Filter, target: EffectsTarget) {}

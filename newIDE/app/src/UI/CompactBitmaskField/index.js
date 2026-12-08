@@ -2,20 +2,8 @@
 
 import * as React from 'react';
 import classNames from 'classnames';
-import Tooltip from '@material-ui/core/Tooltip';
 import classes from './CompactBitmaskField.module.css';
-import Text from '../Text';
-import { MarkdownText } from '../MarkdownText';
-import { tooltipEnterDelay } from '../Tooltip';
-
-const styles = {
-  label: {
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    lineHeight: '17px',
-    maxHeight: 34, // 2 * lineHeight to limit to 2 lines.
-  },
-};
+import CompactFieldLabel from '../CompactFieldLabel';
 
 export const isBitEnabled = (bitsValue: number, pos: number): boolean =>
   !!(bitsValue & (1 << pos));
@@ -57,14 +45,6 @@ export const CompactBitmaskField = ({
   disabled,
   labelColor,
 }: CompactBitmaskFieldProps): React.Node => {
-  const title = !markdownDescription
-    ? label
-    : [
-        label,
-        ' - ',
-        <MarkdownText key="markdown-desc" source={markdownDescription} />,
-      ];
-
   return (
     <div
       className={classNames({
@@ -73,20 +53,11 @@ export const CompactBitmaskField = ({
       })}
     >
       {label && (
-        <Tooltip
-          title={title}
-          enterDelay={tooltipEnterDelay}
-          placement="bottom"
-        >
-          <Text
-            noMargin
-            // $FlowFixMe[incompatible-type]
-            style={styles.label}
-            color={labelColor === 'primary' ? 'primary' : 'secondary'}
-          >
-            {label}
-          </Text>
-        </Tooltip>
+        <CompactFieldLabel
+          label={label}
+          markdownDescription={markdownDescription}
+          labelColor={labelColor}
+        />
       )}
       <div
         className={classes.bits}

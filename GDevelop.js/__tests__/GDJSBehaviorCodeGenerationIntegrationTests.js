@@ -207,6 +207,40 @@ describe('libGD.js - GDJS Behavior Code Generation integration tests', function 
     ).toBe('true2Test');
   });
 
+  it('gives its properties to the network synchronization', function () {
+    const project = new gd.ProjectHelper.createNewGDJSProject();
+    const eventsFunctionsExtension = project.insertNewEventsFunctionsExtension(
+      'MyExtension',
+      0
+    );
+    const eventsBasedBehavior = eventsFunctionsExtension
+      .getEventsBasedBehaviors()
+      .insertNew('MyBehavior', 0);
+    eventsBasedBehavior
+      .getPropertyDescriptors()
+      .insertNew('MyBooleanProperty', 0)
+      .setValue('true')
+      .setType('Boolean');
+    eventsBasedBehavior
+      .getPropertyDescriptors()
+      .insertNew('MyNumberProperty', 0)
+      .setValue('2')
+      .setType('Number');
+
+    const { behavior } = generatedBehavior(
+      gd,
+      project,
+      eventsFunctionsExtension,
+      eventsBasedBehavior,
+      { logCode: false }
+    );
+
+    expect(behavior.getNetworkSyncData({}).props).toEqual({
+      MyBooleanProperty: true,
+      MyNumberProperty: 2,
+    });
+  });
+
   it('Can use a property in a variable action', () => {
     const project = new gd.ProjectHelper.createNewGDJSProject();
     const eventsFunctionsExtension = project.insertNewEventsFunctionsExtension(

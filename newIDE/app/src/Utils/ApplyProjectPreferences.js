@@ -51,6 +51,7 @@ const allowedPreferenceKeys: $ReadOnlyArray<
   'automaticallyUseCreditsForAiRequests',
   'canonicalEventSerialization',
   'showExtensionChangesToKeepOnUpdate',
+  'resourcesListViewMode',
 ];
 
 const allowedPreferences: Set<string> = new Set(allowedPreferenceKeys);
@@ -109,6 +110,14 @@ export const applyProjectPreferences = (
       filtered.showDeprecatedInstructionWarning = normalizeDeprecatedInstructionWarning(
         filtered.showDeprecatedInstructionWarning
       );
+    }
+    if (
+      // $FlowFixMe[method-unbinding]
+      Object.prototype.hasOwnProperty.call(filtered, 'resourcesListViewMode') &&
+      filtered.resourcesListViewMode !== 'folder-tree' &&
+      filtered.resourcesListViewMode !== 'flat-list'
+    ) {
+      filtered.resourcesListViewMode = 'flat-list';
     }
     preferences.setMultipleValues(filtered);
   }

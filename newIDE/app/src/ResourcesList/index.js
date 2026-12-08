@@ -1,29 +1,62 @@
 // @flow
 import { I18n } from '@lingui/react';
 import { type I18n as I18nType } from '@lingui/core';
-import { t } from '@lingui/macro';
+import { Trans, t } from '@lingui/macro';
 
 import * as React from 'react';
 import { AutoSizer } from 'react-virtualized';
 import Background from '../UI/Background';
-import SearchBar from '../UI/SearchBar';
+import CompactSearchBar from '../UI/CompactSearchBar';
+import CompactToggleButtons from '../UI/CompactToggleButtons';
+import Folder from '../UI/CustomSvgIcons/Folder';
+import InstancesList from '../UI/CustomSvgIcons/InstancesList';
 import KeyboardShortcuts from '../UI/KeyboardShortcuts';
+import TreeView, { type TreeViewInterface } from '../UI/TreeView';
+import PreferencesContext from '../MainFrame/Preferences/PreferencesContext';
 import { filterResourcesList } from './EnumerateResources';
-import { getResourceFilePathStatus } from './ResourceUtils';
+import {
+  buildResourceFolderTree,
+  createEmptyResourceFolderTree,
+  computeFolderErrorStatusByPath,
+  collectFolderResources,
+  collectFolderAndSubfolderIds,
+  getAncestorFolderIdsForLeaf,
+  getRenamedResourceNameInFolder,
+  getResourceTreeItemId,
+  dropDescendantsOfRemovedFolders,
+  getInitiallyOpenedFolderIds,
+  type ResourceTreeViewItem,
+  type ResourceFolderTreeViewItem,
+} from './ResourceFolderTree';
+import {
+  getResourceFilePathStatus,
+  isPathInProjectFolder,
+} from './ResourceUtils';
 import { type MenuItemTemplate } from '../UI/Menu/Menu.flow';
 import {
   type ResourceKind,
   allResourceKindsAndMetadata,
 } from './ResourceSource';
-import { type FileMetadata } from '../ProjectsStorage';
+import {
+  type FileMetadata,
+  type ResourcesActionsMenuBuilder,
+} from '../ProjectsStorage';
 import ResourcesLoader from '../ResourcesLoader';
-import { Column, Line } from '../UI/Grid';
-import { type ResourcesActionsMenuBuilder } from '../ProjectsStorage';
+import { Column } from '../UI/Grid';
+import { LineStackLayout } from '../UI/Layout';
 import InfoBar from '../UI/Messages/InfoBar';
 import useForceUpdate from '../Utils/UseForceUpdate';
 import { useOnResource3DPreviewRendered } from './ResourcePreview/Resource3DPreviewContext';
 import SortableVirtualizedItemList from '../UI/SortableVirtualizedItemList';
 import { type ItemSelectionEvent } from '../UI/SortableVirtualizedItemList/ItemRow';
+import optionalRequire from '../Utils/OptionalRequire';
+import { copyTextToClipboard } from '../Utils/Clipboard';
+
+const fs = optionalRequire('fs');
+const path = optionalRequire('path');
+// Use @electron/remote so opened OS file manager windows come to the foreground.
+const remote = optionalRequire('@electron/remote');
+const shell = remote ? remote.shell : null;
 
 const styles = {
   listContainer: {
@@ -32,7 +65,43 @@ const styles = {
   },
 };
 
+const EMPTY_FOLDER_TREE = createEmptyResourceFolderTree();
 const getResourceName = (resource: gdResource) => resource.getName();
+const getTreeItemId = (item: ResourceTreeViewItem): string => item.id;
+const getTreeItemName = (item: ResourceTreeViewItem): string => item.name;
+const getTreeItemChildren = (
+  item: ResourceTreeViewItem
+): ?Array<ResourceTreeViewItem> =>
+  item.kind === 'folder' ? item.children : null;
+const canDragTreeItem = (): boolean => false;
+const canMoveSelectionToTreeItem = (): boolean => false;
+const noopMoveSelectionToTreeItem = () => {};
+const arrowKeyNavigationProps = {
+  onGetItemInside: (item: ResourceTreeViewItem): ?ResourceTreeViewItem =>
+    item.kind === 'folder' && item.children.length > 0
+      ? item.children[0]
+      : null,
+  onGetItemOutside: (item: ResourceTreeViewItem): ?ResourceTreeViewItem =>
+    item.parent,
+};
+
+const getResolvedLocalFolderPath = (
+  project: gdProject,
+  folderRelativePath: string
+): ?string => {
+  if (!fs || !path) return null;
+  const projectFile = project.getProjectFile();
+  if (!projectFile) return null;
+
+  const resolvedPath = path.resolve(
+    path.dirname(projectFile),
+    folderRelativePath
+  );
+  if (!isPathInProjectFolder(project, resolvedPath)) return null;
+  if (!fs.existsSync(resolvedPath)) return null;
+  return resolvedPath;
+};
+
 export const getDefaultResourceThumbnail = (resource: gdResource): string => {
   switch (resource.getKind()) {
     case 'audio':
@@ -99,14 +168,31 @@ const ResourcesList: React.ComponentType<{
       ref
     ) => {
       const forceUpdate = useForceUpdate();
+      const {
+        values: { resourcesListViewMode: viewMode },
+        setResourcesListViewMode: setViewMode,
+      } = React.useContext(PreferencesContext);
+
       const [renamedResource, setRenamedResource] = React.useState(null);
       const [searchText, setSearchText] = React.useState('');
-      const [resourcesWithErrors, setResourcesWithErrors] = React.useState({});
-      const [infoBarContent, setInfoBarContent] = React.useState(null);
+      const [resourcesWithErrors, setResourcesWithErrors] = React.useState<{
+        [string]: '' | 'error' | 'warning',
+      }>({});
+      const [infoBarContent, setInfoBarContent] = React.useState<?{|
+        message: React.Node,
+        actionLabel?: React.Node,
+        onActionClick?: () => Promise<void> | void,
+      |}>(null);
+      const [selectedFolderPaths, setSelectedFolderPaths] = React.useState<
+        Array<string>
+      >([]);
       const sortableListRef = React.useRef<?SortableVirtualizedItemList<gdResource>>(
         null
       );
-      const listContainerRef = React.useRef(null);
+      const treeViewRef = React.useRef<?TreeViewInterface<ResourceTreeViewItem>>(
+        null
+      );
+      const listContainerRef = React.useRef<?HTMLDivElement>(null);
       const isNavigatingRef = React.useRef(false);
       // Names are used instead of gdResource instances because the list of
       // instances is re-created at each render.
@@ -121,14 +207,81 @@ const ResourcesList: React.ComponentType<{
         .map(resourceName => resourcesManager.getResource(resourceName));
       const filteredList = filterResourcesList(allResourcesList, searchText);
 
-      const isResourceSelected = React.useCallback(
-        (resource: gdResource) => {
-          const resourceName = resource.getName();
-          return selectedResources.some(
-            selectedResource => selectedResource.getName() === resourceName
-          );
+      const folderTree =
+        viewMode === 'folder-tree'
+          ? buildResourceFolderTree(filteredList)
+          : EMPTY_FOLDER_TREE;
+      const folderErrorStatusByPath = React.useMemo(
+        () =>
+          viewMode === 'folder-tree'
+            ? computeFolderErrorStatusByPath(
+                folderTree.items,
+                resourcesWithErrors
+              )
+            : new Map(),
+        [viewMode, folderTree, resourcesWithErrors]
+      );
+      const initiallyOpenedFolderIds = React.useMemo<Array<string>>(
+        () => {
+          if (viewMode !== 'folder-tree') return [];
+          const fullTree = searchText
+            ? buildResourceFolderTree(allResourcesList)
+            : folderTree;
+          return getInitiallyOpenedFolderIds({
+            tree: fullTree,
+            totalResourceCount: allResourcesList.length,
+            selectedResources,
+          });
         },
+        // Recompute only when switching project or entering folder-tree view
+        // so manual expand/collapse state is kept while in folder-tree view.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [project.ptr, viewMode]
+      );
+
+      const selectedResourceNameSet = React.useMemo(
+        () => new Set(selectedResources.map(resource => resource.getName())),
         [selectedResources]
+      );
+
+      const activeSelectedFolderPaths = React.useMemo(
+        () =>
+          selectedFolderPaths.filter(folderPath => {
+            const folderItem = folderTree.folderByPath.get(folderPath);
+            if (!folderItem) return false;
+            const folderResources = collectFolderResources(folderItem);
+            return (
+              folderResources.length > 0 &&
+              folderResources.every(resource =>
+                selectedResourceNameSet.has(resource.getName())
+              )
+            );
+          }),
+        [selectedFolderPaths, folderTree, selectedResourceNameSet]
+      );
+
+      const selectedTreeItems: Array<ResourceTreeViewItem> = React.useMemo(
+        () => {
+          const items: Array<ResourceTreeViewItem> = [];
+          activeSelectedFolderPaths.forEach(folderPath => {
+            const folderItem = folderTree.folderByPath.get(folderPath);
+            if (folderItem) items.push(folderItem);
+          });
+          selectedResources.forEach(resource => {
+            const leafItem = folderTree.leafByResourceName.get(
+              resource.getName()
+            );
+            if (leafItem) items.push(leafItem);
+          });
+          return items;
+        },
+        [activeSelectedFolderPaths, folderTree, selectedResources]
+      );
+
+      const isResourceSelected = React.useCallback(
+        (resource: gdResource) =>
+          selectedResourceNameSet.has(resource.getName()),
+        [selectedResourceNameSet]
       );
 
       const getFilteredListIndex = React.useCallback(
@@ -155,6 +308,7 @@ const ResourcesList: React.ComponentType<{
 
       const onItemSelected = React.useCallback(
         (resource: ?gdResource, event?: ItemSelectionEvent) => {
+          setSelectedFolderPaths([]);
           if (!resource) {
             selectionAnchorResourceNameRef.current = null;
             focusedResourceNameRef.current = null;
@@ -201,11 +355,55 @@ const ResourcesList: React.ComponentType<{
         ]
       );
 
+      const onSelectTreeItems = React.useCallback(
+        (
+          items: Array<ResourceTreeViewItem>,
+          removedItems?: Array<ResourceTreeViewItem>
+        ) => {
+          const reconciledItems = dropDescendantsOfRemovedFolders(
+            items,
+            removedItems
+          );
+
+          const nextFolderPaths: Array<string> = [];
+          const nextResources: Array<gdResource> = [];
+          const seenResourceNames: Set<string> = new Set();
+
+          reconciledItems.forEach(item => {
+            if (item.kind === 'folder') {
+              nextFolderPaths.push(item.path);
+              collectFolderResources(item).forEach(resource => {
+                const name = resource.getName();
+                if (!seenResourceNames.has(name)) {
+                  seenResourceNames.add(name);
+                  nextResources.push(resource);
+                }
+              });
+            } else {
+              const name = item.resource.getName();
+              if (!seenResourceNames.has(name)) {
+                seenResourceNames.add(name);
+                nextResources.push(item.resource);
+              }
+            }
+          });
+
+          setSelectedFolderPaths(nextFolderPaths);
+          const firstResourceName =
+            nextResources.length > 0 ? nextResources[0].getName() : null;
+          focusedResourceNameRef.current = firstResourceName;
+          selectionAnchorResourceNameRef.current = firstResourceName;
+          onSelectResources(nextResources);
+        },
+        [onSelectResources]
+      );
+
       const selectAll = React.useCallback(
         () => {
+          setSelectedFolderPaths(Array.from(folderTree.folderByPath.keys()));
           onSelectResources(filteredList);
         },
-        [filteredList, onSelectResources]
+        [filteredList, folderTree, onSelectResources]
       );
 
       const deselectAll = React.useCallback(
@@ -232,11 +430,33 @@ const ResourcesList: React.ComponentType<{
         [onDeleteResources, selectedResources]
       );
 
-      const editName = React.useCallback((resource: ?gdResource) => {
-        // $FlowFixMe[incompatible-type]
-        setRenamedResource(resource);
-        if (sortableListRef.current) sortableListRef.current.forceUpdateGrid();
-      }, []);
+      const editName = React.useCallback(
+        (resource: ?gdResource) => {
+          if (viewMode === 'folder-tree') {
+            const treeView = treeViewRef.current;
+            if (!resource || !treeView) return;
+            const leafItem = folderTree.leafByResourceName.get(
+              resource.getName()
+            );
+            if (leafItem) {
+              const ancestorIds = getAncestorFolderIdsForLeaf(leafItem);
+              if (ancestorIds.length > 0) {
+                treeView.openItems(ancestorIds);
+              }
+              treeView.renameItemFromId(
+                getResourceTreeItemId(resource.getName())
+              );
+            }
+            return;
+          }
+
+          // $FlowFixMe[incompatible-type]
+          setRenamedResource(resource);
+          if (sortableListRef.current)
+            sortableListRef.current.forceUpdateGrid();
+        },
+        [viewMode, folderTree]
+      );
 
       const getResourceThumbnail = React.useCallback(
         (resource: gdResource) => {
@@ -261,13 +481,34 @@ const ResourcesList: React.ComponentType<{
         [project]
       );
 
+      const getTreeItemThumbnail = React.useCallback(
+        (item: ResourceTreeViewItem): ?string => {
+          if (item.kind === 'folder') return 'FOLDER';
+          return getResourceThumbnail(item.resource);
+        },
+        [getResourceThumbnail]
+      );
+
+      const getTreeItemErrorStatus = React.useCallback(
+        (item: ResourceTreeViewItem): '' | 'error' | 'warning' => {
+          if (item.kind === 'resource') {
+            const status = resourcesWithErrors[item.resource.getName()];
+            return status === 'error' || status === 'warning' ? status : '';
+          }
+
+          return folderErrorStatusByPath.get(item.path) || '';
+        },
+        [resourcesWithErrors, folderErrorStatusByPath]
+      );
+
       const forceUpdateList = React.useCallback(
         () => {
           // Force re-render of component
           forceUpdate();
-          // Force grid to re-render with updated data
+          // Force active virtualized list to re-render with updated data
           if (sortableListRef.current)
             sortableListRef.current.forceUpdateGrid();
+          if (treeViewRef.current) treeViewRef.current.forceUpdateList();
         },
         [forceUpdate]
       );
@@ -275,12 +516,18 @@ const ResourcesList: React.ComponentType<{
         React.useCallback(() => {
           if (sortableListRef.current)
             sortableListRef.current.forceUpdateGrid();
+          if (treeViewRef.current) treeViewRef.current.forceUpdateList();
         }, [])
       );
 
       const focusList = React.useCallback(() => {
-        if (listContainerRef.current) {
-          listContainerRef.current.focus();
+        const container = listContainerRef.current;
+        if (!container) return;
+        const focusableTreeElement = container.querySelector('[tabindex="0"]');
+        if (focusableTreeElement instanceof HTMLElement) {
+          focusableTreeElement.focus();
+        } else {
+          container.focus();
         }
       }, []);
 
@@ -288,6 +535,19 @@ const ResourcesList: React.ComponentType<{
         (resource: gdResource, newName: string) => {
           setRenamedResource(null);
           onRenameResource(resource, newName);
+        },
+        [onRenameResource]
+      );
+
+      const onRenameTreeItem = React.useCallback(
+        (item: ResourceTreeViewItem, newDisplayName: string) => {
+          if (item.kind !== 'resource') return;
+          const resolvedNewName = getRenamedResourceNameInFolder(
+            item.resource,
+            item.folderPath,
+            newDisplayName
+          );
+          onRenameResource(item.resource, resolvedNewName);
         },
         [onRenameResource]
       );
@@ -324,6 +584,12 @@ const ResourcesList: React.ComponentType<{
 
       const handleKeyDown = React.useCallback(
         (event: KeyboardEvent) => {
+          if (viewMode === 'folder-tree') {
+            // TreeView natively handles ArrowUp/ArrowDown/ArrowLeft/ArrowRight.
+            keyboardShortcutsRef.current.onKeyDown(event);
+            return;
+          }
+
           // Check if we should handle arrow key navigation
           const isArrowKey =
             event.key === 'ArrowDown' || event.key === 'ArrowUp';
@@ -352,7 +618,7 @@ const ResourcesList: React.ComponentType<{
             keyboardShortcutsRef.current.onKeyDown(event);
           }
         },
-        [moveSelector, renamedResource]
+        [moveSelector, renamedResource, viewMode]
       );
 
       const moveSelectionTo = React.useCallback(
@@ -482,19 +748,118 @@ const ResourcesList: React.ComponentType<{
         ]
       );
 
+      const renderFolderMenuTemplate = React.useCallback(
+        (i18n: I18nType) => (
+          folderItem: ResourceFolderTreeViewItem
+        ): Array<MenuItemTemplate> => {
+          const allSubfolderIds = collectFolderAndSubfolderIds(folderItem);
+          const folderResources = collectFolderResources(folderItem);
+          const areAllFolderResourcesSelected =
+            folderResources.length > 0 &&
+            folderResources.every(isResourceSelected);
+          const resourcesToDelete =
+            areAllFolderResourcesSelected &&
+            selectedResources.length > folderResources.length
+              ? selectedResources
+              : folderResources;
+          const deleteCount = resourcesToDelete.length;
+
+          const menu: Array<MenuItemTemplate> = [
+            {
+              label: i18n._(t`Expand all sub folders`),
+              enabled: !searchText,
+              click: () => {
+                if (treeViewRef.current) {
+                  treeViewRef.current.openItems(allSubfolderIds);
+                }
+              },
+            },
+            {
+              label: i18n._(t`Collapse all sub folders`),
+              enabled: !searchText,
+              click: () => {
+                if (treeViewRef.current) {
+                  treeViewRef.current.closeItems(allSubfolderIds);
+                }
+              },
+            },
+          ];
+
+          const resolvedFolderPath = getResolvedLocalFolderPath(
+            project,
+            folderItem.path
+          );
+          if (resolvedFolderPath) {
+            menu.push({ type: 'separator' });
+            if (shell) {
+              menu.push({
+                label: i18n._(t`Open folder`),
+                click: () => {
+                  shell.openPath(resolvedFolderPath);
+                },
+              });
+            }
+            menu.push({
+              label: i18n._(t`Copy folder path`),
+              click: () => {
+                copyTextToClipboard(resolvedFolderPath);
+                setInfoBarContent({
+                  message: <Trans>Folder path copied to clipboard</Trans>,
+                });
+              },
+            });
+          }
+
+          if (deleteCount > 0) {
+            menu.push({ type: 'separator' });
+            menu.push({
+              label:
+                deleteCount === 1
+                  ? i18n._(t`Delete`)
+                  : i18n._(t`Delete ${deleteCount} resources`),
+              click: () => {
+                onDeleteResources(resourcesToDelete);
+              },
+            });
+          }
+
+          return menu;
+        },
+        [
+          isResourceSelected,
+          onDeleteResources,
+          project,
+          searchText,
+          selectedResources,
+        ]
+      );
+
+      const renderTreeItemMenuTemplate = React.useCallback(
+        (i18n: I18nType) => (
+          item: ResourceTreeViewItem,
+          index: number
+        ): Array<MenuItemTemplate> => {
+          if (item.kind === 'folder') {
+            return renderFolderMenuTemplate(i18n)(item);
+          }
+          return renderResourceMenuTemplate(i18n)(item.resource, index);
+        },
+        [renderFolderMenuTemplate, renderResourceMenuTemplate]
+      );
+
       const checkMissingPaths = React.useCallback(
         () => {
           const resourcesManager = project.getResourcesManager();
           const resourceNames = resourcesManager
             .getAllResourceNames()
             .toJSArray();
-          const newResourcesWithErrors = {};
+          const newResourcesWithErrors: {
+            [string]: '' | 'error' | 'warning',
+          } = {};
           resourceNames.forEach(resourceName => {
-            // $FlowFixMe[prop-missing]
-            newResourcesWithErrors[resourceName] = getResourceFilePathStatus(
-              project,
-              resourceName
-            );
+            const status = getResourceFilePathStatus(project, resourceName);
+            newResourcesWithErrors[resourceName] =
+              status === 'error' || status === 'warning' ? status : '';
           });
           setResourcesWithErrors(newResourcesWithErrors);
           forceUpdateList();
@@ -516,17 +881,51 @@ const ResourcesList: React.ComponentType<{
           const keyboardShortcuts = keyboardShortcutsRef.current;
           keyboardShortcuts.setShortcutCallback('onDelete', deleteSelection);
           keyboardShortcuts.setShortcutCallback('onRename', () => {
-            if (selectedResources.length === 1) editName(selectedResources[0]);
+            if (
+              selectedResources.length === 1 &&
+              (viewMode !== 'folder-tree' ||
+                activeSelectedFolderPaths.length === 0)
+            ) {
+              editName(selectedResources[0]);
+            }
           });
           keyboardShortcuts.setShortcutCallback('onSelectAll', selectAll);
           keyboardShortcuts.setShortcutCallback('onDeselectAll', deselectAll);
         },
-        [selectedResources, deleteSelection, editName, selectAll, deselectAll]
+        [
+          selectedResources,
+          activeSelectedFolderPaths,
+          viewMode,
+          deleteSelection,
+          editName,
+          selectAll,
+          deselectAll,
+        ]
       );
 
-      // Scroll to the focused item when selection changes.
+      // Scroll to the focused item when selection or view mode changes.
       React.useEffect(
         () => {
+          if (viewMode === 'folder-tree') {
+            const treeView = treeViewRef.current;
+            if (!treeView || selectedResources.length === 0) return;
+            const focusedName = focusedResourceNameRef.current;
+            const targetResourceName =
+              focusedName && selectedResourceNameSet.has(focusedName)
+                ? focusedName
+                : selectedResources[0].getName();
+            const leafItem = folderTree.leafByResourceName.get(
+              targetResourceName
+            );
+            if (!leafItem) return;
+            const ancestorIds = getAncestorFolderIdsForLeaf(leafItem);
+            if (ancestorIds.length > 0) {
+              treeView.openItems(ancestorIds);
+            }
+            treeView.scrollToItemFromId(leafItem.id);
+            return;
+          }
+
           const sortableList = sortableListRef.current;
           if (!sortableList) return;
           const focusedResource =
@@ -534,7 +933,7 @@ const ResourcesList: React.ComponentType<{
           if (focusedResource) sortableList.scrollToItem(focusedResource);
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps
-        [selectedResources]
+        [selectedResources, viewMode]
       );
 
       // Refocus list when rename ends (confirmed or canceled)
@@ -570,53 +969,109 @@ const ResourcesList: React.ComponentType<{
       const listKey = project.ptr;
 
       return (
-        <Background>
-          <Line>
-            <Column expand>
-              <SearchBar
-                value={searchText}
-                onRequestSearch={() => {}}
-                onChange={text => setSearchText(text)}
-                placeholder={t`Search resources`}
+        <Background maxWidth>
+          <Column>
+            <LineStackLayout alignItems="center">
+              <Column expand noMargin noOverflowParent>
+                <CompactSearchBar
+                  value={searchText}
+                  onChange={text => setSearchText(text)}
+                  placeholder={t`Search resources`}
+                />
+              </Column>
+              <CompactToggleButtons
+                id="resources-list-view-mode"
+                noSeparator
+                buttons={[
+                  {
+                    id: 'resources-flat-list-view',
+                    renderIcon: className => (
+                      <InstancesList className={className} />
+                    ),
+                    tooltip: <Trans>List view</Trans>,
+                    onClick: () => setViewMode('flat-list'),
+                    isActive: viewMode === 'flat-list',
+                  },
+                  {
+                    id: 'resources-folder-tree-view',
+                    renderIcon: className => <Folder className={className} />,
+                    tooltip: <Trans>Folder view</Trans>,
+                    onClick: () => setViewMode('folder-tree'),
+                    isActive: viewMode === 'folder-tree',
+                  },
+                ]}
               />
-            </Column>
-          </Line>
+            </LineStackLayout>
+          </Column>
           <div
-            // $FlowFixMe[incompatible-type]
             ref={listContainerRef}
             style={styles.listContainer}
-            tabIndex={0}
+            tabIndex={viewMode === 'flat-list' ? 0 : -1}
             onKeyDown={handleKeyDown}
             onKeyUp={keyboardShortcutsRef.current.onKeyUp}
           >
             <AutoSizer>
               {({ height, width }) => (
                 <I18n>
-                  {({ i18n }) => (
-                    <SortableVirtualizedItemList
-                      key={listKey}
+                  {({ i18n }) =>
+                    viewMode === 'folder-tree' ? (
                       // $FlowFixMe[incompatible-type]
-                      ref={sortableListRef}
-                      fullList={filteredList}
-                      width={width}
-                      height={height}
-                      getItemName={getResourceName}
-                      getItemThumbnail={getResourceThumbnail}
-                      selectedItems={selectedResources}
-                      onItemSelected={onItemSelected}
-                      renamedItem={renamedResource}
-                      onRename={renameResource}
-                      onMoveSelectionToItem={moveSelectionTo}
-                      buildMenuTemplate={renderResourceMenuTemplate(i18n)}
-                      erroredItems={resourcesWithErrors}
-                      reactDndType="GD_RESOURCE"
-                    />
-                  )}
+                      // $FlowFixMe[incompatible-exact]
+                      <TreeView
+                        key={`folder-tree-${listKey}`}
+                        ref={treeViewRef}
+                        items={
+                          // TreeView typing has issues, so we use any for now.
+                          // Search for "treeview typing issues" in the codebase.
+                          (folderTree.items: any)
+                        }
+                        width={width}
+                        height={height}
+                        forceAllOpened={!!searchText}
+                        initiallyOpenedNodeIds={initiallyOpenedFolderIds}
+                        getItemId={getTreeItemId}
+                        getItemName={getTreeItemName}
+                        getItemChildren={getTreeItemChildren}
+                        getItemThumbnail={getTreeItemThumbnail}
+                        getItemErrorStatus={getTreeItemErrorStatus}
+                        selectedItems={selectedTreeItems}
+                        onSelectItems={onSelectTreeItems}
+                        multiSelect
+                        onRenameItem={onRenameTreeItem}
+                        canDragItem={canDragTreeItem}
+                        canMoveSelectionToItem={canMoveSelectionToTreeItem}
+                        onMoveSelectionToItem={noopMoveSelectionToTreeItem}
+                        buildMenuTemplate={renderTreeItemMenuTemplate(i18n)}
+                        arrowKeyNavigationProps={arrowKeyNavigationProps}
+                        shouldSelectUponContextMenuOpening
+                        enableStickyAncestors
+                        reactDndType="GD_RESOURCE"
+                      />
+                    ) : (
+                      <SortableVirtualizedItemList
+                        key={`flat-list-${listKey}`}
+                        // $FlowFixMe[incompatible-type]
+                        ref={sortableListRef}
+                        fullList={filteredList}
+                        width={width}
+                        height={height}
+                        getItemName={getResourceName}
+                        getItemThumbnail={getResourceThumbnail}
+                        selectedItems={selectedResources}
+                        onItemSelected={onItemSelected}
+                        renamedItem={renamedResource}
+                        onRename={renameResource}
+                        onMoveSelectionToItem={moveSelectionTo}
+                        buildMenuTemplate={renderResourceMenuTemplate(i18n)}
+                        erroredItems={resourcesWithErrors}
+                        reactDndType="GD_RESOURCE"
+                      />
+                    )
+                  }
                 </I18n>
               )}
             </AutoSizer>
           </div>
-          {/* $FlowFixMe[constant-condition] */}
           {!!infoBarContent && (
             <InfoBar
               duration={7000}

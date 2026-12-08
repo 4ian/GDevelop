@@ -143,6 +143,14 @@
   font-size: 14px;
 }
 
+.itemName.error {
+  color: var(--theme-list-item-error-color);
+}
+
+.itemName.warning {
+  color: var(--theme-list-item-warning-color);
+}
+
 .itemName.rootFolder {
   font-weight: bold;
   font-size: 16px;

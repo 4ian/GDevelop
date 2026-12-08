@@ -89,6 +89,7 @@ const TreeViewRow = <Item: ItemBaseAttributes>(
     onEndRenaming,
     renamedItemId,
     onContextMenu,
+    canDrag,
     canDrop,
     onDrop,
     onEditItem,
@@ -277,7 +278,8 @@ const TreeViewRow = <Item: ItemBaseAttributes>(
           !node.item.isRoot &&
           !node.item.isPlaceholder &&
           // Prevent dragging of item whose name is edited, allowing to select text with click and drag on text.
-          renamedItemId !== node.id
+          renamedItemId !== node.id &&
+          (!canDrag || canDrag(node.item))
         }
         endDrag={() => {
           hasDragJustEndedRef.current = true;

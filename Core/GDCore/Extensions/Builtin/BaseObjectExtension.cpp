@@ -2055,9 +2055,10 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
   extension
       .AddCondition(
           "CollisionNP",
-          _("Collision"),
+          _("Collision (2D)"),
           _("Test the collision between two objects using their collision "
-            "masks."),
+            "masks, on the X/Y plane only: the Z position and the height of "
+            "3D objects are ignored."),
           _("_PARAM0_ is in collision with _PARAM1_"),
           _("Collision"),
           "res/conditions/collision24.png",
@@ -2073,6 +2074,11 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsBaseObjectExtension(
                     true)
       .SetDefaultValue("no")
       .SetHelpPath("/all-features/collisions/")
+      .SetHint(
+          "The collision is tested on the X/Y plane only: Z is ignored. For "
+          "3D objects, also compare their Z positions, use the 3D distance "
+          "condition (Distance3D), or use the collision conditions of the 3D "
+          "physics behavior.")
       .MarkAsSimple();
 
   extension

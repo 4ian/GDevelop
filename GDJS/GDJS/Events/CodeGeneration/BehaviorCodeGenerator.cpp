@@ -215,7 +215,7 @@ CODE_NAMESPACE.RUNTIME_BEHAVIOR_CLASSNAME = class RUNTIME_BEHAVIOR_CLASSNAME ext
 
   getProperties() {
     return {
-      GET_PROPRETIES_CODE
+      GET_PROPERTIES_CODE
     };
   }
 
@@ -276,7 +276,7 @@ gdjs.registerBehavior("EXTENSION_NAME::BEHAVIOR_NAME", CODE_NAMESPACE.RUNTIME_BE
                       generateInitializePropertiesCode())
       .FindAndReplace("UPDATE_FROM_BEHAVIOR_DATA_CODE",
                       generateUpdateFromBehaviorDataCode())
-      .FindAndReplace("GET_PROPRETIES_CODE",
+      .FindAndReplace("GET_PROPERTIES_CODE",
                       generateGetNetworkSyncDataCode())
       .FindAndReplace("UPDATE_FROM_NETWORK_SYNC_DATA_CODE",
                       generateUpdateFromNetworkSyncDataCode())

@@ -575,11 +575,15 @@ export default class SceneEditor extends React.Component<Props, State> {
           instance.getObjectName()
         );
         if (object) {
+          let hasBehaviorOverridingListChanged = false;
           for (const behaviorData of behaviorOverridings) {
             if (!object.hasBehaviorNamed(behaviorData.name)) {
               continue;
             }
             const behavior = object.getBehavior(behaviorData.name);
+            const hadBehaviorOverriding = instance.hasBehaviorOverridingNamed(
+              behaviorData.name
+            );
             for (const propertyName in behaviorData) {
               if (propertyName === 'name' || propertyName === 'type') {
                 continue;
@@ -592,6 +596,23 @@ export default class SceneEditor extends React.Component<Props, State> {
                 instance
               );
             }
+            if (
+              hadBehaviorOverriding !==
+              instance.hasBehaviorOverridingNamed(behaviorData.name)
+            ) {
+              hasBehaviorOverridingListChanged = true;
+            }
+            if (
+              instance.hasBehaviorOverridingNamed(behaviorData.name) &&
+              !instance.hasAnyOverriddenPropertyForBehavior(behavior)
+            ) {
+              instance.removeBehaviorOverriding(behaviorData.name);
+            }
+          }
+          if (hasBehaviorOverridingListChanged) {
+            // Immediately update the properties editor to ensure they keep no reference
+            // to the deleted behavior overriding.
+            this.forceUpdatePropertiesEditor();
           }
         }
       }

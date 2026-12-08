@@ -1,11 +1,8 @@
 // @flow
 import * as React from 'react';
 import { type CompactInstanceBehaviorPropertiesEditorProps } from './CompactInstanceBehaviorPropertiesEditorProps.flow';
-import {
-  CompactInstanceBehaviorPropertiesEditor,
-  getPropertyValue,
-  updateProperty,
-} from './CompactInstanceBehaviorPropertiesEditor';
+import { CompactInstanceBehaviorPropertiesEditor } from './CompactInstanceBehaviorPropertiesEditor';
+import { getPropertyValue, updateProperty } from '../BehaviorOverridings';
 import useForceUpdate from '../../Utils/UseForceUpdate';
 import { ColumnStackLayout } from '../../UI/Layout';
 import {

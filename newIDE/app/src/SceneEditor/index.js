@@ -109,7 +109,10 @@ import {
 } from './CustomObjectResourceReload';
 import { type LastSelectionType } from './EditorsDisplay.flow';
 import { type ObjectGroupEditorTab } from '../ObjectGroupEditor/EditedObjectGroupEditorDialog';
-import { updateProperty } from '../InstancesEditor/CompactInstancePropertiesEditor/CompactInstanceBehaviorPropertiesEditor';
+import {
+  updateBehaviorOverridingsFromInGameEditor,
+  type InGameEditorBehaviorOverriding,
+} from '../InstancesEditor/BehaviorOverridings';
 
 const gd: libGDevelop = global.gd;
 
@@ -170,7 +173,7 @@ interface InstanceData extends InstancePersistentUuidData {
   stringProperties: InstanceStringProperty[];
   initialVariables: any[];
 
-  behaviorOverridings: any[];
+  behaviorOverridings: Array<InGameEditorBehaviorOverriding>;
 }
 
 type InstanceChanges = {|
@@ -575,45 +578,12 @@ export default class SceneEditor extends React.Component<Props, State> {
           instance.getObjectName()
         );
         if (object) {
-          let hasBehaviorOverridingListChanged = false;
-          for (const behaviorData of behaviorOverridings) {
-            if (!object.hasBehaviorNamed(behaviorData.name)) {
-              continue;
-            }
-            const behavior = object.getBehavior(behaviorData.name);
-            const hadBehaviorOverriding = instance.hasBehaviorOverridingNamed(
-              behaviorData.name
-            );
-            for (const propertyName in behaviorData) {
-              if (propertyName === 'name' || propertyName === 'type') {
-                continue;
-              }
-              updateProperty(
-                this.props.project,
-                behavior,
-                propertyName,
-                '' + behaviorData[propertyName],
-                instance
-              );
-            }
-            if (
-              hadBehaviorOverriding !==
-              instance.hasBehaviorOverridingNamed(behaviorData.name)
-            ) {
-              hasBehaviorOverridingListChanged = true;
-            }
-            if (
-              instance.hasBehaviorOverridingNamed(behaviorData.name) &&
-              !instance.hasAnyOverriddenPropertyForBehavior(behavior)
-            ) {
-              instance.removeBehaviorOverriding(behaviorData.name);
-            }
-          }
-          if (hasBehaviorOverridingListChanged) {
-            // Immediately update the properties editor to ensure they keep no reference
-            // to the deleted behavior overriding.
-            this.forceUpdatePropertiesEditor();
-          }
+          updateBehaviorOverridingsFromInGameEditor(
+            this.props.project,
+            object,
+            instance,
+            behaviorOverridings
+          );
         }
       }
 

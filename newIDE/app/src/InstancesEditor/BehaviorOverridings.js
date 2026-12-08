@@ -43,6 +43,9 @@ export const updateProperty = (
         behavior.getTypeName(),
         behaviorName
       );
+  // The bindings return the map of `getProperties` in a static variable,
+  // shared by all behaviors, so the `getProperties` call of the overriding
+  // overwrites `behaviorProperties`. Read the inherited values before it.
   const behaviorProperties = behavior.getProperties();
   const inheritedProperty = behaviorProperties.has(propertyName)
     ? behaviorProperties.get(propertyName)

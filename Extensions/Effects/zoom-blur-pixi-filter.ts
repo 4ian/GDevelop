@@ -16,6 +16,8 @@ namespace gdjs {
     new (class extends gdjs.PixiFiltersTools.PixiFilterCreator {
       makePIXIFilter(target: EffectsTarget, effectData) {
         const zoomBlurFilter = new PIXI.filters.ZoomBlurFilter();
+        // pixi-filters shares its default arrays between all instances: give each filter its own.
+        zoomBlurFilter.center = [0, 0];
         return zoomBlurFilter;
       }
       updatePreRender(filter: PIXI.Filter, target: EffectsTarget) {

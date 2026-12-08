@@ -27,6 +27,10 @@ namespace gdjs {
         const glitchFilter = filter as unknown as PIXI.filters.GlitchFilter &
           GlitchFilterExtra;
         glitchFilter._animationTimer = 0;
+        // pixi-filters shares its default arrays between all instances: give each filter its own.
+        glitchFilter.red = new PIXI.Point(0, 0);
+        glitchFilter.green = new PIXI.Point(0, 0);
+        glitchFilter.blue = new PIXI.Point(0, 0);
         return glitchFilter;
       }
       updatePreRender(filter: PIXI.Filter, target: EffectsTarget) {

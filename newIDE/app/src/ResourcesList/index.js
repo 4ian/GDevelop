@@ -909,6 +909,16 @@ const ResourcesList: React.ComponentType<{
           if (viewMode === 'folder-tree') {
             const treeView = treeViewRef.current;
             if (!treeView || selectedResources.length === 0) return;
+            // A selected folder selects all its resources: revealing one of them
+            // would expand the folder the user just clicked or right-clicked.
+            const selectedFolderItem =
+              activeSelectedFolderPaths.length > 0
+                ? folderTree.folderByPath.get(activeSelectedFolderPaths[0])
+                : null;
+            if (selectedFolderItem) {
+              treeView.scrollToItemFromId(selectedFolderItem.id);
+              return;
+            }
             const focusedName = focusedResourceNameRef.current;
             const targetResourceName =
               focusedName && selectedResourceNameSet.has(focusedName)
@@ -1010,7 +1020,8 @@ const ResourcesList: React.ComponentType<{
             onKeyDown={handleKeyDown}
             onKeyUp={keyboardShortcutsRef.current.onKeyUp}
           >
-            <AutoSizer>
+            {/* Without a width, AutoSizer's wrapper is 0px wide, which hides the TreeView sticky ancestors. */}
+            <AutoSizer style={{ width: '100%' }}>
               {({ height, width }) => (
                 <I18n>
                   {({ i18n }) =>

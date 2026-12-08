@@ -40,6 +40,7 @@ import CircularProgress from '../../UI/CircularProgress';
 import FlatButton from '../../UI/FlatButton';
 import ChevronArrowRight from '../../UI/CustomSvgIcons/ChevronArrowRight';
 import ChevronArrowLeft from '../../UI/CustomSvgIcons/ChevronArrowLeft';
+import Bell from '../../UI/CustomSvgIcons/Bell';
 
 const styles = {
   // Make select field width not dependent on build names (name is truncated).
@@ -50,6 +51,7 @@ type Props = {|
   authenticatedUser: AuthenticatedUser,
   game: Game,
   i18n: I18nType,
+  onManageNotifications: () => void,
 |};
 
 const RETRIEVED_COMMENT_TYPE = 'FEEDBACK';
@@ -123,7 +125,12 @@ const getDisplayedFeedbacks = (
   return filteredFeedbacksByBuildAndUnprocessed;
 };
 
-const GameFeedback = ({ i18n, authenticatedUser, game }: Props): React.Node => {
+const GameFeedback = ({
+  i18n,
+  authenticatedUser,
+  game,
+  onManageNotifications,
+}: Props): React.Node => {
   const contextMenu = React.useRef<?ContextMenuInterface>(null);
   const { getAuthorizationHeader, profile } = authenticatedUser;
   const [showProcessed, setShowProcessed] = React.useState(false);
@@ -380,6 +387,11 @@ const GameFeedback = ({ i18n, authenticatedUser, game }: Props): React.Node => {
                         coming from gd.games.
                       </Trans>
                     </BackgroundText>
+                    <FlatButton
+                      label={<Trans>Manage notifications</Trans>}
+                      leftIcon={<Bell fontSize="small" />}
+                      onClick={onManageNotifications}
+                    />
                   </LineStackLayout>
                 </Column>
                 {buildsByIds && (

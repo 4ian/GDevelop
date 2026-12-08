@@ -7,6 +7,8 @@ import { t, Trans } from '@lingui/macro';
 import FlatButton from '../../UI/FlatButton';
 import DashboardWidget from './DashboardWidget';
 import ArrowRight from '../../UI/CustomSvgIcons/ArrowRight';
+import Bell from '../../UI/CustomSvgIcons/Bell';
+import IconButton from '../../UI/IconButton';
 import { type Comment } from '../../Utils/GDevelopServices/Play';
 import {
   type Game,
@@ -24,6 +26,7 @@ import { CompactToggleField } from '../../UI/CompactToggleField';
 type Props = {|
   feedbacks: ?Array<Comment>,
   onSeeAll: () => void,
+  onManageNotifications: () => void,
   game: Game,
   onUpdateGame: GameUpdatePayload => Promise<void>,
   gameUrl: ?string,
@@ -31,6 +34,7 @@ type Props = {|
 
 const FeedbackWidget = ({
   onSeeAll,
+  onManageNotifications,
   feedbacks,
   game,
   onUpdateGame,
@@ -51,14 +55,23 @@ const FeedbackWidget = ({
           widgetSize={'oneThird'}
           title={<Trans>Feedbacks</Trans>}
           topRightAction={
-            !feedbacks || feedbacks.length === 0 ? null : (
-              <FlatButton
-                label={<Trans>See more</Trans>}
-                rightIcon={<ArrowRight fontSize="small" />}
-                onClick={onSeeAll}
-                primary
-              />
-            )
+            <Line noMargin alignItems="center">
+              <IconButton
+                size="small"
+                tooltip={t`Manage notifications`}
+                onClick={onManageNotifications}
+              >
+                <Bell fontSize="small" />
+              </IconButton>
+              {!feedbacks || feedbacks.length === 0 ? null : (
+                <FlatButton
+                  label={<Trans>See more</Trans>}
+                  rightIcon={<ArrowRight fontSize="small" />}
+                  onClick={onSeeAll}
+                  primary
+                />
+              )}
+            </Line>
           }
           widgetName="feedback"
           minHeight

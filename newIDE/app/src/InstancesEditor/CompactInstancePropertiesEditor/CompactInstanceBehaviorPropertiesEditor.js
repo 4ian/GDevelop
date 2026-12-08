@@ -11,6 +11,7 @@ import { CompactPropertiesEditorByVisibility } from '../../CompactPropertiesEdit
 import propertiesMapToSchema from '../../PropertiesEditor/PropertiesMapToSchema';
 import { useForceRecompute } from '../../Utils/UseForceUpdate';
 import { type CompactInstanceBehaviorPropertiesEditorProps } from './CompactInstanceBehaviorPropertiesEditorProps.flow';
+import { getPropertyValue, updateProperty } from '../BehaviorOverridings';
 
 export const styles = {
   icon: {
@@ -52,71 +53,6 @@ export const getSchemaWithOpenFullEditorButton = ({
   if (!added) schema.push(actionButton);
 
   return schema;
-};
-
-export const getPropertyValue = (
-  behavior: gdBehavior,
-  propertyName: string,
-  initialInstance: gdInitialInstance
-): string => {
-  const behaviorName = behavior.getName();
-  if (
-    initialInstance.hasBehaviorOverridingNamed(behaviorName) &&
-    initialInstance
-      .getBehaviorOverriding(behaviorName)
-      .hasPropertyValue(propertyName)
-  ) {
-    const behaviorOverriding = initialInstance.getBehaviorOverriding(
-      behaviorName
-    );
-    return behaviorOverriding
-      .getProperties()
-      .get(propertyName)
-      .getValue();
-  }
-  return behavior
-    .getProperties()
-    .get(propertyName)
-    .getValue();
-};
-
-export const updateProperty = (
-  project: gdProject,
-  behavior: gdBehavior,
-  propertyName: string,
-  value: string,
-  initialInstance: gdInitialInstance
-): void => {
-  const behaviorName = behavior.getName();
-  const behaviorOverriding = initialInstance.hasBehaviorOverridingNamed(
-    behaviorName
-  )
-    ? initialInstance.getBehaviorOverriding(behaviorName)
-    : initialInstance.addNewBehaviorOverriding(
-        project,
-        behavior.getTypeName(),
-        behaviorName
-      );
-  const behaviorProperties = behavior.getProperties();
-  const inheritedValue = behaviorProperties.has(propertyName)
-    ? behaviorProperties.get(propertyName).getValue()
-    : null;
-
-  if (
-    inheritedValue === value ||
-    // Users might hide some properties at some point.
-    // These properties should be removed to avoid the overriding to be taken
-    // as not empty when it actually is.
-    (behavior.getProperties().has(propertyName) &&
-      behavior
-        .getProperties()
-        .get(propertyName)
-        .isHidden())
-  ) {
-    behaviorOverriding.removeProperty(propertyName);
-  } else {
-    behaviorOverriding.updateProperty(propertyName, value);
-  }
 };
 
 export const CompactInstanceBehaviorPropertiesEditor = ({

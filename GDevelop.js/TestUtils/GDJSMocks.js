@@ -10,6 +10,10 @@ class RuntimeBehavior {
     this.type = behaviorData.type || '';
     this.owner = owner;
   }
+
+  getNetworkSyncData(syncOptions) {
+    return { act: true, props: {} };
+  }
 }
 
 /** A minimal implementation of OnceTriggers */

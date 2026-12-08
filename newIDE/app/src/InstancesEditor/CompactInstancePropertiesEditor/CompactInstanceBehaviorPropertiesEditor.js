@@ -101,7 +101,18 @@ export const updateProperty = (
   const inheritedValue = behaviorProperties.has(propertyName)
     ? behaviorProperties.get(propertyName).getValue()
     : null;
-  if (inheritedValue === value) {
+
+  if (
+    inheritedValue === value ||
+    // Users might hide some properties at some point.
+    // These properties should be removed to avoid the overriding to be taken
+    // as not empty when it actually is.
+    (behavior.getProperties().has(propertyName) &&
+      behavior
+        .getProperties()
+        .get(propertyName)
+        .isHidden())
+  ) {
     behaviorOverriding.removeProperty(propertyName);
   } else {
     behaviorOverriding.updateProperty(propertyName, value);

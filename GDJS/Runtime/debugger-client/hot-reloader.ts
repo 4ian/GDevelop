@@ -2103,6 +2103,7 @@ namespace gdjs {
         newInstance,
         runtimeObject
       );
+      oldInstance.behaviorOverridings = newInstance.behaviorOverridings;
     }
 
     private _hotReloadBehaviorOverridings(

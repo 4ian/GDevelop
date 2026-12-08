@@ -3526,6 +3526,8 @@ namespace gdjs {
           ? //@ts-ignore
             runtimeObject.getStringProperties()
           : [],
+        behaviorOverridings:
+          this.getBehaviorOverridingsFromRuntimeObject(runtimeObject),
         initialVariables: [],
         // @ts-ignore
         defaultWidth,
@@ -3534,6 +3536,35 @@ namespace gdjs {
       };
 
       return instanceData;
+    }
+
+    private getBehaviorOverridingsFromRuntimeObject(
+      runtimeObject: gdjs.RuntimeObject
+    ): Array<BehaviorData & any> {
+      const behaviorOverridings: Array<BehaviorData & any> = [];
+      const objectData = runtimeObject
+        .getInstanceContainer()
+        ._objects.get(runtimeObject.getName());
+      for (const behaviorData of objectData.behaviors) {
+        const behavior = runtimeObject.getBehavior(behaviorData.name);
+        //@ts-ignore
+        const properties = behavior.getProperties
+          ? //@ts-ignore
+            behavior.getProperties()
+          : null;
+        if (!properties) {
+          continue;
+        }
+        const behaviorOverriding: BehaviorData & any = {};
+        for (const propertyName in properties) {
+          const propertyValue = properties[propertyName];
+          behaviorOverriding[propertyName] = propertyValue;
+        }
+        behaviorOverriding.name = behaviorData.name;
+        behaviorOverriding.type = behaviorData.type;
+        behaviorOverridings.push(behaviorOverriding);
+      }
+      return behaviorOverridings;
     }
 
     private _removeInstances(

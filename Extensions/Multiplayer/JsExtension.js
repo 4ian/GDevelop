@@ -1286,7 +1286,7 @@ module.exports = {
         .setLabel(_('Player owning the object'))
         .setDescription(
           _(
-            'Who is synchronizing the object to the players. If this is an object controlled by a player, then assign the player number. Otherwise just leave "Host" and the host of the game will synchronize the object to the players. (Note: you can change the ownership of the object during the game with corresponding actions).'
+            'Who synchronizes the object to other players: "Host", or the number of the player controlling it.'
           )
         )
         .addExtraInfo('Host')
@@ -1306,10 +1306,15 @@ module.exports = {
         )
         .setType('Choice')
         .setLabel(_('Action when player disconnects'))
+        .setDescription(
+          _(
+            'What happens to the object when the player owning it leaves the game: it is deleted, given to the host, or left as is.'
+          )
+        )
         .setAdvanced(true)
-        .addExtraInfo('DestroyObject')
-        .addExtraInfo('GiveOwnershipToHost')
-        .addExtraInfo('DoNothing');
+        .addChoice('DestroyObject', _('Delete the object'))
+        .addChoice('GiveOwnershipToHost', _('Give ownership to the host'))
+        .addChoice('DoNothing', _('Do nothing'));
 
       return behaviorProperties;
     };

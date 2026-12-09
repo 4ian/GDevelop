@@ -9,14 +9,10 @@ import PortalContainerContext from './PortalContainerContext';
 const styles = {
   label: {
     overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    lineHeight: '17px',
-    maxHeight: 34, // 2 * lineHeight to limit to 2 lines.
-  },
-  labelWithDescription: {
-    textDecoration: 'underline dotted',
-    textUnderlineOffset: 3,
-    cursor: 'help',
+    // Limit to 2 lines, ending with an ellipsis when truncated.
+    display: '-webkit-box',
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: 'vertical',
   },
   // Same text size as the description, displayed with MarkdownText.
   tooltipLabel: { fontWeight: 'bold', fontSize: 14, lineHeight: '20px' },
@@ -47,9 +43,8 @@ type Props = {|
 |};
 
 /**
- * The label of a compact field. It is underlined when a description
- * is available in its tooltip. Without description, the tooltip is only
- * shown when the label is truncated.
+ * The label of a compact field. Its tooltip shows the description if any.
+ * Without description, the tooltip is only shown when the label is truncated.
  */
 const CompactFieldLabel = ({
   label,
@@ -75,19 +70,17 @@ const CompactFieldLabel = ({
   );
   const closeTooltip = React.useCallback(() => setIsTooltipOpen(false), []);
 
-  const labelStyle = hasDescription
-    ? { ...styles.label, ...styles.labelWithDescription }
-    : styles.label;
+  // Text does not allow to set these styles, so they are set on a container.
   const text = (
-    <Text
-      noMargin
-      ref={textRef}
-      // $FlowFixMe[incompatible-type]
-      style={labelStyle}
-      color={labelColor === 'primary' ? 'primary' : 'secondary'}
-    >
-      {label}
-    </Text>
+    <div ref={textRef} style={styles.label}>
+      <Text
+        noMargin
+        style={{ lineHeight: '17px', overflowWrap: 'anywhere' }}
+        color={labelColor === 'primary' ? 'primary' : 'secondary'}
+      >
+        {label}
+      </Text>
+    </div>
   );
   if (hideTooltip) return text;
 

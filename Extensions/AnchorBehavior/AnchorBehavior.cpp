@@ -62,9 +62,10 @@ std::map<gd::String, gd::PropertyDescriptor> AnchorBehavior::GetProperties(
                     ? "true"
                     : "false")
       .SetType("Boolean")
-      .SetLabel(_("Anchor relatively to original window size"))
-      .SetDescription(_("otherwise, objects are anchored according to the "
-                        "window size when the object is created."))
+      .SetLabel(_("Anchor relative to the original window size"))
+      .SetDescription(
+          _("Measures distances from the project's game resolution, "
+            "instead of the window size when the object is created."))
       .SetAdvanced();
 
   properties["leftEdgeAnchor"]
@@ -77,7 +78,10 @@ std::map<gd::String, gd::PropertyDescriptor> AnchorBehavior::GetProperties(
       .AddChoice("WindowRight", _("Window right"))
       .AddChoice("Proportional", _("Proportional"))
       .SetLabel(_("Left edge"))
-      .SetDescription(_("Anchor the left edge of the object on X axis."))
+      .SetDescription(
+          _("Window position the left edge keeps its distance to when "
+            "the game is resized. \"Proportional\" keeps its relative "
+            "position instead."))
       .SetAdvanced();
 
   properties["rightEdgeAnchor"]
@@ -90,7 +94,10 @@ std::map<gd::String, gd::PropertyDescriptor> AnchorBehavior::GetProperties(
       .AddChoice("WindowRight", _("Window right"))
       .AddChoice("Proportional", _("Proportional"))
       .SetLabel(_("Right edge"))
-      .SetDescription(_("Anchor the right edge of the object on X axis."))
+      .SetDescription(
+          _("Window position the right edge keeps its distance to when "
+            "the game is resized. \"Proportional\" keeps its relative "
+            "position instead."))
       .SetAdvanced();
 
   properties["topEdgeAnchor"]
@@ -103,7 +110,10 @@ std::map<gd::String, gd::PropertyDescriptor> AnchorBehavior::GetProperties(
       .AddChoice("WindowBottom", _("Window bottom"))
       .AddChoice("Proportional", _("Proportional"))
       .SetLabel(_("Top edge"))
-      .SetDescription(_("Anchor the top edge of the object on Y axis."))
+      .SetDescription(
+          _("Window position the top edge keeps its distance to when the "
+            "game is resized. \"Proportional\" keeps its relative position "
+            "instead."))
       .SetAdvanced();
 
   properties["bottomEdgeAnchor"]
@@ -116,7 +126,10 @@ std::map<gd::String, gd::PropertyDescriptor> AnchorBehavior::GetProperties(
       .AddChoice("WindowBottom", _("Window bottom"))
       .AddChoice("Proportional", _("Proportional"))
       .SetLabel(_("Bottom edge"))
-      .SetDescription(_("Anchor the bottom edge of the object on Y axis."))
+      .SetDescription(
+          _("Window position the bottom edge keeps its distance to when "
+            "the game is resized. \"Proportional\" keeps its relative "
+            "position instead."))
       .SetAdvanced();
 
   properties["useLegacyBottomAndRightAnchors"]

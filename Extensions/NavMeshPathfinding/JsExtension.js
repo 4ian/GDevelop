@@ -112,6 +112,11 @@ module.exports = {
           .getOrCreate('acceleration')
           .setValue(behaviorContent.getChild('acceleration').getStringValue())
           .setLabel(_('Acceleration'))
+          .setDescription(
+            _(
+              'How fast the character reaches its maximum speed when starting to move.'
+            )
+          )
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixelAcceleration());
 
@@ -128,6 +133,11 @@ module.exports = {
             behaviorContent.getChild('angularMaxSpeed').getStringValue()
           )
           .setLabel(_('Rotation speed'))
+          .setDescription(
+            _(
+              'How fast the object turns towards its movement direction. Use 0 to rotate instantly. Only used when "Rotate object" is enabled.'
+            )
+          )
           .setGroup(_('Rotation'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getAngularSpeed());
@@ -140,6 +150,9 @@ module.exports = {
               : 'false'
           )
           .setLabel(_('Rotate object'))
+          .setDescription(
+            _('Turns the object to face the direction it is moving in.')
+          )
           .setGroup(_('Rotation'))
           .setType('Boolean');
 
@@ -147,6 +160,11 @@ module.exports = {
           .getOrCreate('angleOffset')
           .setValue(behaviorContent.getChild('angleOffset').getStringValue())
           .setLabel(_('Angle offset'))
+          .setDescription(
+            _(
+              'Angle added to the object angle, for images not facing right. Only used when "Rotate object" is enabled.'
+            )
+          )
           .setGroup(_('Rotation'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getDegreeAngle());
@@ -157,7 +175,7 @@ module.exports = {
           .setLabel(_('Radius'))
           .setDescription(
             _(
-              'Use the circle inside the object width and height when left to 0.'
+              'Radius of the circle keeping the character away from obstacles and other characters. Use 0 to fit it to the object size.'
             )
           )
           .setGroup(_('Collision'))
@@ -170,6 +188,11 @@ module.exports = {
             behaviorContent.getChild('avoidanceSightRange').getStringValue()
           )
           .setLabel(_('Avoidance sight range'))
+          .setDescription(
+            _(
+              'Distance from which the character sees other characters and starts steering around them.'
+            )
+          )
           .setGroup(_('Collision'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixel());
@@ -257,6 +280,11 @@ module.exports = {
         sharedProperties
           .getOrCreate('cellSize')
           .setLabel(_('Cell size'))
+          .setDescription(
+            _(
+              'Size of the navigation mesh cells. Smaller cells follow obstacle borders more precisely but are slower to build.'
+            )
+          )
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixel())
           .setValue(
@@ -267,6 +295,11 @@ module.exports = {
         sharedProperties
           .getOrCreate('cellDepth')
           .setLabel(_('Cell depth'))
+          .setDescription(
+            _(
+              'Height of the navigation mesh cells. Smaller cells follow floors and steps more precisely but are slower to build.'
+            )
+          )
           .setGroup(_('3D only'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixel())
@@ -278,6 +311,11 @@ module.exports = {
         sharedProperties
           .getOrCreate('slopeMaxAngle')
           .setLabel(_('Slope max. angle'))
+          .setDescription(
+            _(
+              'Steepest slope characters can walk on. Steeper surfaces are not walkable.'
+            )
+          )
           .setGroup(_('3D only'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getDegreeAngle())
@@ -292,6 +330,9 @@ module.exports = {
         sharedProperties
           .getOrCreate('stairHeightMax')
           .setLabel(_('Max. stair height'))
+          .setDescription(
+            _('Tallest step characters can walk up. Higher ledges block them.')
+          )
           .setGroup(_('3D only'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixel())
@@ -308,7 +349,7 @@ module.exports = {
           .setLabel(_('Walkable radius'))
           .setDescription(
             _(
-              'The biggest character radius is automatically used when left negative.'
+              'Distance kept between the walkable area and obstacle borders. Use a negative value for the radius of the biggest character.'
             )
           )
           .setType('Number')
@@ -326,7 +367,7 @@ module.exports = {
           .setLabel(_('Walkable depth'))
           .setDescription(
             _(
-              'Minimum floor to ceiling height that will still allow the floor area to be considered walkable.'
+              'Minimum height between a floor and the ceiling above it for characters to be able to walk there.'
             )
           )
           .setGroup(_('3D only'))
@@ -345,7 +386,7 @@ module.exports = {
           .setLabel(_('Y speed scale'))
           .setDescription(
             _(
-              'Allow a depth effect for 2D games. Usually set to 0.5 for isometry.'
+              'Multiplies the speed along the Y axis to give a depth effect in 2D games. Usually 0.5 for isometry, 1 for no effect.'
             )
           )
           .setGroup(_('2D only'))
@@ -815,9 +856,11 @@ module.exports = {
           .getOrCreate('shape')
           .setValue(behaviorContent.getChild('shape').getStringValue())
           .setType('Choice')
-          .setLabel('Shape')
+          .setLabel(_('Shape'))
           .setDescription(
-            _('Objects giving their own surface, like terrains, always use it.')
+            _(
+              '"Box" uses the bounding box of the object, "Mesh" its 3D model. Objects with their own surface, like terrains, always use it.'
+            )
           )
           .addChoice('Box', _('Box'))
           .addChoice('Mesh', _('Mesh'));
@@ -829,7 +872,11 @@ module.exports = {
           .setType('resource')
           .addExtraInfo('model3D')
           .setLabel(_('Simplified 3D model'))
-          .setDescription(_("Leave empty to use object's one"));
+          .setDescription(
+            _(
+              'Model used as the obstacle surface. Leave empty to use the model of the object. Only used when the shape is "Mesh".'
+            )
+          );
         behaviorProperties
           .getOrCreate('obstacleOnly')
           .setValue(
@@ -842,7 +889,7 @@ module.exports = {
           .setLabel(_('Obstacle only'))
           .setDescription(
             _(
-              "Characters go around the object but can't walk on it (for example water or a table). Parts less than a step high above a floor can still be walked on."
+              "Characters go around the object but can't walk on it (like water or a table). Parts less than a step high above a floor stay walkable."
             )
           );
 

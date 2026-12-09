@@ -710,6 +710,11 @@ module.exports = {
         )
         .setType('Choice')
         .setLabel(_('Persistence mode'))
+        .setDescription(
+          _(
+            'Whether the object is included in save states created without specifying profile names.'
+          )
+        )
         .addChoice('Persisted', _('Include in save states (default)'))
         .addChoice('DoNotSave', _('Do not save'));
 
@@ -722,7 +727,7 @@ module.exports = {
         .setLabel(_('Save profile names'))
         .setDescription(
           _(
-            'Comma-separated list of profile names in which the object is saved. When a save state is created with one or more profile names specified, the object will be saved only if it matches one of these profiles.'
+            'Comma-separated save profiles including this object. A save state created with profile names only saves objects matching one of them.'
           )
         )
         .setAdvanced(true);

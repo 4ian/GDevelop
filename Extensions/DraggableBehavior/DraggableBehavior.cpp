@@ -28,9 +28,9 @@ std::map<gd::String, gd::PropertyDescriptor> DraggableBehavior::GetProperties(
       .SetType("Boolean")
       .SetLabel(_("Precise check"))
       .SetDescription(
-          _("Use the object (custom) collision mask instead of the bounding "
-            "box, making the behavior more precise at the cost of "
-            "reduced performance"));
+          _("Starts dragging only when the pointer is on the object's "
+            "collision mask, instead of its bounding box. More precise "
+            "but slower."));
   ;
 
   return properties;

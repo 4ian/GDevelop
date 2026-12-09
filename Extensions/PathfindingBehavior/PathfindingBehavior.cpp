@@ -33,7 +33,10 @@ std::map<gd::String, gd::PropertyDescriptor> PathfindingBehavior::GetProperties(
   std::map<gd::String, gd::PropertyDescriptor> properties;
 
   properties["AllowDiagonals"]
-      .SetLabel(_("Allows diagonals"))
+      .SetLabel(_("Allow diagonals"))
+      .SetDescription(
+          _("Lets paths go diagonally. When disabled, the object only "
+            "moves horizontally or vertically, without path smoothing."))
       .SetValue(behaviorContent.GetBoolAttribute("allowDiagonals") ? "true"
                                                                    : "false")
       .SetGroup(_("Path smoothing"))
@@ -41,6 +44,9 @@ std::map<gd::String, gd::PropertyDescriptor> PathfindingBehavior::GetProperties(
       .SetType("Boolean");
   properties["Acceleration"]
       .SetLabel(_("Acceleration"))
+      .SetDescription(
+          _("How fast the object reaches its maximum speed when starting to "
+            "follow a path."))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixelAcceleration()).SetValue(
       gd::String::From(behaviorContent.GetDoubleAttribute("acceleration")));
@@ -51,6 +57,10 @@ std::map<gd::String, gd::PropertyDescriptor> PathfindingBehavior::GetProperties(
       gd::String::From(behaviorContent.GetDoubleAttribute("maxSpeed")));
   properties["AngularMaxSpeed"]
       .SetLabel(_("Rotation speed"))
+      .SetDescription(
+          _("How fast the object turns towards its movement direction. Use 0 "
+            "to rotate instantly. Only used when \"Rotate object\" is "
+            "enabled."))
       .SetGroup(_("Rotation"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetAngularSpeed())
@@ -58,12 +68,17 @@ std::map<gd::String, gd::PropertyDescriptor> PathfindingBehavior::GetProperties(
           behaviorContent.GetDoubleAttribute("angularMaxSpeed")));
   properties["RotateObject"]
       .SetLabel(_("Rotate object"))
+      .SetDescription(
+          _("Turns the object to face the direction it is moving in."))
       .SetGroup(_("Rotation"))
       .SetValue(behaviorContent.GetBoolAttribute("rotateObject") ? "true"
                                                                  : "false")
       .SetType("Boolean");
   properties["AngleOffset"]
       .SetLabel(_("Angle offset"))
+      .SetDescription(
+          _("Angle added to the object angle, for images not facing "
+            "right. Only used when \"Rotate object\" is enabled."))
       .SetGroup(_("Rotation"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetDegreeAngle())
@@ -71,6 +86,9 @@ std::map<gd::String, gd::PropertyDescriptor> PathfindingBehavior::GetProperties(
           gd::String::From(behaviorContent.GetDoubleAttribute("angleOffset")));
   properties["CellWidth"]
       .SetLabel(_("Cell width"))
+      .SetDescription(
+          _("Width of the grid cells used to search paths. Smaller cells "
+            "give more precise paths but slower searches."))
       .SetGroup(_("Virtual Grid"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
@@ -78,6 +96,9 @@ std::map<gd::String, gd::PropertyDescriptor> PathfindingBehavior::GetProperties(
           gd::String::From(behaviorContent.GetDoubleAttribute("cellWidth", 0)));
   properties["CellHeight"]
       .SetLabel(_("Cell height"))
+      .SetDescription(
+          _("Height of the grid cells used to search paths. Smaller "
+            "cells give more precise paths but slower searches."))
       .SetGroup(_("Virtual Grid"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
@@ -85,6 +106,9 @@ std::map<gd::String, gd::PropertyDescriptor> PathfindingBehavior::GetProperties(
           behaviorContent.GetDoubleAttribute("cellHeight", 0)));
   properties["GridOffsetX"]
       .SetLabel(_("X offset"))
+      .SetDescription(
+          _("Shifts the virtual grid horizontally, to align its cells with "
+            "the obstacles."))
       .SetGroup(_("Virtual Grid"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
@@ -92,13 +116,19 @@ std::map<gd::String, gd::PropertyDescriptor> PathfindingBehavior::GetProperties(
           behaviorContent.GetDoubleAttribute("gridOffsetX", 0)));
   properties["GridOffsetY"]
       .SetLabel(_("Y offset"))
+      .SetDescription(
+          _("Shifts the virtual grid vertically, to align its cells with the "
+            "obstacles."))
       .SetGroup(_("Virtual Grid"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
       .SetValue(gd::String::From(
           behaviorContent.GetDoubleAttribute("gridOffsetY", 0)));
   properties["ExtraBorder"]
-      .SetDescription(_("Extra border size"))
+      .SetLabel(_("Extra border size"))
+      .SetDescription(
+          _("Margin added around the object when checking free cells, to "
+            "keep paths away from obstacles."))
       .SetGroup(_("Collision"))
       .SetAdvanced()
       .SetType("Number")
@@ -111,8 +141,10 @@ std::map<gd::String, gd::PropertyDescriptor> PathfindingBehavior::GetProperties(
           behaviorContent.GetDoubleAttribute("smoothingMaxCellGap")))
       .SetGroup(_("Path smoothing"))
       .SetAdvanced()
-      .SetDescription(_("It's recommended to leave a max gap of 1 cell. "
-                        "Setting it to 0 disable the smoothing."));
+      .SetDescription(
+          _("How far, in cells, the smoothed path can stray from the "
+            "cell path (1 is recommended). Use 0 to disable. Only used "
+            "when diagonals are allowed."));
 
   return properties;
 }

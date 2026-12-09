@@ -1078,7 +1078,7 @@ module.exports = {
         .setLabel(_('Enable texture transparency'))
         .setDescription(
           _(
-            'Enabling texture transparency has an impact on rendering performance.'
+            'Lets transparent areas of the textures show what is behind the cube. This has an impact on rendering performance.'
           )
         )
         .setGroup(_('Textures'));
@@ -1092,7 +1092,7 @@ module.exports = {
         .setLabel(_('Faces orientation'))
         .setDescription(
           _(
-            'The top of each image can touch the **top face** (Y) or the **front face** (Z).'
+            'Up direction of the left and right face images: towards the top face (Y) or the front face (Z). Z also turns the top face image around.'
           )
         )
         .setGroup(_('Face orientation'))
@@ -1126,6 +1126,11 @@ module.exports = {
         .setValue(objectContent.tint || '255;255;255')
         .setType('Color')
         .setLabel(_('Tint'))
+        .setDescription(
+          _(
+            'Color multiplied with the textures of the faces. Use white to keep the original colors.'
+          )
+        )
         .setGroup(_('Textures'));
 
       objectProperties
@@ -1153,7 +1158,7 @@ module.exports = {
         .setLabel(_('Back face orientation'))
         .setDescription(
           _(
-            'The top of the image can touch the **top face** (Y) or the **bottom face** (X).'
+            'Up direction of the back face image: towards the top face (Y) or the bottom face (X).'
           )
         )
         .setGroup(_('Face orientation'))
@@ -1196,6 +1201,11 @@ module.exports = {
         .setValue(objectContent.frontFaceResourceRepeat ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Front face'))
+        .setDescription(
+          _(
+            'Repeats the texture on this face instead of stretching it. The size of the tiles is set by the tile scale.'
+          )
+        )
         .setGroup(tilingGroup);
 
       objectProperties
@@ -1203,6 +1213,11 @@ module.exports = {
         .setValue(objectContent.backFaceResourceRepeat ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Back face'))
+        .setDescription(
+          _(
+            'Repeats the texture on this face instead of stretching it. The size of the tiles is set by the tile scale.'
+          )
+        )
         .setGroup(tilingGroup);
 
       objectProperties
@@ -1210,6 +1225,11 @@ module.exports = {
         .setValue(objectContent.leftFaceResourceRepeat ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Left face'))
+        .setDescription(
+          _(
+            'Repeats the texture on this face instead of stretching it. The size of the tiles is set by the tile scale.'
+          )
+        )
         .setGroup(tilingGroup);
 
       objectProperties
@@ -1217,6 +1237,11 @@ module.exports = {
         .setValue(objectContent.rightFaceResourceRepeat ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Right face'))
+        .setDescription(
+          _(
+            'Repeats the texture on this face instead of stretching it. The size of the tiles is set by the tile scale.'
+          )
+        )
         .setGroup(tilingGroup);
 
       objectProperties
@@ -1224,6 +1249,11 @@ module.exports = {
         .setValue(objectContent.topFaceResourceRepeat ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Top face'))
+        .setDescription(
+          _(
+            'Repeats the texture on this face instead of stretching it. The size of the tiles is set by the tile scale.'
+          )
+        )
         .setGroup(tilingGroup);
 
       objectProperties
@@ -1231,6 +1261,11 @@ module.exports = {
         .setValue(objectContent.bottomFaceResourceRepeat ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Bottom face'))
+        .setDescription(
+          _(
+            'Repeats the texture on this face instead of stretching it. The size of the tiles is set by the tile scale.'
+          )
+        )
         .setGroup(tilingGroup);
 
       objectProperties
@@ -1303,6 +1338,11 @@ module.exports = {
           _('Standard (without metalness)')
         )
         .setLabel(_('Material type'))
+        .setDescription(
+          _(
+            'How the faces react to light. Basic ignores the lights and shadows of the layer, Standard is lit by them.'
+          )
+        )
         .setGroup(_('Lighting'));
 
       objectProperties
@@ -1310,6 +1350,11 @@ module.exports = {
         .setValue(objectContent.isCastingShadow ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Shadow casting'))
+        .setDescription(
+          _(
+            'Makes the object cast shadows on other objects. Needs a light with shadow casting enabled on the layer.'
+          )
+        )
         .setGroup(_('Lighting'));
 
       objectProperties
@@ -1317,6 +1362,11 @@ module.exports = {
         .setValue(objectContent.isReceivingShadow ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Shadow receiving'))
+        .setDescription(
+          _(
+            'Lets shadows cast by other objects appear on this object. Has no effect with the Basic material.'
+          )
+        )
         .setGroup(_('Lighting'));
 
       return objectProperties;
@@ -2245,7 +2295,7 @@ module.exports = {
         .setLabel(_('Density'))
         .setDescription(
           _(
-            'Density of the fog. Usual values are between 0.0005 (far away) and 0.005 (very thick fog).'
+            'How fast the fog thickens with distance. Usual values are between 0.0005 (light fog) and 0.005 (very thick fog).'
           )
         )
         .setType('number');
@@ -2256,7 +2306,7 @@ module.exports = {
         .setFullName(_('Ambient light'))
         .setDescription(
           _(
-            'A light that illuminates all objects from every direction. Often used along with a Directional light (though a Hemisphere light can be used instead of an Ambient light).'
+            'A light that illuminates all objects from every direction. Often used with a Directional light. A Hemisphere light can replace it.'
           )
         )
         .markAsNotWorkingForObjects()
@@ -2273,6 +2323,11 @@ module.exports = {
         .getOrCreate('intensity')
         .setValue('0.75')
         .setLabel(_('Intensity'))
+        .setDescription(
+          _(
+            'How strongly the light brightens objects. Use 0 for no light; values above 1 are allowed.'
+          )
+        )
         .setType('number');
     }
     {
@@ -2281,7 +2336,7 @@ module.exports = {
         .setFullName(_('Directional light'))
         .setDescription(
           _(
-            "A very far light source like the sun. This is the light to use for casting shadows for 3D objects (other lights won't emit shadows). Often used along with a Hemisphere light."
+            'A very far light source like the sun. The only light casting shadows for 3D objects. Often used with a Hemisphere light.'
           )
         )
         .markAsNotWorkingForObjects()
@@ -2298,14 +2353,24 @@ module.exports = {
         .getOrCreate('intensity')
         .setValue('0.5')
         .setLabel(_('Intensity'))
+        .setDescription(
+          _(
+            'How strongly the light brightens objects. Use 0 for no light; values above 1 are allowed.'
+          )
+        )
         .setType('number');
       properties
         .getOrCreate('top')
         .setValue('Z+')
         .setLabel(_('3D world top'))
+        .setDescription(
+          _(
+            'Axis pointing up in the game world: Z+ for most 3D games, Y- for side view 3D games. Elevation and rotation are relative to it.'
+          )
+        )
         .setType('choice')
-        .addExtraInfo('Z+')
-        .addExtraInfo('Y-')
+        .addChoice('Z+', _('Z+ (most 3D games)'))
+        .addChoice('Y-', _('Y- (side view 3D games)'))
         .setGroup(_('Orientation'));
       properties
         .getOrCreate('elevation')
@@ -2314,11 +2379,20 @@ module.exports = {
         .setType('number')
         .setMeasurementUnit(gd.MeasurementUnit.getDegreeAngle())
         .setGroup(_('Orientation'))
-        .setDescription(_('Maximal elevation is reached at 90°.'));
+        .setDescription(
+          _(
+            'Height of the light in the sky: 0° is at the horizon, 90° is straight above.'
+          )
+        );
       properties
         .getOrCreate('rotation')
         .setValue('0')
         .setLabel(_('Rotation'))
+        .setDescription(
+          _(
+            'Direction the light comes from, as an angle around the vertical axis of the 3D world.'
+          )
+        )
         .setType('number')
         .setMeasurementUnit(gd.MeasurementUnit.getDegreeAngle())
         .setGroup(_('Orientation'));
@@ -2326,6 +2400,7 @@ module.exports = {
         .getOrCreate('isCastingShadow')
         .setValue('false')
         .setLabel(_('Shadow casting'))
+        .setDescription(_('Make 3D objects lit by this light cast shadows.'))
         .setType('boolean')
         .setGroup(_('Shadows'));
       properties
@@ -2335,6 +2410,11 @@ module.exports = {
         .addChoice('medium', _('Medium quality'))
         .addChoice('high', _('High quality'))
         .setLabel(_('Shadow quality'))
+        .setDescription(
+          _(
+            'Resolution of the shadow map: higher qualities give sharper shadows but are slower to render.'
+          )
+        )
         .setType('choice')
         .setGroup(_('Shadows'));
       properties
@@ -2348,7 +2428,7 @@ module.exports = {
         .setLabel(_('Rendering mode'))
         .setDescription(
           _(
-            'Fitted to camera view draws shadows only for what the camera sees, up to the shadow distance, for sharper shadows. The legacy mode will be removed in the future.'
+            'Fitted to camera view gives sharper shadows by only covering what the camera sees. The legacy mode will be removed in the future.'
           )
         )
         .setType('choice')
@@ -2359,7 +2439,7 @@ module.exports = {
         .setLabel(_('Shadow distance'))
         .setDescription(
           _(
-            'Distance from the camera up to which shadows are drawn. The smaller it is, the sharper shadows are. Not used by the legacy rendering mode.'
+            'Distance from the camera up to which shadows are drawn. Smaller values give sharper shadows. Not used by the legacy mode.'
           )
         )
         .setType('number')
@@ -2394,7 +2474,7 @@ module.exports = {
         .setLabel(_('Shadow bias'))
         .setDescription(
           _(
-            'Use this to avoid "shadow acne" due to depth buffer precision. Choose a value small enough like 0.001 to avoid creating distance between shadows and objects but not too small to avoid shadow glitches on low/medium quality. This value is used for high quality, and multiplied by 1.25 for medium quality and 2 for low quality.'
+            'Offset avoiding stripes on lit faces (shadow acne). Keep it small, like 0.001, or shadows detach from objects.'
           )
         )
         .setType('number')
@@ -2406,7 +2486,7 @@ module.exports = {
         .setLabel(_('Shadow normal bias'))
         .setDescription(
           _(
-            'Use this to avoid "shadow acne" (stripes on lit faces) without detaching shadows from objects. Surfaces are checked against the shadow map slightly above them, along their normal. In texels of the shadow map: 1 is enough in most cases.'
+            'Avoids stripes on lit faces (shadow acne) without detaching shadows, in texels of the shadow map. 1 is enough in most cases.'
           )
         )
         .setType('number')
@@ -2430,7 +2510,7 @@ module.exports = {
         .setLabel(_("Distance from layer's camera"))
         .setDescription(
           _(
-            'How far towards the sun objects can be and still cast shadows into the view. Objects farther than this do not cast shadows.'
+            'How far towards the sun objects can be and still cast shadows into the view.'
           )
         )
         .setType('number')
@@ -2456,24 +2536,44 @@ module.exports = {
         .getOrCreate('skyColor')
         .setValue('255;255;255')
         .setLabel(_('Sky color'))
+        .setDescription(
+          _(
+            'Color of the light coming from above, lighting faces turned towards the sky.'
+          )
+        )
         .setType('color');
       properties
         .getOrCreate('groundColor')
         .setValue('127;127;127')
         .setLabel(_('Ground color'))
+        .setDescription(
+          _(
+            'Color of the light coming from below, lighting faces turned towards the ground.'
+          )
+        )
         .setType('color');
       properties
         .getOrCreate('intensity')
         .setValue('0.5')
         .setLabel(_('Intensity'))
+        .setDescription(
+          _(
+            'How strongly the light brightens objects. Use 0 for no light; values above 1 are allowed.'
+          )
+        )
         .setType('number');
       properties
         .getOrCreate('top')
         .setValue('Z+')
         .setLabel(_('3D world top'))
+        .setDescription(
+          _(
+            'Axis pointing up in the game world: Z+ for most 3D games, Y- for side view 3D games. Elevation and rotation are relative to it.'
+          )
+        )
         .setType('choice')
-        .addExtraInfo('Z+')
-        .addExtraInfo('Y-')
+        .addChoice('Z+', _('Z+ (most 3D games)'))
+        .addChoice('Y-', _('Y- (side view 3D games)'))
         .setGroup(_('Orientation'));
       properties
         .getOrCreate('elevation')
@@ -2482,11 +2582,20 @@ module.exports = {
         .setType('number')
         .setMeasurementUnit(gd.MeasurementUnit.getDegreeAngle())
         .setGroup(_('Orientation'))
-        .setDescription(_('Maximal elevation is reached at 90°.'));
+        .setDescription(
+          _(
+            'Tilt of the light: at 90° the sky color comes from straight above, at 0° from the horizon.'
+          )
+        );
       properties
         .getOrCreate('rotation')
         .setValue('0')
         .setLabel(_('Rotation'))
+        .setDescription(
+          _(
+            'Direction the sky color comes from, as an angle around the vertical axis. No visible change when the elevation is 90°.'
+          )
+        )
         .setType('number')
         .setMeasurementUnit(gd.MeasurementUnit.getDegreeAngle())
         .setGroup(_('Orientation'));
@@ -2587,13 +2696,19 @@ module.exports = {
         .setLabel(_('Hue'))
         .setType('number')
         .setMeasurementUnit(gd.MeasurementUnit.getDegreeAngle())
-        .setDescription(_('Between -180° and 180°'));
+        .setDescription(
+          _(
+            'Shifts all colors around the color wheel, between -180° and 180°. 0 changes nothing.'
+          )
+        );
       properties
         .getOrCreate('saturation')
         .setValue('0')
         .setLabel(_('Saturation'))
         .setType('number')
-        .setDescription(_('Between -1 and 1'));
+        .setDescription(
+          _('Between -1 (grayscale) and 1 (most vivid). 0 changes nothing.')
+        );
     }
     {
       const effect = extension
@@ -2611,7 +2726,11 @@ module.exports = {
         .setValue('1')
         .setLabel(_('Exposure'))
         .setType('number')
-        .setDescription(_('Positive value'));
+        .setDescription(
+          _(
+            'Multiplies the brightness of the scene: 1 changes nothing, below 1 is darker, above 1 is brighter.'
+          )
+        );
     }
     {
       const effect = extension
@@ -2619,7 +2738,7 @@ module.exports = {
         .setFullName(_('Tone mapping'))
         .setDescription(
           _(
-            'Map the colors of the scene to the screen like a camera, to keep details in the brightest parts. Put it after the effects on the light of the scene (exposure, depth of field, bloom) and before the color adjustments (brightness and contrast, hue and saturation).'
+            'Map the colors of the scene to the screen like a camera, keeping details in bright areas. Put it after light effects (exposure, depth of field, bloom) and before color adjustments.'
           )
         )
         .markAsNotWorkingForObjects()
@@ -2661,13 +2780,17 @@ module.exports = {
         .setValue('0.5')
         .setLabel(_('Strength'))
         .setType('number')
-        .setDescription(_('Between 0 and 3'));
+        .setDescription(_('Intensity of the glow, between 0 and 3.'));
       properties
         .getOrCreate('radius')
         .setValue('0.4')
         .setLabel(_('Radius'))
         .setType('number')
-        .setDescription(_('Between 0 and 1'));
+        .setDescription(
+          _(
+            'How far the glow spreads around the bright parts, between 0 and 1.'
+          )
+        );
       properties
         .getOrCreate('threshold')
         .setValue('0.85')
@@ -2697,13 +2820,21 @@ module.exports = {
         .setValue('0')
         .setLabel(_('Brightness'))
         .setType('number')
-        .setDescription(_('Between -1 and 1'));
+        .setDescription(
+          _(
+            'Value added to the colors, between -1 (black) and 1 (white). 0 changes nothing.'
+          )
+        );
       properties
         .getOrCreate('contrast')
         .setValue('0')
         .setLabel(_('Contrast'))
         .setType('number')
-        .setDescription(_('Between -1 and 1'));
+        .setDescription(
+          _(
+            'Between -1 (flat gray) and 1 (maximum contrast). 0 changes nothing.'
+          )
+        );
     }
     {
       const effect = extension
@@ -2733,6 +2864,9 @@ module.exports = {
         .getOrCreate('intensity')
         .setValue('3')
         .setLabel(_('Intensity'))
+        .setDescription(
+          _('How dark the creases and corners get. Use 0 for no darkening.')
+        )
         .setType('number');
       properties
         .getOrCreate('distanceFalloff')
@@ -2749,6 +2883,9 @@ module.exports = {
         .getOrCreate('color')
         .setValue('0;0;0')
         .setLabel(_('Color'))
+        .setDescription(
+          _('Color of the darkened areas. Black gives usual shadows.')
+        )
         .setType('color')
         .setAdvanced(true);
       properties

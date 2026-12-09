@@ -76,7 +76,10 @@ std::map<gd::String, gd::PropertyDescriptor> PanelSpriteObject::GetProperties() 
       .SetValue(textureName)
       .SetType("resource")
       .AddExtraInfo("image")
-      .SetLabel(_("Texture"));
+      .SetLabel(_("Texture"))
+      .SetDescription(
+          _("Image split into 9 parts (4 corners, 4 borders and the center) "
+            "according to the margins."));
 
   objectProperties["width"]
       .SetValue(gd::String::From(width))
@@ -96,6 +99,9 @@ std::map<gd::String, gd::PropertyDescriptor> PanelSpriteObject::GetProperties() 
       .SetValue(gd::String::From(leftMargin))
       .SetType("number")
       .SetLabel(_("Left"))
+      .SetDescription(
+          _("Width of the left border in the texture, in pixels. Borders keep "
+            "this thickness when the object is resized."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
       .SetGroup(_("Margins"));
 
@@ -103,6 +109,9 @@ std::map<gd::String, gd::PropertyDescriptor> PanelSpriteObject::GetProperties() 
       .SetValue(gd::String::From(topMargin))
       .SetType("number")
       .SetLabel(_("Top"))
+      .SetDescription(
+          _("Height of the top border in the texture, in pixels. Borders keep "
+            "this thickness when the object is resized."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
       .SetGroup(_("Margins"));
 
@@ -110,6 +119,9 @@ std::map<gd::String, gd::PropertyDescriptor> PanelSpriteObject::GetProperties() 
       .SetValue(gd::String::From(rightMargin))
       .SetType("number")
       .SetLabel(_("Right"))
+      .SetDescription(
+          _("Width of the right border in the texture, in pixels. Borders "
+            "keep this thickness when the object is resized."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
       .SetGroup(_("Margins"));
 
@@ -117,13 +129,19 @@ std::map<gd::String, gd::PropertyDescriptor> PanelSpriteObject::GetProperties() 
       .SetValue(gd::String::From(bottomMargin))
       .SetType("number")
       .SetLabel(_("Bottom"))
+      .SetDescription(
+          _("Height of the bottom border in the texture, in pixels. Borders "
+            "keep this thickness when the object is resized."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
       .SetGroup(_("Margins"));
 
   objectProperties["tiled"]
       .SetValue(tiled ? "true" : "false")
       .SetType("boolean")
-      .SetLabel(_("Repeat borders and center textures (instead of stretching them)"));
+      .SetLabel(_("Repeat borders and center"))
+      .SetDescription(
+          _("Repeats the border and center parts of the texture to fill the "
+            "object, instead of stretching them."));
 
   return objectProperties;
 }

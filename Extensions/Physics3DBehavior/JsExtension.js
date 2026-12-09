@@ -299,20 +299,20 @@ module.exports = {
           .getOrCreate('object3D')
           .setValue(behaviorContent.getChild('object3D').getStringValue())
           .setType('Behavior')
-          .setLabel('3D capability')
+          .setLabel(_('3D capability'))
           .addExtraInfo('Scene3D::Base3DBehavior');
 
         behaviorProperties
           .getOrCreate('bodyType')
           .setValue(behaviorContent.getChild('bodyType').getStringValue())
           .setType('Choice')
-          .setLabel('Type')
+          .setLabel(_('Type'))
           .addChoice('Static', _('Static'))
           .addChoice('Dynamic', _('Dynamic'))
           .addChoice('Kinematic', _('Kinematic'))
           .setDescription(
             _(
-              'A static object won\'t move (perfect for obstacles). Dynamic objects are moved by the physics engine (gravity, forces and collisions). Kinematic objects are only moved by their velocity or by other behaviors, and push dynamic objects without being pushed (useful for moving platforms, or characters moved by a pathfinding behavior). The type can be changed during the game with the "Body type" action.'
+              'Static: never moves. Dynamic: moved by gravity, forces and collisions. Kinematic: moved only by its velocity or other behaviors, and pushes dynamic objects.'
             )
           )
           .setHasImpactOnOtherProperties(true);
@@ -325,7 +325,7 @@ module.exports = {
           .setLabel(_('Considered as a bullet'))
           .setDescription(
             _(
-              'Useful for fast moving objects which requires a more accurate collision detection.'
+              'More accurate collision detection, stopping fast objects from passing through others. Slower: enable it only when needed.'
             )
           )
           .setGroup(_('Physics body advanced settings'))
@@ -338,12 +338,8 @@ module.exports = {
               : 'false'
           )
           .setType('Boolean')
-          .setLabel('Fixed Rotation')
-          .setDescription(
-            _(
-              "If enabled, the object won't rotate and will stay at the same angle."
-            )
-          )
+          .setLabel(_('Fixed rotation'))
+          .setDescription(_('Prevents the object from rotating.'))
           .setGroup(_('Movement'));
         behaviorProperties
           .getOrCreate('shape')
@@ -352,7 +348,7 @@ module.exports = {
           .setLabel(_('Shape'))
           .setDescription(
             _(
-              'The shape used for collisions. It gives their meaning to the dimension properties. A capsule or a cylinder is extended along the axis given by "Shape orientation" and a mesh uses the model given by "Simplified 3D model". Objects giving their own surface, like terrains, always use it and are static.'
+              'Shape used for collisions, sized by the dimension properties. Objects with their own surface, like terrains, always use it and are static.'
             )
           )
           .addChoice('Box', _('Box'))
@@ -571,7 +567,7 @@ module.exports = {
           .setLabel(_('Density'))
           .setDescription(
             _(
-              'Define the weight of the object, according to its size. The bigger the density, the heavier the object.'
+              'Weight of the object relative to its size: the higher, the heavier.'
             )
           );
         if (!behaviorContent.hasChild('massOverride')) {
@@ -588,7 +584,11 @@ module.exports = {
               .getDoubleValue()
               .toString(10)
           )
-          .setDescription(_('Leave at 0 to use the density.'));
+          .setDescription(
+            _(
+              'Mass of the object, replacing the one computed from its density and size. Use 0 to use the density.'
+            )
+          );
         behaviorProperties
           .getOrCreate('friction')
           .setValue(
@@ -598,7 +598,7 @@ module.exports = {
           .setLabel(_('Friction'))
           .setDescription(
             _(
-              'The friction applied when touching other objects. The higher the value, the more friction.'
+              'Friction applied when touching other objects: the higher, the less they slide.'
             )
           )
           .setGroup(_('Movement'));
@@ -614,7 +614,7 @@ module.exports = {
           .setLabel(_('Restitution'))
           .setDescription(
             _(
-              'The "bounciness" of the object. The higher the value, the more other objects will bounce against it.'
+              'Bounciness of the object: the higher, the more other objects bounce against it.'
             )
           )
           .setGroup(_('Movement'));
@@ -627,10 +627,10 @@ module.exports = {
               .toString(10)
           )
           .setType('Number')
-          .setLabel(_('Linear Damping'))
+          .setLabel(_('Linear damping'))
           .setDescription(
             _(
-              "Linear damping reduces an object's movement speed over time, making its motion slow down smoothly."
+              'Slows down the movement of the object over time, like air resistance. Use 0 for no slowdown.'
             )
           )
           .setGroup(_('Movement'));
@@ -644,10 +644,10 @@ module.exports = {
               .toString(10)
           )
           .setType('Number')
-          .setLabel(_('Angular Damping'))
+          .setLabel(_('Angular damping'))
           .setDescription(
             _(
-              "Angular damping reduces an object's rotational speed over time, making its spins slow down smoothly."
+              'Slows down the rotation of the object over time, so that its spins fade out. Use 0 for no slowdown.'
             )
           )
           .setGroup(_('Movement'));
@@ -660,10 +660,10 @@ module.exports = {
               .toString(10)
           )
           .setType('Number')
-          .setLabel('Gravity Scale')
+          .setLabel(_('Gravity scale'))
           .setDescription(
             _(
-              "Gravity Scale multiplies the world's gravity for a specific body, making it experience stronger or weaker gravitational force than normal."
+              'Multiplies the gravity applied to this object. Use 0 to ignore gravity, 1 for normal gravity.'
             )
           )
 
@@ -689,7 +689,7 @@ module.exports = {
           .setLabel(_('Layers'))
           .setDescription(
             _(
-              'Layers the object belongs to while it is static: the layers 1 to 4. A static object collides with the dynamic and kinematic objects whose masks include its layers.'
+              'Layers the object belongs to while static (1 to 4). It collides with dynamic and kinematic objects whose masks include one of them.'
             )
           )
           .setGroup(staticCollisionFilteringGroup)
@@ -718,7 +718,7 @@ module.exports = {
           .setLabel(_('Masks (collides with)'))
           .setDescription(
             _(
-              'Layers the object collides with while it is dynamic or kinematic: the layers 1 to 4 of the static objects, and the layers 5 to 8 of the dynamic and kinematic objects. A static object has no masks: it collides with the dynamic and kinematic objects whose masks include its layers.'
+              'Layers the object collides with while dynamic or kinematic: 1 to 4 for static objects, 5 to 8 for dynamic and kinematic objects.'
             )
           )
           .setGroup(movingCollisionFilteringGroup)
@@ -802,7 +802,12 @@ module.exports = {
             sharedContent.getChild('gravityX').getDoubleValue().toString(10)
           )
           .setType('Number')
-          .setMeasurementUnit(gd.MeasurementUnit.getNewton())
+          .setLabel(_('Gravity on X axis'))
+          .setDescription(
+            _(
+              'Gravity along the X axis applied to all 3D physics objects of the scene, in m/s².'
+            )
+          )
           .setAdvanced(true);
         sharedProperties
           .getOrCreate('gravityY')
@@ -810,7 +815,12 @@ module.exports = {
             sharedContent.getChild('gravityY').getDoubleValue().toString(10)
           )
           .setType('Number')
-          .setMeasurementUnit(gd.MeasurementUnit.getNewton())
+          .setLabel(_('Gravity on Y axis'))
+          .setDescription(
+            _(
+              'Gravity along the Y axis applied to all 3D physics objects of the scene, in m/s².'
+            )
+          )
           .setAdvanced(true);
         sharedProperties
           .getOrCreate('gravityZ')
@@ -818,7 +828,12 @@ module.exports = {
             sharedContent.getChild('gravityZ').getDoubleValue().toString(10)
           )
           .setType('Number')
-          .setMeasurementUnit(gd.MeasurementUnit.getNewton())
+          .setLabel(_('Gravity on Z axis'))
+          .setDescription(
+            _(
+              'Gravity along the Z axis for all 3D physics objects of the scene, in m/s². Negative values pull downwards (-9.8 on Earth).'
+            )
+          )
           .setAdvanced(true);
 
         sharedProperties
@@ -827,6 +842,12 @@ module.exports = {
             sharedContent.getChild('worldScale').getDoubleValue().toString(10)
           )
           .setType('Number')
+          .setLabel(_('World scale'))
+          .setDescription(
+            _(
+              'Number of pixels for 1 meter in the physics world, used to convert sizes, positions and speeds of all 3D physics objects.'
+            )
+          )
           .setAdvanced(true);
 
         return sharedProperties;
@@ -2020,12 +2041,17 @@ module.exports = {
           .getOrCreate('physics3D')
           .setValue(behaviorContent.getChild('physics3D').getStringValue())
           .setType('Behavior')
-          .setLabel('3D physics')
+          .setLabel(_('3D physics'))
           .addExtraInfo('Physics3D::Physics3DBehavior');
 
         behaviorProperties
           .getOrCreate('jumpHeight')
           .setLabel(_('Jump height'))
+          .setDescription(
+            _(
+              'Height reached by a jump when the jump key is held during the whole jump sustain time.'
+            )
+          )
           .setGroup(_('Jump'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixel())
@@ -2047,13 +2073,18 @@ module.exports = {
           )
           .setDescription(
             _(
-              'Maximum time (in seconds) during which the jump strength is sustained if the jump key is held - allowing variable height jumps.'
+              'How long holding the jump key keeps the initial jump speed, so that longer presses jump higher. Use 0 for fixed-height jumps.'
             )
           );
 
         behaviorProperties
           .getOrCreate('gravity')
           .setLabel(_('Gravity'))
+          .setDescription(
+            _(
+              'How fast the character accelerates downwards while jumping or falling.'
+            )
+          )
           .setGroup(_('Jump'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixelAcceleration())
@@ -2077,6 +2108,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('forwardAcceleration')
           .setLabel(_('Forward acceleration'))
+          .setDescription(
+            _(
+              'How fast the character reaches its maximum speed when starting to move forward or backward.'
+            )
+          )
           .setGroup(_('Walk'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixelAcceleration())
@@ -2090,6 +2126,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('forwardDeceleration')
           .setLabel(_('Forward deceleration'))
+          .setDescription(
+            _(
+              'How fast the character stops moving forward or backward when no direction is pressed.'
+            )
+          )
           .setGroup(_('Walk'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixelAcceleration())
@@ -2116,6 +2157,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('sidewaysAcceleration')
           .setLabel(_('Sideways acceleration'))
+          .setDescription(
+            _(
+              'How fast the character reaches its maximum speed when starting to move sideways.'
+            )
+          )
           .setGroup(_('Walk'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixelAcceleration())
@@ -2130,6 +2176,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('sidewaysDeceleration')
           .setLabel(_('Sideways deceleration'))
+          .setDescription(
+            _(
+              'How fast the character stops moving sideways when no direction is pressed.'
+            )
+          )
           .setGroup(_('Walk'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixelAcceleration())
@@ -2158,6 +2209,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('slopeMaxAngle')
           .setLabel(_('Slope max. angle'))
+          .setDescription(
+            _(
+              'Steepest slope the character can walk up. Must be at least 0 and under 90.'
+            )
+          )
           .setGroup(_('Walk'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getDegreeAngle())
@@ -2175,6 +2231,9 @@ module.exports = {
         behaviorProperties
           .getOrCreate('stairHeightMax')
           .setLabel(_('Max. stair height'))
+          .setDescription(
+            _('Tallest step the character can walk up without jumping.')
+          )
           .setGroup(_('Walk'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixel())
@@ -2189,6 +2248,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('shouldBindObjectAndForwardAngle')
           .setLabel(_('Keep object angle and forward direction the same'))
+          .setDescription(
+            _(
+              'The character moves forward in the direction the object faces. Disable it to set the forward direction separately.'
+            )
+          )
           .setGroup(_('Walk'))
           .setType('Boolean')
           .setValue(
@@ -2206,6 +2270,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('canBePushed')
           .setLabel(_('Can be pushed by other characters'))
+          .setDescription(
+            _(
+              'Lets other characters push this one when walking into it. When disabled, it blocks them.'
+            )
+          )
           .setGroup(_('Walk'))
           .setType('Boolean')
           .setValue(
@@ -3009,15 +3078,6 @@ module.exports = {
           return true;
         }
 
-        if (propertyName === 'gearRatio2') {
-          const newValueAsNumber = parseFloat(newValue);
-          if (newValueAsNumber !== newValueAsNumber) return false;
-          behaviorContent
-            .getOrCreateChild('gearRatio2')
-            .setDoubleValue(newValueAsNumber);
-          return true;
-        }
-
         if (propertyName === 'gearRatio3') {
           const newValueAsNumber = parseFloat(newValue);
           if (newValueAsNumber !== newValueAsNumber) return false;
@@ -3230,12 +3290,17 @@ module.exports = {
           .getOrCreate('physics3D')
           .setValue(behaviorContent.getChild('physics3D').getStringValue())
           .setType('Behavior')
-          .setLabel('3D physics')
+          .setLabel(_('3D physics'))
           .addExtraInfo('Physics3D::Physics3DBehavior');
 
         behaviorProperties
           .getOrCreate('steerAngleMax')
           .setLabel(_('Max steer angle'))
+          .setDescription(
+            _(
+              'Maximum angle the front wheels can turn. Higher values allow tighter turns.'
+            )
+          )
           .setGroup(_('Steering'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getDegreeAngle())
@@ -3249,6 +3314,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('beginningSteerSpeed')
           .setLabel(_('Beginning steer speed'))
+          .setDescription(
+            _(
+              'How fast the wheels turn when steering starts from straight. The speed then changes progressively towards "End steer speed".'
+            )
+          )
           .setGroup(_('Steering'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getAngularSpeed())
@@ -3262,6 +3332,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('endSteerSpeed')
           .setLabel(_('End steer speed'))
+          .setDescription(
+            _(
+              'How fast the wheels turn when they are close to the max steer angle. A low value makes sharp turns take longer to reach.'
+            )
+          )
           .setGroup(_('Steering'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getAngularSpeed())
@@ -3278,7 +3353,9 @@ module.exports = {
           .setGroup(_('Speed'))
           .setType('Number')
           .setDescription(
-            _('Allow cars to climb steep slopes and push heavy obstacles.')
+            _(
+              'Strength of the engine, in N·m. Higher values accelerate faster, climb steeper slopes and push heavier obstacles.'
+            )
           )
           .setValue(
             behaviorContent
@@ -3290,6 +3367,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('engineSpeedMax')
           .setLabel(_('Max engine speed'))
+          .setDescription(
+            _(
+              'Maximum rotation speed of the engine, in RPM. Together with the gear ratios, it limits the top speed of the car.'
+            )
+          )
           .setGroup(_('Speed'))
           .setType('Number')
           .setValue(
@@ -3304,7 +3386,11 @@ module.exports = {
           .setLabel(_('Engine inertia'))
           .setGroup(_('Speed'))
           .setType('Number')
-          .setDescription(_('Slow down car acceleration.'))
+          .setDescription(
+            _(
+              'Resistance of the engine to speed changes, in kg·m². Higher values make the car accelerate more slowly.'
+            )
+          )
           .setValue(
             behaviorContent
               .getChild('engineInertia')
@@ -3315,6 +3401,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('reverseGearRatio1')
           .setLabel(_('Reverse gear ratio'))
+          .setDescription(
+            _(
+              'Ratio used when driving backwards. Must be negative: the further from 0, the more acceleration but the lower the top speed.'
+            )
+          )
           .setGroup(_('Speed'))
           .setType('Number')
           .setValue(
@@ -3328,6 +3419,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('gearRatio1')
           .setLabel(_('1st gear ratio'))
+          .setDescription(
+            _(
+              'Higher ratios give more acceleration but a lower top speed. Must be positive.'
+            )
+          )
           .setGroup(_('Speed'))
           .setType('Number')
           .setValue(
@@ -3338,6 +3434,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('gearRatio2')
           .setLabel(_('2nd gear ratio'))
+          .setDescription(
+            _(
+              'Higher ratios give more acceleration but a lower top speed. Must be lower than the previous gear ratio. Use 0 for an unused gear.'
+            )
+          )
           .setGroup(_('Speed'))
           .setType('Number')
           .setValue(
@@ -3348,6 +3449,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('gearRatio3')
           .setLabel(_('3rd gear ratio'))
+          .setDescription(
+            _(
+              'Higher ratios give more acceleration but a lower top speed. Must be lower than the previous gear ratio. Use 0 for an unused gear.'
+            )
+          )
           .setGroup(_('Speed'))
           .setType('Number')
           .setValue(
@@ -3358,6 +3464,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('gearRatio4')
           .setLabel(_('4th gear ratio'))
+          .setDescription(
+            _(
+              'Higher ratios give more acceleration but a lower top speed. Must be lower than the previous gear ratio. Use 0 for an unused gear.'
+            )
+          )
           .setGroup(_('Speed'))
           .setType('Number')
           .setValue(
@@ -3368,6 +3479,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('gearRatio5')
           .setLabel(_('5th gear ratio'))
+          .setDescription(
+            _(
+              'Higher ratios give more acceleration but a lower top speed. Must be lower than the previous gear ratio. Use 0 for an unused gear.'
+            )
+          )
           .setGroup(_('Speed'))
           .setType('Number')
           .setValue(
@@ -3378,6 +3494,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('gearRatio6')
           .setLabel(_('6th gear ratio'))
+          .setDescription(
+            _(
+              'Higher ratios give more acceleration but a lower top speed. Must be lower than the previous gear ratio. Use 0 for an unused gear.'
+            )
+          )
           .setGroup(_('Speed'))
           .setType('Number')
           .setValue(
@@ -3414,7 +3535,11 @@ module.exports = {
           .setGroup(_('Wheels'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixel())
-          .setDescription(_('Positive values move wheels outside.'))
+          .setDescription(
+            _(
+              'Shifts the back wheels along the length of the car. Positive values move them outwards.'
+            )
+          )
           .setValue(
             behaviorContent
               .getChild('backWheelOffsetX')
@@ -3429,7 +3554,11 @@ module.exports = {
           .setGroup(_('Wheels'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixel())
-          .setDescription(_('Positive values move wheels outside.'))
+          .setDescription(
+            _(
+              'Shifts the front wheels along the length of the car. Positive values move them outwards.'
+            )
+          )
           .setValue(
             behaviorContent
               .getChild('frontWheelOffsetX')
@@ -3444,7 +3573,11 @@ module.exports = {
           .setGroup(_('Wheels'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixel())
-          .setDescription(_('Positive values move wheels outside.'))
+          .setDescription(
+            _(
+              'Shifts the wheels sideways. Positive values move them outwards, away from the car body.'
+            )
+          )
           .setValue(
             behaviorContent
               .getChild('wheelOffsetY')
@@ -3459,7 +3592,11 @@ module.exports = {
           .setGroup(_('Wheels'))
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getPixel())
-          .setDescription(_('Positive values move wheels outside.'))
+          .setDescription(
+            _(
+              'Shifts the wheels vertically. Positive values move them down, away from the car body.'
+            )
+          )
           .setValue(
             behaviorContent
               .getChild('wheelOffsetZ')
@@ -3471,6 +3608,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('brakeTorqueMax')
           .setLabel(_('Brake max torque'))
+          .setDescription(
+            _(
+              'Strength of the brakes on each wheel, in N·m. Higher values stop the car faster.'
+            )
+          )
           .setGroup(_('Brakes'))
           .setType('Number')
           .setValue(
@@ -3483,6 +3625,11 @@ module.exports = {
         behaviorProperties
           .getOrCreate('handBrakeTorqueMax')
           .setLabel(_('Hand brake max torque'))
+          .setDescription(
+            _(
+              'Strength of the hand brake, in N·m. It only brakes the back wheels.'
+            )
+          )
           .setGroup(_('Brakes'))
           .setType('Number')
           .setValue(
@@ -3501,6 +3648,11 @@ module.exports = {
           )
           .setType('Boolean')
           .setLabel(_('Back wheel drive'))
+          .setDescription(
+            _(
+              'The engine drives the back wheels. Enable it with "Front wheel drive" for a four-wheel drive.'
+            )
+          )
           .setGroup(_('Wheels'))
           .setAdvanced(true);
 
@@ -3513,12 +3665,22 @@ module.exports = {
           )
           .setType('Boolean')
           .setLabel(_('Front wheel drive'))
+          .setDescription(
+            _(
+              'The engine drives the front wheels. Enable it with "Back wheel drive" for a four-wheel drive.'
+            )
+          )
           .setGroup(_('Wheels'))
           .setAdvanced(true);
 
         behaviorProperties
           .getOrCreate('pitchRollAngleMax')
           .setLabel(_('Pitch and roll max angle'))
+          .setDescription(
+            _(
+              'Maximum angle the car can tilt forwards, backwards or sideways, to prevent it from flipping over.'
+            )
+          )
           .setGroup('')
           .setType('Number')
           .setMeasurementUnit(gd.MeasurementUnit.getDegreeAngle())
@@ -3538,7 +3700,7 @@ module.exports = {
           .setLabel(_('Steer return speed'))
           .setDescription(
             _(
-              'How fast the wheels straighten when the steering is released. 0 straightens them instantly.'
+              'How fast the wheels straighten when the steering is released. Use 0 to straighten them instantly.'
             )
           )
           .setGroup(_('Steering'))
@@ -3560,7 +3722,7 @@ module.exports = {
           .setLabel(_('Max cornering force (in g)'))
           .setDescription(
             _(
-              'Reduces the steer angle as the speed increases, to keep turning under this force. Around 2 feels like an arcade racing game. 0 for no limit.'
+              'Reduces the steer angle as speed increases, to keep turning under this force. Around 2 feels like an arcade game. Use 0 for no limit.'
             )
           )
           .setGroup(_('Steering'))
@@ -3581,7 +3743,7 @@ module.exports = {
           .setLabel(_('Suspension travel'))
           .setDescription(
             _(
-              'How much the wheels can move up and down. 0 uses half of the wheel radius.'
+              'How much the wheels can move up and down. Use 0 for half of the wheel radius.'
             )
           )
           .setGroup(_('Wheels'))
@@ -3664,7 +3826,9 @@ module.exports = {
           .getOrCreate('gearShiftUpEngineSpeed')
           .setLabel(_('Engine speed to shift up'))
           .setDescription(
-            _('The engine speed from which a higher gear is used.')
+            _(
+              'A higher gear is used when the engine speed goes over this value, in RPM.'
+            )
           )
           .setGroup(_('Speed'))
           .setType('Number')
@@ -3685,7 +3849,9 @@ module.exports = {
           .getOrCreate('gearShiftDownEngineSpeed')
           .setLabel(_('Engine speed to shift down'))
           .setDescription(
-            _('The engine speed under which a lower gear is used.')
+            _(
+              'A lower gear is used when the engine speed drops under this value, in RPM.'
+            )
           )
           .setGroup(_('Speed'))
           .setType('Number')

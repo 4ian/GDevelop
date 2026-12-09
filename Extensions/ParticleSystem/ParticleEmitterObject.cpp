@@ -206,6 +206,9 @@ ParticleEmitterObject::GetProperties() const {
       .AddChoice("Line", _("Line"))
       .AddChoice("Image", _("Image"))
       .SetLabel(_("Particle type"))
+      .SetDescription(
+          _("Shape drawn for each particle: a circle, a line, or an image of "
+            "your choice."))
       .SetHasImpactOnOtherProperties(true);
 
   if (GetRendererType() == Quad) {
@@ -247,6 +250,9 @@ ParticleEmitterObject::GetProperties() const {
         .SetValue(gd::String::From(GetRendererParam1()))
         .SetType("number")
         .SetLabel(_("Size"))
+        .SetDescription(
+            _("Radius of each circle particle, in pixels, before the start "
+              "and end size percentages are applied."))
         .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
         .SetGroup(_("Particles size"));
   }
@@ -254,61 +260,91 @@ ParticleEmitterObject::GetProperties() const {
   objectProperties["particlesStartSize"]
       .SetValue(gd::String::From(GetParticleSize1()))
       .SetType("number")
-      .SetLabel(_("Start size (in percents)"))
+      .SetLabel(_("Start size"))
+      .SetDescription(
+          _("Size of a particle when it is emitted, as a percentage of its "
+            "base size. 100 keeps the base size."))
       .SetGroup(_("Particles size"));
 
   objectProperties["particlesEndSize"]
       .SetValue(gd::String::From(GetParticleSize2()))
       .SetType("number")
-      .SetLabel(_("End size (in percents)"))
+      .SetLabel(_("End size"))
+      .SetDescription(
+          _("Size of a particle at the end of its lifetime, as a percentage "
+            "of its base size. 100 keeps the base size."))
       .SetGroup(_("Particles size"));
 
   objectProperties["particlesStartColor"]
       .SetValue(GetParticleColor1())
       .SetType("color")
       .SetLabel(_("Start color"))
+      .SetDescription(
+          _("Color of a particle when it is emitted. Particles fade from this "
+            "color to the end color."))
       .SetGroup(_("Particles color"));
 
   objectProperties["particlesEndColor"]
       .SetValue(GetParticleColor2())
       .SetType("color")
       .SetLabel(_("End color"))
+      .SetDescription(
+          _("Color of a particle at the end of its lifetime. Particles fade "
+            "from the start color to this one."))
       .SetGroup(_("Particles color"));
 
   objectProperties["particlesStartOpacity"]
       .SetValue(gd::String::From(GetParticleAlpha1()))
       .SetType("number")
-      .SetLabel(_("Start opacity (0-255)"))
+      .SetLabel(_("Start opacity"))
+      .SetDescription(
+          _("Opacity of a particle when it is emitted, from 0 (invisible) to "
+            "255 (fully opaque)."))
       .SetGroup(_("Particles color"));
 
   objectProperties["particlesEndOpacity"]
       .SetValue(gd::String::From(GetParticleAlpha2()))
       .SetType("number")
-      .SetLabel(_("End opacity (0-255)"))
+      .SetLabel(_("End opacity"))
+      .SetDescription(
+          _("Opacity of a particle at the end of its lifetime, from 0 "
+            "(invisible) to 255 (fully opaque)."))
       .SetGroup(_("Particles color"));
 
   objectProperties["additiveRendering"]
       .SetValue(IsRenderingAdditive() ? "true" : "false")
       .SetType("boolean")
       .SetLabel(_("Additive rendering"))
+      .SetDescription(
+          _("Adds the colors of overlapping particles together, making them "
+            "brighter. Works well for fire, light or magic effects."))
       .SetGroup(_("Particles color"));
 
   objectProperties["deleteWhenOutOfParticles"]
       .SetValue(GetDestroyWhenNoParticles() ? "true" : "false")
       .SetType("boolean")
       .SetLabel(_("Delete when out of particles"))
+      .SetDescription(
+          _("Deletes the object from the scene once the tank is empty and all "
+            "its particles have disappeared."))
       .SetGroup(_("Particles flow"));
 
   objectProperties["maxParticlesCount"]
       .SetValue(gd::String::From(GetMaxParticleNb()))
       .SetType("number")
       .SetLabel(_("Max particles count"))
+      .SetDescription(
+          _("Maximum number of particles displayed at the same time. No new "
+            "particle is emitted while this limit is reached."))
       .SetGroup(_("Particles flow"));
 
   objectProperties["tank"]
       .SetValue(gd::String::From(GetTank()))
       .SetType("number")
       .SetLabel(_("Tank"))
+      .SetDescription(
+          _("Total number of particles the emitter can emit before it stops. "
+            "Use -1 for no limit."))
       .SetGroup(_("Particles flow"))
       .AddExtraInfo("canBeUnlimitedUsingMinus1");
 
@@ -316,24 +352,38 @@ ParticleEmitterObject::GetProperties() const {
       .SetValue(gd::String::From(GetFlow()))
       .SetType("number")
       .SetLabel(_("Flow"))
+      .SetDescription(
+          _("Number of particles emitted per second. Use a negative value to "
+            "emit all particles at once."))
       .SetGroup(_("Particles flow (particles/seconds)"));
 
   objectProperties["emitterForceMin"]
       .SetValue(gd::String::From(GetEmitterForceMin()))
       .SetType("number")
       .SetLabel(_("Emitter force min"))
+      .SetDescription(
+          _("Lowest speed of an emitted particle, in pixels per second. "
+            "Each particle gets a random speed between the minimum and "
+            "maximum."))
       .SetGroup(_("Particles movement"));
 
   objectProperties["emitterForceMax"]
       .SetValue(gd::String::From(GetEmitterForceMax()))
       .SetType("number")
       .SetLabel(_("Emitter force max"))
+      .SetDescription(
+          _("Highest speed of an emitted particle, in pixels per second. "
+            "Each particle gets a random speed between the minimum and "
+            "maximum."))
       .SetGroup(_("Particles movement"));
 
   objectProperties["particleRotationSpeedMin"]
       .SetValue(gd::String::From(GetParticleAngle1()))
       .SetType("number")
       .SetLabel(_("Minimum rotation speed"))
+      .SetDescription(
+          _("Slowest spin of a particle, in degrees per second. Each particle "
+            "gets a random speed between the minimum and the maximum."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetDegreeAngle())
       .SetGroup(_("Particles movement"));
 
@@ -341,6 +391,9 @@ ParticleEmitterObject::GetProperties() const {
       .SetValue(gd::String::From(GetParticleAngle2()))
       .SetType("number")
       .SetLabel(_("Maximum rotation speed"))
+      .SetDescription(
+          _("Fastest spin of a particle, in degrees per second. Each particle "
+            "gets a random speed between the minimum and the maximum."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetDegreeAngle())
       .SetGroup(_("Particles movement"));
 
@@ -348,6 +401,9 @@ ParticleEmitterObject::GetProperties() const {
       .SetValue(gd::String::From(GetConeSprayAngle()))
       .SetType("number")
       .SetLabel(_("Cone spray angle"))
+      .SetDescription(
+          _("Width of the cone in which particles are emitted, centered on "
+            "the object's angle. Use 360 to emit in all directions."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetDegreeAngle())
       .SetGroup(_("Particles movement"));
 
@@ -355,6 +411,9 @@ ParticleEmitterObject::GetProperties() const {
       .SetValue(gd::String::From(GetZoneRadius()))
       .SetType("number")
       .SetLabel(_("Emitter radius"))
+      .SetDescription(
+          _("Radius of the circle around the object's position in which "
+            "particles appear. Use 0 to emit from a single point."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
       .SetGroup(_("Particles movement"));
 
@@ -362,6 +421,9 @@ ParticleEmitterObject::GetProperties() const {
       .SetValue(gd::String::From(GetParticleGravityX()))
       .SetType("number")
       .SetLabel(_("Gravity X"))
+      .SetDescription(
+          _("Horizontal acceleration of particles, in pixels per second "
+            "squared. Positive values pull them to the right."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
       .SetGroup(_("Particles gravity"));
 
@@ -369,6 +431,9 @@ ParticleEmitterObject::GetProperties() const {
       .SetValue(gd::String::From(GetParticleGravityY()))
       .SetType("number")
       .SetLabel(_("Gravity Y"))
+      .SetDescription(
+          _("Vertical acceleration of particles, in pixels per second "
+            "squared. Positive values pull them down."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
       .SetGroup(_("Particles gravity"));
 
@@ -376,6 +441,9 @@ ParticleEmitterObject::GetProperties() const {
       .SetValue(gd::String::From(GetParticleLifeTimeMin()))
       .SetType("number")
       .SetLabel(_("Minimum lifetime"))
+      .SetDescription(
+          _("Shortest time a particle stays on screen. Each particle gets a "
+            "random lifetime between the minimum and the maximum."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetSecond())
       .SetGroup(_("Particles life time"));
 
@@ -383,6 +451,9 @@ ParticleEmitterObject::GetProperties() const {
       .SetValue(gd::String::From(GetParticleLifeTimeMax()))
       .SetType("number")
       .SetLabel(_("Maximum lifetime"))
+      .SetDescription(
+          _("Longest time a particle stays on screen. Each particle gets a "
+            "random lifetime between the minimum and the maximum."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetSecond())
       .SetGroup(_("Particles life time"));
 
@@ -390,6 +461,9 @@ ParticleEmitterObject::GetProperties() const {
       .SetValue(gd::String::From(GetJumpForwardInTimeOnCreation()))
       .SetType("number")
       .SetLabel(_("Jump forward in time on creation"))
+      .SetDescription(
+          _("Simulates this many seconds as soon as the object is created, so "
+            "particles are already spread out. Use 0 to disable."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetSecond())
       .SetGroup(_("Particles life time"));
 

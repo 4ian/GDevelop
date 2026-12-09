@@ -72,17 +72,17 @@ module.exports = {
         .setLabel(_('Block the pointer'))
         .setDescription(
           _(
-            'The objects drawn under this object are not clicked or touched where it is (with the condition "The cursor/touch is on an object").'
+            'Blocks clicks and touches on the objects under this one (for the condition "The cursor/touch is on an object").'
           )
         );
       behaviorProperties
         .getOrCreate('isModal')
         .setValue(getBoolValue('isModal', false) ? 'true' : 'false')
         .setType('boolean')
-        .setLabel(_('Modal (takes the keyboard and gamepad focus)'))
+        .setLabel(_('Modal'))
         .setDescription(
           _(
-            'When the object is shown, it takes the keyboard and gamepad focus (above the dialogs shown before it). When it is hidden or deleted, the focus goes back to the object that had it before.'
+            'When shown, the object takes the keyboard and gamepad focus. When hidden or deleted, the focus goes back to the object that had it before.'
           )
         );
       behaviorProperties
@@ -94,7 +94,7 @@ module.exports = {
         .setLabel(_('Give focus to the parent custom object'))
         .setDescription(
           _(
-            'When enabled on a child of a custom object (like the panel of a dialog), the parent custom object holds keyboard and gamepad focus so all of its children can react.'
+            'When enabled on a child of a custom object (like a dialog panel), the parent holds keyboard and gamepad focus so all its children can react.'
           )
         );
       return behaviorProperties;

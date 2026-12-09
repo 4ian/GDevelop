@@ -230,13 +230,13 @@ module.exports = {
         .getOrCreate('bodyType')
         .setValue(behaviorContent.getChild('bodyType').getStringValue())
         .setType('Choice')
-        .setLabel('Type')
+        .setLabel(_('Type'))
         .addChoice('Static', _('Static'))
         .addChoice('Dynamic', _('Dynamic'))
         .addChoice('Kinematic', _('Kinematic'))
         .setDescription(
           _(
-            "A static object won't move (perfect for obstacles). Dynamic objects can move. Kinematic will move according to forces applied to it only (useful for characters or specific mechanisms)."
+            'Static: never moves. Dynamic: moved by gravity, forces and collisions. Kinematic: moved only by its velocity, never pushed by other objects.'
           )
         );
       behaviorProperties
@@ -248,7 +248,7 @@ module.exports = {
         .setLabel(_('Considered as a bullet'))
         .setDescription(
           _(
-            'Useful for fast moving objects which requires a more accurate collision detection.'
+            'More accurate collision detection, stopping fast objects from passing through others. Slower: enable it only when needed.'
           )
         )
         .setGroup(_('Physics body advanced settings'))
@@ -261,11 +261,9 @@ module.exports = {
             : 'false'
         )
         .setType('Boolean')
-        .setLabel('Fixed Rotation')
+        .setLabel(_('Fixed rotation'))
         .setDescription(
-          _(
-            "If enabled, the object won't rotate and will stay at the same angle. Useful for characters for example."
-          )
+          _('Prevents the object from rotating. Useful for characters.')
         )
         .setGroup(_('Movement'));
       behaviorProperties
@@ -277,7 +275,7 @@ module.exports = {
         .setLabel(_('Can be put to sleep by the engine'))
         .setDescription(
           _(
-            "Allows the physics engine to stop computing interaction with the object when it's not touched. It's recommended to keep this on."
+            'Lets the physics engine stop simulating the object while it is at rest, to save performance. Best left enabled.'
           )
         )
         .setGroup(_('Physics body advanced settings'))
@@ -289,7 +287,7 @@ module.exports = {
         .setLabel(_('Shape'))
         .setDescription(
           _(
-            'The shape used for collisions. It gives their meaning to the dimension properties. A polygon is defined by its "Vertices" and positioned according to "Polygon origin".'
+            'Shape used for collisions, sized by the dimension properties. A polygon is defined by "Vertices" and positioned by "Polygon origin".'
           )
         )
         .addChoice('Box', _('Box'))
@@ -402,7 +400,7 @@ module.exports = {
         .setLabel(_('Density'))
         .setDescription(
           _(
-            'Define the weight of the object, according to its size. The bigger the density, the heavier the object.'
+            'Weight of the object relative to its size: the higher, the heavier.'
           )
         );
       behaviorProperties
@@ -414,7 +412,7 @@ module.exports = {
         .setLabel(_('Friction'))
         .setDescription(
           _(
-            'The friction applied when touching other objects. The higher the value, the more friction.'
+            'Friction applied when touching other objects: the higher, the less they slide.'
           )
         )
         .setGroup(_('Movement'));
@@ -427,7 +425,7 @@ module.exports = {
         .setLabel(_('Restitution'))
         .setDescription(
           _(
-            'The "bounciness" of the object. The higher the value, the more other objects will bounce against it.'
+            'Bounciness of the object: the higher, the more other objects bounce against it.'
           )
         )
         .setGroup(_('Movement'));
@@ -440,7 +438,12 @@ module.exports = {
             .toString(10)
         )
         .setType('Number')
-        .setLabel(_('Linear Damping'))
+        .setLabel(_('Linear damping'))
+        .setDescription(
+          _(
+            'Slows down the movement of the object over time, like air resistance. Use 0 for no slowdown.'
+          )
+        )
         .setGroup(_('Movement'));
 
       behaviorProperties
@@ -452,7 +455,12 @@ module.exports = {
             .toString(10)
         )
         .setType('Number')
-        .setLabel(_('Angular Damping'))
+        .setLabel(_('Angular damping'))
+        .setDescription(
+          _(
+            'Slows down the rotation of the object over time, so that its spins fade out. Use 0 for no slowdown.'
+          )
+        )
         .setGroup(_('Movement'));
       behaviorProperties
         .getOrCreate('gravityScale')
@@ -460,7 +468,12 @@ module.exports = {
           behaviorContent.getChild('gravityScale').getDoubleValue().toString(10)
         )
         .setType('Number')
-        .setLabel('Gravity Scale')
+        .setLabel(_('Gravity scale'))
+        .setDescription(
+          _(
+            'Multiplies the gravity applied to this object. Use 0 to ignore gravity, 1 for normal gravity.'
+          )
+        )
         .setGroup(_('Gravity'))
         .setAdvanced(true);
       behaviorProperties
@@ -471,7 +484,7 @@ module.exports = {
         .setLabel(_('Layers'))
         .setDescription(
           _(
-            'Layers the object belongs to, as a bitmask: layer 1 is 1, layer 2 is 2, layer 3 is 4, and so on up to layer 16 which is 32768.'
+            'Layers the object belongs to, as a bitmask: layer 1 is 1, layer 2 is 2, layer 3 is 4, up to layer 16 (32768).'
           )
         )
         .setGroup(_('Collision filtering'))
@@ -484,7 +497,7 @@ module.exports = {
         .setLabel(_('Masks (collides with)'))
         .setDescription(
           _(
-            'Layers the object can collide with, as a bitmask: layer 1 is 1, layer 2 is 2, layer 3 is 4, and so on up to layer 16 which is 32768.'
+            'Layers the object can collide with, as a bitmask: layer 1 is 1, layer 2 is 2, layer 3 is 4, up to layer 16 (32768).'
           )
         )
         .setGroup(_('Collision filtering'))
@@ -559,7 +572,12 @@ module.exports = {
           sharedContent.getChild('gravityX').getDoubleValue().toString(10)
         )
         .setType('Number')
-        .setMeasurementUnit(gd.MeasurementUnit.getNewton())
+        .setLabel(_('Gravity on X axis'))
+        .setDescription(
+          _(
+            'Horizontal gravity for all physics objects of the scene, in m/s². Positive values pull to the right.'
+          )
+        )
         .setAdvanced(true);
       sharedProperties
         .getOrCreate('gravityY')
@@ -567,7 +585,12 @@ module.exports = {
           sharedContent.getChild('gravityY').getDoubleValue().toString(10)
         )
         .setType('Number')
-        .setMeasurementUnit(gd.MeasurementUnit.getNewton())
+        .setLabel(_('Gravity on Y axis'))
+        .setDescription(
+          _(
+            'Vertical gravity for all physics objects of the scene, in m/s². Positive values pull downwards (9.8 on Earth).'
+          )
+        )
         .setAdvanced(true);
 
       if (!sharedContent.hasChild('worldScale')) {
@@ -587,6 +610,12 @@ module.exports = {
           sharedContent.getChild('worldScale').getDoubleValue().toString(10)
         )
         .setType('Number')
+        .setLabel(_('World scale'))
+        .setDescription(
+          _(
+            'Number of pixels for 1 meter in the physics world, used to convert sizes, positions and speeds of all physics objects.'
+          )
+        )
         .setAdvanced(true);
 
       return sharedProperties;

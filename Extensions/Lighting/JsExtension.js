@@ -107,6 +107,9 @@ module.exports = {
         new gd.PropertyDescriptor(objectContent.radius.toString())
           .setType('number')
           .setLabel(_('Radius'))
+          .setDescription(
+            _('Distance reached by the light around the object, in pixels.')
+          )
       );
 
       objectProperties.set(
@@ -123,7 +126,7 @@ module.exports = {
           .setLabel(_('Debug mode'))
           .setDescription(
             _(
-              'When activated, display the lines used to render the light - useful to understand how the light is rendered on screen.'
+              'Displays the lines used to compute the light, to understand how it is rendered on screen.'
             )
           )
           .setGroup(_('Advanced'))
@@ -134,10 +137,10 @@ module.exports = {
         .setValue(objectContent.texture)
         .setType('resource')
         .addExtraInfo('image')
-        .setLabel(_('Light texture (optional)'))
+        .setLabel(_('Light texture'))
         .setDescription(
           _(
-            "A texture to be used to display the light. If you don't specify a texture, the light is rendered as fading from bright, in its center, to dark."
+            'Image used to draw the light. Leave empty for a light fading from bright at its center to dark.'
           )
         );
 

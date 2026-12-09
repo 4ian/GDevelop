@@ -61,6 +61,10 @@ const getResourcesPreloadingField = ({
 |}): Field => ({
   name: 'ResourcesPreloading',
   getLabel: () => i18n._(t`Resources preloading`),
+  getDescription: () =>
+    i18n._(
+      t`Whether this scene's resources load in the background when the game starts, or only when the scene is launched.`
+    ),
   valueType: 'string',
   getChoices: () => [
     {
@@ -85,6 +89,10 @@ const getResourcesPreloadingField = ({
 const getResourcesUnloadingField = ({ i18n }: {| i18n: I18nType |}): Field => ({
   name: 'ResourcesUnloading',
   getLabel: () => i18n._(t`Resources unloading`),
+  getDescription: () =>
+    i18n._(
+      t`Whether this scene's resources are freed from memory when leaving it. They are reloaded if the scene is launched again.`
+    ),
   valueType: 'string',
   getChoices: () => [
     {
@@ -109,6 +117,8 @@ const getResourcesUnloadingField = ({ i18n }: {| i18n: I18nType |}): Field => ({
 const getWindowTitleField = ({ i18n }: {| i18n: I18nType |}): Field => ({
   name: 'WindowTitle',
   getLabel: () => i18n._(t`Window title`),
+  getDescription: () =>
+    i18n._(t`Title of the game window while this scene is running.`),
   valueType: 'string',
   getValue: (scene: gdLayout) => scene.getWindowDefaultTitle(),
   setValue: (scene: gdLayout, newValue: string) =>

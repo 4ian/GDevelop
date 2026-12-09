@@ -67,6 +67,9 @@ SpriteObject::GetInitialInstanceProperties(
       gd::PropertyDescriptor(
           gd::String::From(initialInstance.GetRawDoubleProperty("animation")))
           .SetLabel(_("Animation"))
+          .SetDescription(
+              _("Index of the animation displayed by this instance at the "
+                "start of the scene. 0 is the first animation."))
           .SetType("number");
 
   return properties;

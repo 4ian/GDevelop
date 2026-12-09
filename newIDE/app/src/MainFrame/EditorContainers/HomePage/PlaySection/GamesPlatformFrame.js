@@ -13,6 +13,13 @@ const styles = {
     position: 'absolute',
     overflow: 'hidden',
   },
+  fullscreenPaper: {
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+    zIndex: 10,
+  },
   iframe: {
     border: 0,
     width: '100%',
@@ -31,6 +38,7 @@ type Props = {|
   visible: boolean,
   initialGameId: ?string,
   iframePosition: ?IframePosition,
+  isGameFullscreen: boolean,
 |};
 
 const GamesPlatformFrame = ({
@@ -38,6 +46,7 @@ const GamesPlatformFrame = ({
   loaded,
   visible,
   iframePosition,
+  isGameFullscreen,
 }: Props): React.Node => {
   const gdevelopTheme = React.useContext(GDevelopThemeContext);
   const paletteType = gdevelopTheme.palette.type;
@@ -96,6 +105,8 @@ const GamesPlatformFrame = ({
         left: containerLeft,
         top: containerTop,
         display: visible ? 'block' : 'none',
+        // A game displayed in fullscreen by the games platform covers the whole window, including the mobile menu.
+        ...(isGameFullscreen ? styles.fullscreenPaper : {}),
       }}
     >
       <iframe

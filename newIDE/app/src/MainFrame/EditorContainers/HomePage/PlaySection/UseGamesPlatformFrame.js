@@ -201,6 +201,7 @@ const useGamesPlatformFrame = ({
     null
   );
   const [lastGameId, setLastGameId] = React.useState<?string>(null);
+  const [isGameFullscreen, setIsGameFullscreen] = React.useState(false);
   const timeoutToUnloadIframe = React.useRef<?TimeoutID>(null);
   const { openUserPublicProfile } = React.useContext(PublicProfileContext);
   const softKeyboardBottomOffset = useSoftKeyboardBottomOffset({
@@ -262,6 +263,7 @@ const useGamesPlatformFrame = ({
       timeoutToUnloadIframe.current = setTimeout(() => {
         setLoadIframeInDOM(false);
         setIframeLoaded(false);
+        setIsGameFullscreen(false);
       }, TIMEOUT_TO_UNLOAD_IFRAME_IN_MS);
     },
     [iframeLoaded, loadIframeInDOM]
@@ -394,6 +396,9 @@ const useGamesPlatformFrame = ({
         }
         Window.openExternalURL(event.data.url);
       }
+      if (event.data.id === 'setGameFullscreen') {
+        setIsGameFullscreen(!!event.data.isFullscreen);
+      }
     },
     [
       openUserPublicProfile,
@@ -520,9 +525,16 @@ const useGamesPlatformFrame = ({
         loaded={loadIframeInDOM}
         visible={iframeVisible}
         iframePosition={iframePosition}
+        isGameFullscreen={isGameFullscreen}
       />
     ),
-    [lastGameId, loadIframeInDOM, iframeVisible, iframePosition]
+    [
+      lastGameId,
+      loadIframeInDOM,
+      iframeVisible,
+      iframePosition,
+      isGameFullscreen,
+    ]
   );
 
   const updateIframePosition = React.useCallback(

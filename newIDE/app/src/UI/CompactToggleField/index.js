@@ -1,21 +1,9 @@
 // @flow
 import * as React from 'react';
-import Tooltip from '@material-ui/core/Tooltip';
-import Text from '../../UI/Text';
-import { MarkdownText } from '../../UI/MarkdownText';
-import { tooltipEnterDelay } from '../../UI/Tooltip';
-import PortalContainerContext from '../PortalContainerContext';
+import CompactFieldLabel from '../CompactFieldLabel';
 import classes from './CompactToggleField.module.css';
 import classNames from 'classnames';
 
-const styles = {
-  label: {
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    lineHeight: '17px',
-    maxHeight: 34, // 2 * lineHeight to limit to 2 lines.
-  },
-};
 type Props = {|
   /** The label displayed next to the toggle. Empty to display the toggle alone. */
   label: string,
@@ -34,28 +22,6 @@ type Props = {|
 |};
 
 export const CompactToggleField = (props: Props): React.MixedElement => {
-  const portalContainer = React.useContext(PortalContainerContext);
-  const title = props.hideTooltip
-    ? null
-    : !props.markdownDescription
-    ? props.label
-    : [
-        props.label,
-        ' - ',
-        <MarkdownText key="markdown-desc" source={props.markdownDescription} />,
-      ];
-
-  const label = (
-    <Text
-      noMargin
-      // $FlowFixMe[incompatible-type]
-      style={styles.label}
-      color={props.labelColor === 'primary' ? 'primary' : 'secondary'}
-    >
-      {props.label}
-    </Text>
-  );
-
   return (
     <label
       className={classNames({
@@ -97,30 +63,13 @@ export const CompactToggleField = (props: Props): React.MixedElement => {
           </span>
         </span>
       </div>
-      {!props.label ? null : props.hideTooltip ? (
-        label
-      ) : (
-        <Tooltip
-          title={title}
-          enterDelay={tooltipEnterDelay}
-          placement="bottom"
-          PopperProps={{
-            // Passing PopperProps replaces the theme default container (see FullThemeProvider).
-            container: portalContainer,
-            modifiers: {
-              offset: {
-                enabled: true,
-                /**
-                 * It does not seem possible to get the tooltip closer to the anchor
-                 * when positioned on top. So it is positioned on bottom with a negative offset.
-                 */
-                offset: '0,-20',
-              },
-            },
-          }}
-        >
-          {label}
-        </Tooltip>
+      {props.label && (
+        <CompactFieldLabel
+          label={props.label}
+          markdownDescription={props.markdownDescription}
+          labelColor={props.labelColor}
+          hideTooltip={props.hideTooltip}
+        />
       )}
     </label>
   );

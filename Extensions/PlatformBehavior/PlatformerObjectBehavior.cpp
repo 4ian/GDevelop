@@ -48,6 +48,9 @@ PlatformerObjectBehavior::GetProperties(
 
   properties["Gravity"]
       .SetLabel(_("Gravity"))
+      .SetDescription(
+          _("How fast the character accelerates downwards while jumping or "
+            "falling."))
       .SetGroup(_("Jump"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixelAcceleration())
@@ -55,6 +58,9 @@ PlatformerObjectBehavior::GetProperties(
           gd::String::From(behaviorContent.GetDoubleAttribute("gravity")));
   properties["JumpSpeed"]
       .SetLabel(_("Jump speed"))
+      .SetDescription(
+          _("Upward speed at the start of a jump: the higher, the higher the "
+            "jump."))
       .SetGroup(_("Jump"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixelSpeed())
@@ -68,9 +74,8 @@ PlatformerObjectBehavior::GetProperties(
       .SetValue(gd::String::From(
           behaviorContent.GetDoubleAttribute("jumpSustainTime", 0)))
       .SetDescription(
-          _("Maximum time (in seconds) during which the jump strength is "
-            "sustained if the jump key is held - allowing variable height "
-            "jumps."));
+          _("How long holding the jump key keeps the initial jump speed, so "
+            "that longer presses jump higher. Use 0 for fixed-height jumps."));
   properties["MaxFallingSpeed"]
       .SetLabel(_("Max. falling speed"))
       .SetGroup(_("Jump"))
@@ -87,6 +92,9 @@ PlatformerObjectBehavior::GetProperties(
           behaviorContent.GetDoubleAttribute("ladderClimbingSpeed", 150)));
   properties["Acceleration"]
       .SetLabel(_("Acceleration"))
+      .SetDescription(
+          _("How fast the character reaches its maximum speed when starting "
+            "to walk."))
       .SetGroup(_("Walk"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixelAcceleration())
@@ -94,6 +102,8 @@ PlatformerObjectBehavior::GetProperties(
           gd::String::From(behaviorContent.GetDoubleAttribute("acceleration")));
   properties["Deceleration"]
       .SetLabel(_("Deceleration"))
+      .SetDescription(
+          _("How fast the character stops when no direction is pressed."))
       .SetGroup(_("Walk"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixelAcceleration())
@@ -108,12 +118,18 @@ PlatformerObjectBehavior::GetProperties(
           gd::String::From(behaviorContent.GetDoubleAttribute("maxSpeed")));
   properties["IgnoreDefaultControls"]
       .SetLabel(_("Disable default keyboard controls"))
+      .SetDescription(
+          _("Stops the arrow keys and Shift/Space from controlling the "
+            "character. Enable it to control the character with events only."))
       .SetValue(behaviorContent.GetBoolAttribute("ignoreDefaultControls")
                     ? "true"
                     : "false")
       .SetType("Boolean");
   properties["SlopeMaxAngle"]
       .SetLabel(_("Slope max. angle"))
+      .SetDescription(
+          _("Steepest slope the character can walk up. Steeper slopes block "
+            "it like walls. Must be at least 0 and under 90."))
       .SetGroup(_("Walk"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetDegreeAngle())
@@ -121,14 +137,19 @@ PlatformerObjectBehavior::GetProperties(
           behaviorContent.GetDoubleAttribute("slopeMaxAngle")));
   properties["CanGrabPlatforms"]
       .SetLabel(_("Can grab platform ledges"))
+      .SetDescription(
+          _("Lets the character catch and hang on the edge of platforms while "
+            "jumping or falling next to them."))
       .SetGroup(_("Ledge"))
       .SetValue(behaviorContent.GetBoolAttribute("canGrabPlatforms", false)
                     ? "true"
                     : "false")
       .SetType("Boolean");
   properties["CanGrabWithoutMoving"]
-      .SetLabel(_("Automatically grab platform ledges without having to move "
-                  "horizontally"))
+      .SetLabel(_("Grab ledges without moving"))
+      .SetDescription(
+          _("Ledges are grabbed even when the character is not moving "
+            "horizontally towards them."))
       .SetGroup(_("Ledge"))
       .SetValue(behaviorContent.GetBoolAttribute("canGrabWithoutMoving", false)
                     ? "true"
@@ -136,6 +157,9 @@ PlatformerObjectBehavior::GetProperties(
       .SetType("Boolean");
   properties["YGrabOffset"]
       .SetLabel(_("Grab offset on Y axis"))
+      .SetDescription(
+          _("Vertical shift, from the Y position of the character, of the "
+            "point that must reach a ledge to grab it."))
       .SetGroup(_("Ledge"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
@@ -143,6 +167,9 @@ PlatformerObjectBehavior::GetProperties(
           gd::String::From(behaviorContent.GetDoubleAttribute("yGrabOffset")));
   properties["XGrabTolerance"]
       .SetLabel(_("Grab tolerance on X axis"))
+      .SetDescription(
+          _("Maximum horizontal distance between the character and a ledge "
+            "for the ledge to be grabbed."))
       .SetGroup(_("Ledge"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
@@ -168,6 +195,9 @@ PlatformerObjectBehavior::GetProperties(
       .SetType("Boolean");
   properties["CanGoDownFromJumpthru"]
       .SetLabel(_("Can go down from jumpthru platforms"))
+      .SetDescription(
+          _("Lets the character drop through the jumpthru platform it stands "
+            "on when the down key is pressed."))
       .SetGroup(_("Walk"))
       .SetValue(behaviorContent.GetBoolAttribute("canGoDownFromJumpthru", false)
                     ? "true"

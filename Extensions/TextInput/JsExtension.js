@@ -131,6 +131,9 @@ module.exports = {
         .setValue(objectContent.initialValue)
         .setType('string')
         .setLabel(_('Initial value'))
+        .setDescription(
+          _('Text already entered in the field when the object is created.')
+        )
         .setGroup(_('Content'));
 
       objectProperties
@@ -138,6 +141,7 @@ module.exports = {
         .setValue(objectContent.placeholder)
         .setType('string')
         .setLabel(_('Placeholder'))
+        .setDescription(_('Hint displayed in the field while it is empty.'))
         .setGroup(_('Content'));
 
       objectProperties
@@ -152,7 +156,8 @@ module.exports = {
         .getOrCreate('fontSize')
         .setValue((objectContent.fontSize || 20).toString())
         .setType('number')
-        .setLabel(_('Font size (px)'))
+        .setLabel(_('Font size'))
+        .setMeasurementUnit(gd.MeasurementUnit.getPixel())
         .setGroup(_('Font'));
 
       objectProperties
@@ -170,7 +175,7 @@ module.exports = {
         .setLabel(_('Input type'))
         .setDescription(
           _(
-            'By default, a "text" is single line. Choose "text area" to allow multiple lines to be entered.'
+            'Kind of value the player enters. Text is a single line, Text area allows several lines.'
           )
         );
 
@@ -179,6 +184,11 @@ module.exports = {
         .setValue(objectContent.readOnly ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Read only'))
+        .setDescription(
+          _(
+            'Prevents the player from changing the text. The field can still be selected.'
+          )
+        )
         .setGroup(_('Field'));
 
       objectProperties
@@ -186,6 +196,9 @@ module.exports = {
         .setValue(objectContent.disabled ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Disabled'))
+        .setDescription(
+          _('Prevents the player from interacting with the field.')
+        )
         .setGroup(_('Field'));
 
       objectProperties
@@ -193,6 +206,11 @@ module.exports = {
         .setValue(objectContent.spellCheck ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Enable spell check'))
+        .setDescription(
+          _(
+            'Lets the browser or device underline misspelled words in the field.'
+          )
+        )
         .setGroup(_('Field'));
 
       objectProperties
@@ -219,6 +237,7 @@ module.exports = {
         )
         .setType('number')
         .setLabel(_('Fill opacity'))
+        .setDescription(_('From 0 (invisible) to 255 (fully opaque).'))
         .setGroup(_('Field appearance'));
 
       objectProperties
@@ -238,6 +257,7 @@ module.exports = {
         )
         .setType('number')
         .setLabel(_('Opacity'))
+        .setDescription(_('From 0 (invisible) to 255 (fully opaque).'))
         .setGroup(_('Border appearance'));
 
       objectProperties
@@ -245,6 +265,11 @@ module.exports = {
         .setValue((objectContent.borderWidth || 0).toString())
         .setType('number')
         .setLabel(_('Width'))
+        .setDescription(
+          _(
+            'Thickness of the border around the field, in pixels. Use 0 for no border.'
+          )
+        )
         .setGroup(_('Border appearance'));
 
       objectProperties
@@ -256,7 +281,12 @@ module.exports = {
           ).toString()
         )
         .setType('number')
-        .setLabel(_('Padding (horizontal)'))
+        .setLabel(_('Horizontal padding'))
+        .setDescription(
+          _(
+            'Space between the left and right borders of the field and its text, in pixels.'
+          )
+        )
         .setGroup(_('Field appearance'));
       objectProperties
         .getOrCreate('paddingY')
@@ -267,7 +297,12 @@ module.exports = {
           ).toString()
         )
         .setType('number')
-        .setLabel(_('Padding (vertical)'))
+        .setLabel(_('Vertical padding'))
+        .setDescription(
+          _(
+            'Space between the top and bottom borders of the field and its text, in pixels.'
+          )
+        )
         .setGroup(_('Field appearance'));
       objectProperties
         .getOrCreate('maxLength')
@@ -276,7 +311,7 @@ module.exports = {
         .setLabel(_('Max length'))
         .setDescription(
           _(
-            'The maximum length of the input value (this property will be ignored if the input type is a number).'
+            'Maximum number of characters the player can enter. Use 0 for no limit. Ignored when the input type is Number.'
           )
         )
         .setAdvanced(true);
@@ -336,12 +371,22 @@ module.exports = {
         .getOrCreate('initialValue')
         .setValue(instance.getRawStringProperty('initialValue'))
         .setType('string')
-        .setLabel(_('Initial value'));
+        .setLabel(_('Initial value'))
+        .setDescription(
+          _(
+            'Text already entered in the field of this instance, replacing the initial value of the object.'
+          )
+        );
       instanceProperties
         .getOrCreate('placeholder')
         .setValue(instance.getRawStringProperty('placeholder'))
         .setType('string')
-        .setLabel(_('Placeholder'));
+        .setLabel(_('Placeholder'))
+        .setDescription(
+          _(
+            'Hint displayed in the field of this instance while it is empty, replacing the placeholder of the object.'
+          )
+        );
 
       return instanceProperties;
     };

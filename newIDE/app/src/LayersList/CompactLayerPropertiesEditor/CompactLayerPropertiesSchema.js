@@ -29,6 +29,10 @@ const getDefaultCameraBehaviorField = ({
 |}): Field => ({
   name: 'Default camera behavior',
   getLabel: () => i18n._(t`Default camera behavior`),
+  getDescription: () =>
+    i18n._(
+      t`How the camera is repositioned when the game resolution changes, unless it was moved or zoomed.`
+    ),
   valueType: 'string',
   getChoices: () => defaultCameraBehaviorChoices,
   getValue: (layer: gdLayer) => layer.getDefaultCameraBehavior(),
@@ -85,6 +89,10 @@ const cameraTypeChoices: Array<FieldChoices> = [
 const getCameraTypeField = ({ i18n }: {| i18n: I18nType |}): Field => ({
   name: 'Camera type',
   getLabel: () => i18n._(t`Camera type`),
+  getDescription: () =>
+    i18n._(
+      t`Perspective makes distant 3D objects look smaller. Orthographic keeps the same size at any distance.`
+    ),
   valueType: 'string',
   getChoices: () => cameraTypeChoices,
   getValue: (layer: gdLayer) => layer.getCameraType(),
@@ -98,7 +106,11 @@ const getCamera3DFieldOfViewField = ({
   i18n: I18nType,
 |}): Field => ({
   name: 'Field of view',
-  getLabel: () => i18n._(t`Field of view (in degrees)`),
+  getLabel: () => i18n._(t`Field of view`),
+  getDescription: () =>
+    i18n._(
+      t`How wide the 3D camera sees, in degrees. A larger value shows more of the scene. Only used by a perspective camera.`
+    ),
   valueType: 'number',
   getValue: (layer: gdLayer) => layer.getCamera3DFieldOfView(),
   // TODO onChangeCamera3DFieldOfView
@@ -113,6 +125,10 @@ const getCamera3DFieldOfViewField = ({
 const getNearPlaneDistanceField = ({ i18n }: {| i18n: I18nType |}): Field => ({
   name: 'Near plane distance',
   getLabel: () => i18n._(t`Near plane distance`),
+  getDescription: () =>
+    i18n._(
+      t`3D objects closer to the camera than this distance are not displayed. Must be greater than 0.`
+    ),
   valueType: 'number',
   getValue: (layer: gdLayer) => layer.getCamera3DNearPlaneDistance(),
   // TODO onChangeCamera3DNearPlaneDistance
@@ -123,6 +139,10 @@ const getNearPlaneDistanceField = ({ i18n }: {| i18n: I18nType |}): Field => ({
 const getFarPlaneDistanceField = ({ i18n }: {| i18n: I18nType |}): Field => ({
   name: 'Far plane distance',
   getLabel: () => i18n._(t`Far plane distance`),
+  getDescription: () =>
+    i18n._(
+      t`3D objects farther from the camera than this distance are not displayed.`
+    ),
   valueType: 'number',
   getValue: (layer: gdLayer) => layer.getCamera3DFarPlaneDistance(),
   // TODO onChangeCamera3DNearPlaneDistance
@@ -137,6 +157,10 @@ const getCamera2DPlaneMaxDrawingDistanceField = ({
 |}): Field => ({
   name: 'Maximum 2D drawing distance',
   getLabel: () => i18n._(t`Maximum 2D drawing distance`),
+  getDescription: () =>
+    i18n._(
+      t`Limits how far, in pixels, 2D objects are drawn when the 3D camera is tilted.`
+    ),
   valueType: 'number',
   getValue: (layer: gdLayer) => layer.getCamera2DPlaneMaxDrawingDistance(),
   // TODO onChangeCamera2DPlaneMaxDrawingDistance
@@ -150,7 +174,11 @@ const getFollowingBaseLayerCameraField = ({
   i18n: I18nType,
 |}): Field => ({
   name: 'Automatically follow the base layer',
-  getLabel: () => i18n._(t`Automatically follow the base layer.`),
+  getLabel: () => i18n._(t`Automatically follow the base layer`),
+  getDescription: () =>
+    i18n._(
+      t`The lighting layer camera copies the base layer camera. Uncheck to move it with events.`
+    ),
   valueType: 'boolean',
   getValue: (layer: gdLayer) => layer.isFollowingBaseLayerCamera(),
   setValue: (layer: gdLayer, newValue: boolean) =>
@@ -160,6 +188,10 @@ const getFollowingBaseLayerCameraField = ({
 const getAmbientLightColorField = ({ i18n }: {| i18n: I18nType |}): Field => ({
   name: 'Ambient light color',
   getLabel: () => i18n._(t`Ambient light color`),
+  getDescription: () =>
+    i18n._(
+      t`Color applied to the whole scene where no light reaches. Use a dark color for a night scene.`
+    ),
   valueType: 'color',
   getValue: (layer: gdLayer) =>
     rgbColorToRGBString({

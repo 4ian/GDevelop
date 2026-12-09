@@ -48,6 +48,7 @@ SpineObjectConfiguration::GetProperties() const {
       .SetValue(gd::String::From(scale))
       .SetType("number")
       .SetLabel(_("Scale"))
+      .SetDescription(_("Multiplies the size of the skeleton as it was exported from Spine. 1 keeps the original size."))
       .SetGroup(_("Default size"));
 
   objectProperties["spineResourceName"]
@@ -83,6 +84,7 @@ SpineObjectConfiguration::GetInitialInstanceProperties(const gd::InitialInstance
   properties["animation"] =
       gd::PropertyDescriptor(gd::String::From(instance.GetRawDoubleProperty("animation")))
         .SetLabel(_("Animation"))
+        .SetDescription(_("Index of the animation played by this instance at the start of the scene. 0 is the first animation."))
         .SetType("number");
   
   return properties;

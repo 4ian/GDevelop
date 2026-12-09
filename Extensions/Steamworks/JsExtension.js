@@ -40,13 +40,18 @@ module.exports = {
       .registerProperty('AppID')
       .setLabel(_('Steam App ID'))
       .setDescription(
-        'Your Steam app ID, obtained from the Steamworks partner website.'
+        _('Your Steam app ID, obtained from the Steamworks partner website.')
       )
       .setType('number');
 
     extension
       .registerProperty('RequireSteam')
-      .setDescription(_('Require Steam to launch the game'))
+      .setLabel(_('Require Steam to launch the game'))
+      .setDescription(
+        _(
+          'Restarts the game through Steam when it was not launched from Steam. Ignored in previews.'
+        )
+      )
       .setType('boolean');
 
     extension

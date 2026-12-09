@@ -155,6 +155,9 @@ std::map<gd::String, gd::PropertyDescriptor> TextObject::GetProperties() const {
       .SetValue(gd::String::From(lineHeight))
       .SetType("number")
       .SetLabel(_("Line height"))
+      .SetDescription(
+          _("Height of each line of text, in pixels. Use 0 for an automatic "
+            "height based on the font size."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
       .SetGroup(_("Font"));
 
@@ -190,7 +193,9 @@ std::map<gd::String, gd::PropertyDescriptor> TextObject::GetProperties() const {
       .AddChoice("center", _("Center"))
       .AddChoice("right", _("Right"))
       .SetLabel(_("Alignment"))
-      .SetDescription(_("Alignment of the text when multiple lines are displayed"))
+      .SetDescription(
+          _("Horizontal alignment of the lines. Only has an effect when the "
+            "text has several lines or wrapping is enabled."))
       .SetGroup(_("Font"));
 
   objectProperties["verticalTextAlignment"]
@@ -200,6 +205,9 @@ std::map<gd::String, gd::PropertyDescriptor> TextObject::GetProperties() const {
       .AddChoice("center", _("Center"))
       .AddChoice("bottom", _("Bottom"))
       .SetLabel(_("Vertical alignment"))
+      .SetDescription(
+          _("Part of the text kept at the object's Y position: its top, "
+            "center or bottom."))
       .SetGroup(_("Font"));
 
   objectProperties["isOutlineEnabled"]
@@ -242,7 +250,7 @@ std::map<gd::String, gd::PropertyDescriptor> TextObject::GetProperties() const {
       .SetValue(gd::String::From(shadowOpacity))
       .SetType("number")
       .SetLabel(_("Opacity"))
-      .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
+      .SetDescription(_("From 0 (invisible) to 255 (fully opaque)."))
       .SetGroup(_("Shadow"))
       .SetAdvanced();
 
@@ -250,6 +258,9 @@ std::map<gd::String, gd::PropertyDescriptor> TextObject::GetProperties() const {
       .SetValue(gd::String::From(shadowAngle))
       .SetType("number")
       .SetLabel(_("Angle"))
+      .SetDescription(
+          _("Direction in which the shadow is cast, in degrees: 0 is to the "
+            "right of the text, 90 is below it."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetDegreeAngle())
       .SetGroup(_("Shadow"))
       .SetAdvanced();
@@ -266,6 +277,9 @@ std::map<gd::String, gd::PropertyDescriptor> TextObject::GetProperties() const {
       .SetValue(gd::String::From(shadowBlurRadius))
       .SetType("number")
       .SetLabel(_("Blur radius"))
+      .SetDescription(
+          _("How much the edges of the shadow are blurred. Use 0 for a sharp "
+            "shadow."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
       .SetGroup(_("Shadow"))
       .SetAdvanced();

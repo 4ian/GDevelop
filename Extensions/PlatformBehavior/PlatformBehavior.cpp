@@ -33,6 +33,9 @@ std::map<gd::String, gd::PropertyDescriptor> PlatformBehavior::GetProperties(
 
   properties["PlatformType"]
       .SetLabel(_("Type"))
+      .SetDescription(
+          _("A jumpthru platform can be jumped through from below. A ladder "
+            "can be climbed instead of being stood on."))
       .SetValue(platformType.empty() ? "NormalPlatform" : platformType)
       .SetType("Choice")
       .AddChoice("NormalPlatform", _("Platform"))
@@ -40,6 +43,9 @@ std::map<gd::String, gd::PropertyDescriptor> PlatformBehavior::GetProperties(
       .AddChoice("Ladder", _("Ladder"));
   properties["CanBeGrabbed"]
       .SetLabel(_("Ledges can be grabbed"))
+      .SetDescription(
+          _("Lets platformer characters hang on the edges of this platform, "
+            "if they are able to grab ledges."))
       .SetGroup(_("Ledge"))
       .SetValue(behaviorContent.GetBoolAttribute("canBeGrabbed", true)
                     ? "true"
@@ -47,6 +53,9 @@ std::map<gd::String, gd::PropertyDescriptor> PlatformBehavior::GetProperties(
       .SetType("Boolean");
   properties["YGrabOffset"]
       .SetLabel(_("Grab offset on Y axis"))
+      .SetDescription(
+          _("Vertical shift, in pixels from the Y position of the platform, "
+            "of the height at which characters grab its ledge."))
       .SetGroup(_("Ledge"))
       .SetValue(
       gd::String::From(behaviorContent.GetDoubleAttribute("yGrabOffset")));

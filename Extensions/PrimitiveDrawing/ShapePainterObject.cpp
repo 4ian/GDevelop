@@ -213,6 +213,7 @@ std::map<gd::String, gd::PropertyDescriptor> ShapePainterObject::GetProperties()
       .SetValue(gd::String::From(GetFillOpacity()))
       .SetType("number")
       .SetLabel(_("Fill opacity"))
+      .SetDescription(_("From 0 (invisible) to 255 (fully opaque)."))
       .SetGroup(_("Fill"));
 
   objectProperties["outlineColor"]
@@ -225,18 +226,24 @@ std::map<gd::String, gd::PropertyDescriptor> ShapePainterObject::GetProperties()
       .SetValue(gd::String::From(GetOutlineOpacity()))
       .SetType("number")
       .SetLabel(_("Outline opacity"))
+      .SetDescription(_("From 0 (invisible) to 255 (fully opaque)."))
       .SetGroup(_("Outline"));
 
   objectProperties["outlineSize"]
       .SetValue(gd::String::From(GetOutlineSize()))
       .SetType("number")
       .SetLabel(_("Outline size"))
+      .SetDescription(
+          _("Thickness of the outline drawn around shapes, in pixels."))
       .SetGroup(_("Outline"));
 
   objectProperties["absoluteCoordinates"]
       .SetValue(AreCoordinatesAbsolute() ? "true" : "false")
       .SetType("boolean")
       .SetLabel(_("Use absolute coordinates"))
+      .SetDescription(
+          _("Draws shapes at scene coordinates instead of coordinates "
+            "relative to the object's position."))
       .SetGroup(_("Drawing"));
 
   objectProperties["clearBetweenFrames"]
@@ -244,9 +251,9 @@ std::map<gd::String, gd::PropertyDescriptor> ShapePainterObject::GetProperties()
       .SetType("boolean")
       .SetLabel(_("Clear drawing at each frame"))
       .SetGroup(_("Drawing"))
-      .SetDescription(_("When activated, clear the previous render at each "
-                        "frame. Otherwise, shapes are staying on the screen "
-                        "until you clear manually the object in events."));
+      .SetDescription(
+          _("Erases the drawing at the start of each frame. When unchecked, "
+            "shapes stay on screen until cleared with an action."));
 
   objectProperties["antialiasing"]
       .SetValue(GetAntialiasing())
@@ -257,7 +264,9 @@ std::map<gd::String, gd::PropertyDescriptor> ShapePainterObject::GetProperties()
       .AddChoice("high", _("High quality"))
       .SetGroup(_("Drawing"))
       .SetLabel(_("Antialiasing"))
-      .SetDescription(_("Antialiasing mode"));
+      .SetDescription(
+          _("Smooths the jagged edges of the drawn shapes. Use None to keep "
+            "sharp, pixelated edges."));
 
   return objectProperties;
 }

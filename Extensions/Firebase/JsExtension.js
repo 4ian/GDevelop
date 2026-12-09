@@ -40,6 +40,11 @@ module.exports = {
     extension
       .registerProperty('FirebaseConfig')
       .setLabel(_('Firebase configuration string'))
+      .setDescription(
+        _(
+          'Configuration of your web app copied from the Firebase console, written as a JSON object.'
+        )
+      )
       .setType('multilinestring');
 
     /* ====== ANALYTICS ====== */

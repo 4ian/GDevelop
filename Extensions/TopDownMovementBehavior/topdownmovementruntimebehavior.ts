@@ -799,7 +799,7 @@ namespace gdjs {
       constructor(angle: float) {
         if (angle <= 0 || angle >= Math.PI / 4)
           throw new RangeError(
-            'An isometry angle must be in ]0; pi/4] but was: ' + angle
+            'An isometry angle must be in ]0; pi/4[ but was: ' + angle
           );
 
         const alpha = Math.asin(Math.tan(angle));

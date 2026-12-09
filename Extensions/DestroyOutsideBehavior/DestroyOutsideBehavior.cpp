@@ -28,7 +28,9 @@ DestroyOutsideBehavior::GetProperties(
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
       .SetLabel(_("Deletion margin"))
-      .SetDescription(_("Margin before deleting the object, in pixels."));
+      .SetDescription(
+          _("Extra distance the object must travel beyond the screen edges "
+            "before being deleted."));
 
   properties["unseenGraceDistance"]
       .SetValue(gd::String::From(
@@ -36,7 +38,10 @@ DestroyOutsideBehavior::GetProperties(
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixel())
       .SetLabel(_("Unseen object grace distance"))
-      .SetDescription(_("If the object hasn't been visible yet, don't delete it until it travels this far beyond the screen (in pixels). Useful to avoid objects being deleted before they are visible when they spawn."));
+      .SetDescription(
+          _("Objects that were never visible are only deleted beyond this "
+            "distance from the screen, so they are not deleted right when "
+            "spawning off-screen."));
 
   return properties;
 }

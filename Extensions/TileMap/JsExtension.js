@@ -445,7 +445,7 @@ const defineExternalTileMap = function (extension, _, gd) {
         .addExtraInfo('json')
         .setLabel(_('Tilemap file (Tiled or LDtk)'))
         .setDescription(
-          _('This is the file that was saved or exported from Tiled or LDtk.')
+          _('File saved or exported from Tiled or LDtk that describes the map.')
         )
         .setGroup(_('LDtk or Tiled'))
     );
@@ -455,10 +455,10 @@ const defineExternalTileMap = function (extension, _, gd) {
         .setType('resource')
         .addExtraInfo('tileset')
         .addExtraInfo('json')
-        .setLabel(_('Tileset JSON file (optional)'))
+        .setLabel(_('Tileset JSON file'))
         .setDescription(
           _(
-            "Optional: specify this if you've saved the tileset in a different file as the Tiled tilemap."
+            'Leave empty unless the Tiled tileset was saved in a separate file from the tilemap.'
           )
         )
         .setGroup(_('Tiled only'))
@@ -469,7 +469,7 @@ const defineExternalTileMap = function (extension, _, gd) {
         .setType('resource')
         .addExtraInfo('image')
         .setLabel(_('Atlas image'))
-        .setDescription(_('The Atlas image containing the tileset.'))
+        .setDescription(_('Image containing all the tiles of the tileset.'))
         .setGroup(_('Tiled only'))
     );
     objectProperties.set(
@@ -480,6 +480,11 @@ const defineExternalTileMap = function (extension, _, gd) {
         .addChoice('all', _('All layers'))
         .addChoice('index', _('Only the layer with the specified index'))
         .setLabel(_('Display mode'))
+        .setDescription(
+          _(
+            'Layers of the tilemap to display: the ones marked visible in the editor, all of them, or a single one chosen by its index.'
+          )
+        )
         .setGroup(_('Appearance'))
     );
     objectProperties.set(
@@ -489,7 +494,7 @@ const defineExternalTileMap = function (extension, _, gd) {
         .setLabel(_('Layer index to display'))
         .setDescription(
           _(
-            'If "index" is selected as the display mode, this is the index of the layer to display.'
+            'Index of the layer to display (the layer ID in Tiled). Only used when the display mode is set to a single layer.'
           )
         )
         .setGroup(_('Appearance'))
@@ -499,7 +504,9 @@ const defineExternalTileMap = function (extension, _, gd) {
       new gd.PropertyDescriptor((objectContent.levelIndex || 0).toString())
         .setType('number')
         .setLabel(_('Level index to display'))
-        .setDescription(_('Select which level to render via its index (LDtk)'))
+        .setDescription(
+          _('Index of the level to display. Only used with LDtk files.')
+        )
         .setGroup(_('Appearance'))
     );
     objectProperties.set(
@@ -507,6 +514,11 @@ const defineExternalTileMap = function (extension, _, gd) {
       new gd.PropertyDescriptor(objectContent.animationSpeedScale.toString())
         .setType('number')
         .setLabel(_('Animation speed scale'))
+        .setDescription(
+          _(
+            'Multiplies the speed of tile animations. 1 is the normal speed, use 0 to pause them.'
+          )
+        )
         .setGroup(_('Animation'))
     );
     objectProperties.set(
@@ -514,6 +526,11 @@ const defineExternalTileMap = function (extension, _, gd) {
       new gd.PropertyDescriptor(objectContent.animationFps.toString())
         .setType('number')
         .setLabel(_('Animation FPS'))
+        .setDescription(
+          _(
+            'Number of frames displayed per second by animated tiles. Use 0 to stop the animations.'
+          )
+        )
         .setGroup(_('Animation'))
     );
     objectProperties.set(
@@ -541,6 +558,11 @@ const defineExternalTileMap = function (extension, _, gd) {
       )
         .setType('boolean')
         .setLabel(_('Enable collision'))
+        .setDescription(
+          _(
+            'Creates hitboxes for the tiles so that other objects can collide with the tilemap.'
+          )
+        )
         .setGroup(_('Collision'))
     );
 
@@ -1554,7 +1576,7 @@ const defineCollisionMask = function (extension, _, gd) {
         .setLabel(_('Tilemap JSON file'))
         .setDescription(
           _(
-            'This is the JSON file that was saved or exported from Tiled. LDtk is not supported yet for collisions.'
+            'JSON file saved or exported from Tiled. LDtk files are not supported for collision masks.'
           )
         )
     );
@@ -1564,10 +1586,10 @@ const defineCollisionMask = function (extension, _, gd) {
         .setType('resource')
         .addExtraInfo('tileset')
         .addExtraInfo('json')
-        .setLabel(_('Tileset JSON file (optional)'))
+        .setLabel(_('Tileset JSON file'))
         .setDescription(
           _(
-            "Optional, don't specify it if you've not saved the tileset in a different file."
+            'Leave empty unless the tileset was saved in a separate file from the tilemap.'
           )
         )
     );
@@ -1587,6 +1609,11 @@ const defineCollisionMask = function (extension, _, gd) {
       new gd.PropertyDescriptor((objectContent.layerIndex || 1).toString())
         .setType('number')
         .setLabel(_('Layer index'))
+        .setDescription(
+          _(
+            'ID of the only layer used to create hitboxes, as shown in Tiled. Only used when "Use all layers" is unchecked.'
+          )
+        )
         .setGroup(_('Layers'))
         .setAdvanced(true)
     );
@@ -1601,6 +1628,11 @@ const defineCollisionMask = function (extension, _, gd) {
       )
         .setType('boolean')
         .setLabel(_('Use all layers'))
+        .setDescription(
+          _(
+            'Creates hitboxes from the tiles of every layer. Uncheck to use only the layer with the given index.'
+          )
+        )
         .setGroup(_('Layers'))
         .setAdvanced(true)
     );
@@ -1610,7 +1642,9 @@ const defineCollisionMask = function (extension, _, gd) {
         .setType('boolean')
         .setLabel(_('Debug mode'))
         .setDescription(
-          _('When activated, it displays the hitboxes in the given color.')
+          _(
+            'Displays the hitboxes during the game, using the fill and outline settings below.'
+          )
         )
         .setGroup(_('Appearance'))
     );
@@ -1619,6 +1653,9 @@ const defineCollisionMask = function (extension, _, gd) {
       new gd.PropertyDescriptor(objectContent.outlineColor)
         .setType('color')
         .setLabel(_('Outline color'))
+        .setDescription(
+          _('Color of the hitboxes outline. Only used in debug mode.')
+        )
         .setGroup(_('Appearance'))
     );
     objectProperties.set(
@@ -1629,7 +1666,12 @@ const defineCollisionMask = function (extension, _, gd) {
           : objectContent.outlineOpacity.toString()
       )
         .setType('number')
-        .setLabel(_('Outline opacity (0-255)'))
+        .setLabel(_('Outline opacity'))
+        .setDescription(
+          _(
+            'From 0 (invisible) to 255 (fully opaque). Only used in debug mode.'
+          )
+        )
         .setGroup(_('Appearance'))
     );
     objectProperties.set(
@@ -1640,7 +1682,11 @@ const defineCollisionMask = function (extension, _, gd) {
           : objectContent.outlineSize.toString()
       )
         .setType('number')
-        .setLabel(_('Outline size (in pixels)'))
+        .setLabel(_('Outline size'))
+        .setDescription(
+          _('Thickness of the hitboxes outline. Only used in debug mode.')
+        )
+        .setMeasurementUnit(gd.MeasurementUnit.getPixel())
         .setGroup(_('Appearance'))
     );
     objectProperties.set(
@@ -1648,6 +1694,9 @@ const defineCollisionMask = function (extension, _, gd) {
       new gd.PropertyDescriptor(objectContent.fillColor)
         .setType('color')
         .setLabel(_('Fill color'))
+        .setDescription(
+          _('Color inside the hitboxes. Only used in debug mode.')
+        )
         .setGroup(_('Appearance'))
     );
     objectProperties.set(
@@ -1658,7 +1707,12 @@ const defineCollisionMask = function (extension, _, gd) {
           : objectContent.fillOpacity.toString()
       )
         .setType('number')
-        .setLabel(_('Fill opacity (0-255)'))
+        .setLabel(_('Fill opacity'))
+        .setDescription(
+          _(
+            'From 0 (invisible) to 255 (fully opaque). Only used in debug mode.'
+          )
+        )
         .setGroup(_('Appearance'))
     );
 

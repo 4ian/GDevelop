@@ -21,6 +21,7 @@ import VerticallyCenterWithBar from '../UI/VerticallyCenterWithBar';
 import GDevelopThemeContext from '../UI/Theme/GDevelopThemeContext';
 import { textEllipsisStyle } from '../UI/TextEllipsis';
 import CompactPropertiesEditorRowField from './CompactPropertiesEditorRowField';
+import { renderCompactFieldTooltip } from '../UI/CompactFieldLabel';
 import CompactToggleButtons from '../UI/CompactToggleButtons';
 import { CompactToggleField } from '../UI/CompactToggleField';
 import { CompactTextAreaField } from '../UI/CompactTextAreaField';
@@ -313,7 +314,10 @@ const CompactPropertiesEditor = ({
               canBeUnlimitedUsingMinus1={field.canBeUnlimitedUsingMinus1}
               useLeftIconAsNumberControl
               renderLeftIcon={field.renderLeftIcon}
-              leftIconTooltip={getFieldLabel({ instances, field })}
+              leftIconTooltip={renderCompactFieldTooltip(
+                getFieldLabel({ instances, field }),
+                getFieldDescription(field)
+              )}
             />
           );
         } else {
@@ -500,7 +504,10 @@ const CompactPropertiesEditor = ({
             <CompactSemiControlledTextField
               {...commonProps}
               renderLeftIcon={field.renderLeftIcon}
-              leftIconTooltip={getFieldLabel({ instances, field })}
+              leftIconTooltip={renderCompactFieldTooltip(
+                getFieldLabel({ instances, field }),
+                getFieldDescription(field)
+              )}
             />
           );
         } else {
@@ -602,7 +609,10 @@ const CompactPropertiesEditor = ({
             }}
             disabled={getDisabled({ instances, field, mixedValues })}
             renderLeftIcon={field.renderLeftIcon}
-            leftIconTooltip={getFieldLabel({ instances, field })}
+            leftIconTooltip={renderCompactFieldTooltip(
+              getFieldLabel({ instances, field }),
+              getFieldDescription(field)
+            )}
           >
             {children}
           </CompactSelectField>

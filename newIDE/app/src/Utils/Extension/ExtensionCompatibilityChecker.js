@@ -18,9 +18,13 @@ export const isCompatibleWithGDevelopVersion = (
   requiredGDevelopVersion: ?string
 ): boolean =>
   requiredGDevelopVersion
-    ? semverSatisfies(ideVersion, requiredGDevelopVersion, {
-        includePrerelease: true,
-      })
+    ? // The mobile app is versioned like "5.6.288-mobile" but has the features
+      // of 5.6.288, whereas semver orders it before 5.6.288.
+      semverSatisfies(
+        ideVersion.replace(/-mobile.*$/, ''),
+        requiredGDevelopVersion,
+        { includePrerelease: true }
+      )
     : true;
 
 export const getBreakingChanges = (

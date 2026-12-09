@@ -1,5 +1,6 @@
 // @flow
 import {
+  isCompatibleWithGDevelopVersion,
   getBreakingChanges,
   formatExtensionsBreakingChanges,
   formatOldBreakingChanges,
@@ -13,6 +14,39 @@ import {
 import { type ExtensionShortHeader } from '../GDevelopServices/Extension';
 
 describe('ExtensionCompatibilityChecker', () => {
+  describe('isCompatibleWithGDevelopVersion', () => {
+    it('accepts the mobile app of the required version', () => {
+      expect(
+        isCompatibleWithGDevelopVersion('5.6.288-mobile', '>=5.6.288')
+      ).toBe(true);
+      expect(
+        isCompatibleWithGDevelopVersion('5.6.288-mobile-c62275a', '>=5.6.288')
+      ).toBe(true);
+    });
+
+    it('refuses the mobile app of an older version', () => {
+      expect(
+        isCompatibleWithGDevelopVersion('5.6.287-mobile', '>=5.6.288')
+      ).toBe(false);
+      expect(
+        isCompatibleWithGDevelopVersion('5.6.287-mobile', '>=5.6.288-0')
+      ).toBe(false);
+    });
+
+    it('compares the other versions as they are', () => {
+      expect(isCompatibleWithGDevelopVersion('5.6.288', '>=5.6.288')).toBe(
+        true
+      );
+      expect(isCompatibleWithGDevelopVersion('5.6.287', '>=5.6.288')).toBe(
+        false
+      );
+      expect(isCompatibleWithGDevelopVersion('5.6.288-beta', '>=5.6.288')).toBe(
+        false
+      );
+      expect(isCompatibleWithGDevelopVersion('5.6.287', '')).toBe(true);
+    });
+  });
+
   describe('getBreakingChanges', () => {
     it('can report empty breaking changes', () => {
       expect(getBreakingChanges('1.0.0', buttonV2ExtensionShortHeader)).toEqual(

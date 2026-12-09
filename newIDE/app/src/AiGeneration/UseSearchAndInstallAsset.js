@@ -24,6 +24,8 @@ import {
   isEffectAssetMadeFor,
 } from '../Utils/GDevelopServices/Asset';
 import { notLoggedInErrorMessage } from './UseGenerateEvents';
+import { type ExtensionShortHeader } from '../Utils/GDevelopServices/Extension';
+import { getIDEVersion } from '../Version';
 
 type _FuncReturnType = {
   searchAndInstallAsset: AssetSearchAndInstallOptions => Promise<AssetSearchAndInstallResult>,
@@ -247,17 +249,31 @@ export const useSearchAndInstallAsset = ({
         // `installAsset` computes `isTheFirstOfItsTypeInProject` before
         // actually inserting the objects into the project, so it reflects
         // the state right before installation.
+        let extensionsNeedingNewerGDevelop: Array<ExtensionShortHeader> = [];
         const installOutput = await installAsset({
           assetShortHeader,
           objectsContainer,
           requestedObjectName: objectName,
           setIsAssetBeingInstalled: () => {},
+          onGDevelopUpdateNeeded: extensionShortHeaders => {
+            extensionsNeedingNewerGDevelop = extensionShortHeaders;
+          },
         });
 
         if (!installOutput) {
+          const neededExtensionsDescription = extensionsNeedingNewerGDevelop
+            .map(
+              extension =>
+                `the extension "${
+                  extension.name
+                }", which needs GDevelop ${extension.gdevelopVersion || ''}`
+            )
+            .join(', ');
           return {
             status: 'error',
-            message: 'Asset found but failed to install asset.',
+            message: neededExtensionsDescription
+              ? `Asset found but it can't be installed in this version of GDevelop (${getIDEVersion()}): it needs ${neededExtensionsDescription}. Installing it again will fail too: use another asset, or create the object without it.`
+              : 'Asset found but failed to install asset.',
             createdObjects: [],
             assetShortHeader: null,
             isTheFirstOfItsTypeInProject: false,

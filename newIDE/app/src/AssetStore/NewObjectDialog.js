@@ -52,7 +52,10 @@ import { AssetStoreNavigatorContext } from './AssetStoreNavigator';
 import uniq from 'lodash/uniq';
 import { useInstallExtension } from './ExtensionStore/InstallExtension';
 import { ExtensionStoreContext } from './ExtensionStore/ExtensionStoreContext';
-import { type ObjectShortHeader } from '../Utils/GDevelopServices/Extension';
+import {
+  type ExtensionShortHeader,
+  type ObjectShortHeader,
+} from '../Utils/GDevelopServices/Extension';
 
 const gd: libGDevelop = global.gd;
 
@@ -133,6 +136,9 @@ export const useInstallAsset = ({
   objectsContainer: gdObjectsContainer,
   requestedObjectName?: string,
   setIsAssetBeingInstalled: boolean => void,
+  onGDevelopUpdateNeeded?: (
+    extensionShortHeaders: Array<ExtensionShortHeader>
+  ) => void,
 }) => Promise<InstallAssetOutput | null>) => {
   const shopNavigationState = React.useContext(AssetStoreNavigatorContext);
   const { openedAssetPack } = shopNavigationState.getCurrentPage();
@@ -154,11 +160,15 @@ export const useInstallAsset = ({
     objectsContainer,
     requestedObjectName,
     setIsAssetBeingInstalled,
+    onGDevelopUpdateNeeded,
   }: {|
     assetShortHeader: AssetShortHeader,
     objectsContainer: gdObjectsContainer,
     requestedObjectName?: string,
     setIsAssetBeingInstalled: boolean => void,
+    onGDevelopUpdateNeeded?: (
+      extensionShortHeaders: Array<ExtensionShortHeader>
+    ) => void,
   |}): Promise<InstallAssetOutput | null> => {
     if (!project) {
       return null;
@@ -179,6 +189,14 @@ export const useInstallAsset = ({
           extensionShortHeadersByName,
         }
       );
+      if (
+        requiredExtensionInstallation.isGDevelopUpdateNeeded &&
+        onGDevelopUpdateNeeded
+      ) {
+        onGDevelopUpdateNeeded(
+          requiredExtensionInstallation.incompatibleWithIdeExtensionShortHeaders
+        );
+      }
       // Disable the loader because it is above the dialogs opened by `installExtension`.
       setIsAssetBeingInstalled(false);
       const wasExtensionsInstalled = await installExtension({

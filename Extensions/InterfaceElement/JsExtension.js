@@ -79,7 +79,7 @@ module.exports = {
         .getOrCreate('isModal')
         .setValue(getBoolValue('isModal', false) ? 'true' : 'false')
         .setType('boolean')
-        .setLabel(_('Modal (takes the keyboard and gamepad focus)'))
+        .setLabel(_('Modal'))
         .setDescription(
           _(
             'When the object is shown, it takes the keyboard and gamepad focus (above the dialogs shown before it). When it is hidden or deleted, the focus goes back to the object that had it before.'

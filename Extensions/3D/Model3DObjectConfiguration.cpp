@@ -149,14 +149,15 @@ Model3DObjectConfiguration::GetProperties() const {
   objectProperties["keepAspectRatio"]
       .SetValue(keepAspectRatio ? "true" : "false")
       .SetType("boolean")
-      .SetLabel(_("Reduce initial dimensions to keep aspect ratio"))
+      .SetLabel(_("Keep aspect ratio"))
+      .SetDescription(_("Shrinks the default width, height or depth so the model keeps its proportions instead of being stretched to fill them."))
       .SetGroup(_("Default size"));
 
   objectProperties["rotationX"]
       .SetValue(gd::String::From(rotationX))
       .SetType("number")
       .SetLabel(_("X"))
-      .SetDescription(_("Rotation around X axis"))
+      .SetDescription(_("Rotation applied to the model around its X axis, to fix a model that is not facing the right way."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetDegreeAngle())
       .SetGroup(_("Default rotation"));
 
@@ -164,7 +165,7 @@ Model3DObjectConfiguration::GetProperties() const {
       .SetValue(gd::String::From(rotationY))
       .SetType("number")
       .SetLabel(_("Y"))
-      .SetDescription(_("Rotation around Y axis"))
+      .SetDescription(_("Rotation applied to the model around its Y axis, to fix a model that is not facing the right way."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetDegreeAngle())
       .SetGroup(_("Default rotation"));
 
@@ -172,7 +173,7 @@ Model3DObjectConfiguration::GetProperties() const {
       .SetValue(gd::String::From(rotationZ))
       .SetType("number")
       .SetLabel(_("Z"))
-      .SetDescription(_("Rotation around Z axis"))
+      .SetDescription(_("Rotation applied to the model around its Z axis, to fix a model that is not facing the right way."))
       .SetMeasurementUnit(gd::MeasurementUnit::GetDegreeAngle())
       .SetGroup(_("Default rotation"));
 
@@ -189,6 +190,7 @@ Model3DObjectConfiguration::GetProperties() const {
       .AddChoice("StandardWithoutMetalness", _("Standard (without metalness)"))
       .AddChoice("KeepOriginal", _("Keep original"))
       .SetLabel(_("Material"))
+      .SetDescription(_("How the model reacts to light. Basic ignores lights and shadows, Standard removes metalness, Keep original uses the materials of the file."))
       .SetGroup(_("Lighting"));
 
   objectProperties["originLocation"]
@@ -200,6 +202,7 @@ Model3DObjectConfiguration::GetProperties() const {
       .AddChoice("BottomCenterZ", _("Bottom center (Z)"))
       .AddChoice("BottomCenterY", _("Bottom center (Y)"))
       .SetLabel(_("Origin point"))
+      .SetDescription(_("Point of the model placed at the object's X, Y and Z position."))
       .SetGroup(_("Points"))
       .SetAdvanced(true);
 
@@ -212,6 +215,7 @@ Model3DObjectConfiguration::GetProperties() const {
       .AddChoice("BottomCenterZ", _("Bottom center (Z)"))
       .AddChoice("BottomCenterY", _("Bottom center (Y)"))
       .SetLabel(_("Center point"))
+      .SetDescription(_("Point around which the object rotates, also used as its center by events."))
       .SetGroup(_("Points"))
       .SetAdvanced(true);
 
@@ -219,6 +223,7 @@ Model3DObjectConfiguration::GetProperties() const {
       .SetValue(gd::String::From(crossfadeDuration))
       .SetType("number")
       .SetLabel(_("Crossfade duration"))
+      .SetDescription(_("Time taken to blend from the previous animation to the new one. Use 0 to switch instantly."))
       .SetGroup(_("Animations"))
       .SetMeasurementUnit(gd::MeasurementUnit::GetSecond());
 
@@ -226,12 +231,14 @@ Model3DObjectConfiguration::GetProperties() const {
       .SetValue(isCastingShadow ? "true" : "false")
       .SetType("boolean")
       .SetLabel(_("Shadow casting"))
+      .SetDescription(_("Makes the object cast shadows on other objects. Needs a light with shadow casting enabled on the layer."))
       .SetGroup(_("Lighting"));
 
   objectProperties["isReceivingShadow"]
       .SetValue(isReceivingShadow ? "true" : "false")
       .SetType("boolean")
       .SetLabel(_("Shadow receiving"))
+      .SetDescription(_("Lets shadows cast by other objects appear on this object. Has no effect with the Basic material."))
       .SetGroup(_("Lighting"));
 
 

@@ -71,7 +71,8 @@ module.exports = {
         .getOrCreate('Volume')
         .setValue(this.content.volume.toString())
         .setType('number')
-        .setLabel(_('Video volume (0-100)'))
+        .setLabel(_('Volume'))
+        .setDescription(_('From 0 (muted) to 100 (full volume).'))
         .setGroup(_('Playback settings'));
       objectProperties
         .getOrCreate('videoResource')

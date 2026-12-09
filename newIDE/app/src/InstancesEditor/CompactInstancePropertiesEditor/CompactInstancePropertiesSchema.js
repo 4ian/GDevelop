@@ -247,6 +247,10 @@ const getLayerField = ({
 const getZOrderField = ({ i18n }: {| i18n: I18nType |}): Field => ({
   name: 'Z Order',
   getLabel: () => i18n._(t`Z Order`),
+  getDescription: () =>
+    i18n._(
+      t`Instances with a higher Z order are displayed in front of the others on the same layer.`
+    ),
   valueType: 'number',
   getValue: (instance: gdInitialInstance) => instance.getZOrder(),
   setValue: (instance: gdInitialInstance, newValue: number) =>

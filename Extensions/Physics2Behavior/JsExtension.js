@@ -230,13 +230,13 @@ module.exports = {
         .getOrCreate('bodyType')
         .setValue(behaviorContent.getChild('bodyType').getStringValue())
         .setType('Choice')
-        .setLabel('Type')
+        .setLabel(_('Type'))
         .addChoice('Static', _('Static'))
         .addChoice('Dynamic', _('Dynamic'))
         .addChoice('Kinematic', _('Kinematic'))
         .setDescription(
           _(
-            "A static object won't move (perfect for obstacles). Dynamic objects can move. Kinematic will move according to forces applied to it only (useful for characters or specific mechanisms)."
+            'Static objects never move (obstacles). Dynamic objects are moved by gravity, forces and collisions. Kinematic objects only move by their velocity and are not pushed by others.'
           )
         );
       behaviorProperties
@@ -248,7 +248,7 @@ module.exports = {
         .setLabel(_('Considered as a bullet'))
         .setDescription(
           _(
-            'Useful for fast moving objects which requires a more accurate collision detection.'
+            'Uses a more accurate collision detection, to stop fast objects from passing through others. Slower, so enable it only when needed.'
           )
         )
         .setGroup(_('Physics body advanced settings'))
@@ -261,7 +261,7 @@ module.exports = {
             : 'false'
         )
         .setType('Boolean')
-        .setLabel('Fixed Rotation')
+        .setLabel(_('Fixed rotation'))
         .setDescription(
           _(
             "If enabled, the object won't rotate and will stay at the same angle. Useful for characters for example."
@@ -277,7 +277,7 @@ module.exports = {
         .setLabel(_('Can be put to sleep by the engine'))
         .setDescription(
           _(
-            "Allows the physics engine to stop computing interaction with the object when it's not touched. It's recommended to keep this on."
+            'Lets the physics engine stop simulating the object while it is at rest, to save performance. Best left enabled.'
           )
         )
         .setGroup(_('Physics body advanced settings'))
@@ -440,7 +440,12 @@ module.exports = {
             .toString(10)
         )
         .setType('Number')
-        .setLabel(_('Linear Damping'))
+        .setLabel(_('Linear damping'))
+        .setDescription(
+          _(
+            'Slows down the movement of the object over time, like air resistance. Use 0 for no slowdown.'
+          )
+        )
         .setGroup(_('Movement'));
 
       behaviorProperties
@@ -452,7 +457,12 @@ module.exports = {
             .toString(10)
         )
         .setType('Number')
-        .setLabel(_('Angular Damping'))
+        .setLabel(_('Angular damping'))
+        .setDescription(
+          _(
+            'Slows down the rotation of the object over time, so that its spins fade out. Use 0 for no slowdown.'
+          )
+        )
         .setGroup(_('Movement'));
       behaviorProperties
         .getOrCreate('gravityScale')
@@ -460,7 +470,12 @@ module.exports = {
           behaviorContent.getChild('gravityScale').getDoubleValue().toString(10)
         )
         .setType('Number')
-        .setLabel('Gravity Scale')
+        .setLabel(_('Gravity scale'))
+        .setDescription(
+          _(
+            'Multiplies the gravity applied to this object. Use 0 to ignore gravity, 1 for normal gravity.'
+          )
+        )
         .setGroup(_('Gravity'))
         .setAdvanced(true);
       behaviorProperties
@@ -559,7 +574,12 @@ module.exports = {
           sharedContent.getChild('gravityX').getDoubleValue().toString(10)
         )
         .setType('Number')
-        .setMeasurementUnit(gd.MeasurementUnit.getNewton())
+        .setLabel(_('Gravity on X axis'))
+        .setDescription(
+          _(
+            'Horizontal gravity applied to all physics objects of the scene, in m/s². Positive values pull to the right.'
+          )
+        )
         .setAdvanced(true);
       sharedProperties
         .getOrCreate('gravityY')
@@ -567,7 +587,12 @@ module.exports = {
           sharedContent.getChild('gravityY').getDoubleValue().toString(10)
         )
         .setType('Number')
-        .setMeasurementUnit(gd.MeasurementUnit.getNewton())
+        .setLabel(_('Gravity on Y axis'))
+        .setDescription(
+          _(
+            'Vertical gravity applied to all physics objects of the scene, in m/s². Positive values pull downwards: 9.8 is the gravity on Earth.'
+          )
+        )
         .setAdvanced(true);
 
       if (!sharedContent.hasChild('worldScale')) {
@@ -587,6 +612,12 @@ module.exports = {
           sharedContent.getChild('worldScale').getDoubleValue().toString(10)
         )
         .setType('Number')
+        .setLabel(_('World scale'))
+        .setDescription(
+          _(
+            'Number of pixels for 1 meter in the physics world. Sizes, positions and speeds of all physics objects are converted with it.'
+          )
+        )
         .setAdvanced(true);
 
       return sharedProperties;

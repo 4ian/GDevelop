@@ -83,13 +83,21 @@ module.exports = {
         .getOrCreate('text')
         .setValue(objectContent.text)
         .setType('multilinestring')
-        .setLabel(_('BBCode text'));
+        .setLabel(_('BBCode text'))
+        .setDescription(
+          _(
+            'Text to display, styled with BBCode tags such as [b]bold[/b] or [color=#ff0000]red[/color].'
+          )
+        );
 
       objectProperties
         .getOrCreate('color')
         .setValue(objectContent.color)
         .setType('color')
         .setLabel(_('Base color'))
+        .setDescription(
+          _('Color of the text that is not inside a [color] tag.')
+        )
         .setGroup(_('Appearance'));
 
       objectProperties
@@ -97,6 +105,7 @@ module.exports = {
         .setValue(objectContent.fontSize.toString())
         .setType('number')
         .setLabel(_('Base size'))
+        .setDescription(_('Size of the text that is not inside a [size] tag.'))
         .setGroup(_('Font'));
 
       objectProperties
@@ -107,6 +116,9 @@ module.exports = {
         .addChoice('center', _('Center'))
         .addChoice('right', _('Right'))
         .setLabel(_('Base alignment'))
+        .setDescription(
+          _('Horizontal alignment of the lines of text inside the object.')
+        )
         .setGroup(_('Appearance'));
 
       if (!objectContent.verticalTextAlignment) {
@@ -120,6 +132,11 @@ module.exports = {
         .addChoice('center', _('Center'))
         .addChoice('bottom', _('Bottom'))
         .setLabel(_('Vertical alignment'))
+        .setDescription(
+          _(
+            "Part of the text kept at the object's Y position: its top, center or bottom."
+          )
+        )
         .setGroup(_('Appearance'));
 
       objectProperties
@@ -135,6 +152,11 @@ module.exports = {
         .setValue(objectContent.visible ? 'true' : 'false')
         .setType('boolean')
         .setLabel(_('Visible on start'))
+        .setDescription(
+          _(
+            'When unchecked, the object is hidden when created, until an action shows it.'
+          )
+        )
         .setGroup(_('Appearance'));
 
       return objectProperties;

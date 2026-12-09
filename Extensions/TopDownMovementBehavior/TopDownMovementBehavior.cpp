@@ -44,12 +44,18 @@ TopDownMovementBehavior::GetProperties(
 
   properties["AllowDiagonals"]
       .SetLabel(_("Allow diagonals"))
+      .SetDescription(
+          _("Lets the object move in 8 directions. When disabled, it only "
+            "moves left, right, up or down."))
       .SetGroup(_("Movement"))
       .SetValue(behaviorContent.GetBoolAttribute("allowDiagonals") ? "true"
                                                                    : "false")
       .SetType("Boolean");
   properties["Acceleration"]
       .SetLabel(_("Acceleration"))
+      .SetDescription(
+          _("How fast the object reaches its maximum speed when starting to "
+            "move."))
       .SetGroup(_("Movement"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixelAcceleration())
@@ -57,6 +63,8 @@ TopDownMovementBehavior::GetProperties(
           gd::String::From(behaviorContent.GetDoubleAttribute("acceleration")));
   properties["Deceleration"]
       .SetLabel(_("Deceleration"))
+      .SetDescription(
+          _("How fast the object stops when no direction is pressed."))
       .SetGroup(_("Movement"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetPixelAcceleration())
@@ -71,6 +79,10 @@ TopDownMovementBehavior::GetProperties(
           gd::String::From(behaviorContent.GetDoubleAttribute("maxSpeed")));
   properties["AngularMaxSpeed"]
       .SetLabel(_("Rotation speed"))
+      .SetDescription(
+          _("How fast the object turns towards its movement direction. Use 0 "
+            "to rotate instantly. Only used when \"Rotate object\" is "
+            "enabled."))
       .SetGroup(_("Rotation"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetAngularSpeed())
@@ -78,12 +90,18 @@ TopDownMovementBehavior::GetProperties(
           behaviorContent.GetDoubleAttribute("angularMaxSpeed")));
   properties["RotateObject"]
       .SetLabel(_("Rotate object"))
+      .SetDescription(
+          _("Turns the object to face the direction it is moving in."))
       .SetGroup(_("Rotation"))
       .SetValue(behaviorContent.GetBoolAttribute("rotateObject") ? "true"
                                                                  : "false")
       .SetType("Boolean");
   properties["AngleOffset"]
       .SetLabel(_("Angle offset"))
+      .SetDescription(
+          _("Angle added to the movement direction to get the object angle, "
+            "for images not facing right. Only used when \"Rotate object\" is "
+            "enabled."))
       .SetGroup(_("Rotation"))
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetDegreeAngle())
@@ -91,6 +109,9 @@ TopDownMovementBehavior::GetProperties(
           gd::String::From(behaviorContent.GetDoubleAttribute("angleOffset")));
   properties["IgnoreDefaultControls"]
       .SetLabel(_("Disable default keyboard controls"))
+      .SetDescription(
+          _("Stops the arrow keys from controlling the object. Enable it to "
+            "control the object with events only."))
       .SetValue(behaviorContent.GetBoolAttribute("ignoreDefaultControls")
                     ? "true"
                     : "false")
@@ -108,6 +129,9 @@ TopDownMovementBehavior::GetProperties(
   gd::String viewpoint = behaviorContent.GetStringAttribute("viewpoint");
   properties["Viewpoint"]
       .SetLabel(_("Viewpoint"))
+      .SetDescription(
+          _("Top-Down moves the object along the screen axes. Isometry "
+            "viewpoints move it along the axes of an isometric grid instead."))
       .SetGroup(_("Viewpoint"))
       .SetAdvanced()
       .SetValue(viewpoint.empty() ? "TopDown" : viewpoint)
@@ -117,15 +141,16 @@ TopDownMovementBehavior::GetProperties(
       .AddChoice("TrueIsometry", _("True Isometry (30°)"))
       .AddChoice("CustomIsometry", _("Custom Isometry"));
   properties["CustomIsometryAngle"]
-      .SetLabel(_("Custom isometry angle (between 1deg and 44deg)"))
+      .SetLabel(_("Custom isometry angle"))
       .SetGroup(_("Viewpoint"))
       .SetAdvanced()
       .SetType("Number")
       .SetMeasurementUnit(gd::MeasurementUnit::GetDegreeAngle())
       .SetValue(gd::String::From(
           behaviorContent.GetDoubleAttribute("customIsometryAngle")))
-      .SetDescription(_("If you choose \"Custom Isometry\", this allows to "
-                        "specify the angle of your isometry projection."));
+      .SetDescription(
+          _("Angle of the isometric projection, between 1 and 44 degrees. "
+            "Only used when the viewpoint is \"Custom Isometry\"."));
   properties["MovementAngleOffset"]
       .SetLabel(_("Movement angle offset"))
       .SetGroup(_("Viewpoint"))
@@ -134,9 +159,9 @@ TopDownMovementBehavior::GetProperties(
       .SetMeasurementUnit(gd::MeasurementUnit::GetDegreeAngle())
       .SetValue(gd::String::From(
           behaviorContent.GetDoubleAttribute("movementAngleOffset")))
-      .SetDescription(_(
-          "Usually 0, unless you choose an *Isometry* viewpoint in which case "
-          "-45 is recommended."));
+      .SetDescription(
+          _("Angle added to the direction given by the controls. Usually 0, "
+            "or -45 with an isometry viewpoint."));
 
   return properties;
 }

@@ -22,11 +22,18 @@ PathfindingObstacleBehavior::GetProperties(
   std::map<gd::String, gd::PropertyDescriptor> properties;
   properties["Impassable"]
       .SetLabel(_("Impassable obstacle"))
+      .SetDescription(
+          _("Paths can never cross this object. When disabled, the object can "
+            "be crossed but paths avoid it according to its cost."))
       .SetValue(behaviorContent.GetBoolAttribute("impassable") ? "true"
                                                                : "false")
       .SetType("Boolean");
   properties["Cost"]
-      .SetLabel(_("Cost (if not impassable)"))
+      .SetLabel(_("Cost"))
+      .SetDescription(
+          _("Cost of crossing this object: the higher, the more paths go "
+            "around it (like mud or water). A free cell costs 1. Only used "
+            "when the obstacle is not impassable."))
       .SetValue(gd::String::From(behaviorContent.GetDoubleAttribute("cost")));
 
   return properties;

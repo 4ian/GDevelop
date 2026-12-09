@@ -47,13 +47,21 @@ module.exports = {
     extension
       .registerProperty('AdMobAppIdAndroid')
       .setLabel(_('AdMob Android App ID'))
-      .setDescription('ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY')
+      .setDescription(
+        _(
+          'App ID of your Android app in AdMob, in the form ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY.'
+        )
+      )
       .setType('string');
 
     extension
       .registerProperty('AdMobAppIdIos')
       .setLabel(_('AdMob iOS App ID'))
-      .setDescription('ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY')
+      .setDescription(
+        _(
+          'App ID of your iOS app in AdMob, in the form ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY.'
+        )
+      )
       .setType('string');
 
     extension

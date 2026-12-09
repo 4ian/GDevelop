@@ -48,7 +48,8 @@ std::map<gd::String, gd::PropertyDescriptor> TiledSpriteObject::GetProperties() 
       .SetValue(textureName)
       .SetType("resource")
       .AddExtraInfo("image")
-      .SetLabel(_("Texture"));
+      .SetLabel(_("Texture"))
+      .SetDescription(_("Image repeated to fill the object's size."));
 
   objectProperties["width"]
       .SetValue(gd::String::From(width))

@@ -93,6 +93,11 @@ module.exports = {
         .addChoice('center', _('Center'))
         .addChoice('right', _('Right'))
         .setLabel(_('Alignment'))
+        .setDescription(
+          _(
+            'Horizontal alignment of the lines. Only visible when the text has several lines or when wrapping is enabled.'
+          )
+        )
         .setGroup(_('Appearance'));
 
       if (!objectContent.verticalTextAlignment) {
@@ -106,6 +111,11 @@ module.exports = {
         .addChoice('center', _('Center'))
         .addChoice('bottom', _('Bottom'))
         .setLabel(_('Vertical alignment'))
+        .setDescription(
+          _(
+            "Part of the text kept at the object's Y position: its top, center or bottom."
+          )
+        )
         .setGroup(_('Appearance'));
 
       objectProperties
@@ -113,7 +123,12 @@ module.exports = {
         .setValue(objectContent.bitmapFontResourceName)
         .setType('resource')
         .addExtraInfo('bitmapFont') //fnt or xml files
-        .setLabel(_('Bitmap Font'))
+        .setLabel(_('Bitmap font'))
+        .setDescription(
+          _(
+            'Font file (.fnt or .xml) describing each character of the bitmap font.'
+          )
+        )
         .setGroup(_('Font'));
 
       objectProperties
@@ -121,7 +136,12 @@ module.exports = {
         .setValue(objectContent.textureAtlasResourceName)
         .setType('resource')
         .addExtraInfo('image')
-        .setLabel(_('Bitmap Atlas'))
+        .setLabel(_('Bitmap atlas'))
+        .setDescription(
+          _(
+            'Image containing the characters, exported along with the bitmap font file.'
+          )
+        )
         .setGroup(_('Font'));
 
       objectProperties
@@ -129,6 +149,11 @@ module.exports = {
         .setValue(objectContent.scale.toString())
         .setType('number')
         .setLabel(_('Text scale'))
+        .setDescription(
+          _(
+            'Multiplies the size of the text. The base size is defined in the bitmap font file, 1 keeps it unchanged.'
+          )
+        )
         .setGroup(_('Appearance'));
 
       objectProperties
@@ -136,6 +161,11 @@ module.exports = {
         .setValue(objectContent.tint)
         .setType('color')
         .setLabel(_('Font tint'))
+        .setDescription(
+          _(
+            'Color multiplied with the font image. Use white to keep the original colors.'
+          )
+        )
         .setGroup(_('Font'));
 
       return objectProperties;

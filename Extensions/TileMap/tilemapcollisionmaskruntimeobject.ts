@@ -11,10 +11,10 @@ namespace gdjs {
       debugMode: boolean;
       fillColor: string;
       outlineColor: string;
+      fillOpacity: float;
+      outlineOpacity: float;
+      outlineSize: float;
     };
-    fillOpacity: float;
-    outlineOpacity: float;
-    outlineSize: float;
   };
 
   /**
@@ -203,14 +203,21 @@ namespace gdjs {
           gdjs.rgbOrHexStringToNumber(newObjectData.content.outlineColor)
         );
       }
-      if (oldObjectData.fillOpacity !== newObjectData.fillOpacity) {
-        this.setFillOpacity(newObjectData.fillOpacity);
+      if (
+        oldObjectData.content.fillOpacity !== newObjectData.content.fillOpacity
+      ) {
+        this.setFillOpacity(newObjectData.content.fillOpacity);
       }
-      if (oldObjectData.outlineOpacity !== newObjectData.outlineOpacity) {
-        this.setOutlineOpacity(newObjectData.outlineOpacity);
+      if (
+        oldObjectData.content.outlineOpacity !==
+        newObjectData.content.outlineOpacity
+      ) {
+        this.setOutlineOpacity(newObjectData.content.outlineOpacity);
       }
-      if (oldObjectData.outlineSize !== newObjectData.outlineSize) {
-        this.setOutlineSize(newObjectData.outlineSize);
+      if (
+        oldObjectData.content.outlineSize !== newObjectData.content.outlineSize
+      ) {
+        this.setOutlineSize(newObjectData.content.outlineSize);
       }
       // TODO Handle changes to collisionMaskTag, useAllLayers and layerIndex.
       return true;

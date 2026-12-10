@@ -249,6 +249,12 @@ namespace gdjs {
               // Clear the depth as each layer is independent and display on top of the previous one,
               // even 3D objects.
               threeRenderer.clearDepth();
+              const shadowMapCache = runtimeLayerRenderer.getShadowMapCache();
+              shadowMapCache.beforeRender(
+                threeRenderer,
+                threeScene,
+                threeCamera
+              );
               if (runtimeLayerRenderer.hasPostProcessingPass()) {
                 // Whatever the pass rendering the scene is, it must clear the
                 // composer buffers with a transparent color, so that the parts
@@ -261,6 +267,7 @@ namespace gdjs {
               } else {
                 threeRenderer.render(threeScene, threeCamera);
               }
+              shadowMapCache.afterRender();
               if (replacedThreeSceneBackground) {
                 threeScene.background = replacedThreeSceneBackground;
               }

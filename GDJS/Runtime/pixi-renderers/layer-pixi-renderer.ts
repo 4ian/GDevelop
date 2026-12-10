@@ -263,6 +263,8 @@ namespace gdjs {
     // The multisampling of the render target in which the scene is rendered
     // with post-processing, like the canvas, so that effects keep its antialiasing.
     private _renderTargetSamples = 0;
+    // Created for layers rendered in 3D only: Three.js is not loaded by 2D games.
+    private _shadowMapCache: gdjs.ShadowMapCache | null = null;
     private _basis: Basis | null = null;
     private static matrix4: THREE.Matrix4 | null = null;
 
@@ -1543,6 +1545,15 @@ namespace gdjs {
       return this._pixiContainer.children.length > 0;
     }
 
+    /**
+     * @returns The cache of the shadow maps of the lights of the layer, to be
+     * used when rendering its 3D scene.
+     */
+    getShadowMapCache(): gdjs.ShadowMapCache {
+      if (!this._shadowMapCache) this._shadowMapCache = new ShadowMapCache();
+      return this._shadowMapCache;
+    }
+
     add3DRendererObject(object: THREE.Object3D): void {
       if (!this._threeGroup) return;
 
@@ -1700,6 +1711,464 @@ namespace gdjs {
     rightX: float = 0;
     rightY: float = 0;
     rightZ: float = 0;
+  }
+
+  type ShadowCastingLight =
+    | THREE.PointLight
+    | THREE.SpotLight
+    | THREE.DirectionalLight;
+
+  type ShadowCasterState = {
+    /** What the shadow of the object depends on, or null if this is unknown. */
+    signature: number[] | null;
+    /** The attributes can be replaced by others having the same version. */
+    position: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null;
+    index: THREE.BufferAttribute | null;
+    /** The sphere Three.js uses to cull the object from a shadow map. */
+    boundingSphere: THREE.Sphere;
+    isFrustumCulled: boolean;
+    lastSeenFrame: integer;
+  };
+
+  const getBufferAttributeVersion = (
+    attribute:
+      | THREE.BufferAttribute
+      | THREE.InterleavedBufferAttribute
+      | null
+      | undefined
+  ): number => {
+    if (!attribute) return -1;
+    const interleavedAttribute = attribute as THREE.InterleavedBufferAttribute;
+    return interleavedAttribute.isInterleavedBufferAttribute
+      ? interleavedAttribute.data.version
+      : (attribute as THREE.BufferAttribute).version;
+  };
+
+  /**
+   * Write everything Three.js reads from an object to draw it in a shadow
+   * map.
+   * @returns the length of the signature, or -1 when the shadow depends on
+   * more than what can be written (bones, instances, morph targets, textures
+   * cutting the shadow, custom code...): the shadow is then considered as
+   * changing at every frame.
+   */
+  const writeShadowCasterSignature = (
+    caster: THREE.Mesh | THREE.Line | THREE.Points,
+    signature: number[]
+  ): integer => {
+    const mesh = caster as THREE.Mesh;
+    const geometry = mesh.geometry;
+    if (
+      !mesh.isMesh ||
+      (mesh as THREE.SkinnedMesh).isSkinnedMesh ||
+      (mesh as THREE.InstancedMesh).isInstancedMesh ||
+      (mesh as THREE.BatchedMesh).isBatchedMesh ||
+      (mesh.morphTargetInfluences && mesh.morphTargetInfluences.length > 0) ||
+      mesh.customDepthMaterial ||
+      mesh.customDistanceMaterial ||
+      mesh.onBeforeShadow !== THREE.Object3D.prototype.onBeforeShadow ||
+      mesh.onAfterShadow !== THREE.Object3D.prototype.onAfterShadow ||
+      !geometry.attributes.position ||
+      (geometry as THREE.InstancedBufferGeometry).isInstancedBufferGeometry
+    ) {
+      return -1;
+    }
+
+    let length = 0;
+    const matrixWorldElements = mesh.matrixWorld.elements;
+    for (let i = 0; i < 16; i++) {
+      signature[length++] = matrixWorldElements[i];
+    }
+    signature[length++] = mesh.layers.mask;
+
+    signature[length++] = geometry.id;
+    signature[length++] = getBufferAttributeVersion(
+      geometry.attributes.position
+    );
+    signature[length++] = getBufferAttributeVersion(geometry.index);
+    signature[length++] = geometry.drawRange.start;
+    signature[length++] = geometry.drawRange.count;
+    const groups = geometry.groups;
+    for (let i = 0; i < groups.length; i++) {
+      const group = groups[i];
+      signature[length++] = group.start;
+      signature[length++] = group.count;
+      signature[length++] =
+        group.materialIndex === undefined ? -1 : group.materialIndex;
+    }
+
+    const materials = mesh.material;
+    const materialsCount = Array.isArray(materials) ? materials.length : 1;
+    for (let i = 0; i < materialsCount; i++) {
+      const material = (Array.isArray(materials) ? materials[i] : materials) as
+        | (THREE.MeshStandardMaterial & { id: number })
+        | undefined;
+      if (!material) {
+        signature[length++] = -1;
+        continue;
+      }
+      if (
+        material.alphaMap ||
+        material.displacementMap ||
+        (material.map && material.alphaTest > 0) ||
+        material.alphaToCoverage ||
+        material.clipShadows ||
+        (material.clippingPlanes && material.clippingPlanes.length > 0)
+      ) {
+        return -1;
+      }
+      // The id is missing from the types of Three.js.
+      signature[length++] = material.id;
+      signature[length++] = material.visible ? 1 : 0;
+      signature[length++] = material.side;
+      signature[length++] =
+        material.shadowSide === null ? -1 : material.shadowSide;
+      signature[length++] = material.alphaTest;
+      signature[length++] = material.wireframe ? 1 : 0;
+    }
+    return length;
+  };
+
+  /**
+   * Write everything Three.js reads from a light to set up the camera drawing
+   * its shadow map.
+   * @returns the length of the signature.
+   */
+  const writeShadowSignature = (
+    light: ShadowCastingLight,
+    camera: THREE.Camera,
+    signature: number[]
+  ): integer => {
+    const shadow = light.shadow;
+    const shadowCamera = shadow.camera as THREE.PerspectiveCamera;
+    const target = (light as THREE.SpotLight).target;
+    let length = 0;
+    const matrices = [light.matrixWorld, shadowCamera.projectionMatrix];
+    if (target) matrices.push(target.matrixWorld);
+    for (const matrix of matrices) {
+      for (let i = 0; i < 16; i++) {
+        signature[length++] = matrix.elements[i];
+      }
+    }
+    signature[length++] = (light as THREE.PointLight).distance || 0;
+    signature[length++] = (light as THREE.SpotLight).angle || 0;
+    signature[length++] = (shadow as THREE.SpotLightShadow).focus || 0;
+    signature[length++] = (shadow as THREE.SpotLightShadow).aspect || 0;
+    signature[length++] = shadowCamera.near;
+    signature[length++] = shadowCamera.far;
+    signature[length++] = shadow.mapSize.x;
+    signature[length++] = shadow.mapSize.y;
+    // Objects are drawn in the shadow maps according to the layers of the
+    // camera of the scene.
+    signature[length++] = camera.layers.mask;
+    return length;
+  };
+
+  const isSameSignature = (
+    signature: number[],
+    otherSignature: number[],
+    otherSignatureLength: integer
+  ): boolean => {
+    if (signature.length !== otherSignatureLength) return false;
+    for (let i = 0; i < otherSignatureLength; i++) {
+      if (signature[i] !== otherSignature[i]) return false;
+    }
+    return true;
+  };
+
+  /**
+   * Keep the shadow map of a light as it is when drawing it again would give
+   * the same one: the light did not change, and no object able to cast a
+   * shadow in it changed, appeared or disappeared.
+   *
+   * Three.js draws the shadow map of each light at every render. In a scene
+   * with a few lights, this is most of what is drawn: every object close to
+   * a light is drawn once more (6 times for a point light).
+   *
+   * @category Renderers > Layers
+   */
+  export class ShadowMapCache {
+    private _frame: integer = 0;
+    private _shadowMapType: THREE.ShadowMapType | null = null;
+    private _casterStates = new Map<THREE.Object3D, ShadowCasterState>();
+    /** The signature of the shadows, when their map was drawn the last time. */
+    private _shadowSignatures = new Map<THREE.LightShadow, number[]>();
+    private _lights: ShadowCastingLight[] = [];
+    private _casters: Array<THREE.Mesh | THREE.Line | THREE.Points> = [];
+    /** The shadows that Three.js is forbidden to draw without being asked to. */
+    private _heldShadows: THREE.LightShadow[] = [];
+    /** The bounding spheres, before and after, of the casters that changed. */
+    private _changedSpheres: THREE.Sphere[] = [];
+    private _changedSpheresCount: integer = 0;
+    /** True if a caster that is drawn in every shadow map changed. */
+    private _hasUnboundedChange = false;
+    private _sceneWithUpdatedMatrixWorld: THREE.Scene | null = null;
+    private _signature: number[] = [];
+    private _box = new THREE.Box3();
+    private _sphere = new THREE.Sphere();
+
+    /**
+     * To be called before rendering the scene: only the shadow maps that
+     * would be drawn differently are drawn by this render.
+     */
+    beforeRender(
+      threeRenderer: THREE.WebGLRenderer,
+      threeScene: THREE.Scene,
+      threeCamera: THREE.Camera
+    ): void {
+      const shadowMap = threeRenderer.shadowMap;
+      if (
+        !shadowMap.enabled ||
+        !shadowMap.autoUpdate ||
+        // Variance shadow maps are also made of objects receiving shadows.
+        shadowMap.type === THREE.VSMShadowMap
+      ) {
+        this._forgetEverything();
+        return;
+      }
+
+      this._lights.length = 0;
+      this._casters.length = 0;
+      this._findLightsAndCasters(threeScene);
+      if (this._lights.length === 0) {
+        this._forgetEverything();
+        return;
+      }
+
+      // The world matrices are read below: update them now, instead of
+      // letting Three.js do it at the beginning of each render of the scene.
+      if (threeScene.matrixWorldAutoUpdate) {
+        threeScene.updateMatrixWorld();
+        threeScene.matrixWorldAutoUpdate = false;
+        this._sceneWithUpdatedMatrixWorld = threeScene;
+      }
+
+      this._frame++;
+      this._findChangedCasters();
+
+      // Three.js creates again all the shadow maps when their type changes.
+      const hasShadowMapTypeChanged = this._shadowMapType !== shadowMap.type;
+      this._shadowMapType = shadowMap.type;
+
+      for (const light of this._lights) {
+        const shadow = light.shadow;
+        const signatureLength = writeShadowSignature(
+          light,
+          threeCamera,
+          this._signature
+        );
+        const lastSignature = this._shadowSignatures.get(shadow);
+        const mustBeDrawn =
+          // Three.js needs a shadow map to exist.
+          !shadow.map ||
+          !lastSignature ||
+          hasShadowMapTypeChanged ||
+          // The shadow map was drawn by a render not made by the layer (see
+          // `afterRender`): it's unknown what was drawn in it.
+          !shadow.needsUpdate ||
+          !isSameSignature(lastSignature, this._signature, signatureLength) ||
+          this._hasChangedCasterInShadow(light);
+        if (mustBeDrawn) {
+          this._shadowSignatures.set(
+            shadow,
+            this._signature.slice(0, signatureLength)
+          );
+        }
+        shadow.autoUpdate = false;
+        shadow.needsUpdate = mustBeDrawn;
+        this._heldShadows.push(shadow);
+      }
+
+      // Forget the shadows of the lights that are not casting one anymore:
+      // what happens around them is not checked.
+      if (this._shadowSignatures.size > this._heldShadows.length) {
+        for (const shadow of this._shadowSignatures.keys()) {
+          if (shadow.autoUpdate) this._shadowSignatures.delete(shadow);
+        }
+      }
+    }
+
+    /**
+     * To be called after rendering the scene: any other render of the scene
+     * (by an extension, in VR...) draws all the shadow maps as usual.
+     */
+    afterRender(): void {
+      for (const shadow of this._heldShadows) {
+        if (shadow.needsUpdate) {
+          // The shadow map was not drawn by Three.js (for example, the light
+          // is on a layer the camera does not see).
+          this._shadowSignatures.delete(shadow);
+        }
+        shadow.autoUpdate = true;
+        // Three.js resets this when it draws the shadow map: this is how
+        // a render not made by the layer is noticed.
+        shadow.needsUpdate = true;
+      }
+      this._heldShadows.length = 0;
+
+      if (this._sceneWithUpdatedMatrixWorld) {
+        this._sceneWithUpdatedMatrixWorld.matrixWorldAutoUpdate = true;
+        this._sceneWithUpdatedMatrixWorld = null;
+      }
+    }
+
+    private _forgetEverything(): void {
+      this._casterStates.clear();
+      this._shadowSignatures.clear();
+      this._shadowMapType = null;
+    }
+
+    private _findLightsAndCasters(object: THREE.Object3D): void {
+      if (!object.visible) return;
+
+      const light = object as ShadowCastingLight;
+      const caster = object as THREE.Mesh | THREE.Line | THREE.Points;
+      if (
+        (light as THREE.PointLight).isPointLight ||
+        (light as THREE.SpotLight).isSpotLight ||
+        (light as THREE.DirectionalLight).isDirectionalLight
+      ) {
+        if (light.castShadow && light.shadow.autoUpdate) {
+          this._lights.push(light);
+        }
+      } else if (
+        caster.castShadow &&
+        ((caster as THREE.Mesh).isMesh ||
+          (caster as THREE.Line).isLine ||
+          (caster as THREE.Points).isPoints)
+      ) {
+        this._casters.push(caster);
+      }
+
+      const children = object.children;
+      for (let i = 0; i < children.length; i++) {
+        this._findLightsAndCasters(children[i]);
+      }
+    }
+
+    private _findChangedCasters(): void {
+      this._changedSpheresCount = 0;
+      this._hasUnboundedChange = false;
+
+      for (const caster of this._casters) {
+        const signatureLength = writeShadowCasterSignature(
+          caster,
+          this._signature
+        );
+        let state = this._casterStates.get(caster);
+        if (!state) {
+          state = {
+            signature: null,
+            position: null,
+            index: null,
+            boundingSphere: new THREE.Sphere(),
+            isFrustumCulled: caster.frustumCulled,
+            lastSeenFrame: this._frame,
+          };
+          this._casterStates.set(caster, state);
+        } else {
+          state.lastSeenFrame = this._frame;
+          if (
+            signatureLength !== -1 &&
+            state.signature &&
+            state.isFrustumCulled === caster.frustumCulled &&
+            state.position === caster.geometry.attributes.position &&
+            state.index === caster.geometry.index &&
+            isSameSignature(state.signature, this._signature, signatureLength)
+          ) {
+            continue;
+          }
+          // The shadow of the caster disappears from where it was.
+          this._addChangedCaster(state);
+        }
+
+        state.signature =
+          signatureLength === -1
+            ? null
+            : this._signature.slice(0, signatureLength);
+        state.isFrustumCulled = caster.frustumCulled;
+        state.position = caster.geometry.attributes.position;
+        state.index = caster.geometry.index;
+        this._updateBoundingSphere(caster, state.boundingSphere);
+        this._addChangedCaster(state);
+      }
+
+      if (this._casterStates.size > this._casters.length) {
+        for (const [caster, state] of this._casterStates) {
+          if (state.lastSeenFrame !== this._frame) {
+            this._addChangedCaster(state);
+            this._casterStates.delete(caster);
+          }
+        }
+      }
+    }
+
+    /**
+     * Compute the bounding sphere like `THREE.Frustum.intersectsObject`, which
+     * is used by Three.js to choose the objects drawn in a shadow map.
+     */
+    private _updateBoundingSphere(
+      caster: THREE.Mesh | THREE.Line | THREE.Points,
+      boundingSphere: THREE.Sphere
+    ): void {
+      const casterWithBoundingSphere = caster as THREE.SkinnedMesh;
+      if (casterWithBoundingSphere.boundingSphere !== undefined) {
+        if (casterWithBoundingSphere.boundingSphere === null) {
+          casterWithBoundingSphere.computeBoundingSphere();
+        }
+        boundingSphere.copy(casterWithBoundingSphere.boundingSphere);
+      } else {
+        const geometry = caster.geometry;
+        if (geometry.boundingSphere === null) geometry.computeBoundingSphere();
+        boundingSphere.copy(geometry.boundingSphere!);
+      }
+      boundingSphere.applyMatrix4(caster.matrixWorld);
+    }
+
+    private _addChangedCaster(state: ShadowCasterState): void {
+      if (!state.isFrustumCulled) {
+        this._hasUnboundedChange = true;
+        return;
+      }
+      if (this._changedSpheresCount === this._changedSpheres.length) {
+        this._changedSpheres.push(new THREE.Sphere());
+      }
+      this._changedSpheres[this._changedSpheresCount++].copy(
+        state.boundingSphere
+      );
+    }
+
+    /**
+     * Check if a caster that changed is, or was, in what the shadow map of
+     * the light covers. The light must be the same as when its shadow map was
+     * drawn the last time.
+     */
+    private _hasChangedCasterInShadow(light: ShadowCastingLight): boolean {
+      if (this._hasUnboundedChange) return true;
+      if (this._changedSpheresCount === 0) return false;
+
+      const shadow = light.shadow;
+      const pointLight = light as THREE.PointLight;
+      if (pointLight.isPointLight) {
+        // The 6 faces of the shadow map cover a cube around the light.
+        const far =
+          pointLight.distance || (shadow.camera as THREE.PerspectiveCamera).far;
+        this._sphere.center.setFromMatrixPosition(light.matrixWorld);
+        this._sphere.radius = far;
+        this._sphere.getBoundingBox(this._box);
+        for (let i = 0; i < this._changedSpheresCount; i++) {
+          if (this._box.intersectsSphere(this._changedSpheres[i])) return true;
+        }
+        return false;
+      }
+
+      // The frustum was set by Three.js when the shadow map was drawn.
+      const frustum = shadow.getFrustum();
+      for (let i = 0; i < this._changedSpheresCount; i++) {
+        if (frustum.intersectsSphere(this._changedSpheres[i])) return true;
+      }
+      return false;
+    }
   }
 
   //Register the class to let the engine use it.

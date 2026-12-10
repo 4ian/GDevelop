@@ -707,6 +707,53 @@ if (!isComparingRenderingSnapshots) {
         `,
         });
       });
+
+      it('draws the shadows of objects and lights changing during the game', async () => {
+        await expectScreenshotsToMatchSnapshots({
+          scene: createSceneData(
+            [createLayerData('', '3d', lights)],
+            groundAndBoxesObjects,
+            groundAndBoxesInstances
+          ),
+          source: `
+          ${lookAtBoxesSource}
+          await harness.stepFrames(3);
+
+          const box = harness.getRuntimeObject('Box');
+          box.setX(box.getX() + 150);
+          box.setZ(120);
+          box.setAngle(40);
+          const redBox = harness.getRuntimeObject('RedBox');
+          redBox.hide(true);
+          await harness.stepFrames(1);
+          ${takeScreenshotSource('3d-shadows-objects-moved-and-hidden')}
+
+          await harness.stepFrames(3);
+          redBox.hide(false);
+          redBox.setDepth(300);
+          redBox.updateShadowCasting(false);
+          harness.getRuntimeObject('FlatBlueBox').deleteFromScene();
+          await harness.stepFrames(1);
+          ${takeScreenshotSource('3d-shadows-objects-resized-and-deleted')}
+
+          await harness.stepFrames(3);
+          redBox.updateShadowCasting(true);
+          harness.getRuntimeLayer('').setEffectDoubleParameter('Sun', 'rotation', 150);
+          harness.getRuntimeLayer('').setEffectDoubleParameter('Sun', 'elevation', 35);
+          await harness.stepFrames(1);
+          ${takeScreenshotSource('3d-shadows-light-moved')}
+
+          await harness.stepFrames(3);
+          harness.lookAt({
+            from: { x: 500, y: 900, z: 400 },
+            to: { x: 0, y: 100, z: 0 },
+            keepAfterScreenshot: true,
+          });
+          await harness.stepFrames(1);
+          ${takeScreenshotSource('3d-shadows-camera-moved')}
+        `,
+        });
+      });
     });
 
     describe('3D post-processing effects', () => {

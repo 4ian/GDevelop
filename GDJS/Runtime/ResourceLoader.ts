@@ -274,6 +274,9 @@ namespace gdjs {
           layoutData.usedResources
         );
       }
+      // The editor only needs the resources of the edited scene: preloading the
+      // other ones would keep the resources of the whole game in memory.
+      const isInGameEdition = this._runtimeGame.isInGameEdition();
       for (let index = layoutDataArray.length - 1; index >= 0; index--) {
         const layoutData = layoutDataArray[index];
 
@@ -283,7 +286,7 @@ namespace gdjs {
             ? this._runtimeGame.getSceneResourcesPreloading()
             : resourcesPreloading;
 
-        if (resolvedResourcesPreloading === 'at-startup') {
+        if (resolvedResourcesPreloading === 'at-startup' && !isInGameEdition) {
           this.sceneResourceLoadingQueue.enqueue(layoutData.name);
         }
       }

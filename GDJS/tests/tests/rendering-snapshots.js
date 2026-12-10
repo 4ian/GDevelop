@@ -138,11 +138,20 @@ if (!isComparingRenderingSnapshots) {
     /**
      * @param {string} name
      * @param {{width: number, height: number, depth: number}} size
-     * @param {{textureResourceName?: string, tint?: string, materialType?: 'Basic' | 'StandardWithoutMetalness'}} appearance
+     * @param {{textureResourceName?: string, faceTextureResourceNames?: {[faceName: string]: string}, hiddenFaceNames?: Array<string>, enableTextureTransparency?: boolean, tint?: string, materialType?: 'Basic' | 'StandardWithoutMetalness'}} appearance
      * @returns {ObjectData}
      */
     const createCubeObjectData = (name, size, appearance) => {
-      const textureResourceName = appearance.textureResourceName || '';
+      const faceTextureResourceNames =
+        appearance.faceTextureResourceNames || {};
+      /** @param {string} faceName */
+      const getFaceTextureResourceName = (faceName) =>
+        faceTextureResourceNames[faceName] ||
+        appearance.textureResourceName ||
+        '';
+      /** @param {string} faceName */
+      const isFaceVisible = (faceName) =>
+        !(appearance.hiddenFaceNames || []).includes(faceName);
       return {
         name,
         type: 'Scene3D::Cube3DObject',
@@ -152,26 +161,26 @@ if (!isComparingRenderingSnapshots) {
         // @ts-ignore - the content is not fully typed.
         content: {
           ...size,
-          enableTextureTransparency: false,
+          enableTextureTransparency: !!appearance.enableTextureTransparency,
           facesOrientation: 'Y',
-          frontFaceResourceName: textureResourceName,
-          backFaceResourceName: textureResourceName,
-          leftFaceResourceName: textureResourceName,
-          rightFaceResourceName: textureResourceName,
-          topFaceResourceName: textureResourceName,
-          bottomFaceResourceName: textureResourceName,
+          frontFaceResourceName: getFaceTextureResourceName('front'),
+          backFaceResourceName: getFaceTextureResourceName('back'),
+          leftFaceResourceName: getFaceTextureResourceName('left'),
+          rightFaceResourceName: getFaceTextureResourceName('right'),
+          topFaceResourceName: getFaceTextureResourceName('top'),
+          bottomFaceResourceName: getFaceTextureResourceName('bottom'),
           frontFaceResourceRepeat: true,
           backFaceResourceRepeat: true,
           leftFaceResourceRepeat: true,
           rightFaceResourceRepeat: true,
           topFaceResourceRepeat: true,
           bottomFaceResourceRepeat: true,
-          frontFaceVisible: true,
-          backFaceVisible: true,
-          leftFaceVisible: true,
-          rightFaceVisible: true,
-          topFaceVisible: true,
-          bottomFaceVisible: true,
+          frontFaceVisible: isFaceVisible('front'),
+          backFaceVisible: isFaceVisible('back'),
+          leftFaceVisible: isFaceVisible('left'),
+          rightFaceVisible: isFaceVisible('right'),
+          topFaceVisible: isFaceVisible('top'),
+          bottomFaceVisible: isFaceVisible('bottom'),
           tint: appearance.tint || '255;255;255',
           isCastingShadow: true,
           isReceivingShadow: true,
@@ -642,6 +651,81 @@ if (!isComparingRenderingSnapshots) {
           source: `
           ${lookAtBoxesSource}
           ${takeScreenshotSource('3d-lights-and-shadows')}
+        `,
+        });
+      });
+
+      it('draws boxes with hidden faces, different textures and transparency', async () => {
+        const boxSize = { width: 150, height: 150, depth: 150 };
+        await expectScreenshotsToMatchSnapshots({
+          scene: createSceneData(
+            [createLayerData('', '3d', lights)],
+            [
+              groundAndBoxesObjects[0],
+              createCubeObjectData('OpenBox', boxSize, {
+                textureResourceName: woodTextureResourceName,
+                hiddenFaceNames: ['top', 'front'],
+              }),
+              createCubeObjectData('HiddenBox', boxSize, {
+                textureResourceName: woodTextureResourceName,
+                hiddenFaceNames: [
+                  'front',
+                  'back',
+                  'left',
+                  'right',
+                  'top',
+                  'bottom',
+                ],
+              }),
+              createCubeObjectData('MixedBox', boxSize, {
+                textureResourceName: woodTextureResourceName,
+                faceTextureResourceNames: {
+                  top: plankTextureResourceName,
+                  left: whiteTextureResourceName,
+                  back: plankTextureResourceName,
+                },
+                tint: '255;200;160',
+              }),
+              createCubeObjectData('TransparentBox', boxSize, {
+                textureResourceName: woodTextureResourceName,
+                faceTextureResourceNames: { top: plankTextureResourceName },
+                hiddenFaceNames: ['left'],
+                enableTextureTransparency: true,
+              }),
+              createCubeObjectData('UnlitBox', boxSize, {
+                textureResourceName: whiteTextureResourceName,
+                faceTextureResourceNames: { top: woodTextureResourceName },
+                hiddenFaceNames: ['right'],
+                tint: '60;110;230',
+                materialType: 'Basic',
+              }),
+            ],
+            [
+              createInstanceData('Ground', { x: -800, y: -800, z: -20 }),
+              createInstanceData('OpenBox', { x: -300, y: -150 }),
+              createInstanceData('HiddenBox', { x: -50, y: -250 }),
+              createInstanceData('MixedBox', { x: 100, y: 50, angle: 20 }),
+              createInstanceData('TransparentBox', { x: -200, y: 200 }),
+              createInstanceData('UnlitBox', { x: 250, y: -250, angle: 45 }),
+              createInstanceData('TransparentBox', { x: 60, y: 380, z: 60 }),
+            ]
+          ),
+          source: `
+          ${lookAtBoxesSource}
+          ${takeScreenshotSource('3d-boxes-faces')}
+          // Faces changed during the game are drawn like faces set from the start.
+          const openBox = harness.getRuntimeObject('OpenBox');
+          openBox.setFaceVisibility('top', true);
+          openBox.setFaceVisibility('left', false);
+          openBox.setFaceResourceName('back', '${plankTextureResourceName}');
+          const hiddenBox = harness.getRuntimeObject('HiddenBox');
+          hiddenBox.setFaceVisibility('bottom', true);
+          hiddenBox.setFaceVisibility('back', true);
+          const mixedBox = harness.getRuntimeObject('MixedBox');
+          mixedBox.setFaceResourceName('top', '${woodTextureResourceName}');
+          mixedBox.setFaceVisibility('front', false);
+          await harness.stepFrames(1);
+          ${takeScreenshotSource('3d-boxes-faces-changed')}
         `,
         });
       });

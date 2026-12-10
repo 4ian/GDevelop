@@ -3,14 +3,24 @@ namespace gdjs {
 
   /** @category Other extensions > File System */
   export namespace fileSystem {
+    const requireNodeModule = <T>(moduleName: string): T | null => {
+      if (!gdjs.hasNodeJsRequire()) {
+        return null;
+      }
+      try {
+        return require(moduleName);
+      } catch (error) {
+        logger.error(`Could not load "${moduleName}". Error is:`, error);
+        return null;
+      }
+    };
+
     // The Node.js path module, or null if it can't be loaded.
-    const path: typeof import('path') | null =
-      typeof require !== 'undefined' ? require('path') : null;
+    const path = requireNodeModule<typeof import('path')>('path');
     // The Node.js fs module, or null if it can't be loaded.
-    const fs: typeof import('fs') | null =
-      typeof require !== 'undefined' ? require('fs') : null;
-    const asyncFs: typeof import('fs/promises') | null =
-      typeof require !== 'undefined' ? require('fs/promises') : null;
+    const fs = requireNodeModule<typeof import('fs')>('fs');
+    const asyncFs =
+      requireNodeModule<typeof import('fs/promises')>('fs/promises');
 
     if (!fs)
       logger.warn(

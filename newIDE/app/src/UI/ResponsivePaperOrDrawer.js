@@ -13,10 +13,18 @@ const styles = {
     display: 'flex',
     maxWidth: '80%', // Ensure it can always be closed on small screens.
   },
+  drawerContent: {
+    display: 'flex',
+    flex: 1,
+    minHeight: 0,
+  },
 };
 
+// The drawer is displayed on top of the app, so it must avoid by itself
+// the notch/status bar on mobile devices (like the other drawers).
 const drawerPaperProps = {
   style: styles.drawerPaper,
+  className: 'safe-area-aware-right-container',
 };
 
 const drawerModalProps = {
@@ -53,7 +61,9 @@ export const ResponsivePaperOrDrawer = ({
       PaperProps={drawerPaperProps}
       ModalProps={drawerModalProps}
     >
-      {children}
+      <div style={styles.drawerContent} className="safe-area-aware-top-margin">
+        {children}
+      </div>
     </Drawer>
   );
 };

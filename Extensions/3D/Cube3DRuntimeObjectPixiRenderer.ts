@@ -32,6 +32,17 @@ namespace gdjs {
     3: [1, 0],
   };
 
+  // The indices of the 2 triangles of each face of a `THREE.BoxGeometry`,
+  // which has 4 vertices per face.
+  const boxFacesIndices = new Uint16Array(36);
+  for (let materialIndex = 0; materialIndex < 6; materialIndex++) {
+    const firstVertexIndex = materialIndex * 4;
+    boxFacesIndices.set(
+      [0, 2, 1, 2, 3, 1].map((vertexIndex) => firstVertexIndex + vertexIndex),
+      materialIndex * 6
+    );
+  }
+
   let transparentMaterial: THREE.MeshBasicMaterial;
   const getTransparentMaterial = () => {
     if (!transparentMaterial)
@@ -89,6 +100,7 @@ namespace gdjs {
 
       boxMesh.receiveShadow = this._cube3DRuntimeObject._isReceivingShadow;
       boxMesh.castShadow = this._cube3DRuntimeObject._isCastingShadow;
+      this._updateGroups();
       this.updateSize();
       this.updatePosition();
       this.updateRotation();
@@ -131,9 +143,60 @@ namespace gdjs {
         this._cube3DRuntimeObject,
         faceIndex
       );
+      this._updateGroups();
       if (this._cube3DRuntimeObject.isFaceAtIndexVisible(faceIndex)) {
         this.updateTextureUvMapping(faceIndex);
       }
+    }
+
+    /**
+     * Draw the faces sharing a material together: Three.js makes a draw call
+     * for each group of the geometry, in the scene and in each shadow map.
+     * The mesh keeps its 6 materials, a group using the one of its first face.
+     */
+    private _updateGroups() {
+      const geometry = this._boxMesh.geometry;
+      const materials = this._boxMesh.material as THREE.Material[];
+      const index = geometry.getIndex();
+      if (!index) return;
+
+      // Faces drawn with blending are left as they are: what is displayed
+      // depends on the order in which they are drawn, and Three.js draws the
+      // back then the front of each group.
+      const isBlended = (material: THREE.Material) =>
+        material.transparent && material !== getTransparentMaterial();
+      const getOrder = (materialIndex: integer) =>
+        isBlended(materials[materialIndex])
+          ? materialIndex
+          : materials.indexOf(materials[materialIndex]);
+      // The sort is stable: faces sharing a material keep their order.
+      const materialIndexes = [0, 1, 2, 3, 4, 5].sort(
+        (a, b) => getOrder(a) - getOrder(b)
+      );
+
+      geometry.clearGroups();
+      let groupStart = 0;
+      for (let i = 0; i < 6; i++) {
+        const materialIndex = materialIndexes[i];
+        const material = materials[materialIndex];
+        index.array.set(
+          boxFacesIndices.subarray(materialIndex * 6, materialIndex * 6 + 6),
+          i * 6
+        );
+        if (
+          i === 5 ||
+          materials[materialIndexes[i + 1]] !== material ||
+          isBlended(material)
+        ) {
+          geometry.addGroup(
+            groupStart,
+            (i + 1) * 6 - groupStart,
+            materialIndexes[groupStart / 6]
+          );
+          groupStart = (i + 1) * 6;
+        }
+      }
+      index.needsUpdate = true;
     }
 
     updateSize(): void {

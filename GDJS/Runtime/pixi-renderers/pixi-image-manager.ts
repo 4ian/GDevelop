@@ -213,6 +213,8 @@ namespace gdjs {
       const threeTexture = new THREE.Texture(image);
       threeTexture.magFilter = THREE.LinearFilter;
       threeTexture.minFilter = THREE.LinearFilter;
+      // These filters don't read mipmaps: don't make Three.js generate them.
+      threeTexture.generateMipmaps = false;
       threeTexture.wrapS = THREE.RepeatWrapping;
       threeTexture.wrapT = THREE.RepeatWrapping;
       threeTexture.colorSpace = THREE.SRGBColorSpace;
@@ -291,6 +293,7 @@ namespace gdjs {
 
       cubeTexture.magFilter = THREE.LinearFilter;
       cubeTexture.minFilter = THREE.LinearFilter;
+      cubeTexture.generateMipmaps = false;
       cubeTexture.colorSpace = THREE.SRGBColorSpace;
       cubeTexture.needsUpdate = true;
 

@@ -457,14 +457,11 @@ describe('gdjs.gameplayTests rendering', () => {
         makeRuntimeGameWithIsland(),
         `
         await harness.goToScene('Island');
-        // The cubes have no texture: paint them, the ground in green and
-        // the house in blue.
+        // The faces of the cubes are hidden: paint them, the ground in green
+        // and the house in blue.
         for (const [name, color] of [['Ground', 0x00ff00], ['House', 0x0000ff]]) {
-          for (const material of harness.getRuntimeObject(name).get3DRendererObject().material) {
-            material.transparent = false;
-            material.opacity = 1;
-            material.color.setHex(color);
-          }
+          const mesh = harness.getRuntimeObject(name).get3DRendererObject();
+          mesh.material = mesh.material.map(() => new THREE.MeshBasicMaterial({ color }));
         }
         // Right above the house, looking down at it.
         harness.setCamera({ x: 150, y: 150, z: 600 });

@@ -110,8 +110,17 @@ const openDevicePage = async (device) => {
   const context = await androidDevice.launchBrowser();
   const page = context.pages()[0] || (await context.newPage());
   page.on('pageerror', (error) => console.warn('⚠️  Page error:', error));
+  // Some sessions get a device running many times slower than usual for
+  // their whole duration: shown in the report to spot them.
+  const cpuCheckMs = await page.evaluate(() => {
+    const start = performance.now();
+    let sum = 0;
+    for (let i = 0; i < 3e7; i++) sum += Math.sqrt(i);
+    return sum > 0 ? Math.round(performance.now() - start) : 0;
+  });
+  console.log(`📱 ${device}: a fixed CPU check took ${cpuCheckMs}ms.`);
   return {
-    name: `${androidDevice.model()} (${device}, BrowserStack)`,
+    name: `${androidDevice.model()} (${device}, BrowserStack, CPU check: ${cpuCheckMs}ms)`,
     page,
     close: async () => {
       await context.close();

@@ -336,8 +336,11 @@ const makeMarkdownReport = (
   ).length;
 
   const lines = [
-    '<!-- benchmark-results -->',
-    `### ⏱️ Game engine benchmarks: ${makeHeadline(comparisons)}`,
+    // Starts the report, to find the comment of the previous run (one per device).
+    args.device
+      ? `<!-- benchmark-results-${args.device} -->`
+      : '<!-- benchmark-results -->',
+    `### ⏱️ Game engine benchmarks${args.device ? ` on ${args.device}` : ''}: ${makeHeadline(comparisons)}`,
   ];
   if (notableComparisons.length) {
     lines.push('', ...makeComparisonsTable(notableComparisons));

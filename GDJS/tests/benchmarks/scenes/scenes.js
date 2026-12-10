@@ -124,9 +124,10 @@ describe('Scene benchmarks', function () {
   /**
    * @param {string} name
    * @param {Array<BehaviorData & any>} behaviors
+   * @param {{materialType?: 'Basic' | 'StandardWithoutMetalness', isCastingShadow?: boolean, isReceivingShadow?: boolean}} options
    * @returns {gdjs.Cube3DObjectData}
    */
-  const createCubeObjectData = (name, behaviors) =>
+  const createCubeObjectData = (name, behaviors, options = {}) =>
     /** @type {gdjs.Cube3DObjectData} */ ({
       name,
       type: 'Scene3D::Cube3DObject',
@@ -163,6 +164,7 @@ describe('Scene benchmarks', function () {
         isCastingShadow: false,
         isReceivingShadow: false,
         materialType: 'Basic',
+        ...options,
       },
     });
 
@@ -223,6 +225,7 @@ describe('Scene benchmarks', function () {
    *   eventsBasedObjects?: Array<EventsBasedObjectData>,
    *   eventsFunction?: (runtimeScene: gdjs.RuntimeScene) => void,
    *   renderingType?: '' | '2d' | '3d' | '2d+3d',
+   *   layerEffects?: Array<EffectData>,
    *   hasLightingLayer?: boolean,
    *   warmupFrames?: number,
    *   frames?: number,
@@ -236,6 +239,7 @@ describe('Scene benchmarks', function () {
     eventsBasedObjects,
     eventsFunction,
     renderingType,
+    layerEffects,
     hasLightingLayer,
     warmupFrames,
     frames,
@@ -269,7 +273,7 @@ describe('Scene benchmarks', function () {
               renderingType,
               visibility: true,
               cameras: [],
-              effects: [],
+              effects: layerEffects || [],
               ambientLightColorR: 200,
               ambientLightColorG: 200,
               ambientLightColorB: 200,
@@ -594,6 +598,101 @@ describe('Scene benchmarks', function () {
           worldScale: 100,
         },
       ],
+    });
+  });
+
+  it('benchmark 3D scene with lights and shadows', async function () {
+    this.timeout(120000);
+    const levelWidth = gameWidth * 4;
+    const levelHeight = gameHeight * 4;
+    const random = makeSeededRandom(1);
+    const walls = [];
+    for (let i = 0; i < 1500; i++) {
+      walls.push(
+        createInstance('Wall', {
+          x: random() * levelWidth,
+          y: random() * levelHeight,
+          z: 0,
+          width: 16,
+          height: 16,
+          depth: 16 + random() * 48,
+        })
+      );
+    }
+    const crates = [];
+    for (let i = 0; i < 300; i++) {
+      crates.push(
+        createInstance('Crate', {
+          x: random() * levelWidth,
+          y: random() * levelHeight,
+          z: random() * 64,
+          width: 8,
+          height: 8,
+          depth: 8,
+        })
+      );
+    }
+    const litCube = {
+      materialType: /** @type {'StandardWithoutMetalness'} */ (
+        'StandardWithoutMetalness'
+      ),
+      isCastingShadow: true,
+      isReceivingShadow: true,
+    };
+    await runSceneBenchmark({
+      name: '3D scene with lights and shadows (1800 cubes)',
+      objects: [
+        createCubeObjectData('Ground', [], litCube),
+        createCubeObjectData('Wall', [], litCube),
+        createCubeObjectData('Crate', [], litCube),
+      ],
+      instances: [
+        createInstance('Ground', {
+          x: 0,
+          y: 0,
+          z: -16,
+          width: levelWidth,
+          height: levelHeight,
+          depth: 16,
+        }),
+        ...walls,
+        ...crates,
+      ],
+      renderingType: '3d',
+      layerEffects: [
+        {
+          name: 'Ambient',
+          effectType: 'Scene3D::AmbientLight',
+          doubleParameters: { intensity: 0.4 },
+          stringParameters: { color: '255;255;255' },
+          booleanParameters: {},
+        },
+        {
+          name: 'Sun',
+          effectType: 'Scene3D::DirectionalLight',
+          doubleParameters: { intensity: 0.8, elevation: 45, rotation: 30 },
+          stringParameters: {
+            color: '255;255;255',
+            top: 'Z+',
+            shadowQuality: 'medium',
+          },
+          booleanParameters: { isCastingShadow: true },
+        },
+      ],
+      // Like the camera of a 3D game: tilted, travelling through the level so
+      // that objects enter and leave its view, and the shadows follow it.
+      eventsFunction: (runtimeScene) => {
+        const layer = runtimeScene.getLayer('');
+        layer.setCameraRotationX(45, 0);
+        layer.setCameraX((layer.getCameraX(0) + 2) % levelWidth, 0);
+        layer.setCameraY(levelHeight / 2, 0);
+        for (const crate of getObjects(runtimeScene, 'Crate')) {
+          const crate3D = /** @type {gdjs.Cube3DRuntimeObject} */ (crate);
+          crate3D.setAngle(crate3D.getAngle() + 3);
+          crate3D.setRotationX(crate3D.getRotationX() + 2);
+          crate3D.setX((crate3D.getX() + 1) % levelWidth);
+        }
+      },
     });
   });
 

@@ -16,6 +16,7 @@ import {
 import PreferencesContext from '../MainFrame/Preferences/PreferencesContext';
 import { OBJECTS_FETCH_TIMEOUT } from '../Utils/GlobalFetchTimeouts';
 import { translateExtensionCategory } from '../Utils/Extension/ExtensionCategories';
+import shuffle from 'lodash/shuffle';
 
 const gd: libGDevelop = global.gd;
 
@@ -191,6 +192,10 @@ export const ObjectStoreStateProvider = ({
   const [secondObjectIds, setSecondObjectIds] = React.useState<Array<string>>(
     []
   );
+  // Shuffled once per fetch so that the order stays the same between renders.
+  const [shuffledObjectIds, setShuffledObjectIds] = React.useState<
+    Array<string>
+  >([]);
   const [loadedLanguage, setLoadedLanguage] = React.useState<?string>(null);
   const [error, setError] = React.useState<?Error>(null);
   const isLoading = React.useRef<boolean>(false);
@@ -256,6 +261,9 @@ export const ObjectStoreStateProvider = ({
           );
           setTranslatedObjectShortHeadersByType(
             translatedObjectShortHeadersByType
+          );
+          setShuffledObjectIds(
+            shuffle(Object.keys(translatedObjectShortHeadersByType))
           );
           setLoadedLanguage(language);
           setFirstObjectIds(
@@ -517,9 +525,11 @@ export const ObjectStoreStateProvider = ({
         installedObjectMetadataList
       );
       defaultFirstSearchItemIds.push(getCategoryId('Explore'));
-      for (const secondObjectId of secondObjectIds) {
-        if (!defaultFirstSearchItemIds.includes(secondObjectId)) {
-          defaultFirstSearchItemIds.push(secondObjectId);
+      const alreadyAddedItemIds = new Set<string>(defaultFirstSearchItemIds);
+      for (const objectId of [...secondObjectIds, ...shuffledObjectIds]) {
+        if (!alreadyAddedItemIds.has(objectId)) {
+          alreadyAddedItemIds.add(objectId);
+          defaultFirstSearchItemIds.push(objectId);
         }
       }
       // An unknown id would make useSearchStructuredItem crash.
@@ -531,6 +541,7 @@ export const ObjectStoreStateProvider = ({
       installedObjectMetadataList,
       firstObjectIds,
       secondObjectIds,
+      shuffledObjectIds,
       allTranslatedObjectsAndCategories,
     ]
   );
@@ -546,6 +557,7 @@ export const ObjectStoreStateProvider = ({
       ? noExcludedTiers
       : excludedExperimentalTiers,
     defaultFirstSearchItemIds: defaultFirstSearchItemIds,
+    shuffleResults: false,
   });
 
   const objectStoreState = React.useMemo(

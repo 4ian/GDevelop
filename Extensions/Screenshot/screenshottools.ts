@@ -12,7 +12,14 @@ namespace gdjs {
       instanceContainer: gdjs.RuntimeInstanceContainer,
       savePath: string
     ) {
-      const fs = typeof require !== 'undefined' ? require('fs') : null;
+      let fs: typeof import('fs') | null = null;
+      if (gdjs.hasNodeJsRequire()) {
+        try {
+          fs = require('fs');
+        } catch (error) {
+          logger.error('Could not load "fs". Error is:', error);
+        }
+      }
       if (fs) {
         const canvas = instanceContainer.getGame().getRenderer().getCanvas();
         if (canvas) {

@@ -45,8 +45,14 @@ jobs:
       fail-fast: false
       # One BrowserStack session at a time.
       max-parallel: 1
+      # Above `max-cpu-check-ms`, the device is throttled: another session is
+      # opened (see `device-benchmarks.js`).
       matrix:
-        device: ["Google Pixel 9@15.0", "Samsung Galaxy M32@11.0"]
+        include:
+          - device: "Google Pixel 9@15.0"
+            max-cpu-check-ms: 100
+          - device: "Samsung Galaxy M32@11.0"
+            max-cpu-check-ms: 250
     env:
       BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
       BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
@@ -78,11 +84,12 @@ jobs:
             echo "::notice::The BrowserStack secrets are not set: the benchmarks are not run on devices."
             exit 0
           fi
-          npm run benchmark:compare -- --device="$DEVICE" --grep="$BENCHMARKS_GREP" --base-ref="$BASE_REF" --markdown=benchmark-results.md --json=benchmark-results.json
+          npm run benchmark:compare -- --device="$DEVICE" --max-cpu-check-ms="$MAX_CPU_CHECK_MS" --grep="$BENCHMARKS_GREP" --base-ref="$BASE_REF" --markdown=benchmark-results.md --json=benchmark-results.json
           cat benchmark-results.md >> "$GITHUB_STEP_SUMMARY"
         working-directory: GDJS/tests
         env:
           DEVICE: ${{ matrix.device }}
+          MAX_CPU_CHECK_MS: ${{ matrix.max-cpu-check-ms }}
           BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD^' }}
 
       - uses: actions/upload-artifact@v4

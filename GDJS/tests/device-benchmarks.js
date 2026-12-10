@@ -29,6 +29,7 @@ const origin = 'https://gdjs-benchmarks.test';
 // BrowserStack ends a session when no command is received for this long.
 const idleTimeoutSeconds = 300;
 const resultsPollingIntervalMs = 10000;
+const maxSessionAttempts = 3;
 
 const contentTypes = {
   '.js': 'text/javascript',
@@ -86,9 +87,9 @@ ${includedFiles.map((file) => `<script src="/base/${file}"></script>`).join('\n'
 
 /**
  * @param {string} device A BrowserStack device and Android version, like `Google Pixel 9@15.0`.
- * @returns {Promise<DevicePage>}
+ * @returns {Promise<DevicePage & {cpuCheckMs: number}>}
  */
-const openDevicePage = async (device) => {
+const openDeviceSession = async (device) => {
   const [deviceName, osVersion] = device.split('@');
   const capabilities = {
     deviceName,
@@ -110,8 +111,11 @@ const openDevicePage = async (device) => {
   const context = await androidDevice.launchBrowser();
   const page = context.pages()[0] || (await context.newPage());
   page.on('pageerror', (error) => console.warn('⚠️  Page error:', error));
-  // Some sessions get a device running many times slower than usual for
-  // their whole duration: shown in the report to spot them.
+  // The summary logged by each scene benchmark (time of its slowest sections).
+  page.on('console', (message) => {
+    if (message.text().includes('per frame (median)'))
+      console.log('📱 ' + message.text());
+  });
   const cpuCheckMs = await page.evaluate(() => {
     const start = performance.now();
     let sum = 0;
@@ -121,12 +125,36 @@ const openDevicePage = async (device) => {
   console.log(`📱 ${device}: a fixed CPU check took ${cpuCheckMs}ms.`);
   return {
     name: `${androidDevice.model()} (${device}, BrowserStack, CPU check: ${cpuCheckMs}ms)`,
+    cpuCheckMs,
     page,
     close: async () => {
       await context.close();
       await androidDevice.close();
     },
   };
+};
+
+/**
+ * Some sessions get a device running 3 to 15 times slower than usual for their
+ * whole duration (the CPU of a Pixel 9 takes 40ms to do a fixed loop, and 165
+ * to 630ms in these sessions): another session is opened when the loop is
+ * slower than `maxCpuCheckMs`.
+ * @param {string} device A BrowserStack device and Android version, like `Google Pixel 9@15.0`.
+ * @param {number} maxCpuCheckMs
+ * @returns {Promise<DevicePage>}
+ */
+const openDevicePage = async (device, maxCpuCheckMs) => {
+  for (let attempt = 1; attempt <= maxSessionAttempts; attempt++) {
+    const devicePage = await openDeviceSession(device);
+    if (devicePage.cpuCheckMs <= maxCpuCheckMs) return devicePage;
+    await devicePage.close();
+    console.warn(
+      `⚠️  ${device} is slower than usual (CPU check above ${maxCpuCheckMs}ms): trying another session.`
+    );
+  }
+  throw new Error(
+    `${device} was slower than usual in ${maxSessionAttempts} sessions: no benchmark was run.`
+  );
 };
 
 /**

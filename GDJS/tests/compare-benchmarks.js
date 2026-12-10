@@ -10,7 +10,8 @@
  *
  * Usage: node compare-benchmarks.js [--base-ref=origin/master] [--rounds=4]
  *   [--grep=<benchmark name pattern>] [--markdown=<file>] [--json=<file>]
- *   [--browser=ChromeHeadlessBenchmark] [--device="Google Pixel 9@15.0"]
+ *   [--browser=ChromeHeadlessBenchmark]
+ *   [--device="Google Pixel 9@15.0" --max-cpu-check-ms=100]
  *
  * With `--device`, the benchmarks run in Chrome on this real Android device of
  * BrowserStack (see `device-benchmarks.js`), in a single session for all the
@@ -33,6 +34,7 @@ const args = require('minimist')(process.argv.slice(2), {
     // (the 3 rounds of a version are all faster by chance).
     rounds: 4,
     browser: 'ChromeHeadlessBenchmark',
+    'max-cpu-check-ms': Infinity,
   },
 });
 
@@ -404,7 +406,9 @@ const main = async () => {
   );
   buildBaseRuntime(baseCommit);
 
-  const devicePage = args.device ? await openDevicePage(args.device) : null;
+  const devicePage = args.device
+    ? await openDevicePage(args.device, Number(args['max-cpu-check-ms']))
+    : null;
   /** @type {{[version: string]: Array<Array<BenchmarkResult>>}} */
   const resultsByVersionAndRound = { base: [], head: [] };
   try {

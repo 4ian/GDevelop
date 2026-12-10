@@ -47,11 +47,15 @@ namespace gdjs {
   const getTransparentMaterial = () => {
     if (!transparentMaterial)
       transparentMaterial = new THREE.MeshBasicMaterial({
+        // Nothing is drawn, so that the faces behind are displayed, but the
+        // face still casts a shadow.
+        // An alpha test discarding everything would do the same, but shadow
+        // maps share a material between objects: Three.js would have to look
+        // for a shader again each time a face with an alpha test, or the
+        // first one without, is drawn in a shadow map.
         transparent: true,
-        opacity: 0,
-        // Set the alpha test to to ensure the faces behind are rendered
-        // (no "back face culling" that would still be done if alphaTest is not set).
-        alphaTest: 1,
+        colorWrite: false,
+        depthWrite: false,
       });
 
     return transparentMaterial;

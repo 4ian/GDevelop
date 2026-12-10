@@ -59,6 +59,31 @@ import {
 
 const gd: libGDevelop = global.gd;
 
+const styles = {
+  newObjectTabContainer: {
+    display: 'flex',
+    flex: 1,
+    minHeight: 0,
+    position: 'relative',
+  },
+  newObjectFromScratch: {
+    display: 'flex',
+    flexDirection: 'column',
+    flex: 1,
+    minWidth: 0,
+  },
+  hiddenNewObjectFromScratch: {
+    display: 'flex',
+    flexDirection: 'column',
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    visibility: 'hidden',
+  },
+};
+
 const isDev = Window.isDev();
 
 export const useProjectNeedToBeSavedAlertDialog = (
@@ -515,6 +540,9 @@ function NewObjectDialog({
     selectedCustomObjectEnumeratedMetadata,
     setSelectedCustomObjectEnumeratedMetadata,
   ] = React.useState<?ObjectShortHeader>(null);
+  const isCustomObjectPackOpened =
+    !!selectedCustomObjectEnumeratedMetadata &&
+    !!selectedCustomObjectEnumeratedMetadata.assetStoreTag;
   const isAssetAddedToScene =
     openedAssetShortHeader &&
     existingAssetStoreIds.has(openedAssetShortHeader.id);
@@ -866,29 +894,44 @@ function NewObjectDialog({
             {currentTab === 'asset-store' && (
               <AssetStore ref={assetStore} onlyShowAssets />
             )}
-            {currentTab === 'new-object' &&
-              (selectedCustomObjectEnumeratedMetadata &&
-              selectedCustomObjectEnumeratedMetadata.assetStoreTag ? (
-                <CustomObjectPackResults
-                  packTag={selectedCustomObjectEnumeratedMetadata.assetStoreTag}
-                  onAssetSelect={async assetShortHeader => {
-                    const result = await onInstallAsset(assetShortHeader);
-                    if (result) {
-                      handleClose();
-                    }
-                  }}
-                  isAssetBeingInstalled={isAssetBeingInstalled}
-                  onBack={() => setSelectedCustomObjectEnumeratedMetadata(null)}
-                />
-              ) : (
-                <NewObjectFromScratch
-                  project={project}
-                  eventsFunctionsExtension={eventsFunctionsExtension}
-                  eventsBasedObject={eventsBasedObject}
-                  onObjectTypeSelected={onObjectTypeSelected}
-                  i18n={i18n}
-                />
-              ))}
+            {currentTab === 'new-object' && (
+              <div style={styles.newObjectTabContainer}>
+                {/* Kept mounted, with the same size, to preserve its scroll position. */}
+                <div
+                  style={
+                    isCustomObjectPackOpened
+                      ? styles.hiddenNewObjectFromScratch
+                      : styles.newObjectFromScratch
+                  }
+                >
+                  <NewObjectFromScratch
+                    project={project}
+                    eventsFunctionsExtension={eventsFunctionsExtension}
+                    eventsBasedObject={eventsBasedObject}
+                    onObjectTypeSelected={onObjectTypeSelected}
+                    i18n={i18n}
+                  />
+                </div>
+                {selectedCustomObjectEnumeratedMetadata &&
+                  selectedCustomObjectEnumeratedMetadata.assetStoreTag && (
+                    <CustomObjectPackResults
+                      packTag={
+                        selectedCustomObjectEnumeratedMetadata.assetStoreTag
+                      }
+                      onAssetSelect={async assetShortHeader => {
+                        const result = await onInstallAsset(assetShortHeader);
+                        if (result) {
+                          handleClose();
+                        }
+                      }}
+                      isAssetBeingInstalled={isAssetBeingInstalled}
+                      onBack={() =>
+                        setSelectedCustomObjectEnumeratedMetadata(null)
+                      }
+                    />
+                  )}
+              </div>
+            )}
           </Dialog>
           {isAssetBeingInstalled && <LoaderModal showImmediately />}
           {assetShortHeadersToInstall &&

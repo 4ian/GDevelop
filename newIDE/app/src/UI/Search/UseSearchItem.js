@@ -2,7 +2,7 @@
 import * as React from 'react';
 import { type ChosenCategory } from './FiltersChooser';
 import shuffle from 'lodash/shuffle';
-import SearchApi from 'js-worker-search';
+import SubstringSearch from './SubstringSearch';
 import {
   type AssetShortHeader,
   type PublicAssetPack,
@@ -231,7 +231,7 @@ export const useSearchItem = <SearchItem: SearchableItem>(
   chosenFilters: ?Set<string>,
   searchFilters?: Array<SearchFilter<SearchItem>>
 ): ?Array<SearchItem> => {
-  const searchApiRef = React.useRef<?any>(null);
+  const searchApiRef = React.useRef<?SubstringSearch>(null);
   const [searchResults, setSearchResults] = React.useState<?Array<SearchItem>>(
     null
   );
@@ -266,13 +266,9 @@ export const useSearchItem = <SearchItem: SearchableItem>(
       }
 
       const startTime = performance.now();
-      if (searchApiRef.current) {
-        searchApiRef.current.terminate();
-        searchApiRef.current = null;
-      }
 
       try {
-        const newSearchApi = new SearchApi();
+        const newSearchApi = new SubstringSearch();
         const allIds = Object.keys(searchItemsById);
 
         allIds.forEach(id => {

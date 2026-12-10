@@ -310,9 +310,12 @@ const removeMetalnessFromMesh = (node: THREE.Object3D): void => {
   }
 };
 
-// $FlowFixMe[value-as-type]
-const traverseToRemoveMetalnessFromMeshes = (node: THREE.Object3D) =>
+export const traverseToRemoveMetalnessFromMeshes = (
+  // $FlowFixMe[value-as-type]
+  node: THREE.Object3D
+): void => {
   node.traverse(removeMetalnessFromMesh);
+};
 
 export const readEmbeddedResourcesMapping = (
   resource: gdResource

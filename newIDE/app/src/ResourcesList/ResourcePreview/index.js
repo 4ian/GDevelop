@@ -6,7 +6,7 @@ import GenericIconPreview from './GenericIconPreview';
 import FontDownload from '@material-ui/icons/FontDownload';
 import File from '../../UI/CustomSvgIcons/File';
 import Video from '../../UI/CustomSvgIcons/Video';
-import Model3DPreview from './Model3DPreview';
+import Model3DViewer from './Model3DViewer';
 import AudioPreview from './AudioPreview';
 
 type Props = {|
@@ -54,13 +54,12 @@ const ResourcePreview = (props: Props): null | React.Node => {
       );
     case 'model3D':
       return (
-        <Model3DPreview
+        <Model3DViewer
           modelUrl={props.resourcesLoader.getResourceFullUrl(
             project,
             resourceName,
             {}
           )}
-          expand
         />
       );
     case 'json':

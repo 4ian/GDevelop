@@ -146,6 +146,9 @@ namespace gdjs {
       | null = null;
     let _isQuickJoiningOrStartingAGame = false;
     let _lastQuickJoinRequestDoneAt: number | null = null;
+    // A player joining a game in progress gives up if not connected to the host by then.
+    const JOIN_GAME_TIMEOUT_IN_MS = 10000;
+    let _joinGameTimeout: ReturnType<typeof setTimeout> | null = null;
 
     // Communication methods.
     let _lobbiesMessageCallback: ((event: MessageEvent) => void) | null = null;
@@ -772,7 +775,7 @@ namespace gdjs {
         onLobbyQuickJoinFinished(runtimeScene);
         return;
       } else if (_actionAfterJoiningLobby === 'JOIN_GAME') {
-        handleJoinGameMessage();
+        handleJoinGameMessage(runtimeScene);
         return;
       } else if (_actionAfterJoiningLobby === 'START_GAME') {
         const retryData = { times: 2, delayInMs: 500 };
@@ -816,7 +819,15 @@ namespace gdjs {
       );
     };
 
+    const clearJoinGameTimeout = () => {
+      if (_joinGameTimeout) {
+        clearTimeout(_joinGameTimeout);
+        _joinGameTimeout = null;
+      }
+    };
+
     const handleLeaveLobbyEvent = function () {
+      clearJoinGameTimeout();
       if (_websocket) {
         _websocket.close();
       }
@@ -945,6 +956,7 @@ namespace gdjs {
     }: {
       runtimeScene: gdjs.RuntimeScene;
     }) {
+      clearJoinGameTimeout();
       // It is possible the connection to other players didn't work.
       // If that's the case, show an error message and leave the lobby.
       // If we are the host, still start the game, as this allows a player to test the game alone.
@@ -1125,25 +1137,59 @@ namespace gdjs {
      * When the game receives a join game message from the lobby, send it via the WS
      * waiting for a peerId to be received and that the connection happens automatically.
      */
-    const handleJoinGameMessage = function () {
+    const handleJoinGameMessage = function (runtimeScene: gdjs.RuntimeScene) {
       if (!_websocket) {
         logger.error(
           'No connection to send the join game message. Are you connected to a lobby?'
         );
         return;
       }
-      // TODO: When the message is sent, it is expected to then receive a "peerId" message
-      // from the websocket. This "peerId" message might not be sent for different reasons.
-      // Should there be a security that checks if the "peerId" message has been received
-      // in the next 10s or something more global that checks the lobby status after the player
-      // has committed to open a connection with it?
-
       _websocket.send(
         JSON.stringify({
           action: 'joinGame',
           connectionType: 'lobby',
         })
       );
+
+      // A "peerId" message is then expected, then a P2P connection to the host, then the
+      // "gameStarted" message. Any of them can never come (e.g. no route to the host when
+      // the TURN relays are unreachable): give up after a while instead of waiting forever.
+      clearJoinGameTimeout();
+      _joinGameTimeout = setTimeout(() => {
+        _joinGameTimeout = null;
+        if (_isLobbyGameRunning) return;
+        logger.error(
+          `Could not connect to the game host within ${JOIN_GAME_TIMEOUT_IN_MS}ms. Leaving the lobby.`
+        );
+        gdjs.multiplayerComponents.displayConnectionErrorNotification(
+          runtimeScene
+        );
+        _quickJoinLobbyJustFailed = true;
+        _quickJoinLobbyFailureReason = 'UNKNOWN';
+        abortJoinInProgress(runtimeScene);
+      }, JOIN_GAME_TIMEOUT_IN_MS);
+    };
+
+    /**
+     * Stops a join still in progress: leaves the lobby being joined, closes the P2P
+     * connection attempts and removes the loader, so that another join can be started.
+     */
+    const abortJoinInProgress = (runtimeScene: gdjs.RuntimeScene) => {
+      gdjs.multiplayerPeerJsHelper.disconnectFromAllPeers();
+      handleLeaveLobbyEvent();
+      _actionAfterJoiningLobby = null;
+      onLobbyQuickJoinFinished(runtimeScene);
+      removeLobbiesContainer(runtimeScene);
+      focusOnGame(runtimeScene);
+    };
+
+    /**
+     * Action to cancel a lobby join still in progress (quick join or join with a lobby ID).
+     * Does nothing once the lobby game is running (use leaveGameLobby).
+     */
+    export const cancelLobbyJoin = (runtimeScene: gdjs.RuntimeScene) => {
+      if (_isLobbyGameRunning) return;
+      abortJoinInProgress(runtimeScene);
     };
 
     /**
@@ -1596,7 +1642,7 @@ namespace gdjs {
           break;
         }
         case 'joinGame': {
-          handleJoinGameMessage();
+          handleJoinGameMessage(runtimeScene);
           break;
         }
       }

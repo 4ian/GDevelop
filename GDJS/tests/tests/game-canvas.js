@@ -153,3 +153,162 @@ describe('gdjs.RuntimeGameRenderer canvas tests', () => {
         });
     });
 });
+
+describe('gdjs.RuntimeGameRenderer Electron detection', () => {
+    let originalRequireDescriptor;
+    let originalProcessDescriptor;
+    let consoleErrorStub;
+
+    beforeEach(() => {
+        originalRequireDescriptor = Object.getOwnPropertyDescriptor(
+            window,
+            'require'
+        );
+        originalProcessDescriptor = Object.getOwnPropertyDescriptor(
+            window,
+            'process'
+        );
+        consoleErrorStub = sinon.stub(console, 'error');
+    });
+
+    afterEach(() => {
+        consoleErrorStub.restore();
+
+        if (originalRequireDescriptor) {
+            Object.defineProperty(window, 'require', originalRequireDescriptor);
+        } else {
+            delete /** @type {any} */ (window).require;
+        }
+
+        if (originalProcessDescriptor) {
+            Object.defineProperty(window, 'process', originalProcessDescriptor);
+        } else {
+            delete /** @type {any} */ (window).process;
+        }
+    });
+
+    it('does not call a non-Electron global require (e.g. AMD/RequireJS)', () => {
+        const amdRequire = sinon.stub().throws(
+            new Error('Module name "@electron/remote" has not been loaded yet')
+        );
+        /** @type {any} */ (window).require = amdRequire;
+        delete /** @type {any} */ (window).process;
+
+        const runtimeGame = gdjs.getPixiRuntimeGame();
+        const renderer = runtimeGame.getRenderer();
+
+        expect(gdjs.hasNodeJsRequire()).to.be(false);
+        expect(gdjs.hasElectronNodeIntegration()).to.be(false);
+        expect(renderer.getElectronRemote()).to.be(null);
+        expect(renderer.getElectron()).to.be(null);
+        expect(amdRequire.called).to.be(false);
+        expect(consoleErrorStub.called).to.be(false);
+    });
+
+    it('does not call a non-CommonJS require even when process.versions.electron is set', () => {
+        const amdRequire = sinon.stub().throws(
+            new Error('Module name "electron" has not been loaded yet')
+        );
+        /** @type {any} */ (window).require = amdRequire;
+        /** @type {any} */ (window).process = {
+            versions: { node: '20.0.0', electron: '45.2.3' },
+        };
+
+        const runtimeGame = gdjs.getPixiRuntimeGame();
+        const renderer = runtimeGame.getRenderer();
+
+        expect(gdjs.hasNodeJsRequire()).to.be(false);
+        expect(gdjs.hasElectronNodeIntegration()).to.be(false);
+        expect(renderer.getElectronRemote()).to.be(null);
+        expect(renderer.getElectron()).to.be(null);
+        expect(amdRequire.called).to.be(false);
+        expect(consoleErrorStub.called).to.be(false);
+    });
+
+    it('does not call require in a non-Electron Node.js environment', () => {
+        const nodeRequire = sinon.stub().throws(new Error('MODULE_NOT_FOUND'));
+        /** @type {any} */ (nodeRequire).resolve = sinon.stub();
+        /** @type {any} */ (window).require = nodeRequire;
+        /** @type {any} */ (window).process = { versions: { node: '20.0.0' } };
+
+        const runtimeGame = gdjs.getPixiRuntimeGame();
+        const renderer = runtimeGame.getRenderer();
+
+        expect(gdjs.hasNodeJsRequire()).to.be(true);
+        expect(gdjs.hasElectronNodeIntegration()).to.be(false);
+        expect(renderer.getElectronRemote()).to.be(null);
+        expect(renderer.getElectron()).to.be(null);
+        expect(nodeRequire.called).to.be(false);
+        expect(consoleErrorStub.called).to.be(false);
+    });
+
+    it('loads electron and @electron/remote when running in Electron with Node integration', () => {
+        const fakeElectron = { shell: { openExternal: sinon.stub() } };
+        const fakeRemote = {
+            getCurrentWindow: () => ({ isFullScreen: () => true }),
+        };
+        const electronRequire = sinon.stub();
+        electronRequire.withArgs('electron').returns(fakeElectron);
+        electronRequire.withArgs('@electron/remote').returns(fakeRemote);
+        /** @type {any} */ (electronRequire).resolve = sinon.stub();
+        /** @type {any} */ (window).require = electronRequire;
+        /** @type {any} */ (window).process = {
+            versions: { node: '20.0.0', electron: '45.2.3' },
+        };
+
+        const runtimeGame = gdjs.getPixiRuntimeGame();
+        const renderer = runtimeGame.getRenderer();
+
+        expect(gdjs.hasNodeJsRequire()).to.be(true);
+        expect(gdjs.hasElectronNodeIntegration()).to.be(true);
+        expect(renderer.getElectron()).to.be(fakeElectron);
+        expect(renderer.getElectronRemote()).to.be(fakeRemote);
+        expect(renderer.isFullScreen()).to.be(true);
+        expect(consoleErrorStub.called).to.be(false);
+    });
+
+    it('loads @electron/remote from custom electronRemoteRequirePath when configured', () => {
+        const customRemotePath = '/custom/path/to/@electron/remote';
+        const fakeRemote = {
+            getCurrentWindow: () => ({ isFullScreen: () => false }),
+        };
+        const electronRequire = sinon.stub();
+        electronRequire.withArgs(customRemotePath).returns(fakeRemote);
+        /** @type {any} */ (electronRequire).resolve = sinon.stub();
+        /** @type {any} */ (window).require = electronRequire;
+        /** @type {any} */ (window).process = {
+            versions: { node: '20.0.0', electron: '45.2.3' },
+        };
+
+        const runtimeGame = new gdjs.RuntimeGame(gdjs.createProjectData(), {
+            electronRemoteRequirePath: customRemotePath,
+        });
+        const renderer = runtimeGame.getRenderer();
+
+        expect(renderer.getElectronRemote()).to.be(fakeRemote);
+        expect(electronRequire.calledWithExactly(customRemotePath)).to.be(true);
+        expect(consoleErrorStub.called).to.be(false);
+    });
+
+    it('returns null and logs an error if require("electron") or require("@electron/remote") throws in Electron', () => {
+        const electronRequire = sinon.stub().throws(new Error('load failed'));
+        /** @type {any} */ (electronRequire).resolve = sinon.stub();
+        /** @type {any} */ (window).require = electronRequire;
+        /** @type {any} */ (window).process = {
+            versions: { node: '20.0.0', electron: '45.2.3' },
+        };
+
+        const runtimeGame = gdjs.getPixiRuntimeGame();
+        const renderer = runtimeGame.getRenderer();
+        // Constructor attempted to load @electron/remote once and logged the failure.
+        expect(consoleErrorStub.calledOnce).to.be(true);
+        consoleErrorStub.resetHistory();
+
+        expect(renderer.getElectronRemote()).to.be(null);
+        expect(consoleErrorStub.calledOnce).to.be(true);
+        consoleErrorStub.resetHistory();
+
+        expect(renderer.getElectron()).to.be(null);
+        expect(consoleErrorStub.calledOnce).to.be(true);
+    });
+});

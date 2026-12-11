@@ -287,6 +287,42 @@ describe('gdjs.Model3DManager', () => {
     ).to.be.ok();
   });
 
+  describe('on mobile, where decoded images are freed once on the GPU', () => {
+    /** @type {any} */
+    const commonTools = gdjs.evtTools.common;
+    const originalIsMobile = commonTools.isMobile;
+    beforeEach(() => {
+      commonTools.isMobile = () => true;
+    });
+    afterEach(() => {
+      commonTools.isMobile = originalIsMobile;
+    });
+
+    it('shares the image and GPU allocation between models loaded one after the other', async () => {
+      const manager = createManager();
+      const renderer = createRenderer();
+      manager._resourceLoader.getRuntimeGame().getRenderer().getThreeRenderer =
+        () => renderer;
+
+      const red1 = getBaseColorTexture(
+        await loadModel(manager, resourceNames[0])
+      );
+      const red2 = getBaseColorTexture(
+        await loadModel(manager, resourceNames[1])
+      );
+      const blue = getBaseColorTexture(
+        await loadModel(manager, resourceNames[2])
+      );
+
+      // The decoded image is freed.
+      expect(red1.source.data.width).to.be(0);
+      expect(red2.source).to.be(red1.source);
+      expect(blue.source).not.to.be(red1.source);
+      expect(renderer.info.memory.textures).to.be(2);
+      expect(renderer.getContext().getError()).to.be(0);
+    });
+  });
+
   it('shares images when models load concurrently', async () => {
     const manager = createManager();
     const models = await Promise.all(

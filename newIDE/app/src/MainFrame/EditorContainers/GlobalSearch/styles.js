@@ -74,6 +74,20 @@ export const styles = {
     borderRadius: 2,
     padding: '0 2px',
   },
+  eventTypeFilters: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  eventTypeFilterWithoutEvents: {
+    opacity: 0.5,
+  },
+  eventTypeFilterCount: {
+    marginLeft: 6,
+    opacity: 0.7,
+    fontVariantNumeric: 'tabular-nums',
+  },
   emptyStateContainer: {
     display: 'flex',
     flexDirection: 'column',

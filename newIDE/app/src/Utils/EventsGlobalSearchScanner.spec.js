@@ -1,12 +1,19 @@
 // @flow
-import { scanProjectForGlobalEventsSearch } from './EventsGlobalSearchScanner';
+import {
+  scanProjectForGlobalEventsSearch,
+  getEventsCountByTypeOfProject,
+} from './EventsGlobalSearchScanner';
 import { makeTestProject } from '../fixtures/TestProject';
 import { type GlobalSearchInputs } from './EventsGlobalSearchScanner';
 
 const gd: libGDevelop = global.gd;
 
-const makeInputs = (overrides: { searchText: string }): GlobalSearchInputs => ({
+const makeInputs = (overrides: {
+  searchText: string,
+  eventTypes?: Array<string>,
+}): GlobalSearchInputs => ({
   searchText: overrides.searchText,
+  eventTypes: overrides.eventTypes || [],
   searchFilterParams: {
     matchCase: false,
     includeStoreExtensions: false,
@@ -107,6 +114,7 @@ describe('EventsGlobalSearchScanner', () => {
         "eventPath": Array [
           0,
         ],
+        "eventType": "BuiltinCommonInstructions::Comment",
         "id": "0-0-0",
         "positionInList": 0,
       }
@@ -122,9 +130,103 @@ describe('EventsGlobalSearchScanner', () => {
         "eventPath": Array [
           1,
         ],
+        "eventType": "BuiltinCommonInstructions::Standard",
         "id": "1-1-1",
         "positionInList": 1,
       }
     `);
+  });
+
+  const makeProjectWithJsCodeAndCommentEvents = () => {
+    const project = gd.ProjectHelper.createNewGDJSProject();
+    const events = project.insertNewLayout('Scene', 0).getEvents();
+
+    const groupEvent = events.insertNewEvent(
+      project,
+      'BuiltinCommonInstructions::Group',
+      0
+    );
+    gd.asGroupEvent(groupEvent).setName('Needle in a group name');
+    const subEvents = groupEvent.getSubEvents();
+    const subCommentEvent = subEvents.insertNewEvent(
+      project,
+      'BuiltinCommonInstructions::Comment',
+      0
+    );
+    gd.asCommentEvent(subCommentEvent).setComment('Needle in a comment');
+    const subJsCodeEvent = subEvents.insertNewEvent(
+      project,
+      'BuiltinCommonInstructions::JsCode',
+      1
+    );
+    gd.asJsCodeEvent(subJsCodeEvent).setInlineCode('const one = 1;');
+
+    const jsCodeEvent = events.insertNewEvent(
+      project,
+      'BuiltinCommonInstructions::JsCode',
+      1
+    );
+    gd.asJsCodeEvent(jsCodeEvent).setInlineCode('console.log("Hello");');
+
+    return project;
+  };
+
+  it('finds matches only in the events of the given types', () => {
+    const project = makeProjectWithJsCodeAndCommentEvents();
+
+    const groups = scanProjectForGlobalEventsSearch(
+      project,
+      makeInputs({
+        searchText: 'needle',
+        eventTypes: ['BuiltinCommonInstructions::Comment'],
+      })
+    );
+
+    expect(groups).toHaveLength(1);
+    expect(
+      groups[0].matches.map(({ eventPath, eventType }) => ({
+        eventPath,
+        eventType,
+      }))
+    ).toEqual([
+      { eventPath: [0, 0], eventType: 'BuiltinCommonInstructions::Comment' },
+    ]);
+
+    project.delete();
+  });
+
+  it('lists all the events of the given types when there is no search text', () => {
+    const project = makeProjectWithJsCodeAndCommentEvents();
+
+    const groups = scanProjectForGlobalEventsSearch(
+      project,
+      makeInputs({
+        searchText: '',
+        eventTypes: ['BuiltinCommonInstructions::JsCode'],
+      })
+    );
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].matches.map(match => match.eventPath)).toEqual([
+      [0, 1],
+      [1],
+    ]);
+    expect(groups[0].matches[1].context.otherText).toBe(
+      'JavaScript: console.log("Hello");'
+    );
+
+    project.delete();
+  });
+
+  it('counts the events of the project by type', () => {
+    const project = makeProjectWithJsCodeAndCommentEvents();
+
+    expect(getEventsCountByTypeOfProject(project, false)).toEqual({
+      'BuiltinCommonInstructions::Comment': 1,
+      'BuiltinCommonInstructions::Group': 1,
+      'BuiltinCommonInstructions::JsCode': 2,
+    });
+
+    project.delete();
   });
 });

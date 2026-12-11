@@ -4,6 +4,7 @@ import SceneIcon from '../../../UI/CustomSvgIcons/Scene';
 import ExternalEventsIcon from '../../../UI/CustomSvgIcons/ExternalEvents';
 import ExtensionIcon from '../../../UI/CustomSvgIcons/Extension';
 import type {
+  EventsCountByType,
   GlobalSearchGroup,
   GlobalSearchMatch,
 } from '../../../Utils/EventsGlobalSearchScanner';
@@ -36,4 +37,32 @@ export const getGroupIcon = (group: GlobalSearchGroup): React.Node => {
     default:
       return null;
   }
+};
+
+export const filterGroupsByEventTypes = (
+  groups: Array<GlobalSearchGroup>,
+  eventTypes: Array<string>
+): Array<GlobalSearchGroup> =>
+  eventTypes.length === 0
+    ? groups
+    : groups
+        .map(group => ({
+          ...group,
+          matches: group.matches.filter(match =>
+            eventTypes.includes(match.eventType)
+          ),
+        }))
+        .filter(group => group.matches.length > 0);
+
+export const getMatchesCountByEventType = (
+  groups: Array<GlobalSearchGroup>
+): EventsCountByType => {
+  const matchesCountByEventType: EventsCountByType = {};
+  groups.forEach(group =>
+    group.matches.forEach(match => {
+      matchesCountByEventType[match.eventType] =
+        (matchesCountByEventType[match.eventType] || 0) + 1;
+    })
+  );
+  return matchesCountByEventType;
 };

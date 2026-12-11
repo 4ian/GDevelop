@@ -10,6 +10,8 @@ type FreezedSearchState = {|
   searchFilterParams: SearchFiltersState,
 |};
 
+type SelectedEventTypesState = Array<string>;
+
 type UseSearchFormReturn = {|
   search: string,
   setSearch: string => void,
@@ -23,6 +25,8 @@ type UseSearchFormReturn = {|
   ) => void,
   hasSearched: boolean,
   setHasSearched: boolean => void,
+  selectedEventTypes: SelectedEventTypesState,
+  setSelectedEventTypes: SelectedEventTypesState => void,
 |};
 
 export const useSearchForm = (): UseSearchFormReturn => {
@@ -48,6 +52,10 @@ export const useSearchForm = (): UseSearchFormReturn => {
     searchText: search,
   });
   const [hasSearched, setHasSearched] = React.useState(false);
+  const [
+    selectedEventTypes,
+    setSelectedEventTypes,
+  ] = React.useState<SelectedEventTypesState>([]);
 
   return {
     search,
@@ -58,5 +66,7 @@ export const useSearchForm = (): UseSearchFormReturn => {
     setFreezedSearchState,
     hasSearched,
     setHasSearched,
+    selectedEventTypes,
+    setSelectedEventTypes,
   };
 };

@@ -17,6 +17,7 @@ export type GlobalSearchMatch = {|
   id: string,
   eventPath: EventPath,
   positionInList: number,
+  eventType: string,
   context: GlobalSearchMatchContext,
 |};
 
@@ -55,7 +56,11 @@ export type GlobalSearchGroup =
 export type GlobalSearchInputs = {|
   searchText: string,
   searchFilterParams: Required<SearchFilterParams>,
+  /** Only events of these types are returned. Empty for any type. */
+  eventTypes: Array<string>,
 |};
+
+export type EventsCountByType = { [eventType: string]: number };
 
 const buildEventPtrToPathMap = (
   eventsList: gdEventsList,
@@ -94,14 +99,36 @@ const getEventAtPath = (
   return null;
 };
 
-const searchInEventsList = (
+const listEventPathsOfTypes = (
+  eventsList: gdEventsList,
+  eventTypes: Array<string>,
+  parentPath: EventPath = []
+): Array<EventPath> => {
+  const eventPaths: Array<EventPath> = [];
+  mapFor(0, eventsList.getEventsCount(), index => {
+    const event = eventsList.getEventAt(index);
+    const eventPath = [...parentPath, index];
+    if (eventTypes.includes(event.getType())) eventPaths.push(eventPath);
+    if (event.canHaveSubEvents()) {
+      eventPaths.push(
+        ...listEventPathsOfTypes(event.getSubEvents(), eventTypes, eventPath)
+      );
+    }
+  });
+  return eventPaths;
+};
+
+type RawSearchResult = {|
+  eventPath: EventPath,
+  positionInList: number,
+|};
+
+const searchTextInEventsList = (
   eventsList: gdEventsList,
   inputs: GlobalSearchInputs
-): Array<GlobalSearchMatch> => {
-  if (!inputs.searchText.trim()) return [];
-
+): Array<RawSearchResult> => {
   const eventPtrToPathMap = buildEventPtrToPathMap(eventsList);
-  const rawResults = gd.EventsRefactorer.searchInEvents(
+  const eventsSearchResults = gd.EventsRefactorer.searchInEvents(
     gd.JsPlatform.get(),
     eventsList,
     inputs.searchText,
@@ -113,46 +140,70 @@ const searchInEventsList = (
     inputs.searchFilterParams.searchInInstructionNames
   ).clone();
 
-  // Phase 1: Extract paths and positions from the C++ search results,
+  // Extract paths and positions from the C++ search results,
   // then free the C++ vector promptly.
-  type RawEntry = {|
-    eventPath: EventPath,
-    positionInList: number,
-    index: number,
-  |};
-  const rawEntries: Array<RawEntry> = mapFor(0, rawResults.size(), index => {
-    const searchResult = rawResults.at(index);
-    if (!searchResult.isEventValid()) return null;
+  const rawSearchResults: Array<RawSearchResult> = mapFor(
+    0,
+    eventsSearchResults.size(),
+    index => {
+      const eventsSearchResult = eventsSearchResults.at(index);
+      if (!eventsSearchResult.isEventValid()) return null;
 
-    const event = searchResult.getEvent();
-    const eventPath = eventPtrToPathMap.get(event.ptr);
-    if (!eventPath) return;
+      const eventPath = eventPtrToPathMap.get(
+        eventsSearchResult.getEvent().ptr
+      );
+      if (!eventPath) return null;
 
-    return {
-      eventPath,
-      positionInList: searchResult.getPositionInList(),
-      index,
-    };
-  }).filter(Boolean);
-  rawResults.delete();
+      return {
+        eventPath,
+        positionInList: eventsSearchResult.getPositionInList(),
+      };
+    }
+  ).filter(Boolean);
+  eventsSearchResults.delete();
 
-  // Phase 2: Build rich context (instruction sentences, metadata) from
-  // the raw entries — doing more calls to C++ here to complete the context.
-  return rawEntries.map(entry => {
-    const event = getEventAtPath(eventsList, entry.eventPath);
-    return {
-      id: `${entry.eventPath.join('-')}-${entry.positionInList}-${entry.index}`,
-      eventPath: entry.eventPath,
-      positionInList: entry.positionInList,
-      context: event
-        ? getEventContext(
-            event,
-            inputs.searchText,
-            inputs.searchFilterParams.matchCase
-          )
-        : { conditionText: '', actionText: '', otherText: 'Event' },
-    };
-  });
+  return rawSearchResults;
+};
+
+const searchInEventsList = (
+  eventsList: gdEventsList,
+  inputs: GlobalSearchInputs
+): Array<GlobalSearchMatch> => {
+  const rawSearchResults = inputs.searchText.trim()
+    ? searchTextInEventsList(eventsList, inputs)
+    : listEventPathsOfTypes(eventsList, inputs.eventTypes).map(eventPath => ({
+        eventPath,
+        positionInList: eventPath[eventPath.length - 1],
+      }));
+
+  // Build rich context (instruction sentences, metadata) from the raw
+  // results — doing more calls to C++ here to complete the context.
+  return rawSearchResults
+    .map((rawSearchResult, index) => {
+      const { eventPath, positionInList } = rawSearchResult;
+      const event = getEventAtPath(eventsList, eventPath);
+      if (!event) return null;
+
+      const eventType = event.getType();
+      if (
+        inputs.eventTypes.length > 0 &&
+        !inputs.eventTypes.includes(eventType)
+      )
+        return null;
+
+      return {
+        id: `${eventPath.join('-')}-${positionInList}-${index}`,
+        eventPath,
+        positionInList,
+        eventType,
+        context: getEventContext(
+          event,
+          inputs.searchText,
+          inputs.searchFilterParams.matchCase
+        ),
+      };
+    })
+    .filter(Boolean);
 };
 
 const getInstructionSentence = (
@@ -325,123 +376,87 @@ const getEventContext = (
   }
 };
 
-const pushIfMatches = (
-  groups: Array<GlobalSearchGroup>,
-  createGroup: (matches: Array<GlobalSearchMatch>) => GlobalSearchGroup,
+type CreateGlobalSearchGroup = (
   matches: Array<GlobalSearchMatch>
-) => {
-  if (matches.length > 0) groups.push(createGroup(matches));
-};
+) => GlobalSearchGroup;
 
-const scanFunctionContainer = ({
+type EventsListVisitor = (
+  eventsList: gdEventsList,
+  createGroup: CreateGlobalSearchGroup
+) => void;
+
+const visitEventsListsOfFunctionsContainer = ({
   functionsContainer,
   behaviorName,
   objectName,
-  inputs,
-  groups,
   extensionName,
   extensionFullName,
+  visitEventsList,
 }: {|
   functionsContainer: gdEventsFunctionsContainer,
   behaviorName: ?string,
   objectName: ?string,
-  inputs: GlobalSearchInputs,
-  groups: Array<GlobalSearchGroup>,
   extensionName: string,
   extensionFullName: string,
+  visitEventsList: EventsListVisitor,
 |}) => {
   mapFor(0, functionsContainer.getEventsFunctionsCount(), functionIndex => {
     const eventsFunction = functionsContainer.getEventsFunctionAt(
       functionIndex
     );
     const functionName = eventsFunction.getName();
-    const matches = searchInEventsList(eventsFunction.getEvents(), inputs);
 
-    pushIfMatches(
-      groups,
-      matches => ({
-        id: `extension:${extensionName}:${behaviorName || ''}:${objectName ||
-          ''}:${functionName}`,
-        label: behaviorName
-          ? `${extensionFullName} / ${behaviorName} / ${functionName}`
-          : objectName
-          ? `${extensionFullName} / ${objectName} / ${functionName}`
-          : `${extensionFullName} / ${functionName}`,
-        targetType: 'extension',
-        extensionName,
-        functionName,
-        behaviorName,
-        objectName,
-        matches,
-      }),
-      matches
-    );
+    visitEventsList(eventsFunction.getEvents(), matches => ({
+      id: `extension:${extensionName}:${behaviorName || ''}:${objectName ||
+        ''}:${functionName}`,
+      label: behaviorName
+        ? `${extensionFullName} / ${behaviorName} / ${functionName}`
+        : objectName
+        ? `${extensionFullName} / ${objectName} / ${functionName}`
+        : `${extensionFullName} / ${functionName}`,
+      targetType: 'extension',
+      extensionName,
+      functionName,
+      behaviorName,
+      objectName,
+      matches,
+    }));
   });
 };
 
-const scanEvents = ({
-  project,
-  inputs,
-  groups,
-  where,
-}: {
+const visitEventsListsOfProject = (
   project: gdProject,
-  inputs: GlobalSearchInputs,
-  groups: Array<GlobalSearchGroup>,
-  where: 'layout' | 'external-events',
-}) => {
-  if (where === 'layout') {
-    mapFor(0, project.getLayoutsCount(), index => {
-      const layout = project.getLayoutAt(index);
-      const name = layout.getName();
-      const matches = searchInEventsList(layout.getEvents(), inputs);
-      pushIfMatches(
-        groups,
-        matches => ({
-          id: `${where}:${name}`,
-          label: name,
-          targetType: where,
-          name,
-          matches,
-        }),
-        matches
-      );
-    });
-  } else if (where === 'external-events') {
-    mapFor(0, project.getExternalEventsCount(), index => {
-      const externalEvents = project.getExternalEventsAt(index);
-      const name = externalEvents.getName();
-      const matches = searchInEventsList(externalEvents.getEvents(), inputs);
-      pushIfMatches(
-        groups,
-        matches => ({
-          id: `${where}:${name}`,
-          label: name,
-          targetType: where,
-          name,
-          matches,
-        }),
-        matches
-      );
-    });
-  }
-};
+  includeStoreExtensions: boolean,
+  visitEventsList: EventsListVisitor
+) => {
+  mapFor(0, project.getLayoutsCount(), index => {
+    const layout = project.getLayoutAt(index);
+    const name = layout.getName();
+    visitEventsList(layout.getEvents(), matches => ({
+      id: `layout:${name}`,
+      label: name,
+      targetType: 'layout',
+      name,
+      matches,
+    }));
+  });
 
-export const scanProjectForGlobalEventsSearch = (
-  project: gdProject,
-  inputs: GlobalSearchInputs
-): Array<GlobalSearchGroup> => {
-  const groups: Array<GlobalSearchGroup> = [];
-
-  if (!inputs.searchText.trim()) return groups;
-
-  scanEvents({ project, inputs, groups, where: 'layout' });
-  scanEvents({ project, inputs, groups, where: 'external-events' });
+  mapFor(0, project.getExternalEventsCount(), index => {
+    const externalEvents = project.getExternalEventsAt(index);
+    const name = externalEvents.getName();
+    visitEventsList(externalEvents.getEvents(), matches => ({
+      id: `external-events:${name}`,
+      label: name,
+      targetType: 'external-events',
+      name,
+      matches,
+    }));
+  });
 
   mapFor(0, project.getEventsFunctionsExtensionsCount(), extensionIndex => {
     const extension = project.getEventsFunctionsExtensionAt(extensionIndex);
     if (
-      !inputs.searchFilterParams.includeStoreExtensions &&
+      !includeStoreExtensions &&
       extension.getOriginName() === 'gdevelop-extension-store'
     ) {
       return;
@@ -449,44 +464,89 @@ export const scanProjectForGlobalEventsSearch = (
     const extensionName = extension.getName();
     const extensionFullName = extension.getFullName() || extensionName;
 
-    scanFunctionContainer({
+    visitEventsListsOfFunctionsContainer({
       functionsContainer: extension.getEventsFunctions(),
       behaviorName: null,
       objectName: null,
-      inputs,
-      groups,
       extensionFullName,
       extensionName,
+      visitEventsList,
     });
 
     const eventsBasedBehaviors = extension.getEventsBasedBehaviors();
     mapFor(0, eventsBasedBehaviors.getCount(), behaviorIndex => {
       const behavior = eventsBasedBehaviors.getAt(behaviorIndex);
-      scanFunctionContainer({
+      visitEventsListsOfFunctionsContainer({
         functionsContainer: behavior.getEventsFunctions(),
         behaviorName: behavior.getName(),
         objectName: null,
-        inputs,
-        groups,
         extensionFullName,
         extensionName,
+        visitEventsList,
       });
     });
 
     const eventsBasedObjects = extension.getEventsBasedObjects();
     mapFor(0, eventsBasedObjects.getCount(), objectIndex => {
       const object = eventsBasedObjects.getAt(objectIndex);
-      scanFunctionContainer({
+      visitEventsListsOfFunctionsContainer({
         functionsContainer: object.getEventsFunctions(),
         behaviorName: null,
         objectName: object.getName(),
-        inputs,
-        groups,
         extensionFullName,
         extensionName,
+        visitEventsList,
       });
     });
   });
+};
+
+/**
+ * Search the events of the project. Without a search text, all the events
+ * of the given types are returned (and none if no type is given).
+ */
+export const scanProjectForGlobalEventsSearch = (
+  project: gdProject,
+  inputs: GlobalSearchInputs
+): Array<GlobalSearchGroup> => {
+  const groups: Array<GlobalSearchGroup> = [];
+
+  if (!inputs.searchText.trim() && inputs.eventTypes.length === 0)
+    return groups;
+
+  visitEventsListsOfProject(
+    project,
+    inputs.searchFilterParams.includeStoreExtensions,
+    (eventsList, createGroup) => {
+      const matches = searchInEventsList(eventsList, inputs);
+      if (matches.length > 0) groups.push(createGroup(matches));
+    }
+  );
 
   return groups;
+};
+
+const addEventsCountByType = (
+  eventsList: gdEventsList,
+  eventsCountByType: EventsCountByType
+) => {
+  mapFor(0, eventsList.getEventsCount(), index => {
+    const event = eventsList.getEventAt(index);
+    const eventType = event.getType();
+    eventsCountByType[eventType] = (eventsCountByType[eventType] || 0) + 1;
+    if (event.canHaveSubEvents()) {
+      addEventsCountByType(event.getSubEvents(), eventsCountByType);
+    }
+  });
+};
+
+export const getEventsCountByTypeOfProject = (
+  project: gdProject,
+  includeStoreExtensions: boolean
+): EventsCountByType => {
+  const eventsCountByType: EventsCountByType = {};
+  visitEventsListsOfProject(project, includeStoreExtensions, eventsList =>
+    addEventsCountByType(eventsList, eventsCountByType)
+  );
+  return eventsCountByType;
 };

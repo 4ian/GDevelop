@@ -305,7 +305,7 @@ module.exports = [
     "languageCode": "ta_IN",
     "languageName": "Tamil",
     "languageNativeName": "தமிழ்",
-    "translationRatio": 0.3519281853989191
+    "translationRatio": 0.3520197856553998
   },
   {
     "languageCode": "th_TH",

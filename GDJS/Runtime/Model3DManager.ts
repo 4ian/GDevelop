@@ -112,6 +112,7 @@ namespace gdjs {
       { entries: Set<SharedTextureEntry>; users: Set<string> }
     >();
     private _retainedTextures = new Set<THREE.Texture>();
+    private _freedImageVersions = new WeakMap<THREE.Source<unknown>, number>();
 
     /**
      * Return the cached loading promise, or undefined if the key is absent.
@@ -174,19 +175,25 @@ namespace gdjs {
 
     /**
      * Free the decoded image of a texture already uploaded to the GPU.
-     * It can't be uploaded again, so models loaded later and using the same
-     * image will decode it again instead of reusing it from the cache.
+     * It stays in the cache: models loaded later and using the same image
+     * share its GPU texture.
      */
     freeImage(source: THREE.Source<unknown>): void {
       const image = source.data;
       if (typeof ImageBitmap === 'undefined' || !(image instanceof ImageBitmap))
         return;
       image.close();
-      const sourceEntries = this._sources.get(source);
-      if (sourceEntries)
-        sourceEntries.entries.forEach((entry) =>
-          this._removeEntry(entry.key, entry)
-        );
+      this._freedImageVersions.set(source, source.version);
+    }
+
+    /**
+     * Copying a texture marks its image as changed, so Three.js would upload
+     * it again. A freed image is already on the GPU and can't be uploaded:
+     * keep the version that was uploaded.
+     */
+    keepFreedImageUploaded(source: THREE.Source<unknown>): void {
+      const version = this._freedImageVersions.get(source);
+      if (version !== undefined) source.version = version;
     }
 
     /**
@@ -485,7 +492,10 @@ namespace gdjs {
       );
       // Upload all the textures before freeing any image, as textures with
       // different settings can share the same image.
-      textures.forEach((texture) => threeRenderer.initTexture(texture));
+      textures.forEach((texture) => {
+        this._sharedTextures.keepFreedImageUploaded(texture.source);
+        threeRenderer.initTexture(texture);
+      });
       textures.forEach((texture) =>
         this._sharedTextures.freeImage(texture.source)
       );

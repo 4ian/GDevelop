@@ -9,6 +9,7 @@ import type {
   GlobalSearchMatch,
 } from '../../../Utils/EventsGlobalSearchScanner';
 import type { EventPath } from '../../../Utils/EventPath';
+import { enumerateEventsMetadata } from '../../../EventsSheet/EnumerateEventsMetadata';
 
 export const getEventPathLabel = (path: EventPath): string =>
   path.length ? path.map(index => index + 1).join(' > ') : '-';
@@ -65,4 +66,24 @@ export const getMatchesCountByEventType = (
     })
   );
   return matchesCountByEventType;
+};
+
+export type EventTypeFilter = {| eventType: string, label: string |};
+
+/** The filters for the types of the events existing in the project. */
+export const getEventTypeFilters = (
+  projectEventsCountByType: EventsCountByType
+): Array<EventTypeFilter> => {
+  const eventsMetadata = enumerateEventsMetadata();
+  const knownEventTypes = new Set(eventsMetadata.map(({ type }) => type));
+  return [
+    ...eventsMetadata.map(({ type, fullName }) => ({
+      eventType: type,
+      label: fullName,
+    })),
+    // Events of an extension which is not loaded have no metadata.
+    ...Object.keys(projectEventsCountByType)
+      .filter(eventType => !knownEventTypes.has(eventType))
+      .map(eventType => ({ eventType, label: eventType })),
+  ].filter(({ eventType }) => !!projectEventsCountByType[eventType]);
 };

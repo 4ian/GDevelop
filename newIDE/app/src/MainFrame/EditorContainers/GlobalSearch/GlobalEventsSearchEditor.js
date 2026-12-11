@@ -29,8 +29,8 @@ import {
   deduplicateEventPaths,
   filterGroupsByEventTypes,
   getMatchesCountByEventType,
+  getEventTypeFilters,
 } from './utils';
-import { EventTypeFilters } from './EventTypeFilters';
 import { styles } from './styles';
 import { GroupList } from './GroupList';
 import {
@@ -217,6 +217,20 @@ export const GlobalEventsSearchEditor: React.ComponentType<{
       ]
     );
 
+    const eventTypeFilters = React.useMemo(
+      () => getEventTypeFilters(projectEventsCountByType),
+      [projectEventsCountByType]
+    );
+    // After a search with a text, the events matching it are counted.
+    const displayedEventsCountByType =
+      hasSearched && !isListingEventsWithoutSearchText
+        ? matchesCountByEventType
+        : projectEventsCountByType;
+
+    const selectedEventTypeLabels = eventTypeFilters
+      .filter(({ eventType }) => selectedEventTypes.includes(eventType))
+      .map(({ label }) => label);
+
     const hasSearchText = !!search.trim();
     const totalMatchCount = displayedGroups.reduce(
       (sum, group) => sum + group.matches.length,
@@ -265,9 +279,10 @@ export const GlobalEventsSearchEditor: React.ComponentType<{
                         overlap="circle"
                         color="error"
                         invisible={
-                          searchFiltersState.searchInConditions ||
-                          searchFiltersState.searchInActions ||
-                          searchFiltersState.searchInEventStrings
+                          selectedEventTypes.length === 0 &&
+                          (searchFiltersState.searchInConditions ||
+                            searchFiltersState.searchInActions ||
+                            searchFiltersState.searchInEventStrings)
                         }
                       >
                         <Filter />
@@ -336,20 +351,27 @@ export const GlobalEventsSearchEditor: React.ComponentType<{
                           includeStoreExtensions: !prev.includeStoreExtensions,
                         })),
                     },
+                    ...(eventTypeFilters.length > 0
+                      ? [
+                          { type: 'separator' },
+                          {
+                            label: i18n._(t`Event types`),
+                            enabled: false,
+                          },
+                          ...eventTypeFilters.map(({ eventType, label }) => ({
+                            type: 'checkbox',
+                            label: `${label} (${displayedEventsCountByType[
+                              eventType
+                            ] || 0})`,
+                            checked: selectedEventTypes.includes(eventType),
+                            click: () => toggleEventType(eventType),
+                          })),
+                        ]
+                      : []),
                   ]}
                 />
               </LineStackLayout>
             </LineStackLayout>
-            <EventTypeFilters
-              projectEventsCountByType={projectEventsCountByType}
-              eventsCountByType={
-                hasSearched && !isListingEventsWithoutSearchText
-                  ? matchesCountByEventType
-                  : projectEventsCountByType
-              }
-              selectedEventTypes={selectedEventTypes}
-              onToggleEventType={toggleEventType}
-            />
             <ScrollView>
               {!hasSearched ? (
                 <div style={styles.emptyStateContainer}>
@@ -357,8 +379,8 @@ export const GlobalEventsSearchEditor: React.ComponentType<{
                   <Text noMargin align="center" color="secondary">
                     <Trans>
                       Enter a query and press Search to find matches across all
-                      event sheets in your project, or select an event type to
-                      list all the events of this type.
+                      event sheets in your project, or select an event type in
+                      the filters to list all the events of this type.
                     </Trans>
                   </Text>
                 </div>
@@ -409,7 +431,7 @@ export const GlobalEventsSearchEditor: React.ComponentType<{
                           >
                             {isListingEventsWithoutSearchText ? (
                               <Text noMargin size="body" color="secondary">
-                                <Trans>All events of the selected types</Trans>
+                                <Trans>All events of type:</Trans>
                               </Text>
                             ) : (
                               <>
@@ -420,6 +442,17 @@ export const GlobalEventsSearchEditor: React.ComponentType<{
                                   "{freezedSearchState.searchText}"
                                 </Text>
                               </>
+                            )}
+                            {selectedEventTypeLabels.length > 0 && (
+                              <Text noMargin size="body" color="secondary">
+                                {isListingEventsWithoutSearchText ? (
+                                  selectedEventTypeLabels.join(', ')
+                                ) : (
+                                  <Trans>
+                                    in {selectedEventTypeLabels.join(', ')}
+                                  </Trans>
+                                )}
+                              </Text>
                             )}
                           </ResponsiveLineStackLayout>
                           <Text noMargin size="body-small" color="secondary">

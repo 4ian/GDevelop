@@ -353,6 +353,35 @@ module.exports = {
 
     extension
       .addAction(
+        'CancelLobbyJoin',
+        _('Cancel lobby join'),
+        _(
+          'Cancel a lobby join still in progress (quick join or join with a lobby ID): leave the lobby being joined and hide the loader, so that the player can try again. Does nothing once the lobby game has started.'
+        ),
+        _('Cancel the lobby join in progress'),
+        _('Lobbies'),
+        'JsPlatform/Extensions/multiplayer.svg',
+        'JsPlatform/Extensions/multiplayer.svg'
+      )
+      .addCodeOnlyParameter('currentScene', '')
+      .setHelpPath('/all-features/multiplayer')
+      .getCodeExtraInformation()
+      .setIncludeFile('Extensions/Multiplayer/peer.js')
+      .addIncludeFile('Extensions/Multiplayer/peerJsHelper.js')
+      .addIncludeFile(
+        'Extensions/PlayerAuthentication/playerauthenticationcomponents.js'
+      )
+      .addIncludeFile(
+        'Extensions/PlayerAuthentication/playerauthenticationtools.js'
+      )
+      .addIncludeFile('Extensions/Multiplayer/multiplayercomponents.js')
+      .addIncludeFile('Extensions/Multiplayer/messageManager.js')
+      .addIncludeFile('Extensions/Multiplayer/multiplayerVariablesManager.js')
+      .addIncludeFile('Extensions/Multiplayer/multiplayertools.js')
+      .setFunctionName('gdjs.multiplayer.cancelLobbyJoin');
+
+    extension
+      .addAction(
         'LeaveGameLobby',
         _('Leave Game Lobby'),
         _(

@@ -24,6 +24,29 @@ namespace gdjs {
     maxZ: float;
   };
 
+  /**
+   * A bridge between two points of the navigation mesh (an "off-mesh
+   * connection" of Detour), in the coordinates of Recast (Y is up).
+   *
+   * Characters cross it in a straight line, whatever is in between. Detour
+   * stores it in the tile containing its start, so the start and the end
+   * must be in the same tile or in neighbor tiles.
+   * @category Behaviors > NavMesh pathfinding
+   */
+  export type NavMeshOffMeshConnection = {
+    startX: float;
+    startY: float;
+    startZ: float;
+    endX: float;
+    endY: float;
+    endZ: float;
+    /** How far from the start and the end the navigation mesh is searched. */
+    radius: float;
+    isBidirectional: boolean;
+    /** An identifier given back by Detour (see `dtOffMeshConnection.userId`). */
+    userId: integer;
+  };
+
   // Small tiles are cheap to rebuild when an obstacle moves, but each tile
   // also voxelizes a border around it (see `borderSizeInCells`): 32 cells
   // is the usual trade-off of Recast.
@@ -42,6 +65,9 @@ namespace gdjs {
    * to be converted, or to be added to the navigation mesh.
    */
   type NavMeshTileAddition = 'added' | 'notConverted' | 'refused';
+
+  /** `DT_OFFMESH_CON_BIDIR` of Detour, not exposed by the module. */
+  const offMeshConnectionBidirectional = 1;
 
   const maxEdgeLength = 12;
   const maxSimplificationError = 1.3;
@@ -203,31 +229,46 @@ namespace gdjs {
     }
 
     /**
+     * The area covered by a tile, without its border.
+     */
+    getTileArea(tileX: integer, tileY: integer): NavMeshArea {
+      const minX = this.originX + tileX * this.tileWidth;
+      const minZ = this.originZ + tileY * this.tileWidth;
+      return {
+        minX,
+        minZ,
+        maxX: minX + this.tileWidth,
+        maxZ: minZ + this.tileWidth,
+      };
+    }
+
+    /**
      * The area whose geometry is used to build a tile: the tile and its
      * border.
      */
     getTileGeometryArea(tileX: integer, tileY: integer): NavMeshArea {
-      const minX = this.originX + tileX * this.tileWidth;
-      const minZ = this.originZ + tileY * this.tileWidth;
-      return {
-        minX: minX - this.borderWidth,
-        minZ: minZ - this.borderWidth,
-        maxX: minX + this.tileWidth + this.borderWidth,
-        maxZ: minZ + this.tileWidth + this.borderWidth,
-      };
+      const area = this.getTileArea(tileX, tileY);
+      area.minX -= this.borderWidth;
+      area.minZ -= this.borderWidth;
+      area.maxX += this.borderWidth;
+      area.maxZ += this.borderWidth;
+      return area;
     }
 
     /**
      * Build a tile and replace it in the navigation mesh.
      * @param vertices The X, Y and Z of the 3 vertices of each triangle
      * touching the tile geometry area (see `getTileGeometryArea`).
+     * @param offMeshConnections The bridges starting in the tile (see
+     * `getTileArea`).
      * @returns false if the navigation mesh can't contain more tiles.
      */
     buildTile(
       navMesh: RecastNav.NavMesh,
       tileX: integer,
       tileY: integer,
-      vertices: Array<float>
+      vertices: Array<float>,
+      offMeshConnections: ReadonlyArray<NavMeshOffMeshConnection> = []
     ): boolean {
       this.removeTile(navMesh, tileX, tileY);
       if (vertices.length === 0) {
@@ -243,7 +284,8 @@ namespace gdjs {
         tileX,
         tileY,
         polyMesh,
-        polyMeshDetail
+        polyMeshDetail,
+        offMeshConnections
       );
       this.recast.freePolyMesh(polyMesh);
       this.recast.freePolyMeshDetail(polyMeshDetail);
@@ -455,7 +497,8 @@ namespace gdjs {
       tileX: integer,
       tileY: integer,
       polyMesh: RecastNav.RawModule.rcPolyMesh,
-      polyMeshDetail: RecastNav.RawModule.rcPolyMeshDetail
+      polyMeshDetail: RecastNav.RawModule.rcPolyMeshDetail,
+      offMeshConnections: ReadonlyArray<NavMeshOffMeshConnection>
     ): NavMeshTileAddition {
       const { recastModule, configuration } = this;
       const walkableAreaId = this.recast.WALKABLE_AREA;
@@ -473,6 +516,45 @@ namespace gdjs {
         params,
         polyMeshDetail
       );
+      if (offMeshConnections.length > 0) {
+        const vertices: Array<float> = [];
+        const radii: Array<float> = [];
+        const directions: Array<integer> = [];
+        const areas: Array<integer> = [];
+        const flags: Array<integer> = [];
+        const userIds: Array<integer> = [];
+        for (const connection of offMeshConnections) {
+          vertices.push(
+            connection.startX,
+            connection.startY,
+            connection.startZ,
+            connection.endX,
+            connection.endY,
+            connection.endZ
+          );
+          radii.push(connection.radius);
+          directions.push(
+            connection.isBidirectional ? offMeshConnectionBidirectional : 0
+          );
+          // The same area and flag as the walkable polygons.
+          areas.push(0);
+          flags.push(1);
+          userIds.push(connection.userId);
+        }
+        // The arrays are copied in a temporary memory of the module, which
+        // is reused by the next call taking arrays: the tile data is created
+        // right after.
+        this.detourNavMeshBuilder.setOffMeshConnections(
+          params,
+          offMeshConnections.length,
+          vertices,
+          radii,
+          directions,
+          areas,
+          flags,
+          userIds
+        );
+      }
       params.set_walkableHeight(
         configuration.walkableHeight * configuration.cellHeight
       );

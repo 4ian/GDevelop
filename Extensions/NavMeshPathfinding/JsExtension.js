@@ -774,6 +774,84 @@ module.exports = {
         .addParameter('object', _('Object'))
         .addParameter('behavior', _('Behavior'), 'NavMeshCharacterBehavior')
         .setFunctionName('getMovementAngle');
+
+      aut
+        .addCondition(
+          'IsCrossingBridge',
+          _('Is crossing a bridge'),
+          _(
+            'Check if the object is crossing a bridge (an object with the "Bridge for pathfinding" behavior).'
+          ),
+          _('_PARAM0_ is crossing a bridge'),
+          _('Bridges'),
+          'JsPlatform/Extensions/nav-mesh-character.svg',
+          'JsPlatform/Extensions/nav-mesh-character.svg'
+        )
+        .addParameter('object', _('Object'))
+        .addParameter('behavior', _('Behavior'), 'NavMeshCharacterBehavior')
+        .setFunctionName('isCrossingBridge');
+
+      aut
+        .addCondition(
+          'IsJumpingOverBridge',
+          _('Is jumping over a bridge'),
+          _(
+            'Check if the object is crossing a bridge with a jump of its 3D physics character behavior.'
+          ),
+          _('_PARAM0_ is jumping over a bridge'),
+          _('Bridges'),
+          'JsPlatform/Extensions/nav-mesh-character.svg',
+          'JsPlatform/Extensions/nav-mesh-character.svg'
+        )
+        .addParameter('object', _('Object'))
+        .addParameter('behavior', _('Behavior'), 'NavMeshCharacterBehavior')
+        .setFunctionName('isJumpingOverBridge');
+
+      aut
+        .addStrExpression(
+          'BridgeName',
+          _('Name of the bridge being crossed'),
+          _('The name of the bridge being crossed (empty when not crossing)'),
+          _('Bridges'),
+          'JsPlatform/Extensions/nav-mesh-character.svg'
+        )
+        .addParameter('object', _('Object'))
+        .addParameter('behavior', _('Behavior'), 'NavMeshCharacterBehavior')
+        .setFunctionName('getBridgeName');
+
+      for (const [axis, getterSuffix] of [
+        ['X', 'X'],
+        ['Y', 'Y'],
+        ['Z', 'Z'],
+      ]) {
+        aut
+          .addExpression(
+            `BridgeStart${axis}`,
+            _(`Bridge start ${axis} position`),
+            _(
+              `The ${axis} position of the end of the bridge the object is leaving`
+            ),
+            _('Bridges'),
+            'JsPlatform/Extensions/nav-mesh-character.svg'
+          )
+          .addParameter('object', _('Object'))
+          .addParameter('behavior', _('Behavior'), 'NavMeshCharacterBehavior')
+          .setFunctionName(`getBridgeStart${getterSuffix}`);
+
+        aut
+          .addExpression(
+            `BridgeEnd${axis}`,
+            _(`Bridge end ${axis} position`),
+            _(
+              `The ${axis} position of the end of the bridge the object is going to`
+            ),
+            _('Bridges'),
+            'JsPlatform/Extensions/nav-mesh-character.svg'
+          )
+          .addParameter('object', _('Object'))
+          .addParameter('behavior', _('Behavior'), 'NavMeshCharacterBehavior')
+          .setFunctionName(`getBridgeEnd${getterSuffix}`);
+      }
     }
     {
       const behavior = new gd.BehaviorJsImplementation();
@@ -804,6 +882,11 @@ module.exports = {
           behaviorContent
             .getOrCreateChild('obstacleOnly')
             .setBoolValue(newValue === '1' || newValue === 'true');
+          return true;
+        }
+
+        if (propertyName === 'bridges') {
+          behaviorContent.getOrCreateChild('bridges').setStringValue(newValue);
           return true;
         }
         return false;
@@ -845,6 +928,21 @@ module.exports = {
               "Characters go around the object but can't walk on it (for example water or a table). Parts less than a step high above a floor can still be walked on."
             )
           );
+        behaviorProperties
+          .getOrCreate('bridges')
+          .setValue(
+            behaviorContent.hasChild('bridges')
+              ? behaviorContent.getChild('bridges').getStringValue()
+              : ''
+          )
+          .setType('MultilineString')
+          .setLabel(_('Bridges'))
+          .setDescription(
+            _(
+              'The bridges starting on this instance, to cross gaps, climb ladders or jump down ledges. Usually added and changed with the bridge tool of the 3D editor, when the instance is selected.'
+            )
+          )
+          .setAdvanced(true);
 
         return behaviorProperties;
       };
@@ -853,6 +951,7 @@ module.exports = {
         behaviorContent.addChild('shape').setStringValue('Box');
         behaviorContent.addChild('meshShapeResourceName').setStringValue('');
         behaviorContent.addChild('obstacleOnly').setBoolValue(false);
+        behaviorContent.addChild('bridges').setStringValue('');
       };
 
       const sharedData = new gd.BehaviorSharedDataJsImplementation();
@@ -900,6 +999,9 @@ module.exports = {
         )
         .addIncludeFile(
           'Extensions/NavMeshPathfinding/A_recast-navigation-generators.js'
+        )
+        .addInGameEditorIncludeFile(
+          'Extensions/NavMeshPathfinding/NavMeshBridgeEditor.js'
         );
     }
 

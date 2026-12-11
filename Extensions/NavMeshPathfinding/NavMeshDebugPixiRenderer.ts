@@ -10,12 +10,21 @@ namespace gdjs {
     rebuilt: 0xb3c2ff,
   };
 
+  // The same colors and sizes as the bridge tool of the in-game editor (see
+  // `NavMeshBridgeEditor`).
+  const bridgeDebugDrawingColor = 0x4fc3f7;
+  const bridgeArcSegmentCount = 24;
+  const bridgeEndDiameter = 36;
+  const bridgeEndSegmentCount = 48;
+
   class NavMeshDebuggerPixiRenderer {
     obstaclesManager: NavMeshObstaclesManager;
     debugDrawerUtils: RecastNav.DebugDrawerUtils | null = null;
     enabled = false;
-    meshes: Array<THREE.Mesh> = [];
+    meshes: Array<THREE.Mesh | THREE.LineSegments> = [];
     material: THREE.MeshStandardMaterial | null = null;
+    bridgeMaterial: THREE.LineBasicMaterial | null = null;
+    bridgeEndMaterial: THREE.MeshBasicMaterial | null = null;
     isRegisteredFor2D = false;
 
     constructor(obstaclesManager: NavMeshObstaclesManager) {
@@ -231,6 +240,168 @@ namespace gdjs {
             break;
         }
       }
+      this.renderBridgesFor3D(rendererObject);
+    }
+
+    /**
+     * Draw the bridges as arcs as high as the jumps of the characters (see
+     * `NavMeshCharacterRuntimeBehavior.getBridgeArcZ`), with an arrow in the
+     * middle of one-way bridges.
+     */
+    private renderBridgesFor3D(rendererObject: THREE.Object3D): void {
+      const bridges = this.obstaclesManager.getBridges();
+      if (bridges.size === 0) {
+        return;
+      }
+      const positions: Array<float> = [];
+      const point = new THREE.Vector3();
+      const nextPoint = new THREE.Vector3();
+      for (const { connection, jumpHeight } of bridges.values()) {
+        // Connections are in the coordinates of Recast: Y is the height.
+        const fromX = connection.startX;
+        const fromY = connection.startZ;
+        const fromZ = connection.startY;
+        const toX = connection.endX;
+        const toY = connection.endZ;
+        const toZ = connection.endY;
+        const arcHeight = jumpHeight + Math.abs(toZ - fromZ) / 2;
+        const getPoint = (progress: float, target: THREE.Vector3) =>
+          target.set(
+            fromX + (toX - fromX) * progress,
+            fromY + (toY - fromY) * progress,
+            fromZ +
+              (toZ - fromZ) * progress +
+              4 * arcHeight * progress * (1 - progress)
+          );
+        for (let index = 0; index < bridgeArcSegmentCount; index++) {
+          getPoint(index / bridgeArcSegmentCount, point);
+          getPoint((index + 1) / bridgeArcSegmentCount, nextPoint);
+          positions.push(
+            point.x,
+            point.y,
+            point.z,
+            nextPoint.x,
+            nextPoint.y,
+            nextPoint.z
+          );
+        }
+        // Arrows like in the editor: two to the end of one-way bridges, one
+        // in each direction for bridges crossed both ways.
+        const arcLength = Math.hypot(toX - fromX, toY - fromY, toZ - fromZ);
+        const arrowSize = Math.min(24, Math.max(8, arcLength * 0.06));
+        [0.4, 0.6].forEach((progress, arrowIndex) => {
+          getPoint(progress, point);
+          getPoint(progress + 0.01, nextPoint);
+          const tangent = nextPoint.sub(point).normalize();
+          if (connection.isBidirectional && arrowIndex === 0) {
+            tangent.negate();
+          }
+          const side = new THREE.Vector3().crossVectors(
+            tangent,
+            new THREE.Vector3(0, 0, 1)
+          );
+          if (side.lengthSq() < 0.000001) {
+            side.set(1, 0, 0);
+          }
+          side.normalize();
+          const normal = new THREE.Vector3()
+            .crossVectors(side, tangent)
+            .normalize();
+          for (const wingDirection of [side, normal]) {
+            for (const sign of [1, -1]) {
+              positions.push(
+                point.x,
+                point.y,
+                point.z,
+                point.x -
+                  tangent.x * arrowSize +
+                  wingDirection.x * sign * arrowSize * 0.6,
+                point.y -
+                  tangent.y * arrowSize +
+                  wingDirection.y * sign * arrowSize * 0.6,
+                point.z -
+                  tangent.z * arrowSize +
+                  wingDirection.z * sign * arrowSize * 0.6
+              );
+            }
+          }
+        });
+      }
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute(
+        'position',
+        new THREE.BufferAttribute(new Float32Array(positions), 3)
+      );
+      if (!this.bridgeMaterial) {
+        this.bridgeMaterial = new THREE.LineBasicMaterial({
+          color: bridgeDebugDrawingColor,
+          toneMapped: false,
+          depthTest: false,
+          transparent: true,
+        });
+      }
+      const lines = new THREE.LineSegments(geometry, this.bridgeMaterial);
+      lines.renderOrder = Number.MAX_SAFE_INTEGER;
+      lines.frustumCulled = false;
+      this.meshes.push(lines);
+      rendererObject.add(lines);
+
+      // A disc on each end, like the handles of the editor.
+      if (!this.bridgeEndMaterial) {
+        this.bridgeEndMaterial = new THREE.MeshBasicMaterial({
+          color: bridgeDebugDrawingColor,
+          opacity: 0.4,
+          toneMapped: false,
+          depthTest: false,
+          transparent: true,
+        });
+      }
+      const contourPositions: Array<float> = [];
+      for (const { connection } of bridges.values()) {
+        for (const [x, y, z] of [
+          [connection.startX, connection.startZ, connection.startY],
+          [connection.endX, connection.endZ, connection.endY],
+        ]) {
+          const disc = new THREE.Mesh(
+            new THREE.CircleGeometry(
+              bridgeEndDiameter / 2,
+              bridgeEndSegmentCount
+            ),
+            this.bridgeEndMaterial
+          );
+          disc.position.set(x, y, z + 1);
+          disc.renderOrder = Number.MAX_SAFE_INTEGER;
+          this.meshes.push(disc);
+          rendererObject.add(disc);
+          for (let index = 0; index < bridgeEndSegmentCount; index++) {
+            const angle = (2 * Math.PI * index) / bridgeEndSegmentCount;
+            const nextAngle =
+              (2 * Math.PI * (index + 1)) / bridgeEndSegmentCount;
+            const radius = bridgeEndDiameter / 2;
+            contourPositions.push(
+              x + radius * Math.cos(angle),
+              y + radius * Math.sin(angle),
+              z + 1,
+              x + radius * Math.cos(nextAngle),
+              y + radius * Math.sin(nextAngle),
+              z + 1
+            );
+          }
+        }
+      }
+      const contourGeometry = new THREE.BufferGeometry();
+      contourGeometry.setAttribute(
+        'position',
+        new THREE.BufferAttribute(new Float32Array(contourPositions), 3)
+      );
+      const contours = new THREE.LineSegments(
+        contourGeometry,
+        this.bridgeMaterial
+      );
+      contours.renderOrder = Number.MAX_SAFE_INTEGER;
+      contours.frustumCulled = false;
+      this.meshes.push(contours);
+      rendererObject.add(contours);
     }
   }
 

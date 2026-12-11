@@ -30,6 +30,7 @@ import DismissableInfoBar from '../UI/Messages/DismissableInfoBar';
 import ContextMenu, { type ContextMenuInterface } from '../UI/Menu/ContextMenu';
 import { shortenString } from '../Utils/StringHelpers';
 import getObjectByName from '../Utils/GetObjectByName';
+import { updateProperty as updateBehaviorPropertyOfInstance } from '../InstancesEditor/CompactInstancePropertiesEditor/CompactInstanceBehaviorPropertiesEditor';
 import UseSceneEditorCommands from './UseSceneEditorCommands';
 import { type InstancesEditorSettings } from '../InstancesEditor/InstancesEditorSettings';
 import { type ResourceManagementProps } from '../ResourcesList/ResourceSource';
@@ -183,6 +184,16 @@ type InstanceChanges = {|
   selectedInstances: Array<SelectedInstanceData>,
   removedInstances: Array<InstancePersistentUuidData>,
   objectNameToEdit: string | null,
+  // Behavior properties overridden on instances, changed by a tool of an
+  // extension in the in-game editor. Absent with older game engines.
+  updatedBehaviorOverridings?: Array<{|
+    persistentUuid: string,
+    behaviorOverridings: Array<{
+      name: string,
+      type: string,
+      [propertyName: string]: string | number | boolean,
+    }>,
+  |}>,
 |};
 
 export type EditorId =
@@ -589,6 +600,39 @@ export default class SceneEditor extends React.Component<Props, State> {
 
       modifiedInstances.push(instance);
     });
+    (changes.updatedBehaviorOverridings || []).forEach(
+      ({ persistentUuid, behaviorOverridings }) => {
+        const instance = getInstanceInLayoutWithPersistentUuid(
+          this.props.initialInstances,
+          persistentUuid
+        );
+        if (!instance) return;
+        const object = getObjectByName(
+          this.props.globalObjectsContainer,
+          this.props.objectsContainer,
+          instance.getObjectName()
+        );
+        if (!object) return;
+
+        for (const behaviorOverriding of behaviorOverridings) {
+          const { name, type, ...properties } = behaviorOverriding;
+          if (!object.hasBehaviorNamed(name)) continue;
+          const behavior = object.getBehavior(name);
+          for (const propertyName of Object.keys(properties)) {
+            updateBehaviorPropertyOfInstance(
+              this.props.project,
+              behavior,
+              propertyName,
+              String(properties[propertyName]),
+              instance
+            );
+          }
+        }
+        if (!modifiedInstances.includes(instance)) {
+          modifiedInstances.push(instance);
+        }
+      }
+    );
     if (modifiedInstances.length > 0) {
       this._onInstancesMoved(modifiedInstances);
     }

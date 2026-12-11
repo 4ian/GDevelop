@@ -8,6 +8,48 @@ namespace gdjs {
 
   const resourceKinds: Array<ResourceKind> = ['model3D'];
 
+  const delayBeforeDisposingDracoLoaderInMs = 2000;
+
+  /**
+   * On mobile, memory is too limited for the editor to display the textures
+   * of models in full resolution: they are downscaled to this size.
+   */
+  const maxModelTextureSizeInEditorOnMobile = 512;
+
+  /**
+   * Downscale the image of a texture not uploaded yet, if it's bigger than
+   * the given size. Textures sharing the image are downscaled too.
+   */
+  const downscaleTexture = async (
+    texture: THREE.Texture,
+    maxSize: number
+  ): Promise<void> => {
+    const image = texture.image as CanvasImageSource & {
+      width: number;
+      height: number;
+    };
+    if (!image || !image.width || !image.height) return;
+    const scale = maxSize / Math.max(image.width, image.height);
+    if (scale >= 1) return;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const downscaledImage = await createImageBitmap(canvas, {
+      premultiplyAlpha: 'none',
+    });
+    // Free the canvas memory right away.
+    canvas.width = 0;
+    canvas.height = 0;
+    if (typeof ImageBitmap !== 'undefined' && image instanceof ImageBitmap)
+      image.close();
+    texture.image = downscaledImage;
+    texture.needsUpdate = true;
+  };
+
   /**
    * FNV-1a hash of some bytes, as a hexadecimal string. 32-bit words are
    * hashed at once: about 3 GB/s, so even the largest embedded textures cost
@@ -131,6 +173,23 @@ namespace gdjs {
     }
 
     /**
+     * Free the decoded image of a texture already uploaded to the GPU.
+     * It can't be uploaded again, so models loaded later and using the same
+     * image will decode it again instead of reusing it from the cache.
+     */
+    freeImage(source: THREE.Source<unknown>): void {
+      const image = source.data;
+      if (typeof ImageBitmap === 'undefined' || !(image instanceof ImageBitmap))
+        return;
+      image.close();
+      const sourceEntries = this._sources.get(source);
+      if (sourceEntries)
+        sourceEntries.entries.forEach((entry) =>
+          this._removeEntry(entry.key, entry)
+        );
+    }
+
+    /**
      * Register a texture as used by the named model. Call for every texture in
      * the model's materials after loading it. Repeated registration of the same
      * texture and model has no additional effect.
@@ -246,6 +305,10 @@ namespace gdjs {
     private _loadedThreeModels = new gdjs.ResourceCache<THREE_ADDONS.GLTF>();
     private _downloadedArrayBuffers = new gdjs.ResourceCache<ArrayBuffer>();
     private _sharedTextures = new SharedTextureCache();
+    private _processingQueue: Promise<void> = Promise.resolve();
+    private _processingCount = 0;
+    private _disposeDracoLoaderTimeoutId: ReturnType<typeof setTimeout> | null =
+      null;
 
     _resourceLoader: gdjs.ResourceLoader;
 
@@ -264,15 +327,7 @@ namespace gdjs {
       if (typeof THREE !== 'undefined') {
         this._loader = new THREE_ADDONS.GLTFLoader();
 
-        this._dracoLoader = new THREE_ADDONS.DRACOLoader();
-        // The Draco decoder files are shipped with the game engine files.
-        const runtimeFilesBaseUrl =
-          resourceLoader.getRuntimeGame().getAdditionalOptions()
-            .runtimeFilesBaseUrl || './';
-        this._dracoLoader.setDecoderPath(
-          runtimeFilesBaseUrl + 'pixi-renderers/draco/gltf/'
-        );
-        this._loader.setDRACOLoader(this._dracoLoader);
+        this._setNewDracoLoader();
         this._loader.register(
           (parser) => new SharedTexturesGLTFPlugin(parser, this._sharedTextures)
         );
@@ -305,7 +360,60 @@ namespace gdjs {
       return resourceKinds;
     }
 
+    /**
+     * Use a new Draco loader: it only starts its web workers when a model
+     * needs to be decoded.
+     */
+    private _setNewDracoLoader(): void {
+      if (!this._loader) return;
+      this._dracoLoader = new THREE_ADDONS.DRACOLoader();
+      // The Draco decoder files are shipped with the game engine files.
+      const runtimeFilesBaseUrl =
+        this._resourceLoader.getRuntimeGame().getAdditionalOptions()
+          .runtimeFilesBaseUrl || './';
+      this._dracoLoader.setDecoderPath(
+        runtimeFilesBaseUrl + 'pixi-renderers/draco/gltf/'
+      );
+      this._loader.setDRACOLoader(this._dracoLoader);
+    }
+
     async processResource(resourceName: string): Promise<void> {
+      // Memory is only spared on mobile, where it's limited: it makes the loading slower.
+      if (!gdjs.evtTools.common.isMobile()) {
+        return this._processResource(resourceName);
+      }
+
+      // Models are parsed one at a time: parsing them all at once (resources
+      // are loaded 20 at a time) decodes all their textures at the same time,
+      // a memory peak that makes the game crash on mobile.
+      this._processingCount++;
+      if (this._disposeDracoLoaderTimeoutId !== null) {
+        clearTimeout(this._disposeDracoLoaderTimeoutId);
+        this._disposeDracoLoaderTimeoutId = null;
+      }
+      const processing = this._processingQueue.then(() =>
+        this._processResource(resourceName)
+      );
+      this._processingQueue = processing.catch(() => {});
+      processing
+        .catch(() => {})
+        .then(() => {
+          this._processingCount--;
+          if (this._processingCount > 0) return;
+          // The Draco decoder runs in several web workers, each keeping the
+          // memory needed by the biggest model it decoded: stop them once
+          // models are loaded.
+          this._disposeDracoLoaderTimeoutId = setTimeout(() => {
+            this._disposeDracoLoaderTimeoutId = null;
+            if (this._processingCount > 0 || !this._dracoLoader) return;
+            this._dracoLoader.dispose();
+            this._setNewDracoLoader();
+          }, delayBeforeDisposingDracoLoaderInMs);
+        });
+      return processing;
+    }
+
+    private async _processResource(resourceName: string): Promise<void> {
       const resource = this._resourceLoader.getResource(resourceName);
       if (!resource) {
         logger.warn(
@@ -324,17 +432,63 @@ namespace gdjs {
       this._downloadedArrayBuffers.delete(resource);
       try {
         const gltf: THREE_ADDONS.GLTF = await loader.parseAsync(data, '');
+        if (this._shouldDownscaleTextures()) {
+          const textures = new Set<THREE.Texture>();
+          forEachMaterial(gltf.scene, (material) =>
+            forEachTexture(material, (texture) => textures.add(texture))
+          );
+          for (const texture of textures) {
+            await downscaleTexture(
+              texture,
+              maxModelTextureSizeInEditorOnMobile
+            );
+          }
+        }
         forEachMaterial(gltf.scene, (material) =>
           forEachTexture(material, (texture) =>
             this._sharedTextures.retain(texture, resource.name)
           )
         );
+        if (gdjs.evtTools.common.isMobile()) {
+          this._uploadTexturesAndFreeImages(gltf);
+        }
         this._loadedThreeModels.set(resource, gltf);
       } catch (error) {
         logger.error(
           "Can't fetch the 3D model file " + resource.file + ', error: ' + error
         );
       }
+    }
+
+    private _shouldDownscaleTextures(): boolean {
+      return (
+        this._resourceLoader.getRuntimeGame().isInGameEdition() &&
+        gdjs.evtTools.common.isMobile()
+      );
+    }
+
+    /**
+     * Upload the textures of a model to the GPU now, and free their decoded
+     * images: they would otherwise stay in memory for as long as the model,
+     * in addition to the GPU copy.
+     */
+    private _uploadTexturesAndFreeImages(gltf: THREE_ADDONS.GLTF): void {
+      const threeRenderer = this._resourceLoader
+        .getRuntimeGame()
+        .getRenderer()
+        .getThreeRenderer();
+      if (!threeRenderer) return;
+
+      const textures = new Set<THREE.Texture>();
+      forEachMaterial(gltf.scene, (material) =>
+        forEachTexture(material, (texture) => textures.add(texture))
+      );
+      // Upload all the textures before freeing any image, as textures with
+      // different settings can share the same image.
+      textures.forEach((texture) => threeRenderer.initTexture(texture));
+      textures.forEach((texture) =>
+        this._sharedTextures.freeImage(texture.source)
+      );
     }
 
     async loadResource(resourceName: string): Promise<void> {
@@ -395,6 +549,10 @@ namespace gdjs {
       this._downloadedArrayBuffers.clear();
       this._sharedTextures.dispose();
       this._loader = null;
+      if (this._disposeDracoLoaderTimeoutId !== null) {
+        clearTimeout(this._disposeDracoLoaderTimeoutId);
+        this._disposeDracoLoaderTimeoutId = null;
+      }
       if (this._dracoLoader) {
         // Release the web workers used to decode the compressed 3D models.
         this._dracoLoader.dispose();

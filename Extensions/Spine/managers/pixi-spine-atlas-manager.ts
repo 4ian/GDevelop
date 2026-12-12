@@ -5,30 +5,29 @@
  */
 namespace gdjs {
   const atlasKinds: ResourceKind[] = ['atlas'];
+  let nextSpineAtlasAliasId = 0;
 
   /**
-   * SpineAtlasManager loads `.atlas` files via the official `@esotericsoftware/spine-pixi-v7`
-   * Pixi atlas loader, sharing texture pages with the engine's ImageManager.
+   * SpineAtlasManager loads `.atlas` files and binds their texture pages to
+   * textures managed by the game's ImageManager.
    *
-   * The loader is auto-registered by the `spine-pixi-v7` IIFE bundle. We simply prepare
-   * the asset metadata (`data.images`) so that PIXI.Assets binds atlas pages to the
-   * already-loaded base textures instead of fetching them again.
+   * Loaded atlases are registered in `PIXI.Assets.cache` under unique aliases
+   * so `spine.Spine.from(...)` can read them without going through
+   * `PIXI.Assets`' global URL resolver or disposing shared textures on unload.
    *
    * @category Resources > Spine
    */
   export class SpineAtlasManager implements gdjs.ResourceManager {
     private _imageManager: ImageManager;
     private _resourceLoader: ResourceLoader;
-    private _loadedSpineAtlases = new gdjs.ResourceCache<spine.TextureAtlas>();
-    private _loadingSpineAtlases = new gdjs.ResourceCache<
-      Promise<spine.TextureAtlas>
+    private _loadedSpineAtlases = new Map<
+      string,
+      { atlas: spine.TextureAtlas; alias: string }
     >();
-    /**
-     * The aliases used to register the atlases in PIXI.Assets. They are stored
-     * because the URL of a resource can change at each call (for instance, the
-     * in-game editor adds a cache burst parameter).
-     */
-    private _spineAtlasAliases = new gdjs.ResourceCache<string>();
+    private _loadingSpineAtlases = new Map<
+      string,
+      Promise<spine.TextureAtlas | null>
+    >();
 
     /**
      * @param resourceLoader The resources loader of the game.
@@ -47,43 +46,64 @@ namespace gdjs {
     }
 
     async processResource(_resourceName: string): Promise<void> {
-      // The spine-pixi-v7 atlas loader parses the resource itself.
+      // Nothing to do: the atlas is parsed during loadResource.
     }
 
     async loadResource(resourceName: string): Promise<void> {
-      await this.getOrLoad(resourceName);
+      const resource = this._getAtlasResource(resourceName);
+      if (!resource) {
+        throw new Error(`Unable to find atlas for resource '${resourceName}'.`);
+      }
+      await this._loadOrGet(resource);
     }
 
     /**
      * Returns a cached promise resolving to the loaded atlas, loading it if needed.
      */
-    getOrLoad(resourceName: string): Promise<spine.TextureAtlas> {
+    async getOrLoad(resourceName: string): Promise<spine.TextureAtlas> {
       const resource = this._getAtlasResource(resourceName);
       if (!resource) {
-        return Promise.reject(
-          new Error(`Unable to find atlas for resource '${resourceName}'.`)
+        throw new Error(`Unable to find atlas for resource '${resourceName}'.`);
+      }
+
+      const atlas = await this._loadOrGet(resource);
+      if (!atlas) {
+        throw new Error(
+          `Atlas '${resourceName}' was unloaded before finishing loading.`
         );
       }
+      return atlas;
+    }
 
-      const cachedAtlas = this._loadedSpineAtlases.get(resource);
-      if (cachedAtlas) {
-        return Promise.resolve(cachedAtlas);
+    private _loadOrGet(
+      resource: ResourceData
+    ): Promise<spine.TextureAtlas | null> {
+      const cached = this._loadedSpineAtlases.get(resource.name);
+      if (cached) {
+        return Promise.resolve(cached.atlas);
       }
 
-      const inflight = this._loadingSpineAtlases.get(resource);
+      const inflight = this._loadingSpineAtlases.get(resource.name);
       if (inflight) {
         return inflight;
       }
 
-      const loadingPromise = this._load(resource).then((atlas) => {
-        this._loadedSpineAtlases.set(resource, atlas);
-        return atlas;
+      const loadingPromise: Promise<spine.TextureAtlas | null> = this._load(
+        resource,
+        () => this._loadingSpineAtlases.get(resource.name) !== loadingPromise
+      ).finally(() => {
+        if (this._loadingSpineAtlases.get(resource.name) === loadingPromise) {
+          this._loadingSpineAtlases.delete(resource.name);
+        }
       });
-      this._loadingSpineAtlases.set(resource, loadingPromise);
+      this._loadingSpineAtlases.set(resource.name, loadingPromise);
       return loadingPromise;
     }
 
-    private async _load(resource: ResourceData): Promise<spine.TextureAtlas> {
+    private async _load(
+      resource: ResourceData,
+      isCancelled: () => boolean
+    ): Promise<spine.TextureAtlas | null> {
       const game = this._resourceLoader.getRuntimeGame();
       const embeddedResourcesNames = game.getEmbeddedResourcesNames(
         resource.name
@@ -93,34 +113,66 @@ namespace gdjs {
         throw new Error(`${resource.name} does not have image metadata!`);
       }
 
-      const images = embeddedResourcesNames.reduce<{
-        [key: string]: PIXI.BaseTexture;
-      }>((imagesMap, embeddedResourceName) => {
-        const mappedResourceName = game.resolveEmbeddedResource(
-          resource.name,
-          embeddedResourceName
-        );
-        // The v7 atlas loader expects BaseTexture instances when sharing pages
-        // with already-loaded textures.
-        imagesMap[embeddedResourceName] =
-          this._imageManager.getOrLoadPIXITexture(
-            mappedResourceName
-          ).baseTexture;
-        return imagesMap;
-      }, {});
+      const imageResourceNames = new Set(
+        embeddedResourcesNames.map((embeddedResourceName) =>
+          game.resolveEmbeddedResource(resource.name, embeddedResourceName)
+        )
+      );
 
       const url = this._resourceLoader.getFullUrl(resource.file);
-      const alias = url;
-      this._spineAtlasAliases.set(resource, alias);
+      let atlasText: string;
+      try {
+        const [response] = await Promise.all([
+          fetch(url, {
+            credentials: this._resourceLoader.checkIfCredentialsRequired(url)
+              ? 'include'
+              : 'same-origin',
+          }),
+          ...Array.from(imageResourceNames, (imageResourceName) =>
+            this._imageManager.loadResource(imageResourceName)
+          ),
+        ]);
+        if (isCancelled()) return null;
 
-      PIXI.Assets.setPreferences({
-        preferWorkers: false,
-        crossOrigin: this._resourceLoader.checkIfCredentialsRequired(url)
-          ? 'use-credentials'
-          : 'anonymous',
-      });
-      PIXI.Assets.add({ alias, src: url, data: { images } });
-      return PIXI.Assets.load<spine.TextureAtlas>(alias);
+        if (!response.ok) {
+          throw new Error(
+            `HTTP error while loading Spine atlas '${resource.name}'. Status is ${response.status}.`
+          );
+        }
+        atlasText = await response.text();
+      } catch (error) {
+        if (isCancelled()) return null;
+        throw error;
+      }
+
+      if (isCancelled()) return null;
+
+      const atlas = new spine.TextureAtlas(atlasText);
+      for (const page of atlas.pages) {
+        const mappedResourceName = game.resolveEmbeddedResource(
+          resource.name,
+          page.name
+        );
+        if (!imageResourceNames.has(mappedResourceName)) {
+          await this._imageManager.loadResource(mappedResourceName);
+          if (isCancelled()) return null;
+        }
+
+        const pixiTexture =
+          this._imageManager.getPIXITexture(mappedResourceName);
+        page.setTexture(
+          spine.SpineTexture.from(
+            pixiTexture.baseTexture as unknown as Parameters<
+              typeof spine.SpineTexture.from
+            >[0]
+          )
+        );
+      }
+
+      const alias = `gdjs-spine-atlas:${++nextSpineAtlasAliasId}:${resource.name}`;
+      PIXI.Assets.cache.set(alias, atlas);
+      this._loadedSpineAtlases.set(resource.name, { atlas, alias });
+      return atlas;
     }
 
     /**
@@ -128,7 +180,7 @@ namespace gdjs {
      * @param resourceName The name of the atlas resource.
      */
     isLoaded(resourceName: string): boolean {
-      return !!this._loadedSpineAtlases.getFromName(resourceName);
+      return this._loadedSpineAtlases.has(resourceName);
     }
 
     /**
@@ -136,18 +188,16 @@ namespace gdjs {
      * or null if the resource is not loaded.
      */
     getAtlasAlias(resourceName: string): string | null {
-      const resource = this._getAtlasResource(resourceName);
-      if (!resource) return null;
-      return this._loadedSpineAtlases.get(resource)
-        ? this._spineAtlasAliases.get(resource)
-        : null;
+      const loaded = this._loadedSpineAtlases.get(resourceName);
+      return loaded ? loaded.alias : null;
     }
 
     /**
      * Returns the loaded TextureAtlas for the given resource, if available.
      */
     getAtlasTexture(resourceName: string): spine.TextureAtlas | null {
-      return this._loadedSpineAtlases.getFromName(resourceName);
+      const loaded = this._loadedSpineAtlases.get(resourceName);
+      return loaded ? loaded.atlas : null;
     }
 
     private _getAtlasResource(resourceName: string): ResourceData | null {
@@ -161,22 +211,22 @@ namespace gdjs {
      * To be called when the game is disposed.
      */
     dispose(): void {
+      for (const { alias } of this._loadedSpineAtlases.values()) {
+        PIXI.Assets.cache.remove(alias);
+      }
       this._loadedSpineAtlases.clear();
       this._loadingSpineAtlases.clear();
-      this._spineAtlasAliases.clear();
     }
 
     unloadResource(resourceData: ResourceData): void {
-      // PIXI.Assets.unload disposes the TextureAtlas and clears the cache entry,
-      // preventing a stale atlas from being reused on the next load.
-      const alias = this._spineAtlasAliases.get(resourceData);
-      if (alias) {
-        PIXI.Assets.unload(alias).catch(() => {});
+      const loaded = this._loadedSpineAtlases.get(resourceData.name);
+      if (loaded) {
+        // Remove only the cache alias without calling atlas.dispose(), as page
+        // textures are owned and destroyed by ImageManager.
+        PIXI.Assets.cache.remove(loaded.alias);
+        this._loadedSpineAtlases.delete(resourceData.name);
       }
-
-      this._loadedSpineAtlases.delete(resourceData);
-      this._loadingSpineAtlases.delete(resourceData);
-      this._spineAtlasAliases.delete(resourceData);
+      this._loadingSpineAtlases.delete(resourceData.name);
     }
   }
 }

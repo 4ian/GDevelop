@@ -10,11 +10,13 @@ import EmptyMessage from '../../UI/EmptyMessage';
 import PlaceholderLoader from '../../UI/PlaceholderLoader';
 import { MarkdownText } from '../../UI/MarkdownText';
 import { Column, Line } from '../../UI/Grid';
+import Text from '../../UI/Text';
 import Window from '../../Utils/Window';
 import { hasBreakingChange } from '../../Utils/GDevelopServices/Release';
 import AlertMessage from '../../UI/AlertMessage';
 import FlatButton from '../../UI/FlatButton';
 import RaisedButton from '../../UI/RaisedButton';
+import { Accordion, AccordionBody, AccordionHeader } from '../../UI/Accordion';
 
 type Props = {|
   releases: ?Array<Release>,
@@ -71,6 +73,20 @@ const ChangelogRenderer = ({
   const currentVersionHasBreakingChange =
     !!currentRelease && hasBreakingChange(currentRelease);
 
+  // Releases are sorted from the newest to the oldest, so the changes of the
+  // version the user is running are the only ones that are always relevant.
+  // Newer ones are not released yet (they are "in testing") and older ones
+  // were already seen, so both are collapsed to avoid burying the changes of
+  // the version that was just installed.
+  const currentReleaseIndex = releases.findIndex(
+    release => release.name === currentReleaseName
+  );
+  // If the installed version is not part of the list (it can be older than
+  // the latest releases returned by the service), the most recent changes
+  // are the most useful ones to show.
+  const expandedReleaseIndex =
+    currentReleaseIndex === -1 ? 0 : currentReleaseIndex;
+
   return (
     <Column noMargin>
       {currentVersionHasBreakingChange && (
@@ -80,21 +96,42 @@ const ChangelogRenderer = ({
           be made to your project.
         </AlertMessage>
       )}
-      {releases.map(release =>
-        release.name ? (
-          <MarkdownText
+      {releases.map((release, index) => {
+        if (!release.name) {
+          return null;
+        }
+
+        const isNewerThanCurrentRelease =
+          currentReleaseIndex !== -1 && index < currentReleaseIndex;
+
+        return (
+          <Accordion
             key={release.name}
-            source={
-              '# Version ' +
-              release.name +
-              '\n---\n' +
-              (release.description ||
-                'Changes and new features description will be available soon.')
-            }
-            isStandaloneText
-          />
-        ) : null
-      )}
+            id={`release-${release.name}`}
+            defaultExpanded={index === expandedReleaseIndex}
+            costlyBody
+            noMargin
+          >
+            <AccordionHeader>
+              <Text noMargin displayInlineAsSpan>
+                <Trans>Version {release.name}</Trans>
+                {isNewerThanCurrentRelease ? (
+                  <Trans> (in testing)</Trans>
+                ) : null}
+              </Text>
+            </AccordionHeader>
+            <AccordionBody disableGutters>
+              <MarkdownText
+                source={
+                  release.description ||
+                  'Changes and new features description will be available soon.'
+                }
+                isStandaloneText
+              />
+            </AccordionBody>
+          </Accordion>
+        );
+      })}
       <Line justifyContent="center">
         <FlatButton
           label={<Trans>See all the release notes</Trans>}

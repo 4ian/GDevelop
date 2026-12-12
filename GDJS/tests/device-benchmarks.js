@@ -1,7 +1,8 @@
 // @ts-check
 /**
  * Run the benchmarks (`GDJS/tests/benchmarks`) in Chrome on a real Android
- * device of BrowserStack, instead of a local browser launched by karma.
+ * device of BrowserStack or TestingBot, instead of a local browser launched
+ * by karma.
  * Used by `compare-benchmarks.js --device=...`.
  *
  * The device loads the same files as karma, in the same order, from a fake
@@ -10,7 +11,7 @@
  * cross-origin isolated, like with karma, to have a precise timer.
  *
  * Needs the BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY environment
- * variables.
+ * variables, or TESTINGBOT_KEY and TESTINGBOT_SECRET.
  */
 const { _android } = require('playwright-core');
 const fs = require('fs');
@@ -26,7 +27,7 @@ const karmaConfig = require('./karma.conf.js');
 
 const repositoryPath = path.join(__dirname, '../..');
 const origin = 'https://gdjs-benchmarks.test';
-// BrowserStack ends a session when no command is received for this long.
+// The device cloud ends a session when no command is received for this long.
 const idleTimeoutSeconds = 300;
 const resultsPollingIntervalMs = 10000;
 const maxSessionAttempts = 3;
@@ -86,27 +87,56 @@ ${includedFiles.map((file) => `<script src="/base/${file}"></script>`).join('\n'
 </body></html>`;
 
 /**
- * @param {string} device A BrowserStack device and Android version, like `Google Pixel 9@15.0`.
- * @returns {Promise<DevicePage & {cpuCheckMs: number}>}
+ * @param {string} cloudName
+ * @param {string} deviceName
+ * @param {string} osVersion
  */
-const openDeviceSession = async (device) => {
-  const [deviceName, osVersion] = device.split('@');
+const getDeviceCloudEndpoint = (cloudName, deviceName, osVersion) => {
+  if (cloudName === 'TestingBot') {
+    const capabilities = {
+      deviceName,
+      browserVersion: osVersion,
+      platformName: 'Android',
+      browserName: 'chrome',
+      realDevice: true,
+      name: 'GDJS benchmarks',
+      idletimeout: idleTimeoutSeconds,
+      key: process.env.TESTINGBOT_KEY,
+      secret: process.env.TESTINGBOT_SECRET,
+    };
+    return `wss://cloud.testingbot.com/playwright?capabilities=${encodeURIComponent(
+      JSON.stringify(capabilities)
+    )}`;
+  }
   const capabilities = {
     deviceName,
     osVersion,
     browserName: 'chrome',
     realMobile: 'true',
     build: 'GDJS benchmarks',
-    name: device,
+    name: deviceName,
     'browserstack.idleTimeout': idleTimeoutSeconds,
     'browserstack.username': process.env.BROWSERSTACK_USERNAME,
     'browserstack.accessKey': process.env.BROWSERSTACK_ACCESS_KEY,
     'client.playwrightVersion': require('playwright-core/package.json').version,
   };
+  return `wss://cdp.browserstack.com/playwright?caps=${encodeURIComponent(
+    JSON.stringify(capabilities)
+  )}`;
+};
+
+/**
+ * @param {string} device A device and Android version, like `Google Pixel 9@15.0`
+ * (BrowserStack) or `TestingBot:Pixel 10@16.0`.
+ * @returns {Promise<DevicePage & {cpuCheckMs: number}>}
+ */
+const openDeviceSession = async (device) => {
+  const [cloudName, deviceAndVersion] = device.startsWith('TestingBot:')
+    ? ['TestingBot', device.slice('TestingBot:'.length)]
+    : ['BrowserStack', device];
+  const [deviceName, osVersion] = deviceAndVersion.split('@');
   const androidDevice = await _android.connect(
-    `wss://cdp.browserstack.com/playwright?caps=${encodeURIComponent(
-      JSON.stringify(capabilities)
-    )}`
+    getDeviceCloudEndpoint(cloudName, deviceName, osVersion)
   );
   const context = await androidDevice.launchBrowser();
   const page = context.pages()[0] || (await context.newPage());
@@ -124,7 +154,7 @@ const openDeviceSession = async (device) => {
   });
   console.log(`📱 ${device}: a fixed CPU check took ${cpuCheckMs}ms.`);
   return {
-    name: `${androidDevice.model()} (${device}, BrowserStack, CPU check: ${cpuCheckMs}ms)`,
+    name: `${androidDevice.model()} (${deviceAndVersion}, ${cloudName}, CPU check: ${cpuCheckMs}ms)`,
     cpuCheckMs,
     page,
     close: async () => {
@@ -139,7 +169,7 @@ const openDeviceSession = async (device) => {
  * whole duration (the CPU of a Pixel 9 takes 40ms to do a fixed loop, and 165
  * to 630ms in these sessions): another session is opened when the loop is
  * slower than `maxCpuCheckMs`.
- * @param {string} device A BrowserStack device and Android version, like `Google Pixel 9@15.0`.
+ * @param {string} device See `openDeviceSession`.
  * @param {number} maxCpuCheckMs
  * @returns {Promise<DevicePage>}
  */

@@ -3225,6 +3225,7 @@ export class Model3DObjectConfiguration extends ObjectConfiguration {
   getMaterialType(): string;
   getOriginLocation(): string;
   getCenterLocation(): string;
+  getTint(): string;
   shouldKeepAspectRatio(): boolean;
 }
 

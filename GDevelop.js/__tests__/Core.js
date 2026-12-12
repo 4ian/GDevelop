@@ -1010,6 +1010,55 @@ describe('libGD.js', function () {
       instance.delete();
       model3DConfiguration.delete();
     });
+    it('3D model object tint', function () {
+      const project = gd.ProjectHelper.createNewGDJSProject();
+      const model3DConfiguration = new gd.Model3DObjectConfiguration();
+      expect(model3DConfiguration.getTint()).toBe('255;255;255');
+      expect(model3DConfiguration.getProperties().get('tint').getValue()).toBe(
+        '255;255;255'
+      );
+
+      /**
+       * @param {gdModel3DObjectConfiguration} configuration
+       * @returns {any} The serialized content of the object.
+       */
+      const getSerializedContent = (configuration) => {
+        const element = new gd.SerializerElement();
+        configuration.serializeTo(element);
+        const content = JSON.parse(gd.Serializer.toJSON(element)).content;
+        element.delete();
+        return content;
+      };
+      // Projects without a tint are saved as before.
+      expect(getSerializedContent(model3DConfiguration).tint).toBe(undefined);
+
+      expect(model3DConfiguration.updateProperty('tint', '255;0;0')).toBe(true);
+      expect(model3DConfiguration.getTint()).toBe('255;0;0');
+      expect(model3DConfiguration.getProperties().get('tint').getValue()).toBe(
+        '255;0;0'
+      );
+      const content = getSerializedContent(model3DConfiguration);
+      expect(content.tint).toBe('255;0;0');
+
+      const element = gd.Serializer.fromJSON(JSON.stringify({ content }));
+      const unserializedConfiguration = new gd.Model3DObjectConfiguration();
+      unserializedConfiguration.unserializeFrom(project, element);
+      expect(unserializedConfiguration.getTint()).toBe('255;0;0');
+
+      // Projects saved before the tint existed get the default one.
+      delete content.tint;
+      const elementWithoutTint = gd.Serializer.fromJSON(
+        JSON.stringify({ content })
+      );
+      unserializedConfiguration.unserializeFrom(project, elementWithoutTint);
+      expect(unserializedConfiguration.getTint()).toBe('255;255;255');
+
+      element.delete();
+      elementWithoutTint.delete();
+      unserializedConfiguration.delete();
+      model3DConfiguration.delete();
+      project.delete();
+    });
     it('can be serialized', function () {
       expect(initialInstance.serializeTo).not.toBe(undefined);
       expect(initialInstance.unserializeFrom).not.toBe(undefined);

@@ -20,6 +20,7 @@ declare class gdModel3DObjectConfiguration extends gdObjectConfiguration {
   getMaterialType(): string;
   getOriginLocation(): string;
   getCenterLocation(): string;
+  getTint(): string;
   shouldKeepAspectRatio(): boolean;
   delete(): void;
   ptr: number;

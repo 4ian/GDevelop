@@ -1,0 +1,2 @@
+ℹ️  --out (path where to build GDJS Runtime and Extensions) not specified. Using "../../newIDE/app/resources/GDJS/Runtime" by default (used by electron-app and GDJS tests).
+✅ GDJS built in 960ms

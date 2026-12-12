@@ -11,13 +11,35 @@
  * Usage: node compare-benchmarks.js [--base-ref=origin/master] [--rounds=4]
  *   [--grep=<benchmark name pattern>] [--markdown=<file>] [--json=<file>]
  *   [--browser=ChromeHeadlessBenchmark]
+ *   [--device="TestingBot:Pixel 10@16.0" --max-cpu-check-ms=80]
+ *   [--game=<folder of a game exported to HTML5> --game-project=<its project file>]
+ *
+ * With `--device`, the benchmarks run in Chrome on this real Android device of
+ * TestingBot or BrowserStack (see `device-benchmarks.js`), in a single session
+ * for all the rounds, so both versions run on the same physical device.
+ * `--game` (with `--device` only) also runs the `Benchmark: …` gameplay tests
+ * of an exported game, on each version of the game engine.
  */
 const { execFileSync, spawnSync } = require('child_process');
+const {
+  openDevicePage,
+  runBenchmarksOnDevice,
+  runGameBenchmarksOnDevice,
+} = require('./device-benchmarks');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const args = require('minimist')(process.argv.slice(2), {
-  string: ['base-ref', 'grep', 'markdown', 'json', 'browser'],
+  string: [
+    'base-ref',
+    'grep',
+    'markdown',
+    'json',
+    'browser',
+    'device',
+    'game',
+    'game-project',
+  ],
   default: {
     'base-ref': 'origin/master',
     // With 3 rounds, a benchmark whose speed varies between launches of the
@@ -25,6 +47,7 @@ const args = require('minimist')(process.argv.slice(2), {
     // (the 3 rounds of a version are all faster by chance).
     rounds: 4,
     browser: 'ChromeHeadlessBenchmark',
+    'max-cpu-check-ms': Infinity,
   },
 });
 
@@ -44,6 +67,7 @@ const resultsPath = path.join(repositoryPath, builtRuntimesPath, 'results');
  * }} BenchmarkResult
  * @typedef {'base' | 'head'} Version
  * @typedef {ReturnType<typeof compareResults>[number]} Comparison
+ * @typedef {import('./device-benchmarks').DevicePage} DevicePage
  */
 
 /**
@@ -89,11 +113,31 @@ const buildBaseRuntime = (baseCommit) => {
 /**
  * @param {Version} version
  * @param {number} round
- * @returns {Array<BenchmarkResult>}
+ * @param {DevicePage | null} devicePage
+ * @returns {Promise<Array<BenchmarkResult>>}
  */
-const runBenchmarks = (version, round) => {
+const runBenchmarks = async (version, round, devicePage) => {
   const resultsFile = path.join(resultsPath, `${version}-${round}.json`);
   console.log(`\n⏱️  Running the benchmarks on ${version} (round ${round})...`);
+  if (devicePage) {
+    const results = await runBenchmarksOnDevice(
+      devicePage,
+      `${builtRuntimesPath}/${version}`,
+      args.grep || ''
+    );
+    if (args.game) {
+      results.push(
+        ...(await runGameBenchmarksOnDevice(
+          devicePage,
+          `${builtRuntimesPath}/${version}`,
+          path.resolve(args.game),
+          path.resolve(args['game-project'])
+        ))
+      );
+    }
+    fs.writeFileSync(resultsFile, JSON.stringify(results, null, 2));
+    return results;
+  }
   const { status } = spawnSync(
     'npx',
     [
@@ -289,11 +333,11 @@ const makeHeadline = (comparisons) => {
 
 /**
  * @param {Array<Comparison>} comparisons
- * @param {{baseCommit: string, headCommit: string, rounds: number}} context
+ * @param {{baseCommit: string, headCommit: string, rounds: number, machine: string}} context
  */
 const makeMarkdownReport = (
   comparisons,
-  { baseCommit, headCommit, rounds }
+  { baseCommit, headCommit, rounds, machine }
 ) => {
   const notableComparisons = comparisons
     .filter(({ verdict }) => verdict !== 'unchanged')
@@ -317,8 +361,11 @@ const makeMarkdownReport = (
   ).length;
 
   const lines = [
-    '<!-- benchmark-results -->',
-    `### ⏱️ Game engine benchmarks: ${makeHeadline(comparisons)}`,
+    // Starts the report, to find the comment of the previous run (one per device).
+    args.device
+      ? `<!-- benchmark-results-${args.device} -->`
+      : '<!-- benchmark-results -->',
+    `### ⏱️ Game engine benchmarks${args.device ? ` on ${args.device}` : ''}: ${makeHeadline(comparisons)}`,
   ];
   if (notableComparisons.length) {
     lines.push('', ...makeComparisonsTable(notableComparisons));
@@ -356,8 +403,7 @@ const makeMarkdownReport = (
   lines.push(
     `Comparing \`${headCommit.slice(0, 8)}\` to its base \`${baseCommit.slice(0, 8)}\` ` +
       '(on a pull request, the version tested is the pull request merged into its base), ' +
-      `run alternately ${rounds} times on the same machine (${os.cpus()[0].model}, ` +
-      `${os.cpus().length} cores, rendering without GPU). ` +
+      `run alternately ${rounds} times on the same machine (${machine}). ` +
       'Times are the median duration of a batch of iterations (micro benchmarks) or of a frame (scene benchmarks). ' +
       `A change is reported only when larger than ${MINIMUM_SIGNIFICANT_CHANGE * 100}% ` +
       'and than the differences between the rounds of a same version, and measured by every pair of rounds.',
@@ -367,7 +413,10 @@ const makeMarkdownReport = (
   return lines.join('\n') + '\n';
 };
 
-const main = () => {
+const main = async () => {
+  if (args.game && (!args.device || !args['game-project'])) {
+    throw new Error('--game needs --device and --game-project.');
+  }
   const rounds = Number(args.rounds);
   const headCommit = git(['rev-parse', 'HEAD']);
   const baseCommit = git(['merge-base', args['base-ref'], 'HEAD']);
@@ -383,16 +432,25 @@ const main = () => {
   );
   buildBaseRuntime(baseCommit);
 
+  const devicePage = args.device
+    ? await openDevicePage(args.device, Number(args['max-cpu-check-ms']))
+    : null;
   /** @type {{[version: string]: Array<Array<BenchmarkResult>>}} */
   const resultsByVersionAndRound = { base: [], head: [] };
-  for (let round = 1; round <= rounds; round++) {
-    // Alternate which version runs first, so that a machine getting slower
-    // (or faster) during the run affects both versions the same way.
-    /** @type {Array<Version>} */
-    const versions = round % 2 ? ['base', 'head'] : ['head', 'base'];
-    for (const version of versions) {
-      resultsByVersionAndRound[version].push(runBenchmarks(version, round));
+  try {
+    for (let round = 1; round <= rounds; round++) {
+      // Alternate which version runs first, so that a machine getting slower
+      // (or faster) during the run affects both versions the same way.
+      /** @type {Array<Version>} */
+      const versions = round % 2 ? ['base', 'head'] : ['head', 'base'];
+      for (const version of versions) {
+        resultsByVersionAndRound[version].push(
+          await runBenchmarks(version, round, devicePage)
+        );
+      }
     }
+  } finally {
+    if (devicePage) await devicePage.close();
   }
 
   const comparisons = compareResults(resultsByVersionAndRound);
@@ -400,6 +458,9 @@ const main = () => {
     baseCommit,
     headCommit,
     rounds,
+    machine: devicePage
+      ? devicePage.name
+      : `${os.cpus()[0].model}, ${os.cpus().length} cores, rendering without GPU`,
   });
   console.log('\n' + markdownReport);
   if (args.markdown) fs.writeFileSync(args.markdown, markdownReport);
@@ -411,4 +472,7 @@ const main = () => {
   }
 };
 
-main();
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

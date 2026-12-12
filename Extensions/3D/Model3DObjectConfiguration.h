@@ -158,6 +158,7 @@ public:
   const gd::String& GetMaterialType() const { return materialType; };
   const gd::String& GetOriginLocation() const { return originLocation; };
   const gd::String& GetCenterLocation() const { return centerLocation; };
+  const gd::String& GetTint() const { return tint; };
 
   bool shouldKeepAspectRatio() const { return keepAspectRatio; };
   bool shouldCastShadow() const { return isCastingShadow; };
@@ -182,6 +183,7 @@ private:
   gd::String materialType;
   gd::String originLocation;
   gd::String centerLocation;
+  gd::String tint;
 
   bool keepAspectRatio;
   bool isCastingShadow;

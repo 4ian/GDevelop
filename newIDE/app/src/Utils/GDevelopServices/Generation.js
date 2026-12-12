@@ -4,6 +4,7 @@ import axios from 'axios';
 import { GDevelopAiCdn, GDevelopGenerationApi } from './ApiConfigs';
 import { type MessageByLocale } from '../i18n/MessageByLocale';
 import { getIDEVersionWithHash } from '../../Version';
+import { GDEVELOP_FEATURES_VERSION } from '../../Version/GDevelopFeaturesVersion';
 import { extractNextPageUriFromLinkHeader } from './Play';
 import {
   ensureIsArray,
@@ -581,6 +582,7 @@ export const createAiRequest = async (
     '/ai-request',
     {
       gdevelopVersionWithHash: getIDEVersionWithHash(),
+      gdevelopFeaturesVersion: GDEVELOP_FEATURES_VERSION,
       userRequest,
       attachmentIds,
       gameProjectJson,
@@ -654,6 +656,7 @@ export const addMessageToAiRequest = async (
     `/ai-request/${aiRequestId}/action/add-message`,
     {
       gdevelopVersionWithHash: getIDEVersionWithHash(),
+      gdevelopFeaturesVersion: GDEVELOP_FEATURES_VERSION,
       functionCallOutputs,
       userMessage,
       attachmentIds,
@@ -974,6 +977,7 @@ export const createAiGeneratedEvent = async (
     `/ai-generated-event`,
     {
       gdevelopVersionWithHash: getIDEVersionWithHash(),
+      gdevelopFeaturesVersion: GDEVELOP_FEATURES_VERSION,
       gameProjectJson,
       gameProjectJsonUserRelativeKey,
       projectSpecificExtensionsSummaryJson,
@@ -1180,6 +1184,7 @@ export const createLookupToolCall = async (
       name,
       arguments: args,
       gdevelopVersionWithHash: getIDEVersionWithHash(),
+      gdevelopFeaturesVersion: GDEVELOP_FEATURES_VERSION,
       toolsVersion,
       projectSpecificExtensionsSummaryJson,
       projectSpecificExtensionsSummaryJsonUserRelativeKey,

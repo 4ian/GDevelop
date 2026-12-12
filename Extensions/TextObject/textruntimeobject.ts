@@ -747,14 +747,23 @@ namespace gdjs {
     }
 
     override getDrawableY(): float {
-      return (
-        this.getY() -
-        (this._verticalTextAlignment === 'center'
-          ? this.getHeight() / 2
-          : this._verticalTextAlignment === 'bottom'
-            ? this.getHeight()
-            : 0)
-      );
+      return this.getY() - this.getCenterY();
+    }
+
+    /**
+     * The center point is also the rotation pivot. It is kept on the object
+     * origin so that a change of the text size does not move a rotated text.
+     */
+    override getCenterX(): float {
+      return 0;
+    }
+
+    override getCenterY(): float {
+      return this._verticalTextAlignment === 'center'
+        ? this.getHeight() / 2
+        : this._verticalTextAlignment === 'bottom'
+          ? this.getHeight()
+          : 0;
     }
 
     /**

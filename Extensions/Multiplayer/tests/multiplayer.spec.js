@@ -249,21 +249,101 @@ describe('Multiplayer', () => {
      * @param {string} messageName
      * @param {object} messageData
      */
+    /**
+     * @param {string} peerId
+     * @param {string} messageName
+     * @param {object} messageData
+     * @param {string} sender
+     */
+    const pushMessageToPeer = (peerId, messageName, messageData, sender) => {
+      const peerAllMessagesMap = getPeerMessages(peerId);
+      let peerMessagesList = peerAllMessagesMap.get(messageName);
+      if (!peerMessagesList) {
+        peerMessagesList = new MockedMessagesList(messageName);
+        peerAllMessagesMap.set(messageName, peerMessagesList);
+      }
+      peerMessagesList.pushMessage(messageData, sender);
+    };
+
+    /**
+     * When set, messages are not received instantly: they stay in transit
+     * until delivered with `deliverMessagesInTransit`.
+     * @type {(() => number) | null}
+     */
+    let unorderedNetworkRandom = null;
+
+    /** @type {Record<string, Array<{ messageName: string, data: object, sender: string }>>} */
+    const messagesInTransit = {};
+
+    /**
+     * @param {string[]} peerIds
+     * @param {string} messageName
+     * @param {object} messageData
+     */
     const sendDataTo = async (peerIds, messageName, messageData) => {
       for (const peerId of peerIds) {
         // console.log(`## SENDING DATA TO ${peerId}:`, messageName, messageData);
-        const peerAllMessagesMap = getPeerMessages(peerId);
-        let peerMessagesList = peerAllMessagesMap.get(messageName);
-        if (!peerMessagesList) {
-          peerMessagesList = new MockedMessagesList(messageName);
-          peerAllMessagesMap.set(messageName, peerMessagesList);
-        }
 
         // We clone the message data to simulate the fact that it's sent over the network,
         // so that the original message data is not modified by the receiver.
         const clonedMessageData = JSON.parse(JSON.stringify(messageData));
 
-        peerMessagesList.pushMessage(clonedMessageData, p2pState.currentPeerId);
+        if (unorderedNetworkRandom) {
+          messagesInTransit[peerId] = messagesInTransit[peerId] || [];
+          messagesInTransit[peerId].push({
+            messageName,
+            data: clonedMessageData,
+            sender: p2pState.currentPeerId,
+          });
+        } else {
+          pushMessageToPeer(
+            peerId,
+            messageName,
+            clonedMessageData,
+            p2pState.currentPeerId
+          );
+        }
+      }
+    };
+
+    /**
+     * Simulate the network used by the game: messages are never lost, but they
+     * can be delayed and arrive in any order (the data channels are not ordered).
+     * @param {() => number} random Returns a number between 0 and 1, seeded to be reproducible.
+     */
+    const useUnorderedNetwork = (random) => {
+      unorderedNetworkRandom = random;
+    };
+
+    /**
+     * Receive, in a random order, a random part of the messages in transit to a peer
+     * (or all of them with a `deliveryChance` of 1).
+     * @param {string} peerId
+     * @param {{ deliveryChance: number }} options
+     */
+    const deliverMessagesInTransit = (peerId, { deliveryChance }) => {
+      const random = unorderedNetworkRandom;
+      if (!random) throw new Error('The unordered network is not used.');
+
+      const peerMessagesInTransit = messagesInTransit[peerId] || [];
+      const deliveredMessages = [];
+      const stillInTransitMessages = [];
+      for (const message of peerMessagesInTransit) {
+        if (random() < deliveryChance) deliveredMessages.push(message);
+        else stillInTransitMessages.push(message);
+      }
+      messagesInTransit[peerId] = stillInTransitMessages;
+
+      // Fisher-Yates shuffle.
+      for (let i = deliveredMessages.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [deliveredMessages[i], deliveredMessages[j]] = [
+          deliveredMessages[j],
+          deliveredMessages[i],
+        ];
+      }
+      for (const { messageName, data, sender } of deliveredMessages) {
+        pushMessageToPeer(peerId, messageName, data, sender);
       }
     };
 
@@ -446,6 +526,8 @@ describe('Multiplayer', () => {
       markAllPeerMessagesAsProcessed,
       markPeerMessagesAsProcessed,
       expectNoMessagesToBeProcessed,
+      useUnorderedNetwork,
+      deliverMessagesInTransit,
     };
   };
 
@@ -3575,5 +3657,205 @@ describe('Multiplayer', () => {
         gdjs.multiplayerMessageManager.getPlayersWhoJustJoined();
       expect(p3PlayersJoined).to.be.eql([2]);
     });
+  });
+
+  describe('Unordered network', () => {
+    /** @type {sinon.SinonFakeTimers} */
+    let clock;
+    beforeEach(() => {
+      clock = sinon.useFakeTimers();
+    });
+    afterEach(() => {
+      clock.restore();
+    });
+
+    /**
+     * Mulberry32, a small seeded pseudo-random number generator.
+     * @param {number} seed
+     * @returns {() => number}
+     */
+    const createSeededRandom = (seed) => {
+      let state = seed;
+      return () => {
+        state = (state + 0x6d2b79f5) | 0;
+        let t = state;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    };
+
+    /**
+     * @template T
+     * @param {T[]} items
+     * @param {() => number} random
+     * @returns {T | null}
+     */
+    const pickRandomItem = (items, random) =>
+      items.length ? items[Math.floor(random() * items.length)] : null;
+
+    /**
+     * @param {gdjs.RuntimeScene} runtimeScene
+     * @returns {string[]}
+     */
+    const getInstancesSnapshot = (runtimeScene) =>
+      getObjectAndMultiplayerBehaviorsFromScene(runtimeScene, 'MySpriteObject')
+        .map(
+          ({ object, behavior }) =>
+            `${object.networkId} owned by ${behavior.getPlayerObjectOwnership()} at ${object.getX()};${object.getY()}`
+        )
+        .sort();
+
+    const frameDurationInMs = 1000 / 60;
+
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      it(`converges to the same instances on every player when messages arrive late and in any order (seed ${seed})`, () => {
+        const {
+          switchToPeer,
+          initiateGameWithPlayers,
+          markPeerMessagesAsProcessed,
+          useUnorderedNetwork,
+          deliverMessagesInTransit,
+        } = createMultiplayerManagersMock();
+
+        const allConnectedPlayers = [
+          { playerNumber: 1, peerId: 'player-1', isHost: true },
+          { playerNumber: 2, peerId: 'player-2' },
+          { playerNumber: 3, peerId: 'player-3' },
+        ];
+        initiateGameWithPlayers(allConnectedPlayers);
+
+        // The actions have their own random sequence, so that they stay the same
+        // even if the number of messages varies (some are sent according to the wall clock).
+        const actionsRandom = createSeededRandom(seed);
+        useUnorderedNetwork(createSeededRandom(seed + 1000));
+
+        /** @type {Record<string, gdjs.TestRuntimeScene>} */
+        const runtimeScenes = {};
+        for (const { playerNumber, peerId } of allConnectedPlayers) {
+          switchToPeer({ playerNumber, allConnectedPlayers });
+          runtimeScenes[peerId] = makeTestRuntimeSceneWithNetworkId();
+        }
+
+        /**
+         * @param {{ playerNumber: number, peerId: string }} player
+         * @param {{ deliveryChance: number, eventsFunction: () => void }} options
+         */
+        const stepFrame = (
+          { playerNumber, peerId },
+          { deliveryChance, eventsFunction }
+        ) => {
+          switchToPeer({ playerNumber, allConnectedPlayers });
+          deliverMessagesInTransit(peerId, { deliveryChance });
+          runtimeScenes[peerId].renderAndStepWithEventsFunction(
+            frameDurationInMs,
+            eventsFunction
+          );
+          // Like on the real network, messages are only processed during the frame they are received.
+          markPeerMessagesAsProcessed(peerId);
+        };
+
+        /**
+         * @param {{ playerNumber: number, peerId: string }} player
+         */
+        const playRandomAction = ({ playerNumber, peerId }) => {
+          const runtimeScene = runtimeScenes[peerId];
+          const isHost = playerNumber === 1;
+          const objectsAndBehaviors = getObjectAndMultiplayerBehaviorsFromScene(
+            runtimeScene,
+            'MySpriteObject'
+          );
+          const ownedObjectsAndBehaviors = objectsAndBehaviors.filter(
+            ({ behavior }) => behavior.isObjectOwnedByCurrentPlayer()
+          );
+
+          const action = actionsRandom();
+          if (action < 0.1) {
+            if (objectsAndBehaviors.length >= 8) return;
+            const createdObject = runtimeScene.createObject('MySpriteObject');
+            if (!createdObject) throw new Error('Object not created.');
+            createdObject.setPosition(
+              Math.floor(actionsRandom() * 1000),
+              Math.floor(actionsRandom() * 1000)
+            );
+            // The host creates objects owned by the host (like coins placed in a level),
+            // other players create objects they own (like their character or bullets).
+            if (!isHost) {
+              const createdObjectAndBehavior =
+                getObjectAndMultiplayerBehaviorsFromScene(
+                  runtimeScene,
+                  'MySpriteObject'
+                ).find(({ object }) => object === createdObject);
+              if (!createdObjectAndBehavior)
+                throw new Error('Created object not found.');
+              createdObjectAndBehavior.behavior.setPlayerObjectOwnership(
+                playerNumber
+              );
+            }
+          } else if (action < 0.5) {
+            const ownedObjectAndBehavior = pickRandomItem(
+              ownedObjectsAndBehaviors,
+              actionsRandom
+            );
+            if (!ownedObjectAndBehavior) return;
+            ownedObjectAndBehavior.object.setPosition(
+              Math.floor(actionsRandom() * 1000),
+              Math.floor(actionsRandom() * 1000)
+            );
+          } else if (action < 0.6) {
+            const otherObjectAndBehavior = pickRandomItem(
+              objectsAndBehaviors.filter(
+                ({ object, behavior }) =>
+                  object.networkId && !behavior.isObjectOwnedByCurrentPlayer()
+              ),
+              actionsRandom
+            );
+            if (!otherObjectAndBehavior) return;
+            otherObjectAndBehavior.behavior.takeObjectOwnership();
+          } else if (action < 0.65) {
+            // The host can destroy any object, other players only the ones they own.
+            const objectAndBehaviorToDelete = pickRandomItem(
+              isHost ? objectsAndBehaviors : ownedObjectsAndBehaviors,
+              actionsRandom
+            );
+            if (!objectAndBehaviorToDelete) return;
+            objectAndBehaviorToDelete.object.deleteFromScene();
+          }
+        };
+
+        for (let round = 0; round < 200; round++) {
+          for (const player of allConnectedPlayers) {
+            stepFrame(player, {
+              deliveryChance: 0.5,
+              eventsFunction: () => playRandomAction(player),
+            });
+          }
+          clock.tick(frameDurationInMs);
+        }
+
+        // Let all the messages arrive, and the acknowledgements be resent or given up.
+        for (let round = 0; round < 150; round++) {
+          for (const player of allConnectedPlayers) {
+            stepFrame(player, { deliveryChance: 1, eventsFunction: () => {} });
+          }
+          clock.tick(frameDurationInMs);
+        }
+
+        const hostInstancesSnapshot = getInstancesSnapshot(
+          runtimeScenes['player-1']
+        );
+        expect(
+          hostInstancesSnapshot.filter((instance) =>
+            instance.startsWith('null')
+          )
+        ).to.eql([]);
+        expect(getInstancesSnapshot(runtimeScenes['player-2'])).to.eql(
+          hostInstancesSnapshot
+        );
+        expect(getInstancesSnapshot(runtimeScenes['player-3'])).to.eql(
+          hostInstancesSnapshot
+        );
+      });
+    }
   });
 });

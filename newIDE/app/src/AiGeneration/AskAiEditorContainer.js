@@ -98,6 +98,7 @@ import {
   useLoadSubAgentRequests,
   useRefreshLimits,
   AI_ORCHESTRATOR_TOOLS_VERSION,
+  BUILTIN_EXTENSIONS_API_VERSION,
 } from './Utils';
 import PreferencesContext from '../MainFrame/Preferences/PreferencesContext';
 import UnsavedChangesContext from '../MainFrame/UnsavedChangesContext';
@@ -725,6 +726,7 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
                 mode,
                 toolsVersion:
                   getAiToolsVersionOverride() || AI_ORCHESTRATOR_TOOLS_VERSION,
+                builtinExtensionsApiVersion: BUILTIN_EXTENSIONS_API_VERSION,
                 aiConfiguration: {
                   presetId: aiConfigurationPresetId,
                 },
@@ -974,6 +976,7 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
                 toolsVersion: hasUserMessage
                   ? getAiToolsVersionOverride() || AI_ORCHESTRATOR_TOOLS_VERSION
                   : undefined,
+                builtinExtensionsApiVersion: BUILTIN_EXTENSIONS_API_VERSION,
               })
             );
             updateAiRequest(aiRequest.id, () => aiRequest);

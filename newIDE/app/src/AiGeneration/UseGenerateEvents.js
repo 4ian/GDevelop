@@ -17,6 +17,7 @@ import { type ToolScope } from '../EditorFunctions/Scope';
 import { makeSimplifiedProjectBuilder } from '../EditorFunctions/SimplifiedProject/SimplifiedProject';
 import { type FunctionAuthoringScope } from '../InstructionOrExpression/EnumeratedInstructionOrExpressionMetadata';
 import { prepareAiUserContent } from './PrepareAiUserContent';
+import { BUILTIN_EXTENSIONS_API_VERSION } from './Utils';
 
 const gd: libGDevelop = global.gd;
 
@@ -130,6 +131,7 @@ export const useGenerateEvents = ({
               placementHint,
               relatedAiRequestId,
               estimatedComplexity,
+              builtinExtensionsApiVersion: BUILTIN_EXTENSIONS_API_VERSION,
             })
         );
 

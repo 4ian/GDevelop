@@ -45,6 +45,7 @@ import {
   type NewAiRequestOptions,
   type OpenAskAiOptions,
   AI_ORCHESTRATOR_TOOLS_VERSION,
+  BUILTIN_EXTENSIONS_API_VERSION,
 } from './Utils';
 import { ColumnStackLayout, LineStackLayout } from '../UI/Layout';
 import RobotIcon from '../ProjectCreation/RobotIcon';
@@ -338,6 +339,7 @@ export const AskAiStandAloneForm = ({
             storageProviderName,
             mode: aiRequestModeForForm,
             toolsVersion: AI_ORCHESTRATOR_TOOLS_VERSION,
+            builtinExtensionsApiVersion: BUILTIN_EXTENSIONS_API_VERSION,
             aiConfiguration: {
               presetId: aiConfigurationPresetId,
             },
@@ -529,6 +531,7 @@ export const AskAiStandAloneForm = ({
             paused: false,
             mode: aiRequestModeForForm,
             toolsVersion: AI_ORCHESTRATOR_TOOLS_VERSION,
+            builtinExtensionsApiVersion: BUILTIN_EXTENSIONS_API_VERSION,
           })
         );
         updateAiRequest(aiRequest.id, () => aiRequest);

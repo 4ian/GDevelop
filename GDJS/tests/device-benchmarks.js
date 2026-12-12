@@ -31,6 +31,7 @@ const origin = 'https://gdjs-benchmarks.test';
 const idleTimeoutSeconds = 300;
 const resultsPollingIntervalMs = 10000;
 const maxSessionAttempts = 3;
+const maxSessionDurationSeconds = 1800;
 
 const contentTypes = {
   '.js': 'text/javascript',
@@ -101,6 +102,8 @@ const getDeviceCloudEndpoint = (cloudName, deviceName, osVersion) => {
       realDevice: true,
       name: 'GDJS benchmarks',
       idletimeout: idleTimeoutSeconds,
+      // The default (5 minutes) is too short for the slowest devices.
+      maxduration: maxSessionDurationSeconds,
       key: process.env.TESTINGBOT_KEY,
       secret: process.env.TESTINGBOT_SECRET,
     };

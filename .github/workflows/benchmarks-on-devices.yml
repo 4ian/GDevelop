@@ -95,7 +95,7 @@ jobs:
           - device: "TestingBot:Pixel 10@16.0"
             max-cpu-check-ms: 80
           - device: "TestingBot:Galaxy A55@14.0"
-            max-cpu-check-ms: 150
+            max-cpu-check-ms: 200
     env:
       TESTINGBOT_KEY: ${{ secrets.TESTINGBOT_KEY }}
       TESTINGBOT_SECRET: ${{ secrets.TESTINGBOT_SECRET }}

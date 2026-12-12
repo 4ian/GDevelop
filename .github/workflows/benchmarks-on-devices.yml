@@ -1,8 +1,10 @@
 # GitHub Action to run a selection of the benchmarks of the game engine
-# (GDJS/tests/benchmarks) in Chrome on real Android devices of BrowserStack,
-# compared to the base branch (see `compare-benchmarks.js --device`).
+# (GDJS/tests/benchmarks), and the benchmarks of a complete game (the
+# "Benchmark: …" gameplay tests of the "benchmark-3d-house-horror" example),
+# in Chrome on real Android devices of TestingBot, compared to the base branch
+# (see `compare-benchmarks.js --device`).
 # Runs on master, and on the pull requests labeled "Benchmark on devices".
-# Needs the BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY secrets.
+# Needs the TESTINGBOT_KEY and TESTINGBOT_SECRET secrets.
 
 name: Benchmarks on devices
 
@@ -28,7 +30,10 @@ env:
   BENCHMARKS_GREP: "benchmark (static sprites|moving and rotating sprites|collisions and separation|platformer characters|heavy events|3D scene with lights and shadows)$"
 
 jobs:
-  compare-benchmarks-on-device:
+  # Export the game with the latest GDevelop of master. Its events code and
+  # data are used as is; its game engine files are replaced by the versions
+  # being compared.
+  export-benchmark-game:
     # Pull requests from forks have no access to the secrets.
     if: >-
       github.event_name != 'pull_request' ||
@@ -36,26 +41,58 @@ jobs:
       (github.event.action != 'labeled' || github.event.label.name == 'Benchmark on devices') &&
       github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Download GDevelop
+        run: |
+          VERSION=$(curl -fsSL --retry 3 https://raw.githubusercontent.com/4ian/GDevelop/master/newIDE/electron-app/app/package.json | jq -r .version)
+          curl -fsSL --retry 3 -o gdevelop.zip "https://gdevelop-releases.s3.amazonaws.com/master/latest/gdevelop-$VERSION.zip"
+          unzip -q gdevelop.zip -d gdevelop
+          echo "GDEVELOP=$(find "$PWD/gdevelop" -type f -name gdevelop | head -n 1)" >> "$GITHUB_ENV"
+
+      - name: Download the game
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/GDevelopApp/GDevelop-examples.git
+          git -C GDevelop-examples sparse-checkout set examples/benchmark-3d-house-horror
+
+      - name: Export the game
+        run: |
+          xvfb-run -a --server-args="-screen 0 1280x800x24" "$GDEVELOP" "$PWD/$GAME_PATH/benchmark-3d-house-horror.json" --run-command EXPORT_HTML5_EXTERNAL --no-sandbox --disable-update-check
+          test -f "$GAME_PATH/build/index.html"
+        env:
+          GAME_PATH: GDevelop-examples/examples/benchmark-3d-house-horror
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-game
+          path: GDevelop-examples/examples/benchmark-3d-house-horror/build
+          retention-days: 1
+
+  compare-benchmarks-on-device:
+    needs: export-benchmark-game
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
     permissions:
       contents: read
       # To comment the results on the pull request.
       pull-requests: write
     strategy:
       fail-fast: false
-      # One BrowserStack session at a time.
+      # One device session at a time.
       max-parallel: 1
       # Above `max-cpu-check-ms`, the device is throttled: another session is
       # opened (see `device-benchmarks.js`).
       matrix:
         include:
-          - device: "Google Pixel 9@15.0"
-            max-cpu-check-ms: 100
-          - device: "Samsung Galaxy M32@11.0"
-            max-cpu-check-ms: 250
+          - device: "TestingBot:Pixel 10@16.0"
+            max-cpu-check-ms: 80
+          - device: "TestingBot:Galaxy A55@14.0"
+            max-cpu-check-ms: 150
     env:
-      BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
-      BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+      TESTINGBOT_KEY: ${{ secrets.TESTINGBOT_KEY }}
+      TESTINGBOT_SECRET: ${{ secrets.TESTINGBOT_SECRET }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,6 +107,11 @@ jobs:
             GDJS/package-lock.json
             GDJS/tests/package-lock.json
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: benchmark-game
+          path: benchmark-game
+
       - name: Install GDJS dependencies
         run: npm ci
         working-directory: GDJS
@@ -80,11 +122,11 @@ jobs:
 
       - name: Compare the benchmarks with the base version on the device
         run: |
-          if [ -z "$BROWSERSTACK_USERNAME" ]; then
-            echo "::notice::The BrowserStack secrets are not set: the benchmarks are not run on devices."
+          if [ -z "$TESTINGBOT_KEY" ]; then
+            echo "::notice::The TestingBot secrets are not set: the benchmarks are not run on devices."
             exit 0
           fi
-          npm run benchmark:compare -- --device="$DEVICE" --max-cpu-check-ms="$MAX_CPU_CHECK_MS" --grep="$BENCHMARKS_GREP" --base-ref="$BASE_REF" --markdown=benchmark-results.md --json=benchmark-results.json
+          npm run benchmark:compare -- --device="$DEVICE" --max-cpu-check-ms="$MAX_CPU_CHECK_MS" --grep="$BENCHMARKS_GREP" --game=../../benchmark-game --base-ref="$BASE_REF" --markdown=benchmark-results.md --json=benchmark-results.json
           cat benchmark-results.md >> "$GITHUB_STEP_SUMMARY"
         working-directory: GDJS/tests
         env:

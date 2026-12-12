@@ -11,22 +11,26 @@
  * Usage: node compare-benchmarks.js [--base-ref=origin/master] [--rounds=4]
  *   [--grep=<benchmark name pattern>] [--markdown=<file>] [--json=<file>]
  *   [--browser=ChromeHeadlessBenchmark]
- *   [--device="Google Pixel 9@15.0" --max-cpu-check-ms=100]
+ *   [--device="TestingBot:Pixel 10@16.0" --max-cpu-check-ms=80]
+ *   [--game=<folder of a game exported to HTML5>]
  *
  * With `--device`, the benchmarks run in Chrome on this real Android device of
- * BrowserStack (see `device-benchmarks.js`), in a single session for all the
- * rounds, so both versions run on the same physical device.
+ * TestingBot or BrowserStack (see `device-benchmarks.js`), in a single session
+ * for all the rounds, so both versions run on the same physical device.
+ * `--game` (with `--device` only) also runs the `Benchmark: …` gameplay tests
+ * of an exported game, on each version of the game engine.
  */
 const { execFileSync, spawnSync } = require('child_process');
 const {
   openDevicePage,
   runBenchmarksOnDevice,
+  runGameBenchmarksOnDevice,
 } = require('./device-benchmarks');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const args = require('minimist')(process.argv.slice(2), {
-  string: ['base-ref', 'grep', 'markdown', 'json', 'browser', 'device'],
+  string: ['base-ref', 'grep', 'markdown', 'json', 'browser', 'device', 'game'],
   default: {
     'base-ref': 'origin/master',
     // With 3 rounds, a benchmark whose speed varies between launches of the
@@ -112,6 +116,15 @@ const runBenchmarks = async (version, round, devicePage) => {
       `${builtRuntimesPath}/${version}`,
       args.grep || ''
     );
+    if (args.game) {
+      results.push(
+        ...(await runGameBenchmarksOnDevice(
+          devicePage,
+          `${builtRuntimesPath}/${version}`,
+          path.resolve(args.game)
+        ))
+      );
+    }
     fs.writeFileSync(resultsFile, JSON.stringify(results, null, 2));
     return results;
   }
@@ -391,6 +404,9 @@ const makeMarkdownReport = (
 };
 
 const main = async () => {
+  if (args.game && !args.device) {
+    throw new Error('--game is only supported with --device.');
+  }
   const rounds = Number(args.rounds);
   const headCommit = git(['rev-parse', 'HEAD']);
   const baseCommit = git(['merge-base', args['base-ref'], 'HEAD']);

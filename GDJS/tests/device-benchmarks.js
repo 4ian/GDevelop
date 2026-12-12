@@ -4,6 +4,10 @@
  * device of BrowserStack or TestingBot, instead of a local browser launched
  * by karma.
  * Used by `compare-benchmarks.js --device=...`.
+ * With `--game=...`, it also runs the `Benchmark: …` gameplay tests of an
+ * exported game, with the files of the game engine replaced by the version
+ * being compared (only the events code and the game data come from the
+ * export).
  *
  * The device loads the same files as karma, in the same order, from a fake
  * HTTPS origin: Playwright answers its requests with the files of this
@@ -74,7 +78,7 @@ const makeRunnerPage = (includedFiles, grep) => `<!DOCTYPE html>
 <script src="/base/GDJS/tests/node_modules/sinon/pkg/sinon.js"></script>
 <script>
   mocha.setup({ ui: 'bdd', timeout: 10000 });
-  window.benchmarkResults = [];
+  const benchmarkResults = [];
   // Replaces karma, which receives the results sent by \`benchmarks/init.js\`.
   window.__karma__ = {
     info: (info) => info.benchmarkResult && benchmarkResults.push(info.benchmarkResult),
@@ -83,7 +87,8 @@ const makeRunnerPage = (includedFiles, grep) => `<!DOCTYPE html>
 ${includedFiles.map((file) => `<script src="/base/${file}"></script>`).join('\n')}
 <script>
   mocha.grep(new RegExp(${JSON.stringify(grep)}));
-  mocha.run((failures) => (window.benchmarksFailures = failures));
+  // A failed benchmark is reported as missing, like with karma.
+  mocha.run(() => (window.benchmarkResults = benchmarkResults));
 </script>
 </body></html>`;
 
@@ -191,6 +196,122 @@ const openDevicePage = async (device, maxCpuCheckMs) => {
 };
 
 /**
+ * The page running the `Benchmark: …` gameplay tests of an exported game. It
+ * loads the scripts of the game's `index.html`, in the same order, but
+ * creates the game itself: the tests start it.
+ * @param {string} gamePath
+ */
+const makeGameRunnerPage = (gamePath) => {
+  const gameScripts = [
+    ...fs
+      .readFileSync(path.join(gamePath, 'index.html'), 'utf8')
+      .matchAll(/<script[^>]*\ssrc="([^"]+)"/g),
+  ].map((match) => match[1]);
+  return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>body { margin: 0; overflow: hidden; }</style></head><body>
+${gameScripts.map((script) => `<script src="/game/${script}"></script>`).join('\n')}
+<script src="/game/gameplay-tests/gameplay-test-runner.js"></script>
+<script>
+  (async () => {
+    const benchmarkResults = [];
+    const benchmarkTests = (gdjs.projectData.tests || []).filter((test) =>
+      test.name.startsWith('Benchmark: ')
+    );
+    // One game for all the tests, so that its assets are loaded only once.
+    const game = new gdjs.RuntimeGame(gdjs.projectData, {});
+    game.getRenderer().createStandardCanvas(document.body);
+    for (const test of benchmarkTests) {
+      const result = await gdjs.gameplayTests.runGameplayTest(game, {
+        testName: test.name,
+        source: test.source,
+        timeoutMs: 600000,
+        maxScreenshots: 0,
+      });
+      if (result.status !== 'passed') {
+        window.benchmarksError = test.name + ': ' + result.errors.join(' ');
+        return;
+      }
+      for (const benchmarkResult of result.benchmarks) {
+        console.log(
+          \`Game: \${benchmarkResult.name}: \${benchmarkResult.medianFrameTimeMs}ms per frame (median), \` +
+            \`\${benchmarkResult.drawCallsPerFrame} draw calls per frame.\`
+        );
+        benchmarkResults.push({
+          name: 'Game: ' + benchmarkResult.name,
+          samplesMs: benchmarkResult.frameTimesMs,
+          counters: {
+            drawCallsPerFrame: benchmarkResult.drawCallsPerFrame,
+            objectsCount: benchmarkResult.objectsCount,
+            stateChecksum: benchmarkResult.stateChecksum,
+          },
+        });
+      }
+    }
+    if (!benchmarkTests.length) window.benchmarksError = 'The game has no "Benchmark: …" gameplay test.';
+    window.benchmarkResults = benchmarkResults;
+  })().catch((error) => (window.benchmarksError = String(error)));
+</script>
+</body></html>`;
+};
+
+/**
+ * @param {Page} page
+ * @param {(urlPath: string) => {body: string | Buffer, contentType: string} | null} getResponse
+ */
+const serveFiles = async (page, getResponse) => {
+  await page.unroute(`${origin}/**`);
+  await page.route(`${origin}/**`, async (route) => {
+    const headers = {
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'require-corp',
+    };
+    const response = getResponse(
+      decodeURIComponent(new URL(route.request().url()).pathname)
+    );
+    return route.fulfill(
+      response ? { ...response, headers } : { status: 404, headers }
+    );
+  });
+};
+
+/** @param {string} filePath */
+const readFile = (filePath) =>
+  fs.existsSync(filePath) && fs.statSync(filePath).isFile()
+    ? {
+        body: fs.readFileSync(filePath),
+        contentType:
+          contentTypes[path.extname(filePath)] || 'application/octet-stream',
+      }
+    : null;
+
+/**
+ * Open the page and wait, polling from here so that the session never goes
+ * idle, until it sets `window.benchmarkResults` (or `benchmarksError`).
+ * @param {Page} page
+ * @param {string} url
+ * @returns {Promise<Array<BenchmarkResult>>}
+ */
+const getPageBenchmarkResults = async (page, url) => {
+  await page.goto(url);
+  if (!(await page.evaluate(() => self.crossOriginIsolated))) {
+    console.warn(
+      '⚠️  The page is not cross-origin isolated: timers are imprecise.'
+    );
+  }
+  while (true) {
+    const { results, error } = await page.evaluate(() => ({
+      results: window['benchmarkResults'],
+      error: window['benchmarksError'],
+    }));
+    if (error) throw new Error(error);
+    if (results) return results;
+    await new Promise((resolve) =>
+      setTimeout(resolve, resultsPollingIntervalMs)
+    );
+  }
+};
+
+/**
  * @param {DevicePage} devicePage
  * @param {string} gdjsRuntimePath The built game engine, relative to the repository root.
  * @param {string} grep
@@ -198,53 +319,56 @@ const openDevicePage = async (device, maxCpuCheckMs) => {
  */
 const runBenchmarksOnDevice = async ({ page }, gdjsRuntimePath, grep) => {
   const { includedFiles, proxies } = getKarmaFilesAndProxies(gdjsRuntimePath);
-  await page.unroute(`${origin}/**`);
-  await page.route(`${origin}/**`, async (route) => {
-    const headers = {
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Embedder-Policy': 'require-corp',
-    };
-    let urlPath = decodeURIComponent(new URL(route.request().url()).pathname);
+  await serveFiles(page, (urlPath) => {
     if (urlPath === '/run.html') {
-      return route.fulfill({
+      return {
         body: makeRunnerPage(includedFiles, grep),
         contentType: contentTypes['.html'],
-        headers,
-      });
+      };
     }
     for (const from in proxies) {
       if (urlPath.startsWith(from))
         urlPath = proxies[from] + urlPath.slice(from.length);
     }
-    const filePath = path.join(
-      repositoryPath,
-      urlPath.replace(/^\/base\//, '')
-    );
-    if (!urlPath.startsWith('/base/') || !fs.existsSync(filePath)) {
-      return route.fulfill({ status: 404, headers });
-    }
-    return route.fulfill({
-      body: fs.readFileSync(filePath),
-      contentType:
-        contentTypes[path.extname(filePath)] || 'application/octet-stream',
-      headers,
-    });
+    if (!urlPath.startsWith('/base/')) return null;
+    return readFile(path.join(repositoryPath, urlPath.slice('/base/'.length)));
   });
-  await page.goto(`${origin}/run.html`);
-  if (!(await page.evaluate(() => self.crossOriginIsolated))) {
-    console.warn(
-      '⚠️  The page is not cross-origin isolated: timers are imprecise.'
-    );
-  }
-  // Polled from here, so that the session never goes idle.
-  while (
-    (await page.evaluate(() => window['benchmarksFailures'])) === undefined
-  ) {
-    await new Promise((resolve) =>
-      setTimeout(resolve, resultsPollingIntervalMs)
-    );
-  }
-  return page.evaluate(() => window['benchmarkResults']);
+  return getPageBenchmarkResults(page, `${origin}/run.html`);
 };
 
-module.exports = { openDevicePage, runBenchmarksOnDevice };
+/**
+ * @param {DevicePage} devicePage
+ * @param {string} gdjsRuntimePath The built game engine, relative to the repository root.
+ * @param {string} gamePath The folder of a game exported to HTML5.
+ * @returns {Promise<Array<BenchmarkResult>>}
+ */
+const runGameBenchmarksOnDevice = async (
+  { page },
+  gdjsRuntimePath,
+  gamePath
+) => {
+  const runtimePath = path.join(repositoryPath, gdjsRuntimePath);
+  await serveFiles(page, (urlPath) => {
+    if (urlPath === '/game.html') {
+      return {
+        body: makeGameRunnerPage(gamePath),
+        contentType: contentTypes['.html'],
+      };
+    }
+    if (!urlPath.startsWith('/game/')) return null;
+    const filePath = urlPath.slice('/game/'.length);
+    // The engine files of the version being compared replace those of the export.
+    const engineFile =
+      path.extname(filePath) === '.js'
+        ? readFile(path.join(runtimePath, filePath))
+        : null;
+    return engineFile || readFile(path.join(gamePath, filePath));
+  });
+  return getPageBenchmarkResults(page, `${origin}/game.html`);
+};
+
+module.exports = {
+  openDevicePage,
+  runBenchmarksOnDevice,
+  runGameBenchmarksOnDevice,
+};

@@ -64,6 +64,12 @@ jobs:
         env:
           GAME_PATH: GDevelop-examples/examples/benchmark-3d-house-horror
 
+      # The export does not keep the gameplay tests: the project file is needed too.
+      - name: Add the project file to the export
+        run: cp "$GAME_PATH/benchmark-3d-house-horror.json" "$GAME_PATH/build/gdjs-benchmarks-project.json"
+        env:
+          GAME_PATH: GDevelop-examples/examples/benchmark-3d-house-horror
+
       - uses: actions/upload-artifact@v4
         with:
           name: benchmark-game
@@ -126,7 +132,7 @@ jobs:
             echo "::notice::The TestingBot secrets are not set: the benchmarks are not run on devices."
             exit 0
           fi
-          npm run benchmark:compare -- --device="$DEVICE" --max-cpu-check-ms="$MAX_CPU_CHECK_MS" --grep="$BENCHMARKS_GREP" --game=../../benchmark-game --base-ref="$BASE_REF" --markdown=benchmark-results.md --json=benchmark-results.json
+          npm run benchmark:compare -- --device="$DEVICE" --max-cpu-check-ms="$MAX_CPU_CHECK_MS" --grep="$BENCHMARKS_GREP" --game=../../benchmark-game --game-project=../../benchmark-game/gdjs-benchmarks-project.json --base-ref="$BASE_REF" --markdown=benchmark-results.md --json=benchmark-results.json
           cat benchmark-results.md >> "$GITHUB_STEP_SUMMARY"
         working-directory: GDJS/tests
         env:

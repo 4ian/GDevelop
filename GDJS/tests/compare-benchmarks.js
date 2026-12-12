@@ -12,7 +12,7 @@
  *   [--grep=<benchmark name pattern>] [--markdown=<file>] [--json=<file>]
  *   [--browser=ChromeHeadlessBenchmark]
  *   [--device="TestingBot:Pixel 10@16.0" --max-cpu-check-ms=80]
- *   [--game=<folder of a game exported to HTML5>]
+ *   [--game=<folder of a game exported to HTML5> --game-project=<its project file>]
  *
  * With `--device`, the benchmarks run in Chrome on this real Android device of
  * TestingBot or BrowserStack (see `device-benchmarks.js`), in a single session
@@ -30,7 +30,16 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const args = require('minimist')(process.argv.slice(2), {
-  string: ['base-ref', 'grep', 'markdown', 'json', 'browser', 'device', 'game'],
+  string: [
+    'base-ref',
+    'grep',
+    'markdown',
+    'json',
+    'browser',
+    'device',
+    'game',
+    'game-project',
+  ],
   default: {
     'base-ref': 'origin/master',
     // With 3 rounds, a benchmark whose speed varies between launches of the
@@ -121,7 +130,8 @@ const runBenchmarks = async (version, round, devicePage) => {
         ...(await runGameBenchmarksOnDevice(
           devicePage,
           `${builtRuntimesPath}/${version}`,
-          path.resolve(args.game)
+          path.resolve(args.game),
+          path.resolve(args['game-project'])
         ))
       );
     }
@@ -404,8 +414,8 @@ const makeMarkdownReport = (
 };
 
 const main = async () => {
-  if (args.game && !args.device) {
-    throw new Error('--game is only supported with --device.');
+  if (args.game && (!args.device || !args['game-project'])) {
+    throw new Error('--game needs --device and --game-project.');
   }
   const rounds = Number(args.rounds);
   const headCommit = git(['rev-parse', 'HEAD']);

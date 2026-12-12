@@ -4,7 +4,8 @@
  * device of BrowserStack or TestingBot, instead of a local browser launched
  * by karma.
  * Used by `compare-benchmarks.js --device=...`.
- * With `--game=...`, it also runs the `Benchmark: …` gameplay tests of an
+ * With `--game=...` and `--game-project=...`, it also runs the `Benchmark: …`
+ * gameplay tests of the project (an export does not keep them) in the
  * exported game, with the files of the game engine replaced by the version
  * being compared (only the events code and the game data come from the
  * export).
@@ -200,8 +201,9 @@ const openDevicePage = async (device, maxCpuCheckMs) => {
  * loads the scripts of the game's `index.html`, in the same order, but
  * creates the game itself: the tests start it.
  * @param {string} gamePath
+ * @param {Array<{name: string, source: string}>} benchmarkTests
  */
-const makeGameRunnerPage = (gamePath) => {
+const makeGameRunnerPage = (gamePath, benchmarkTests) => {
   const gameScripts = [
     ...fs
       .readFileSync(path.join(gamePath, 'index.html'), 'utf8')
@@ -209,14 +211,12 @@ const makeGameRunnerPage = (gamePath) => {
   ].map((match) => match[1]);
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><style>body { margin: 0; overflow: hidden; }</style></head><body>
-${gameScripts.map((script) => `<script src="/game/${script}"></script>`).join('\n')}
-<script src="/game/gameplay-tests/gameplay-test-runner.js"></script>
+${gameScripts.map((script) => `<script src="${script}"></script>`).join('\n')}
+<script src="gameplay-tests/gameplay-test-runner.js"></script>
 <script>
   (async () => {
     const benchmarkResults = [];
-    const benchmarkTests = (gdjs.projectData.tests || []).filter((test) =>
-      test.name.startsWith('Benchmark: ')
-    );
+    const benchmarkTests = ${JSON.stringify(benchmarkTests)};
     // One game for all the tests, so that its assets are loaded only once.
     const game = new gdjs.RuntimeGame(gdjs.projectData, {});
     game.getRenderer().createStandardCanvas(document.body);
@@ -247,7 +247,6 @@ ${gameScripts.map((script) => `<script src="/game/${script}"></script>`).join('\
         });
       }
     }
-    if (!benchmarkTests.length) window.benchmarksError = 'The game has no "Benchmark: …" gameplay test.';
     window.benchmarkResults = benchmarkResults;
   })().catch((error) => (window.benchmarksError = String(error)));
 </script>
@@ -340,18 +339,33 @@ const runBenchmarksOnDevice = async ({ page }, gdjsRuntimePath, grep) => {
  * @param {DevicePage} devicePage
  * @param {string} gdjsRuntimePath The built game engine, relative to the repository root.
  * @param {string} gamePath The folder of a game exported to HTML5.
+ * @param {string} gameProjectPath The project file of the game.
  * @returns {Promise<Array<BenchmarkResult>>}
  */
 const runGameBenchmarksOnDevice = async (
   { page },
   gdjsRuntimePath,
-  gamePath
+  gamePath,
+  gameProjectPath
 ) => {
   const runtimePath = path.join(repositoryPath, gdjsRuntimePath);
+  /** @type {Array<{name: string, source: Array<string> | string}>} */
+  const tests =
+    JSON.parse(fs.readFileSync(gameProjectPath, 'utf8')).tests || [];
+  const benchmarkTests = tests
+    .filter((test) => test.name.startsWith('Benchmark: '))
+    .map((test) => ({
+      name: test.name,
+      source: Array.isArray(test.source) ? test.source.join('\n') : test.source,
+    }));
+  if (!benchmarkTests.length) {
+    throw new Error(`${gameProjectPath} has no "Benchmark: …" gameplay test.`);
+  }
   await serveFiles(page, (urlPath) => {
-    if (urlPath === '/game.html') {
+    // In the folder of the game, which loads its assets from relative URLs.
+    if (urlPath === '/game/gdjs-benchmarks.html') {
       return {
-        body: makeGameRunnerPage(gamePath),
+        body: makeGameRunnerPage(gamePath, benchmarkTests),
         contentType: contentTypes['.html'],
       };
     }
@@ -364,7 +378,7 @@ const runGameBenchmarksOnDevice = async (
         : null;
     return engineFile || readFile(path.join(gamePath, filePath));
   });
-  return getPageBenchmarkResults(page, `${origin}/game.html`);
+  return getPageBenchmarkResults(page, `${origin}/game/gdjs-benchmarks.html`);
 };
 
 module.exports = {

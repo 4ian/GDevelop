@@ -46,6 +46,11 @@ class LowResolutionBloomPass extends UnrealBloomPass {
 
       vec4 getBrightColor(const in vec2 uv) {
         vec4 texel = texture2D(tDiffuse, uv);
+        // The scene is rendered in a half-float target: a glint brighter than
+        // its range (a very shiny surface reflecting a light) is infinite
+        // there. Blurred, it would turn into NaN and spread over the screen as
+        // a black area: keep it as a bright glint instead.
+        texel.rgb = any(isnan(texel.rgb)) ? vec3(0.0) : min(texel.rgb, vec3(64.0));
         float alpha = smoothstep(
           luminosityThreshold,
           luminosityThreshold + smoothWidth,

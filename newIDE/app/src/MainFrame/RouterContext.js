@@ -23,6 +23,7 @@ type RouteKey =
   | 'initial-dialog'
   | 'game-id'
   | 'games-dashboard-tab'
+  | 'games-dashboard-dialog'
   | 'asset-pack'
   | 'game-template'
   | 'bundle'

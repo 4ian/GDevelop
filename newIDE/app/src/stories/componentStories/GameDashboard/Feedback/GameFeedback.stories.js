@@ -1,6 +1,7 @@
 // @flow
 
 import * as React from 'react';
+import { action } from '@storybook/addon-actions';
 import { I18n } from '@lingui/react';
 
 import GameFeedback from '../../../../GameDashboard/Feedbacks/GameFeedback';
@@ -13,11 +14,8 @@ import {
   game1,
 } from '../../../../fixtures/GDevelopServicesTestData';
 import MockAdapter from 'axios-mock-adapter';
-import Axios from 'axios';
-import {
-  GDevelopBuildApi,
-  GDevelopPlayApi,
-} from '../../../../Utils/GDevelopServices/ApiConfigs';
+import { client as playApiAxiosClient } from '../../../../Utils/GDevelopServices/Play';
+import { client as buildApiAxiosClient } from '../../../../Utils/GDevelopServices/Build';
 import { getPaperDecorator } from '../../../PaperDecorator';
 
 export default {
@@ -27,18 +25,25 @@ export default {
   decorators: [(getPaperDecorator('medium'): StoryDecorator)],
 };
 
-export const DefaultGameFeedback = (): React.Node => {
-  const mock = new MockAdapter(Axios);
-  mock
-    .onGet(`${GDevelopPlayApi.baseUrl}/game/${game1.id}/comment`)
-    .reply(200, [commentProcessed, commentUnprocessed])
-    .onGet(`${GDevelopBuildApi.baseUrl}/build`)
+const mockFeedbackApis = (commentsStatus: number, comments: mixed) => {
+  const onUnexpectedCall = (config: {| url: string, method: string |}) => {
+    console.error(`Unexpected call to ${config.url} (${config.method})`);
+    return [504, null];
+  };
+  new MockAdapter(playApiAxiosClient)
+    .onGet(`/game/${game1.id}/comment`)
+    .reply(commentsStatus, comments)
+    .onAny()
+    .reply(onUnexpectedCall);
+  new MockAdapter(buildApiAxiosClient)
+    .onGet('/build')
     .reply(200, [completeWebBuild])
     .onAny()
-    .reply(config => {
-      console.error(`Unexpected call to ${config.url} (${config.method})`);
-      return [504, null];
-    });
+    .reply(onUnexpectedCall);
+};
+
+export const DefaultGameFeedback = (): React.Node => {
+  mockFeedbackApis(200, [commentProcessed, commentUnprocessed]);
   return (
     <I18n>
       {({ i18n }) => (
@@ -46,6 +51,7 @@ export const DefaultGameFeedback = (): React.Node => {
           i18n={i18n}
           authenticatedUser={fakeSilverAuthenticatedUser}
           game={game1}
+          onManageNotifications={action('onManageNotifications')}
         />
       )}
     </I18n>
@@ -53,17 +59,7 @@ export const DefaultGameFeedback = (): React.Node => {
 };
 
 export const GameFeedbackOneSolvedComment = (): React.Node => {
-  const mock = new MockAdapter(Axios);
-  mock
-    .onGet(`${GDevelopPlayApi.baseUrl}/game/${game1.id}/comment`)
-    .reply(200, [commentProcessed])
-    .onGet(`${GDevelopBuildApi.baseUrl}/build`)
-    .reply(200, [completeWebBuild])
-    .onAny()
-    .reply(config => {
-      console.error(`Unexpected call to ${config.url} (${config.method})`);
-      return [504, null];
-    });
+  mockFeedbackApis(200, [commentProcessed]);
   return (
     <I18n>
       {({ i18n }) => (
@@ -71,6 +67,7 @@ export const GameFeedbackOneSolvedComment = (): React.Node => {
           i18n={i18n}
           authenticatedUser={fakeSilverAuthenticatedUser}
           game={game1}
+          onManageNotifications={action('onManageNotifications')}
         />
       )}
     </I18n>
@@ -78,17 +75,7 @@ export const GameFeedbackOneSolvedComment = (): React.Node => {
 };
 
 export const GameFeedbackWithError = (): React.Node => {
-  const mock = new MockAdapter(Axios);
-  mock
-    .onGet(`${GDevelopPlayApi.baseUrl}/game/${game1.id}/comment`)
-    .reply(500, 'Internal server error')
-    .onGet(`${GDevelopBuildApi.baseUrl}/build`)
-    .reply(200, [completeWebBuild])
-    .onAny()
-    .reply(config => {
-      console.error(`Unexpected call to ${config.url} (${config.method})`);
-      return [504, null];
-    });
+  mockFeedbackApis(500, 'Internal server error');
   return (
     <I18n>
       {({ i18n }) => (
@@ -96,6 +83,7 @@ export const GameFeedbackWithError = (): React.Node => {
           i18n={i18n}
           authenticatedUser={fakeSilverAuthenticatedUser}
           game={game1}
+          onManageNotifications={action('onManageNotifications')}
         />
       )}
     </I18n>
@@ -103,17 +91,7 @@ export const GameFeedbackWithError = (): React.Node => {
 };
 
 export const GameFeedbackEmpty = (): React.Node => {
-  const mock = new MockAdapter(Axios);
-  mock
-    .onGet(`${GDevelopPlayApi.baseUrl}/game/${game1.id}/comment`)
-    .reply(200, [])
-    .onGet(`${GDevelopBuildApi.baseUrl}/build`)
-    .reply(200, [completeWebBuild])
-    .onAny()
-    .reply(config => {
-      console.error(`Unexpected call to ${config.url} (${config.method})`);
-      return [504, null];
-    });
+  mockFeedbackApis(200, []);
   return (
     <I18n>
       {({ i18n }) => (
@@ -121,6 +99,7 @@ export const GameFeedbackEmpty = (): React.Node => {
           i18n={i18n}
           authenticatedUser={fakeSilverAuthenticatedUser}
           game={game1}
+          onManageNotifications={action('onManageNotifications')}
         />
       )}
     </I18n>

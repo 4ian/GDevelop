@@ -113,5 +113,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NODE_PATH: ${{ runner.temp }}/script-deps/node_modules
-        run: node scripts/comment-storybook-links-on-pull-request.js "${{ github.event.pull_request.head.ref }}" "${{ github.event.pull_request.head.sha }}"
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: node scripts/comment-storybook-links-on-pull-request.js "${PR_HEAD_REF}" "${{ github.event.pull_request.head.sha }}"
         working-directory: newIDE/app

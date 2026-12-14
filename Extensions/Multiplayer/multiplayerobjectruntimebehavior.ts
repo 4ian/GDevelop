@@ -6,10 +6,12 @@
 namespace gdjs {
   const logger = new gdjs.Logger('Multiplayer');
   const debugLogger = new gdjs.Logger('Multiplayer - Debug');
-  const getTimeNow =
+  // Read the clock at each call (instead of binding the function once),
+  // so that it can be replaced (by fake timers in tests).
+  const getTimeNow = () =>
     window.performance && typeof window.performance.now === 'function'
-      ? window.performance.now.bind(window.performance)
-      : Date.now;
+      ? window.performance.now()
+      : Date.now();
 
   /**
    * The MultiplayerObjectRuntimeBehavior represents a behavior that can be added to objects

@@ -32,17 +32,29 @@ const saveToGDevelop = async externalEditorHeader => {
   // Save the images to resource using data URLs to
   // send them back to GDevelop.
   const resources = [];
+  const usedResourceNames = new Set();
+  const usedLocalFilePaths = new Set();
   for (let i = 0; i < pskl.app.piskelController.getFrameCount(); i++) {
     const frame = layer.getFrameAt(i);
 
     // If a frame was made in piskel, `name` and `localFilePath` will be undefined.
     // If the user chose to create a new resource, they will also be undefined.
-    const name = state.isOverwritingExistingResource
+    const originalResourceName = state.isOverwritingExistingResource
       ? frame.originalResourceName
       : undefined;
-    const localFilePath = state.isOverwritingExistingResource
+    const originalLocalFilePath = state.isOverwritingExistingResource
       ? frame.originalLocalFilePath
       : undefined;
+    // A resource or a file shared by several frames is only overwritten by the first one.
+    const name = usedResourceNames.has(originalResourceName)
+      ? undefined
+      : originalResourceName;
+    const localFilePath =
+      !name || usedLocalFilePaths.has(originalLocalFilePath)
+        ? undefined
+        : originalLocalFilePath;
+    usedResourceNames.add(name);
+    usedLocalFilePaths.add(localFilePath);
     const originalIndex = frame.originalIndex;
 
     const canvas = pskl.app.piskelController.renderFrameAt(i, true);

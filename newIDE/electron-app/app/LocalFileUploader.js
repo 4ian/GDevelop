@@ -3,7 +3,7 @@ const axios = require('axios');
 const { Transform } = require('stream');
 
 module.exports = {
-  uploadLocalFile: (localFilePath, uploadOptions, onProgress) => {
+  uploadLocalFile: (localFilePath, uploadOptions, onProgress, cancelToken) => {
     return new Promise((resolve, reject) => {
       fs.stat(localFilePath, (err, stats) => {
         if (err) {
@@ -47,6 +47,7 @@ module.exports = {
             // Allow any arbitrary large file to be sent
             maxContentLength: Infinity,
             // onUploadProgress does not work on Node.js
+            cancelToken,
           })
         );
       });

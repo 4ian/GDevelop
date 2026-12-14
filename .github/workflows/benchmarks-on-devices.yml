@@ -1,10 +1,11 @@
 # GitHub Action to run a selection of the benchmarks of the game engine
 # (GDJS/tests/benchmarks), and the benchmarks of a complete game (the
 # "Benchmark: …" gameplay tests of the "benchmark-3d-house-horror" example),
-# in Chrome on real Android devices of TestingBot, compared to the base branch
-# (see `compare-benchmarks.js --device`).
+# in Chrome on real Android devices of AWS Device Farm, compared to the base
+# branch (see `compare-benchmarks.js --device`).
 # Runs on master, and on the pull requests labeled "Benchmark on devices".
-# Needs the TESTINGBOT_KEY and TESTINGBOT_SECRET secrets.
+# Needs the DEVICE_FARM_AWS_ACCESS_KEY_ID and DEVICE_FARM_AWS_ACCESS_KEY_SECRET
+# secrets (an AWS user allowed to use Device Farm only).
 
 name: Benchmarks on devices
 
@@ -79,26 +80,26 @@ jobs:
   compare-benchmarks-on-device:
     needs: export-benchmark-game
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
       # To comment the results on the pull request.
       pull-requests: write
     strategy:
       fail-fast: false
-      # One device session at a time.
-      max-parallel: 1
-      # Above `max-cpu-check-ms`, the device is throttled: another session is
-      # opened (see `device-benchmarks.js`).
+      # Above `max-cpu-check-ms` (about twice the usual time), the device is
+      # throttled: another device is used (see `device-farm.js`).
+      # TestingBot ("TestingBot:Pixel 10@16.0") and BrowserStack devices can
+      # also be used, with their own secrets (see `device-benchmarks.js`).
       matrix:
         include:
-          - device: "TestingBot:Pixel 10@16.0"
-            max-cpu-check-ms: 80
-          - device: "TestingBot:Galaxy A55@14.0"
-            max-cpu-check-ms: 200
+          - device: "DeviceFarm:Google Pixel 10@16"
+            max-cpu-check-ms: 60
+          - device: "DeviceFarm:Samsung Galaxy A55@14"
+            max-cpu-check-ms: 160
     env:
-      TESTINGBOT_KEY: ${{ secrets.TESTINGBOT_KEY }}
-      TESTINGBOT_SECRET: ${{ secrets.TESTINGBOT_SECRET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.DEVICE_FARM_AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.DEVICE_FARM_AWS_ACCESS_KEY_SECRET }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -128,8 +129,8 @@ jobs:
 
       - name: Compare the benchmarks with the base version on the device
         run: |
-          if [ -z "$TESTINGBOT_KEY" ]; then
-            echo "::notice::The TestingBot secrets are not set: the benchmarks are not run on devices."
+          if [ -z "$AWS_ACCESS_KEY_ID" ]; then
+            echo "::notice::The Device Farm secrets are not set: the benchmarks are not run on devices."
             exit 0
           fi
           npm run benchmark:compare -- --device="$DEVICE" --max-cpu-check-ms="$MAX_CPU_CHECK_MS" --grep="$BENCHMARKS_GREP" --game=../../benchmark-game --game-project=../../benchmark-game/gdjs-benchmarks-project.json --base-ref="$BASE_REF" --markdown=benchmark-results.md --json=benchmark-results.json

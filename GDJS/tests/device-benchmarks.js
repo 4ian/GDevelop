@@ -1,8 +1,9 @@
 // @ts-check
 /**
  * Run the benchmarks (`GDJS/tests/benchmarks`) in Chrome on a real Android
- * device of BrowserStack or TestingBot, instead of a local browser launched
- * by karma.
+ * device, instead of a local browser launched by karma: a device of
+ * BrowserStack or TestingBot, driven from this machine, or a device plugged
+ * into this machine (an AWS Device Farm host, see `device-farm-host.js`).
  * Used by `compare-benchmarks.js --device=...`.
  * With `--game=...` and `--game-project=...`, it also runs the `Benchmark: …`
  * gameplay tests of the project (an export does not keep them) in the
@@ -15,8 +16,8 @@
  * repository, so no tunnel to this machine is needed. The page is
  * cross-origin isolated, like with karma, to have a precise timer.
  *
- * Needs the BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY environment
- * variables, or TESTINGBOT_KEY and TESTINGBOT_SECRET.
+ * BrowserStack needs the BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY
+ * environment variables, TestingBot needs TESTINGBOT_KEY and TESTINGBOT_SECRET.
  */
 const { _android } = require('playwright-core');
 const fs = require('fs');
@@ -135,18 +136,13 @@ const getDeviceCloudEndpoint = (cloudName, deviceName, osVersion) => {
 };
 
 /**
- * @param {string} device A device and Android version, like `Google Pixel 9@15.0`
- * (BrowserStack) or `TestingBot:Pixel 10@16.0`.
+ * Open Chrome on the device, and time a fixed loop to detect a device slower
+ * than usual (see `openDevicePage`).
+ * @param {import('playwright-core').AndroidDevice} androidDevice
+ * @param {string} description The Android version and where the device is.
  * @returns {Promise<DevicePage & {cpuCheckMs: number}>}
  */
-const openDeviceSession = async (device) => {
-  const [cloudName, deviceAndVersion] = device.startsWith('TestingBot:')
-    ? ['TestingBot', device.slice('TestingBot:'.length)]
-    : ['BrowserStack', device];
-  const [deviceName, osVersion] = deviceAndVersion.split('@');
-  const androidDevice = await _android.connect(
-    getDeviceCloudEndpoint(cloudName, deviceName, osVersion)
-  );
+const openBrowserOnDevice = async (androidDevice, description) => {
   const context = await androidDevice.launchBrowser();
   const page = context.pages()[0] || (await context.newPage());
   page.on('pageerror', (error) => console.warn('⚠️  Page error:', error));
@@ -161,9 +157,10 @@ const openDeviceSession = async (device) => {
     for (let i = 0; i < 3e7; i++) sum += Math.sqrt(i);
     return sum > 0 ? Math.round(performance.now() - start) : 0;
   });
-  console.log(`📱 ${device}: a fixed CPU check took ${cpuCheckMs}ms.`);
+  const name = `${androidDevice.model()} (${description}, CPU check: ${cpuCheckMs}ms)`;
+  console.log(`📱 ${name}`);
   return {
-    name: `${androidDevice.model()} (${deviceAndVersion}, ${cloudName}, CPU check: ${cpuCheckMs}ms)`,
+    name,
     cpuCheckMs,
     page,
     close: async () => {
@@ -171,6 +168,21 @@ const openDeviceSession = async (device) => {
       await androidDevice.close();
     },
   };
+};
+
+/**
+ * @param {string} device A device and Android version, like `Google Pixel 9@15.0`
+ * (BrowserStack) or `TestingBot:Pixel 10@16.0`.
+ */
+const openDeviceSession = async (device) => {
+  const [cloudName, deviceAndVersion] = device.startsWith('TestingBot:')
+    ? ['TestingBot', device.slice('TestingBot:'.length)]
+    : ['BrowserStack', device];
+  const [deviceName, osVersion] = deviceAndVersion.split('@');
+  const androidDevice = await _android.connect(
+    getDeviceCloudEndpoint(cloudName, deviceName, osVersion)
+  );
+  return openBrowserOnDevice(androidDevice, `${osVersion}, ${cloudName}`);
 };
 
 /**
@@ -381,8 +393,37 @@ const runGameBenchmarksOnDevice = async (
   return getPageBenchmarkResults(page, `${origin}/game/gdjs-benchmarks.html`);
 };
 
+/**
+ * @param {DevicePage} devicePage
+ * @param {string} gdjsRuntimePath The built game engine, relative to the repository root.
+ * @param {{grep: string, gamePath: string | null, gameProjectPath: string | null}} options
+ * @returns {Promise<Array<BenchmarkResult>>}
+ */
+const runVersionOnDevice = async (
+  devicePage,
+  gdjsRuntimePath,
+  { grep, gamePath, gameProjectPath }
+) => {
+  const results = await runBenchmarksOnDevice(
+    devicePage,
+    gdjsRuntimePath,
+    grep
+  );
+  if (gamePath && gameProjectPath) {
+    results.push(
+      ...(await runGameBenchmarksOnDevice(
+        devicePage,
+        gdjsRuntimePath,
+        gamePath,
+        gameProjectPath
+      ))
+    );
+  }
+  return results;
+};
+
 module.exports = {
+  openBrowserOnDevice,
   openDevicePage,
-  runBenchmarksOnDevice,
-  runGameBenchmarksOnDevice,
+  runVersionOnDevice,
 };

@@ -36,6 +36,7 @@
     "mocha": "^1.21.4"
   },
   "devDependencies": {
+    "@aws-sdk/client-device-farm": "^3.1190.0",
     "@chiragrupani/karma-chromium-edge-launcher": "2.1.1",
     "karma": "^1.7.1",
     "karma-chrome-launcher": "^2.2.0",

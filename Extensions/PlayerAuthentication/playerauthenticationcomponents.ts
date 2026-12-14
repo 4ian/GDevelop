@@ -14,13 +14,16 @@ namespace gdjs {
         ? {
             title: 'Logging in...',
             text1:
-              platform === 'cordova-websocket'
+              platform === 'cordova-websocket' ||
+              platform === 'mobile-editor-preview'
                 ? "One moment, we're opening a window for you to log in."
                 : "One moment, we're opening a new page with your web browser for you to log in.",
             text2:
               platform === 'cordova-websocket'
                 ? ''
-                : 'If the window did not open, please check your pop-up blocker and click the button below to try again.',
+                : platform === 'mobile-editor-preview'
+                  ? 'If you closed the window, click the button below to open it again.'
+                  : 'If the window did not open, please check your pop-up blocker and click the button below to try again.',
           }
         : {
             title: 'Publish your game!',
@@ -38,7 +41,6 @@ namespace gdjs {
     ): {
       rootContainer: HTMLDivElement;
       loaderContainer: HTMLDivElement;
-      iframeContainer: HTMLDivElement;
     } {
       const rootContainer = document.createElement('div');
       rootContainer.id = 'authentication-root-container';
@@ -111,57 +113,11 @@ namespace gdjs {
 
       loaderContainer.appendChild(_loader);
 
-      const iframeContainer: HTMLDivElement = document.createElement('div');
-      iframeContainer.style.display = 'flex';
-      iframeContainer.style.flexDirection = 'column';
-      iframeContainer.style.height = '100%';
-      iframeContainer.style.width = '100%';
-      iframeContainer.style.justifyContent = 'stretch';
-      iframeContainer.style.alignItems = 'stretch';
-      iframeContainer.style.display = 'none';
-
       frameContainer.appendChild(_closeContainer);
       frameContainer.appendChild(loaderContainer);
-      frameContainer.appendChild(iframeContainer);
       rootContainer.appendChild(frameContainer);
 
-      return { rootContainer, loaderContainer, iframeContainer };
-    };
-
-    export const displayIframeInsideAuthenticationContainer = (
-      iframeContainer: HTMLDivElement,
-      loaderContainer: HTMLDivElement,
-      textContainer: HTMLDivElement,
-      url: string
-    ) => {
-      const iframe = document.createElement('iframe');
-      iframe.setAttribute(
-        'sandbox',
-        'allow-forms allow-modals allow-orientation-lock allow-popups allow-same-origin allow-scripts'
-      );
-      iframe.addEventListener('load', () => {
-        iframeContainer.style.display = 'flex';
-        loaderContainer.style.display = 'none';
-      });
-      iframe.addEventListener('loaderror', () => {
-        addAuthenticationUrlToTextsContainer(() => {
-          // Try again.
-          iframeContainer.removeChild(iframe);
-          iframeContainer.style.display = 'none';
-          loaderContainer.style.display = 'flex';
-          displayIframeInsideAuthenticationContainer(
-            iframeContainer,
-            loaderContainer,
-            textContainer,
-            url
-          );
-        }, textContainer);
-      });
-      iframe.src = url;
-      iframe.style.flex = '1';
-      iframe.style.border = '0';
-
-      iframeContainer.appendChild(iframe);
+      return { rootContainer, loaderContainer };
     };
 
     /**
@@ -325,7 +281,8 @@ namespace gdjs {
       changeAccountText.style.cursor = 'pointer';
       addTouchAndClickEventListeners(
         changeAccountText,
-        onOpenAuthenticationWindow
+        onOpenAuthenticationWindow,
+        { preventClickAfterTouch: true }
       );
 
       _textContainer.appendChild(loggedText);
@@ -360,7 +317,8 @@ namespace gdjs {
       changeAccountText.style.cursor = 'pointer';
       addTouchAndClickEventListeners(
         changeAccountText,
-        onOpenAuthenticationWindow
+        onOpenAuthenticationWindow,
+        { preventClickAfterTouch: true }
       );
 
       _textContainer.appendChild(loggedText);
@@ -498,10 +456,13 @@ namespace gdjs {
      */
     const addTouchAndClickEventListeners = function (
       element: HTMLElement,
-      action: () => void
+      action: () => void,
+      options?: { preventClickAfterTouch: boolean }
     ) {
       // Touch start event listener for mobile.
       element.addEventListener('touchstart', (event) => {
+        // The click sent after a touch would reach an element displayed by the action.
+        if (options && options.preventClickAfterTouch) event.preventDefault();
         action();
       });
       // Click event listener for desktop.

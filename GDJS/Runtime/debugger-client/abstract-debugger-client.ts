@@ -1393,6 +1393,30 @@ namespace gdjs {
       );
     }
 
+    /**
+     * Ask the editor to open the player authentication window above the game.
+     */
+    sendOpenPlayerAuthenticationWindow(url: string): void {
+      this._sendMessage(
+        circularSafeStringify({
+          command: 'playerAuthentication.openWindow',
+          payload: { url },
+        })
+      );
+    }
+
+    /**
+     * Ask the editor to close the player authentication window it opened.
+     */
+    sendClosePlayerAuthenticationWindow(): void {
+      this._sendMessage(
+        circularSafeStringify({
+          command: 'playerAuthentication.closeWindow',
+          payload: {},
+        })
+      );
+    }
+
     launchHardReload(): void {
       try {
         const reloadUrl = new URL(location.href);

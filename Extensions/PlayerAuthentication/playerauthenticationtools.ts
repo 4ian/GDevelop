@@ -9,7 +9,7 @@ namespace gdjs {
   export type PlayerAuthenticationPlatform =
     | 'electron'
     | 'cordova-websocket'
-    | 'web-iframe'
+    | 'mobile-editor-preview'
     | 'web'
     | 'games-platform';
 
@@ -28,7 +28,6 @@ namespace gdjs {
     let _authenticationWindow: Window | null = null; // For Web.
     let _authenticationRootContainer: HTMLDivElement | null = null;
     let _authenticationLoaderContainer: HTMLDivElement | null = null;
-    let _authenticationIframeContainer: HTMLDivElement | null = null;
     let _authenticationTextContainer: HTMLDivElement | null = null;
     let _authenticationBanner: HTMLDivElement | null = null;
     let _automaticGamesPlatformAuthenticationTimeoutId: NodeJS.Timeout | null =
@@ -42,6 +41,7 @@ namespace gdjs {
     let _authenticationMessageCallback: ((event: MessageEvent) => void) | null =
       null;
     let _websocket: WebSocket | null = null;
+    let _isAuthenticationWindowOpenedByEditor = false;
 
     type AuthenticationWindowStatus = 'logged' | 'errored' | 'dismissed';
     type AuthenticationWindowOptions = { disableGuestLogin: boolean };
@@ -189,7 +189,7 @@ namespace gdjs {
 
       // This can be a:
       // - Preview in GDevelop mobile app.
-      if (shouldAuthenticationUseIframe(runtimeScene)) return 'web-iframe';
+      if (isPreviewInMobileEditor(runtimeScene)) return 'mobile-editor-preview';
 
       if (typeof cordova !== 'undefined') {
         // The game is an Android or an iOS app.
@@ -215,13 +215,10 @@ namespace gdjs {
     };
 
     /**
-     * Check if, in some exceptional cases, we allow authentication
-     * to be done through a iframe.
-     * This is usually discouraged as the user can't verify that the authentication
-     * window is a genuine one. It's only to be used in trusted contexts (e.g:
-     * preview in the GDevelop mobile app).
+     * Check if the game is a preview in the GDevelop mobile app, where the
+     * editor opens the authentication window for the game.
      */
-    const shouldAuthenticationUseIframe = (runtimeScene: RuntimeScene) => {
+    const isPreviewInMobileEditor = (runtimeScene: RuntimeScene) => {
       const runtimeGameOptions = runtimeScene.getGame().getAdditionalOptions();
       return (
         runtimeGameOptions &&
@@ -392,6 +389,14 @@ namespace gdjs {
       if (_authenticationWindow) {
         _authenticationWindow.close();
         _authenticationWindow = null;
+      }
+
+      // If the editor opened the window (preview in the mobile app), ask it to close it.
+      if (_isAuthenticationWindowOpenedByEditor) {
+        _isAuthenticationWindowOpenedByEditor = false;
+        const debuggerClient = runtimeScene.getGame()._debuggerClient;
+        if (debuggerClient)
+          debuggerClient.sendClosePlayerAuthenticationWindow();
       }
 
       // If cordova (native mobile app), hide external window.
@@ -949,55 +954,50 @@ namespace gdjs {
       });
 
     /**
-     * Helper to handle authentication iframe on web.
-     * We open an iframe, and listen to messages posted back to the game window.
+     * Helper to handle authentication window for a preview in the GDevelop mobile app.
+     * The editor opens the window above the game, and we listen to the websocket
+     * to know when the user is logged in.
      */
-    const openAuthenticationIframeForWeb = (
+    const openAuthenticationWindowForMobileEditorPreview = (
       runtimeScene: gdjs.RuntimeScene,
       gameId: string,
       authWindowOptions: AuthenticationWindowOptions
     ) =>
-      new Promise<AuthenticationWindowStatus>((resolve) => {
-        if (
-          !_authenticationIframeContainer ||
-          !_authenticationLoaderContainer ||
-          !_authenticationTextContainer
-        ) {
-          logger.error(
-            "Can't open an authentication iframe - no iframe container, loader container or text container was opened for it."
-          );
-          return;
-        }
+      setupWebsocketForAuthenticationWindow(
+        runtimeScene,
+        gameId,
+        ({ connectionId, resolve }) => {
+          const debuggerClient = runtimeScene.getGame()._debuggerClient;
+          if (!debuggerClient) {
+            logger.error(
+              "Can't open the authentication window - the game is not connected to the editor."
+            );
+            resolve('errored');
+            return;
+          }
 
-        const targetUrl = getAuthWindowUrl({
-          runtimeGame: runtimeScene.getGame(),
-          gameId,
-          authWindowOptions,
-        });
-
-        // Listen to messages posted by the authentication window, so that we can
-        // know when the user is authenticated.
-        _authenticationMessageCallback = (event: MessageEvent) => {
-          receiveAuthenticationMessage({
-            runtimeScene,
-            event,
-            checkOrigin: true,
-            onDone: resolve,
+          const targetUrl = getAuthWindowUrl({
+            runtimeGame: runtimeScene.getGame(),
+            gameId,
+            connectionId,
+            authWindowOptions,
           });
-        };
-        window.addEventListener(
-          'message',
-          _authenticationMessageCallback,
-          true
-        );
+          const openWindow = () => {
+            _isAuthenticationWindowOpenedByEditor = true;
+            debuggerClient.sendOpenPlayerAuthenticationWindow(targetUrl);
+          };
 
-        authComponents.displayIframeInsideAuthenticationContainer(
-          _authenticationIframeContainer,
-          _authenticationLoaderContainer,
-          _authenticationTextContainer,
-          targetUrl
-        );
-      });
+          openWindow();
+
+          // Add the link to the window in case the player closed it.
+          if (_authenticationTextContainer) {
+            authComponents.addAuthenticationUrlToTextsContainer(
+              openWindow,
+              _authenticationTextContainer
+            );
+          }
+        }
+      );
 
     export const openAuthenticationWindowForGamesPlatform = (
       runtimeScene: gdjs.RuntimeScene,
@@ -1088,13 +1088,12 @@ namespace gdjs {
           if (_authenticationBanner) _authenticationBanner.style.opacity = '0';
 
           const playerAuthPlatform = getPlayerAuthPlatform(runtimeScene);
-          const { rootContainer, loaderContainer, iframeContainer } =
+          const { rootContainer, loaderContainer } =
             authComponents.computeAuthenticationContainer(
               onAuthenticationContainerDismissed
             );
           _authenticationRootContainer = rootContainer;
           _authenticationLoaderContainer = loaderContainer;
-          _authenticationIframeContainer = iframeContainer;
 
           // Display the authentication window right away, to show a loader
           // while the call for game registration is happening.
@@ -1128,7 +1127,7 @@ namespace gdjs {
                   wikiOpenAction
                 );
             }
-            if (!isGameRegistered) return;
+            if (!isGameRegistered || isDismissedAlready) return;
 
             startAuthenticationWindowTimeout(runtimeScene);
 
@@ -1154,10 +1153,10 @@ namespace gdjs {
                   authWindowOptions
                 );
                 break;
-              case 'web-iframe':
+              case 'mobile-editor-preview':
                 // This can be a:
                 // - Preview in GDevelop mobile app.
-                status = await openAuthenticationIframeForWeb(
+                status = await openAuthenticationWindowForMobileEditorPreview(
                   runtimeScene,
                   _gameId,
                   authWindowOptions
@@ -1228,7 +1227,6 @@ namespace gdjs {
 
       _authenticationRootContainer = null;
       _authenticationLoaderContainer = null;
-      _authenticationIframeContainer = null;
       _authenticationTextContainer = null;
     };
 

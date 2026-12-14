@@ -169,6 +169,7 @@ export const moveUrlResourcesToLocalFiles = async ({
                     resource.getName(),
                     extension || ''
                   );
+            downloadedFilePaths.add(downloadedFilePath);
 
             await fs.ensureDir(baseAssetsPath);
             await fs.ensureDir(path.dirname(downloadedFilePath));

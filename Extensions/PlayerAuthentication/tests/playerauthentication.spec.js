@@ -169,4 +169,166 @@ describe('gdjs.playerAuthentication', () => {
       expect(gdjs.playerAuthentication.isAuthenticated()).to.be(false);
     });
   });
+  describe('desktop and web games', () => {
+    const originalFetch = window.fetch;
+    const originalWebSocket = window.WebSocket;
+    const originalOpen = window.open;
+    const originalProjectData = gdjs.projectData;
+    /** @type {any} */
+    let webSocket = null;
+    /** @type {gdjs.RuntimeGame} */
+    let runtimeGame;
+    /** @type {gdjs.RuntimeScene} */
+    let runtimeScene;
+    /** @type {HTMLDivElement} */
+    let domElementContainer;
+
+    beforeEach(() => {
+      webSocket = null;
+
+      /** @type {any} */
+      const anyWindow = window;
+      anyWindow.fetch = () => Promise.resolve({ status: 200 });
+      anyWindow.WebSocket = function (url) {
+        /** @type {any} */
+        const fakeWebSocket = this;
+        fakeWebSocket.send = () => {};
+        fakeWebSocket.close = () => {
+          if (fakeWebSocket.onclose) fakeWebSocket.onclose();
+        };
+        webSocket = fakeWebSocket;
+      };
+
+      const projectData = gdjs.createProjectData({
+        propertiesOverrides: { projectUuid: 'fake-game-id' },
+      });
+      gdjs.projectData = projectData;
+      runtimeGame = new gdjs.RuntimeGame(projectData, { isPreview: true });
+      domElementContainer = document.createElement('div');
+      runtimeGame.getRenderer().getDomElementContainer = () =>
+        domElementContainer;
+      runtimeScene = new gdjs.RuntimeScene(runtimeGame);
+    });
+
+    afterEach(() => {
+      gdjs.playerAuthentication.logout(runtimeScene);
+      window.fetch = originalFetch;
+      window.WebSocket = originalWebSocket;
+      window.open = originalOpen;
+      gdjs.projectData = originalProjectData;
+    });
+
+    const getDialogText = () => {
+      const texts = domElementContainer.querySelector(
+        '#authentication-container-texts'
+      );
+      return texts ? texts.textContent : null;
+    };
+
+    it('opens the system browser and logs in the player from the websocket on desktop', async () => {
+      /** @type {string[]} */
+      const openedUrls = [];
+      /** @type {any} */
+      const electron = {
+        shell: { openExternal: (url) => openedUrls.push(url) },
+      };
+      runtimeGame.getRenderer().getElectron = () => electron;
+
+      const task =
+        gdjs.playerAuthentication.openAuthenticationWindow(runtimeScene);
+      await delay();
+      webSocket.onopen();
+      webSocket.onmessage({
+        data: JSON.stringify({
+          type: 'connectionId',
+          data: { connectionId: 'fake-connection-id' },
+        }),
+      });
+
+      expect(openedUrls).to.eql([
+        'https://gd.games/auth?gameId=fake-game-id&connectionId=fake-connection-id&allowLoginProviders=true&disableGuestLogin=false',
+      ]);
+      expect(getDialogText()).to.contain('Logging in...');
+      expect(getDialogText()).to.contain('Try again');
+
+      webSocket.onmessage({
+        data: JSON.stringify({
+          type: 'authenticationResult',
+          data: {
+            userId: 'fake-user-id',
+            username: 'fake-username',
+            token: 'fake-token',
+          },
+        }),
+      });
+      await delay();
+
+      expect(gdjs.playerAuthentication.getUsername()).to.be('fake-username');
+      expect(getDialogText()).to.be(null);
+      expect(task.update()).to.be(true);
+    });
+
+    it('opens a window and logs in the player from its message on the web', async () => {
+      /** @type {string[]} */
+      const openedUrls = [];
+      let closedWindowsCount = 0;
+      /** @type {any} */
+      const anyWindow = window;
+      anyWindow.open = (url) => {
+        openedUrls.push(url);
+        return { close: () => closedWindowsCount++ };
+      };
+
+      const task =
+        gdjs.playerAuthentication.openAuthenticationWindow(runtimeScene);
+      await delay();
+
+      expect(webSocket).to.be(null);
+      expect(openedUrls).to.eql([
+        'https://gd.games/auth?gameId=fake-game-id&allowLoginProviders=true&disableGuestLogin=false',
+      ]);
+      expect(getDialogText()).to.contain('Logging in...');
+      expect(getDialogText()).to.contain('Try again');
+
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: 'https://gd.games',
+          data: {
+            id: 'authenticationResult',
+            body: {
+              userId: 'fake-user-id',
+              username: 'fake-username',
+              token: 'fake-token',
+            },
+          },
+        })
+      );
+      await delay();
+
+      expect(gdjs.playerAuthentication.getUsername()).to.be('fake-username');
+      expect(closedWindowsCount).to.be(1);
+      expect(getDialogText()).to.be(null);
+      expect(task.update()).to.be(true);
+    });
+
+    it('closes the dialog and does not log in when dismissed on the web', async () => {
+      /** @type {any} */
+      const anyWindow = window;
+      anyWindow.open = () => ({ close: () => {} });
+
+      const task =
+        gdjs.playerAuthentication.openAuthenticationWindow(runtimeScene);
+      await delay();
+      const closeImage = domElementContainer.querySelector(
+        '#authentication-frame-container img'
+      );
+      if (!closeImage) throw new Error('Close button not found.');
+      closeImage.dispatchEvent(new Event('click', { bubbles: true }));
+      await delay();
+
+      expect(getDialogText()).to.be(null);
+      expect(gdjs.playerAuthentication.isAuthenticated()).to.be(false);
+      expect(task.update()).to.be(true);
+    });
+  });
 });

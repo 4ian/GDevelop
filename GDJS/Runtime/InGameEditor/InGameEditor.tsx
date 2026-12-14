@@ -1744,15 +1744,11 @@ namespace gdjs {
     private _objectMover2D = new ObjectMover2D(this);
     private _objectMover3D = new ObjectMover3D(this);
 
-    private _wasMouseLeftButtonPressed = false;
-    private _wasMouseRightButtonPressed = false;
-    private _wasMouseMiddleButtonPressed = false;
-    private _pressedOriginalCursorX: float = 0;
-    private _pressedOriginalCursorY: float = 0;
+    _leftCursorButtonWatcher = new CursorButtonWatcher(0);
+    _rightCursorButtonWatcher = new CursorButtonWatcher(1);
+    _middleCursorButtonWatcher = new CursorButtonWatcher(2);
     private _previousCursorX: float = 0;
     private _previousCursorY: float = 0;
-    _pressedRightButtonTime: number = 0;
-    _pressedMiddleButtonTime: number = 0;
 
     private _lastClickOnObjectUnderCursor: {
       object: gdjs.RuntimeObject | null;
@@ -2978,7 +2974,10 @@ namespace gdjs {
         this._abortSelectionBox();
       }
       if (inputManager.isMouseButtonPressed(0) && canSelectionBoxBeUsed) {
-        if (this._wasMouseLeftButtonPressed && this._selectionBox) {
+        if (
+          !this._leftCursorButtonWatcher.isMouseButtonJustPressed() &&
+          this._selectionBox
+        ) {
           this._selectionBox.endPoint.set(
             this._getNormalizedScreenX(cursorX),
             this._getNormalizedScreenY(cursorY),
@@ -3147,8 +3146,15 @@ namespace gdjs {
       if (
         !this._isLeftMouseButtonCaptured &&
         !this._isTransformControlsHovered &&
-        inputManager.isMouseButtonReleased(0) &&
-        this._hasCursorStayedStillWhilePressed({ toleranceRadius: 10 })
+        ((inputManager.isMouseButtonReleased(0) &&
+          this._leftCursorButtonWatcher.hasCursorStayedStillWhilePressed({
+            toleranceRadius: 10,
+          })) ||
+          // Update selection before openning drop-down menu
+          (inputManager.isMouseButtonReleased(1) &&
+            this._rightCursorButtonWatcher.hasCursorStayedStillWhilePressed({
+              toleranceRadius: 10,
+            })))
       ) {
         if (!isShiftPressed(inputManager)) {
           this._selection.clear();
@@ -3767,7 +3773,7 @@ namespace gdjs {
     private _handleContextMenu() {
       const inputManager = this._runtimeGame.getInputManager();
       const isClick =
-        Date.now() - this._pressedRightButtonTime <=
+        this._rightCursorButtonWatcher.getPressedDuration() <=
         pressAndReleaseForClickDuration;
       if (inputManager.isMouseButtonReleased(1) && isClick) {
         this._sendOpenContextMenu(
@@ -3775,23 +3781,6 @@ namespace gdjs {
           inputManager.getCursorY()
         );
       }
-    }
-
-    _hasCursorStayedStillWhilePressed({
-      toleranceRadius,
-    }: {
-      toleranceRadius: float;
-    }) {
-      const inputManager = this._runtimeGame.getInputManager();
-      const deltaX = Math.abs(
-        this._pressedOriginalCursorX - inputManager.getCursorX()
-      );
-      const deltaY = Math.abs(
-        this._pressedOriginalCursorY - inputManager.getCursorY()
-      );
-      return (
-        deltaX * deltaX + deltaY * deltaY <= toleranceRadius * toleranceRadius
-      );
     }
 
     private _sendOpenContextMenu(cursorX: float, cursorY: float) {
@@ -4871,14 +4860,6 @@ namespace gdjs {
       }
     }
 
-    // TODO Shouldit alsocheck `isCapturedLeftMouseButtonPressed`?
-    isMouseLeftButtonJustPressed() {
-      const inputManager = this._runtimeGame.getInputManager();
-      return (
-        !this._wasMouseLeftButtonPressed && inputManager.isMouseButtonPressed(0)
-      );
-    }
-
     updateAndRender() {
       if (!this._unregisterContextLostListener) {
         this._setupWebGLContextLostListener();
@@ -4904,23 +4885,9 @@ namespace gdjs {
       this._windowHadFocus = hasWindowFocus;
 
       // Update the state of the mouse/cursor for this frame.
-      const mouseLeftButtonJustPressed = this.isMouseLeftButtonJustPressed();
-      const mouseRightButtonJustPressed =
-        !this._wasMouseRightButtonPressed &&
-        inputManager.isMouseButtonPressed(1);
-      const mouseMiddleButtonJustPressed =
-        !this._wasMouseMiddleButtonPressed &&
-        inputManager.isMouseButtonPressed(2);
-      if (mouseLeftButtonJustPressed || mouseRightButtonJustPressed) {
-        this._pressedOriginalCursorX = inputManager.getCursorX();
-        this._pressedOriginalCursorY = inputManager.getCursorY();
-      }
-      if (mouseRightButtonJustPressed) {
-        this._pressedRightButtonTime = Date.now();
-      }
-      if (mouseMiddleButtonJustPressed) {
-        this._pressedMiddleButtonTime = Date.now();
-      }
+      this._leftCursorButtonWatcher.step(this);
+      this._rightCursorButtonWatcher.step(this);
+      this._middleCursorButtonWatcher.step(this);
 
       // Note: don't add more logic here. Instead, create a new method
       // to handle what you need, possibly with a dedicated class to abstract it.
@@ -4966,9 +4933,6 @@ namespace gdjs {
       }
 
       // Prepare state of the mouse/cursor for the next frame.
-      this._wasMouseLeftButtonPressed = inputManager.isMouseButtonPressed(0);
-      this._wasMouseRightButtonPressed = inputManager.isMouseButtonPressed(1);
-      this._wasMouseMiddleButtonPressed = inputManager.isMouseButtonPressed(2);
       this._previousCursorX = inputManager.getMouseX();
       this._previousCursorY = inputManager.getMouseY();
       // Tools capture the button again at each frame if they still need it.
@@ -5534,6 +5498,81 @@ namespace gdjs {
     remove() {
       if (this._container) this._container.remove();
       this._container = null;
+    }
+  }
+
+  class CursorButtonWatcher {
+    private mouseButton: integer;
+    private wasMouseButtonPressed = false;
+    private _isMouseButtonJustPressed = false;
+    private pressedButtonTime = 0;
+    private deltaX = 0;
+    private deltaY = 0;
+    private lastCursorX: float = 0;
+    private lastCursorY: float = 0;
+
+    constructor(mouseButton: integer) {
+      this.mouseButton = mouseButton;
+    }
+
+    step(editor: gdjs.InGameEditor) {
+      const game = editor.getRuntimeGame();
+      const inputManager = game.getInputManager();
+      const renderer = game.getRenderer();
+
+      const isMouseButtonPressed = inputManager.isMouseButtonPressed(
+        this.mouseButton
+      );
+      const isMouseButtonReleased = inputManager.isMouseButtonReleased(
+        this.mouseButton
+      );
+      const cursorX = inputManager.getCursorX();
+      const cursorY = inputManager.getCursorY();
+
+      this._isMouseButtonJustPressed =
+        isMouseButtonPressed && !this.wasMouseButtonPressed;
+
+      if (isMouseButtonPressed) {
+        if (!this.wasMouseButtonPressed) {
+          this.pressedButtonTime = Date.now();
+        }
+        // Use movement deltas when pointer is locked, otherwise use cursor position delta
+        this.deltaX += renderer.isPointerLocked()
+          ? inputManager.getMouseMovementX()
+          : cursorX - this.lastCursorX;
+        this.deltaY += renderer.isPointerLocked()
+          ? inputManager.getMouseMovementY()
+          : cursorY - this.lastCursorY;
+      } else if (!isMouseButtonReleased) {
+        // Let callers run checks at released.
+        this.pressedButtonTime = 0;
+        this.deltaX = 0;
+        this.deltaY = 0;
+      }
+
+      this.wasMouseButtonPressed = isMouseButtonPressed;
+      this.lastCursorX = cursorX;
+      this.lastCursorY = cursorY;
+    }
+
+    hasCursorStayedStillWhilePressed({
+      toleranceRadius,
+    }: {
+      toleranceRadius: float;
+    }) {
+      return (
+        this.deltaX * this.deltaX + this.deltaY * this.deltaY <=
+        toleranceRadius * toleranceRadius
+      );
+    }
+
+    // TODO Should it also check `isCapturedLeftMouseButtonPressed`?
+    isMouseButtonJustPressed() {
+      return this._isMouseButtonJustPressed;
+    }
+
+    getPressedDuration() {
+      return this.pressedButtonTime ? Date.now() - this.pressedButtonTime : 0;
     }
   }
 
@@ -6211,10 +6250,10 @@ namespace gdjs {
       // but only after the delay to ensure it's not a click.
       if (
         (isRightButtonPressed &&
-          Date.now() - this.editor._pressedRightButtonTime >
+          this.editor._rightCursorButtonWatcher.getPressedDuration() >
             pressAndReleaseForClickDuration) ||
         (isMiddleButtonPressed &&
-          Date.now() - this.editor._pressedMiddleButtonTime >
+          this.editor._middleCursorButtonWatcher.getPressedDuration() >
             pressAndReleaseForClickDuration)
       ) {
         renderer.requestPointerLock('in-game-editor');
@@ -8351,7 +8390,9 @@ namespace gdjs {
         // stacking a copy on the original with a Ctrl+click.
         if (
           this._objectToDuplicateOnDrag &&
-          !this.editor._hasCursorStayedStillWhilePressed({ toleranceRadius: 3 })
+          !this.editor._leftCursorButtonWatcher.hasCursorStayedStillWhilePressed(
+            { toleranceRadius: 3 }
+          )
         ) {
           const object = this.editor._duplicateSelectedObjects(
             this._objectToDuplicateOnDrag
@@ -8903,7 +8944,7 @@ namespace gdjs {
           if (objectUnderCursor) {
             // Allow to grab objects that are not selected.
             if (
-              editor.isMouseLeftButtonJustPressed() &&
+              editor._leftCursorButtonWatcher.isMouseButtonJustPressed() &&
               !editor.isLeftMouseButtonCaptured() &&
               !isShiftPressed(inputManager) &&
               !editor.getSelectedObjects().includes(objectUnderCursor)
@@ -8937,7 +8978,7 @@ namespace gdjs {
       }
 
       if (
-        editor.isMouseLeftButtonJustPressed() &&
+        editor._leftCursorButtonWatcher.isMouseButtonJustPressed() &&
         !editor.isLeftMouseButtonCaptured()
       ) {
         this.state = 'idle';
@@ -8986,7 +9027,9 @@ namespace gdjs {
         if (
           isControlOrCmdPressed(inputManager) &&
           !this.hasDuplicatedSelection &&
-          !editor._hasCursorStayedStillWhilePressed({ toleranceRadius: 3 })
+          !editor._leftCursorButtonWatcher.hasCursorStayedStillWhilePressed({
+            toleranceRadius: 3,
+          })
         ) {
           editor._duplicateSelectedObjects();
           this.hasDuplicatedSelection = true;

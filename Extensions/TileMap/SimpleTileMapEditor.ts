@@ -6,6 +6,13 @@ namespace gdjs {
     tilesRestorer: gdjs.SimpleTileMapEditor.TilesRestorer;
     private currentTool: gdjs.SimpleTileMapEditor.SimpleTileMapEditorTool | null =
       null;
+    /**
+     * The tool used on an object destroyed by a reload of the scene, to use it
+     * again on the object of the same instance, created by the reload.
+     */
+    private toolOfDestroyedObject: gdjs.SimpleTileMapEditor.SimpleTileMapEditorTool | null =
+      null;
+    private persistentUuidOfDestroyedObject: string | null = null;
     private freeHandTool: gdjs.SimpleTileMapEditor.FreeHandTool;
     private rectangleTool: gdjs.SimpleTileMapEditor.RectangleTool;
     private floodFillTool: gdjs.SimpleTileMapEditor.FloodFillTool;
@@ -56,9 +63,17 @@ namespace gdjs {
         return;
       }
       if (object !== this.object) {
+        const isObjectOfDestroyedInstance =
+          !this.object &&
+          object.persistentUuid !== null &&
+          object.persistentUuid === this.persistentUuidOfDestroyedObject;
+        const toolToKeep = isObjectOfDestroyedInstance
+          ? this.currentTool || this.toolOfDestroyedObject
+          : null;
         this.switchToNoTool();
+        this.setObject(object);
+        this.switchTool(toolToKeep);
       }
-      this.object = object;
 
       const inputManager = editor.getRuntimeGame().getInputManager();
       if (
@@ -86,6 +101,34 @@ namespace gdjs {
       editor.captureInputsForCustomEditor();
       this.currentTool.update(this);
     }
+
+    private setObject(object: gdjs.SimpleTileMapRuntimeObject | null): void {
+      if (this.object) {
+        this.object.unregisterDestroyCallback(this.onObjectDestroyed);
+      }
+      this.object = object;
+      this.toolOfDestroyedObject = null;
+      this.persistentUuidOfDestroyedObject = null;
+      if (object) {
+        object.registerDestroyCallback(this.onObjectDestroyed);
+      }
+    }
+
+    /**
+     * Forget the object before stopping the tool, so that the tool doesn't
+     * change it: it's being deleted, or its scene unloaded, and its renderer
+     * will be destroyed.
+     */
+    private onObjectDestroyed = (): void => {
+      const destroyedObject = this.object;
+      const tool = this.currentTool;
+      this.setObject(null);
+      this.switchToNoTool();
+      this.toolOfDestroyedObject = tool;
+      this.persistentUuidOfDestroyedObject = destroyedObject
+        ? destroyedObject.persistentUuid
+        : null;
+    };
 
     switchToNoTool(): void {
       this.switchTool(null);

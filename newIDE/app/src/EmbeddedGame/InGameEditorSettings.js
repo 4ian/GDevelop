@@ -53,9 +53,8 @@ export const useInGameEditorSettings = (): InGameEditorSettings => {
     [shortcutMap]
   );
 
-  const {
-    values: { useRealTime2DEditor },
-  } = React.useContext(PreferencesContext);
+  const { getUseRealTime2DEditor } = React.useContext(PreferencesContext);
+  const useRealTime2DEditor = getUseRealTime2DEditor();
 
   const inGameEditorSettings = React.useMemo<InGameEditorSettings>(
     () => ({

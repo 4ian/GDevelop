@@ -1260,6 +1260,20 @@ namespace gdjs {
       );
     }
 
+    sendDuplicate(): void {
+      const inGameEditor = this._runtimegame.getInGameEditor();
+      if (!inGameEditor) {
+        return;
+      }
+      this._sendMessage(
+        circularSafeStringify({
+          command: 'duplicate',
+          editorId: inGameEditor.getEditorId(),
+          payload: {},
+        })
+      );
+    }
+
     sendKeyboardShortcut(keyEventLike: {
       keyCode: number;
       metaKey: boolean;

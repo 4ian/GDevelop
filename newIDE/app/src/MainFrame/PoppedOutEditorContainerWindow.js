@@ -7,7 +7,7 @@ import WindowCommandsProvider from '../CommandPalette/WindowCommandsProvider';
 import ErrorBoundary, {
   getEditorErrorBoundaryProps,
 } from '../UI/ErrorBoundary';
-import { type EditorTab } from './EditorTabs/EditorTabsHandler';
+import { type EditorTab, type EditorRef } from './EditorTabs/EditorTabsHandler';
 import UnsavedChangesContext from './UnsavedChangesContext';
 import { SpecificDimensionsWindowSizeProvider } from '../UI/Responsive/ResponsiveWindowMeasurer';
 import WindowPortal from '../UI/WindowPortal';
@@ -64,6 +64,21 @@ const PoppedOutEditorContainerWindow = (props: Props): React.Node => {
   const externalWindowDocument = externalWindow
     ? externalWindow.document
     : null;
+
+  // A stable callback, so that the editor is never seen as missing
+  // during a render (see getEditorTabRefCallback).
+  const setEditorRef = React.useCallback(
+    (editorRef: ?EditorRef) => {
+      editorTab.editorRef = editorRef;
+
+      // Take the opportunity to show the toolbar when the editor is first ready.
+      if (!initializedToolbar.current && editorRef) {
+        initializedToolbar.current = true;
+        editorRef.updateToolbar();
+      }
+    },
+    [editorTab]
+  );
 
   const onWindowReady = React.useCallback((externalWindow: any) => {
     setExternalWindow(externalWindow);
@@ -202,18 +217,7 @@ const PoppedOutEditorContainerWindow = (props: Props): React.Node => {
                         project: props.currentProject,
                         fileMetadata: props.currentFileMetadata,
                         storageProvider: props.getStorageProvider(),
-                        ref: editorRef => {
-                          editorTab.editorRef = editorRef;
-
-                          // Take the opportunity to show the toolbar when the editor is first ready.
-                          if (
-                            !initializedToolbar.current &&
-                            editorTab.editorRef
-                          ) {
-                            initializedToolbar.current = true;
-                            editorTab.editorRef.updateToolbar();
-                          }
-                        },
+                        ref: setEditorRef,
                         setToolbar: editorToolbar => {
                           const toolbar = toolbarRef.current;
                           if (toolbar) {

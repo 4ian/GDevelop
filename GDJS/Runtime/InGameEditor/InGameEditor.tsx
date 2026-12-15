@@ -1684,6 +1684,11 @@ namespace gdjs {
     private _editorId: string = '';
     private _runtimeGame: RuntimeGame;
     private _currentScene: gdjs.RuntimeScene | null = null;
+    /**
+     * Must be set before `onCreated` is called on the edited instances to
+     * allow objects and behaviors to check if their instance is directly in
+     * the edited container.
+     */
     private _editedInstanceContainer: gdjs.RuntimeInstanceContainer | null =
       null;
     private _editedInstanceDataList: InstanceData[] = [];
@@ -2097,7 +2102,6 @@ namespace gdjs {
             const { scene, customObjectInstanceContainer } =
               sceneAndCustomObject;
             this._currentScene = scene;
-            this._editedInstanceContainer = customObjectInstanceContainer;
             if (
               this._innerArea &&
               !is3D(customObjectInstanceContainer.getOwner())
@@ -2121,6 +2125,7 @@ namespace gdjs {
         const sceneAndExtensionsData =
           this._runtimeGame.getSceneAndExtensionsData(sceneName);
         const newScene = new gdjs.RuntimeScene(this._runtimeGame);
+        this._editedInstanceContainer = newScene;
         newScene.loadFromScene(sceneAndExtensionsData, {
           skipCreatingInstances: !!externalLayoutName,
         });
@@ -2144,7 +2149,6 @@ namespace gdjs {
           editionSettings = sceneAndExtensionsData!.sceneData.uiSettings;
         }
         this._currentScene = newScene;
-        this._editedInstanceContainer = newScene;
         if (sceneAndExtensionsData) {
           editedLayerDataList = sceneAndExtensionsData.sceneData.layers;
         }
@@ -2237,6 +2241,17 @@ namespace gdjs {
         return null;
       }
 
+      const variantData = this.getRuntimeGame().getEventsBasedObjectVariantData(
+        eventsBasedObjectType,
+        eventsBasedObjectVariantName
+      );
+      if (!variantData) {
+        return null;
+      }
+      const variantInstances = variantData.instances;
+      // Create the custom object without its child-instances to set
+      // _editedInstanceContainer before onCreated is called on these child-instances.
+      variantData.instances = [];
       const scene = new gdjs.RuntimeScene(this._runtimeGame);
       scene.loadFromScene({
         sceneData: {
@@ -2365,6 +2380,9 @@ namespace gdjs {
         usedExtensionsWithVariablesData:
           this._runtimeGame.getGameData().eventsFunctionsExtensions,
       });
+      // Revert the temporary changes on the variant.
+      variantData.instances = variantInstances;
+
       const objects = scene.getObjects('Object');
       const object = objects ? objects[0] : null;
       if (!object) {
@@ -2374,6 +2392,14 @@ namespace gdjs {
       if (!customObject._instanceContainer) {
         return null;
       }
+      this._editedInstanceContainer = customObject._instanceContainer;
+      customObject._instanceContainer.createObjectsFrom(
+        variantInstances,
+        0,
+        0,
+        0,
+        true
+      );
       return {
         scene,
         customObjectInstanceContainer: customObject._instanceContainer,

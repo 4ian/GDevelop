@@ -337,6 +337,31 @@ describe('gdjs.gameplayTests rendering', () => {
       expect(result.errors).to.eql([]);
       expect(result.status).to.be('passed');
     });
+
+    it('waits for the GPU after each benchmarked frame when asked', async () => {
+      const result = await runTestScript(
+        makeRuntimeGameWithIsland(),
+        `
+        await harness.goToScene('Island');
+        const gl = harness.getCurrentRuntimeScene().getGame().getRenderer().getPIXIRenderer().gl;
+        const readPixels = gl.readPixels;
+        let readsCount = 0;
+        gl.readPixels = function () {
+          readsCount++;
+          return readPixels.apply(this, arguments);
+        };
+        await harness.benchmark('Island', { warmupFrames: 1, frames: 3 });
+        const readsCountWithoutWaiting = readsCount;
+        await harness.benchmark('Island', { warmupFrames: 1, frames: 3, waitForGpu: true });
+        gl.readPixels = readPixels;
+        harness.assert(readsCountWithoutWaiting === 0, 'Did not wait for the GPU (' + readsCountWithoutWaiting + ' reads).');
+        harness.assert(readsCount === 4, 'Waited for the GPU after each frame (' + readsCount + ' reads).');
+        `
+      );
+
+      expect(result.errors).to.eql([]);
+      expect(result.status).to.be('passed');
+    });
   });
 
   /**

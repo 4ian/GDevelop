@@ -4608,10 +4608,18 @@ namespace gdjs {
        * wait for an animation frame (which renders the game once more, and
        * can be delayed by the browser), so that two runs of the same
        * scenario do the same work.
+       * The GPU draws a frame after the JavaScript sent it the commands, so
+       * a frame time only includes the GPU work with `waitForGpu`: each
+       * frame then waits for the GPU to finish drawing (by reading a pixel).
        */
       async benchmark(
         name: string,
-        options?: { warmupFrames?: integer; frames?: integer; dtMs?: float }
+        options?: {
+          warmupFrames?: integer;
+          frames?: integer;
+          dtMs?: float;
+          waitForGpu?: boolean;
+        }
       ): Promise<GameplayTestBenchmarkResult> {
         const warmupFrames =
           options && options.warmupFrames !== undefined
@@ -4619,15 +4627,26 @@ namespace gdjs {
             : DEFAULT_BENCHMARK_WARMUP_FRAMES;
         const frames = (options && options.frames) || DEFAULT_BENCHMARK_FRAMES;
         const dtMs = (options && options.dtMs) || DEFAULT_FRAME_DT_MS;
+        const pixiRenderer = this._runtimeGame.getRenderer().getPIXIRenderer();
+        const gl = pixiRenderer ? pixiRenderer.gl : null;
+        const waitForGpu = !!(options && options.waitForGpu && gl);
+        const pixel = new Uint8Array(4);
         const frameTimesMs: Array<number> = [];
         const stepFramesWithoutRendering = async (
           frameCount: integer,
           isMeasured: boolean
         ) => {
           for (let i = 0; i < frameCount; i++) {
+            const frameStartTimeMs = performance.now();
             const stepTimeMs = this._stepSingleFrame(dtMs, true);
+            if (waitForGpu && gl) {
+              gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+            }
+            const frameTimeMs = waitForGpu
+              ? performance.now() - frameStartTimeMs
+              : stepTimeMs;
             if (isMeasured) {
-              frameTimesMs.push(Math.round(stepTimeMs * 1000) / 1000);
+              frameTimesMs.push(Math.round(frameTimeMs * 1000) / 1000);
             }
             await this._waitForGameSceneSwitchIfNeeded();
             if (Date.now() - this._lastYieldTimeMs >= YIELD_BUDGET_MS) {

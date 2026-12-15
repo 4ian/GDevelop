@@ -130,17 +130,21 @@ describe('Size of text instances edited in the in-game editor', function () {
 
   /**
    * @param {gdjs.RuntimeGame} runtimeGame
-   * @returns {Array<any>} The instance changes sent to the editor.
+   * @returns {{updatedInstances: Array<InstanceData>, addedInstances: Array<InstanceData>}}
+   * The instances sent to the editor.
    */
   const recordInstanceChanges = (runtimeGame) => {
-    /** @type {Array<any>} */
-    const instanceChanges = [];
+    /** @type {Array<InstanceData>} */
+    const updatedInstances = [];
+    /** @type {Array<InstanceData>} */
+    const addedInstances = [];
     class TestDebuggerClient extends gdjs.AbstractDebuggerClient {
       /** @param {string} message */
       _sendMessage(message) {
         const parsedMessage = JSON.parse(message);
         if (parsedMessage.command === 'updateInstances') {
-          instanceChanges.push(parsedMessage.payload);
+          updatedInstances.push(...parsedMessage.payload.updatedInstances);
+          addedInstances.push(...parsedMessage.payload.addedInstances);
         }
       }
     }
@@ -150,7 +154,7 @@ describe('Size of text instances edited in the in-game editor', function () {
     gdjs.InGameDebugger = class {};
     runtimeGame._debuggerClient = new TestDebuggerClient(runtimeGame);
     gdjs.InGameDebugger = InGameDebugger;
-    return instanceChanges;
+    return { updatedInstances, addedInstances };
   };
 
   /** @returns {Promise<gdjs.InGameEditor>} */
@@ -241,15 +245,12 @@ describe('Size of text instances edited in the in-game editor', function () {
   it('keeps the size of a text stretched only horizontally when it is moved', async () => {
     const inGameEditor = await createInGameEditor();
     stretchTextHorizontally(inGameEditor);
-    const instanceChanges = recordInstanceChanges(
+    const { updatedInstances } = recordInstanceChanges(
       inGameEditor.getRuntimeGame()
     );
 
     dragFromCenter(inGameEditor);
 
-    const updatedInstances = instanceChanges.flatMap(
-      (changes) => changes.updatedInstances
-    );
     const movedInstance = updatedInstances[updatedInstances.length - 1];
     expect(movedInstance.x).to.be.greaterThan(300);
     expect(movedInstance.customSize).to.be(true);
@@ -259,16 +260,13 @@ describe('Size of text instances edited in the in-game editor', function () {
   it('keeps the size of a text stretched only horizontally when it is duplicated', async () => {
     const inGameEditor = await createInGameEditor();
     stretchTextHorizontally(inGameEditor);
-    const instanceChanges = recordInstanceChanges(
+    const { addedInstances } = recordInstanceChanges(
       inGameEditor.getRuntimeGame()
     );
 
     inGameEditor.getRuntimeGame().getInputManager().onKeyPressed(LEFT_CTRL_KEY);
     dragFromCenter(inGameEditor);
 
-    const addedInstances = instanceChanges.flatMap(
-      (changes) => changes.addedInstances
-    );
     expect(addedInstances.length).to.be(1);
     expect(addedInstances[0].customSize).to.be(true);
     expect(addedInstances[0].width).to.be(200);

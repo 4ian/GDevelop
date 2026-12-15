@@ -283,8 +283,10 @@ export const load3DModel = (
     gltfLoader.load(
       url,
       gltf => {
-        releaseDracoLoader();
+        // This throws if the file has no scene: the error callback is then
+        // called, and the Draco loader must be released only once.
         traverseToRemoveMetalnessFromMeshes(gltf.scene);
+        releaseDracoLoader();
         resolve(gltf);
       },
       undefined,

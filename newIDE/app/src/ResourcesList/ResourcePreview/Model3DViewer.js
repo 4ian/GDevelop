@@ -5,12 +5,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
 import Model3DPreview from './Model3DPreview';
 import Model3DRendererContext from './Model3DRendererContext';
 import {
-  createLight,
   disposeModel,
   uploadTexturesAndFreeImages,
 } from './Model3DRenderingUtils';
 import CheckeredBackground from '../CheckeredBackground';
-import { load3DModel } from '../../ObjectsRendering/PixiResourcesLoader';
+import PlaceholderLoader from '../../UI/PlaceholderLoader';
 
 const styles = {
   container: {
@@ -30,10 +29,6 @@ const styles = {
     cursor: 'grab',
   },
 };
-
-// Wait for the selection to settle before loading a model, so that browsing
-// the resources does not load every model on the way.
-const modelLoadingDelayInMs = 150;
 
 /**
  * Place the camera so that the whole model is visible, seen from the same
@@ -83,39 +78,48 @@ type Props = {|
 
 /**
  * Display a 3D model that can be rotated, zoomed and moved. The preview image
- * of the model is displayed while the model is loading, and stays displayed if
- * the model can't be loaded or rendered.
+ * of the model is only displayed if the model can't be loaded or rendered: it
+ * would otherwise be briefly visible before each model.
  *
  * The model only exists while the viewer is visible: it's freed when it's
  * hidden (like when the editor tab is not the active one). The model is not the
  * one cached for the scene editor, so that it can be entirely freed.
- * The renderer is shared with the viewers displayed before and after this one
- * (see Model3DRendererProvider).
+ * The renderer, the scene and the camera are shared with the viewers displayed
+ * before and after this one (see Model3DRendererProvider).
  */
 const Model3DViewer = ({ project, resourceName, modelUrl }: Props) => {
   const sharedRenderer = React.useContext(Model3DRendererContext);
   const viewerContainerRef = React.useRef<?HTMLDivElement>(null);
   const [isContainerVisible, setIsContainerVisible] = React.useState(false);
-  const [isModelDisplayed, setIsModelDisplayed] = React.useState(false);
+  const [modelStatus, setModelStatus] = React.useState<
+    'loading' | 'displayed' | 'failed'
+  >('loading');
   const [hasLostContext, setHasLostContext] = React.useState(false);
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const viewerContainer = viewerContainerRef.current;
     if (!viewerContainer) return;
-    const resizeObserver = new ResizeObserver(() => {
+    const updateContainerVisibility = () => {
       setIsContainerVisible(
         viewerContainer.clientWidth > 0 && viewerContainer.clientHeight > 0
       );
-    });
+    };
+    // Start loading the model without waiting for the first notification of the
+    // observer, which is sent after the next frame is laid out.
+    updateContainerVisibility();
+    const resizeObserver = new ResizeObserver(updateContainerVisibility);
     resizeObserver.observe(viewerContainer);
     return () => resizeObserver.disconnect();
   }, []);
 
-  React.useEffect(
+  // Use a layout effect so that the cleanup is done while the canvas is still
+  // in the document: OrbitControls can't remove its listener from the document
+  // otherwise, which would keep the model in memory.
+  React.useLayoutEffect(
     () => {
       const viewerContainer = viewerContainerRef.current;
       if (!sharedRenderer || !viewerContainer || !isContainerVisible) return;
-      setIsModelDisplayed(false);
+      setModelStatus('loading');
 
       let isCancelled = false;
       let gltf = null;
@@ -124,7 +128,8 @@ const Model3DViewer = ({ project, resourceName, modelUrl }: Props) => {
       let animationFrameId: ?AnimationFrameID = null;
 
       const onContextLost = () => {
-        setIsModelDisplayed(false);
+        // The model is only loaded again after the first loss.
+        setModelStatus(hasLostContext ? 'failed' : 'loading');
         // The textures can't be uploaded again to another context.
         releaseModel();
         // Load the model again, but only once, with a new context.
@@ -134,12 +139,14 @@ const Model3DViewer = ({ project, resourceName, modelUrl }: Props) => {
       const displayModel = () => {
         if (!gltf) return;
         const model = gltf.scene;
-        const renderer = sharedRenderer.attach(viewerContainer, onContextLost);
+        const { renderer, scene, camera } = sharedRenderer.attach(
+          viewerContainer,
+          model,
+          onContextLost
+        );
 
-        const scene = new THREE.Scene();
-        scene.add(createLight());
-        scene.add(model);
-        const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
+        // The controls are not shared: they keep the state of the pointers,
+        // which would be wrong if the model changes during a drag.
         const newControls = new OrbitControls(camera, renderer.domElement);
         controls = newControls;
 
@@ -159,7 +166,7 @@ const Model3DViewer = ({ project, resourceName, modelUrl }: Props) => {
         frameModel(model, camera, newControls);
         uploadTexturesAndFreeImages(renderer, model, gltf.scenes);
         render();
-        setIsModelDisplayed(true);
+        setModelStatus('displayed');
 
         // The scene is only rendered when something changed.
         newControls.addEventListener('change', () => {
@@ -189,9 +196,12 @@ const Model3DViewer = ({ project, resourceName, modelUrl }: Props) => {
         gltf = null;
       };
 
-      const loadingTimeoutId = setTimeout(async () => {
+      const loadModel = async () => {
         try {
-          const loadedGltf = await load3DModel(project, resourceName);
+          const loadedGltf = await sharedRenderer.loadModel(
+            project,
+            resourceName
+          );
           if (isCancelled) {
             loadedGltf.scenes.forEach(disposeModel);
             return;
@@ -201,27 +211,31 @@ const Model3DViewer = ({ project, resourceName, modelUrl }: Props) => {
         } catch (error) {
           if (isCancelled) return;
           console.error('Unable to display the 3D model:', error);
-          // The preview image stays displayed.
           releaseModel();
+          setModelStatus('failed');
         }
-      }, modelLoadingDelayInMs);
+      };
+
+      loadModel();
 
       return () => {
         isCancelled = true;
-        clearTimeout(loadingTimeoutId);
         releaseModel();
       };
     },
     [project, resourceName, isContainerVisible, hasLostContext, sharedRenderer]
   );
 
-  const isViewerDisplayed = isModelDisplayed && isContainerVisible;
+  const isViewerDisplayed = modelStatus === 'displayed' && isContainerVisible;
   return (
     <div style={styles.container}>
-      {isViewerDisplayed ? (
-        <CheckeredBackground borderRadius={4} />
-      ) : (
+      {!sharedRenderer || modelStatus === 'failed' ? (
         <Model3DPreview modelUrl={modelUrl} expand />
+      ) : (
+        <>
+          <CheckeredBackground borderRadius={4} />
+          {modelStatus === 'loading' && <PlaceholderLoader />}
+        </>
       )}
       <div
         ref={viewerContainerRef}

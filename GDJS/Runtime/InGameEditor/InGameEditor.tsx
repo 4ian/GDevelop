@@ -5605,6 +5605,7 @@ namespace gdjs {
   class EditorGrid {
     editor: gdjs.InGameEditor;
     gridHelper: THREE.GridHelper;
+    gridGroup: THREE.Group;
     isVisible = true;
     normal: 'Z' | 'Y' | 'X' = 'Z';
     position = new THREE.Vector3();
@@ -5627,6 +5628,7 @@ namespace gdjs {
     constructor(editor: gdjs.InGameEditor) {
       this.editor = editor;
       this.gridHelper = new THREE.GridHelper();
+      this.gridGroup = new THREE.Group();
     }
 
     setSettings(instancesEditorSettings: InstancesEditorSettings): void {
@@ -5652,6 +5654,10 @@ namespace gdjs {
     setDivisionsCount(divisionsCount: integer): void {
       // Make sure the there is a line at the center.
       divisionsCount = Math.ceil(divisionsCount / 2) * 2;
+      if (this.gridType === 'isometric') {
+        // Make sure the there is NOT a line at the center.
+        divisionsCount++;
+      }
       if (this.divisionsCount === divisionsCount) {
         return;
       }
@@ -5674,15 +5680,24 @@ namespace gdjs {
       if (this.editorMode === '2d-editor') {
         this.gridHelper.material.depthTest = false;
         this.gridHelper.renderOrder = Number.MAX_SAFE_INTEGER;
+        if (this.gridType === 'isometric') {
+          this.gridHelper.rotation.y = Math.PI / 4;
+          // Make the losange stretches into a 1x1 square.
+          const scale = Math.sqrt(2) / 2;
+          this.gridHelper.scale.set(scale, 1, scale);
+        }
       } else {
         this.gridHelper.material.depthTest = true;
         this.gridHelper.renderOrder = 0;
       }
       this.gridHelper.rotation.order = 'ZYX';
+      this.gridGroup.clear();
+      this.gridGroup.add(this.gridHelper);
+      this.gridGroup.rotation.order = 'ZYX';
       this.updateVisibility();
       this.updateLocation();
       if (this.threeScene) {
-        this.threeScene.add(this.gridHelper);
+        this.threeScene.add(this.gridGroup);
       }
     }
 
@@ -5690,25 +5705,25 @@ namespace gdjs {
       const { gridWidth, gridHeight, gridDepth } = this;
       const { x, y, z } = this.position;
       if (this.normal === 'X') {
-        this.gridHelper.rotation.set(0, 0, Math.PI / 2);
-        this.gridHelper.scale.set(gridWidth, 1, gridDepth || 0);
-        this.gridHelper.position.set(
+        this.gridGroup.rotation.set(0, 0, Math.PI / 2);
+        this.gridGroup.scale.set(gridWidth, 1, gridDepth || 0);
+        this.gridGroup.position.set(
           x,
           this.getSnappedY(y),
           this.getSnappedZ(z)
         );
       } else if (this.normal === 'Y') {
-        this.gridHelper.rotation.set(0, 0, 0);
-        this.gridHelper.scale.set(gridHeight, 1, gridDepth || 0);
-        this.gridHelper.position.set(
+        this.gridGroup.rotation.set(0, 0, 0);
+        this.gridGroup.scale.set(gridHeight, 1, gridDepth || 0);
+        this.gridGroup.position.set(
           this.getSnappedX(x),
           y,
           this.getSnappedZ(z)
         );
       } else {
-        this.gridHelper.rotation.set(Math.PI / 2, 0, 0);
-        this.gridHelper.scale.set(gridWidth, 1, gridHeight);
-        this.gridHelper.position.set(
+        this.gridGroup.rotation.set(Math.PI / 2, 0, 0);
+        this.gridGroup.scale.set(gridWidth, 1, gridHeight);
+        this.gridGroup.position.set(
           this.getSnappedX(x),
           this.getSnappedY(y),
           z
@@ -5718,8 +5733,8 @@ namespace gdjs {
 
     setTreeScene(threeScene: THREE.Scene): void {
       this.threeScene = threeScene;
-      this.gridHelper.removeFromParent();
-      threeScene.add(this.gridHelper);
+      this.gridGroup.removeFromParent();
+      threeScene.add(this.gridGroup);
     }
 
     setVisible(isVisible: boolean): void {
@@ -5734,11 +5749,11 @@ namespace gdjs {
     setNormal(normal: 'X' | 'Y' | 'Z') {
       this.normal = normal;
       if (this.normal === 'X') {
-        this.gridHelper.rotation.set(0, 0, Math.PI / 2);
+        this.gridGroup.rotation.set(0, 0, Math.PI / 2);
       } else if (this.normal === 'Y') {
-        this.gridHelper.rotation.set(0, 0, 0);
+        this.gridGroup.rotation.set(0, 0, 0);
       } else {
-        this.gridHelper.rotation.set(Math.PI / 2, 0, 0);
+        this.gridGroup.rotation.set(Math.PI / 2, 0, 0);
       }
       this.updateLocation();
     }

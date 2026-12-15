@@ -48,6 +48,12 @@ const styles = {
 // TODO: move to function component
 export class CustomObjectEditorContainer extends React.Component<RenderEditorContainerProps> {
   editor: ?SceneEditor;
+  // Not an inline function: React would set the ref to null at each render of
+  // this container, while the editor setState callbacks (saving the UI
+  // settings) run.
+  _setEditorRef = (editor: ?SceneEditor) => {
+    this.editor = editor;
+  };
   resourceExternallyChangedCallbackId: ?string;
   _projectScopedContainersAccessor: ProjectScopedContainersAccessor | null = null;
   _objectsContainer: gdObjectsContainer = new gd.ObjectsContainer(
@@ -396,7 +402,7 @@ export class CustomObjectEditorContainer extends React.Component<RenderEditorCon
               setToolbar={this.props.setToolbar}
               resourceManagementProps={this.props.resourceManagementProps}
               unsavedChanges={this.props.unsavedChanges}
-              ref={editor => (this.editor = editor)}
+              ref={this._setEditorRef}
               project={project}
               projectScopedContainersAccessor={projectScopedContainersAccessor}
               layout={null}

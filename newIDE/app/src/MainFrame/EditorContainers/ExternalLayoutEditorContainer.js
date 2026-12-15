@@ -60,6 +60,12 @@ export class ExternalLayoutEditorContainer extends React.Component<
   State
 > {
   editor: ?SceneEditor;
+  // Not an inline function: React would set the ref to null at each render of
+  // this container, while the editor setState callbacks (saving the UI
+  // settings) run.
+  _setEditorRef = (editor: ?SceneEditor) => {
+    this.editor = editor;
+  };
   resourceExternallyChangedCallbackId: ?string;
   _projectScopedContainersAccessor: ProjectScopedContainersAccessor | null = null;
   _associatedLayoutName: string | null = null;
@@ -442,7 +448,7 @@ export class ExternalLayoutEditorContainer extends React.Component<
                 hotReloadPreviewButtonProps={
                   this.props.hotReloadPreviewButtonProps
                 }
-                ref={editor => (this.editor = editor)}
+                ref={this._setEditorRef}
                 project={project}
                 projectScopedContainersAccessor={
                   projectScopedContainersAccessor

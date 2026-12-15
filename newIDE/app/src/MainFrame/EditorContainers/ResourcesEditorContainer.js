@@ -121,6 +121,7 @@ export class ResourcesEditorContainer extends React.Component<RenderEditorContai
 
     return (
       <ResourcesEditor
+        isActive={this.props.isActive}
         setToolbar={this.props.setToolbar}
         onDeleteResource={this.props.onDeleteResource}
         onRenameResource={this.props.onRenameResource}

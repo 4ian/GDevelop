@@ -52,16 +52,22 @@ const ResourcePreview = (props: Props): null | React.Node => {
           )}
         />
       );
-    case 'model3D':
+    case 'model3D': {
+      const modelUrl = props.resourcesLoader.getResourceFullUrl(
+        project,
+        resourceName,
+        {}
+      );
       return (
         <Model3DViewer
-          modelUrl={props.resourcesLoader.getResourceFullUrl(
-            project,
-            resourceName,
-            {}
-          )}
+          // Start from a new viewer for every model.
+          key={modelUrl}
+          project={project}
+          resourceName={resourceName}
+          modelUrl={modelUrl}
         />
       );
+    }
     case 'json':
     case 'tilemap':
     case 'tileset':

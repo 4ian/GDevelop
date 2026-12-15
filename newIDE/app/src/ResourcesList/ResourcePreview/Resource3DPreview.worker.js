@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader';
+import { createLight, disposeModel } from './Model3DRenderingUtils';
 
 // Copied from PixiResourcesLoader.js
 // $FlowFixMe[missing-local-annot]
@@ -30,32 +31,6 @@ const removeMetalnessFromMesh = node => {
   } else {
     removeMetalness(node.material);
   }
-};
-
-// $FlowFixMe[missing-local-annot]
-const disposeModel = model => {
-  model.traverse(node => {
-    if (node.geometry) node.geometry.dispose();
-    // The bones of skinned meshes are stored in a texture.
-    if (node.skeleton) node.skeleton.dispose();
-    if (!node.material) return;
-    const materials = Array.isArray(node.material)
-      ? node.material
-      : [node.material];
-    materials.forEach(material => {
-      Object.keys(material).forEach(key => {
-        const value = material[key];
-        if (!value || !value.isTexture) return;
-        // GLTFLoader decodes textures as ImageBitmaps, which are not freed by
-        // the garbage collector: close them explicitly.
-        if (value.image && typeof value.image.close === 'function') {
-          value.image.close();
-        }
-        value.dispose();
-      });
-      material.dispose();
-    });
-  });
 };
 
 // Worker message types
@@ -130,16 +105,7 @@ const initRenderer = dracoDecoderFiles => {
   renderer.setSize(width, height, false);
 
   scene = new THREE.Scene();
-  const light = new THREE.HemisphereLight();
-  light.intensity = Math.PI;
-  light.color = new THREE.Color(1, 1, 1);
-  light.groundColor = new THREE.Color(0.25, 0.25, 0.25);
-  light.position.set(0, 0, 1);
-  const lightGroup = new THREE.Group();
-  lightGroup.rotation.order = 'ZYX';
-  lightGroup.rotation.x = Math.PI / 4;
-  lightGroup.add(light);
-  scene.add(lightGroup);
+  scene.add(createLight());
 
   camera = new THREE.PerspectiveCamera(45, width / height, 0.01, 1000);
 
@@ -225,7 +191,7 @@ const renderModel = async (resourceUrl, resourceData, basePath) => {
 
         const maxDim = Math.max(size.x, size.y, size.z);
         if (!(maxDim > 0)) {
-          disposeModel(model);
+          gltf.scenes.forEach(disposeModel);
           reject(new Error('The 3D model has no visible mesh.'));
           return;
         }
@@ -290,8 +256,9 @@ const renderModel = async (resourceUrl, resourceData, basePath) => {
           scene.remove(model);
         }
 
-        // The renderer is reused: free the GPU memory of the model.
-        const dispose = () => disposeModel(model);
+        // The renderer is reused: free the GPU memory of the model. All the
+        // scenes of the file are loaded, even if only one is rendered.
+        const dispose = () => gltf.scenes.forEach(disposeModel);
         screenshot.then(dispose, dispose);
         resolve(screenshot);
       },

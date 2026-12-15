@@ -731,8 +731,9 @@ const LayersList = React.forwardRef<Props, LayersListInterface>(
           destinationItem.content.getIndex() + (where === 'after' ? 1 : 0)
         );
         onTreeModified(true);
+        onLayersModified();
       },
-      [onTreeModified, selectedItems]
+      [onTreeModified, onLayersModified, selectedItems]
     );
 
     /**

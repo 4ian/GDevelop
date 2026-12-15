@@ -346,6 +346,7 @@ namespace gdjs {
   const LEFT_META_KEY = gdjs.InputManager.getLocationAwareKeyCode(91, 1);
   const RIGHT_META_KEY = gdjs.InputManager.getLocationAwareKeyCode(93, 2);
   const C_KEY = 67;
+  const D_KEY = 68;
   const V_KEY = 86;
   const X_KEY = 88;
   const Y_KEY = 89;
@@ -3842,6 +3843,9 @@ namespace gdjs {
         } else if (inputManager.wasKeyJustPressed(X_KEY)) {
           this._sendCut();
           alreadyHandledShortcut = true;
+        } else if (inputManager.wasKeyJustPressed(D_KEY)) {
+          this._sendDuplicate();
+          alreadyHandledShortcut = true;
         }
       }
       if (isControlPlusShiftPressedOnly(inputManager)) {
@@ -3886,6 +3890,12 @@ namespace gdjs {
       const debuggerClient = this._runtimeGame._debuggerClient;
       if (!debuggerClient) return;
       debuggerClient.sendCut();
+    }
+
+    private _sendDuplicate() {
+      const debuggerClient = this._runtimeGame._debuggerClient;
+      if (!debuggerClient) return;
+      debuggerClient.sendDuplicate();
     }
 
     private _forwardShortcutsToEditor(inputManager: gdjs.InputManager) {

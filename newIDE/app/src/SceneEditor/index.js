@@ -484,6 +484,8 @@ export default class SceneEditor extends React.Component<Props, State> {
               });
             } else if (parsedMessage.command === 'cut') {
               this.cutSelection();
+            } else if (parsedMessage.command === 'duplicate') {
+              this.duplicateSelection();
             }
           },
         }
@@ -3018,6 +3020,7 @@ export default class SceneEditor extends React.Component<Props, State> {
       multiSelect: true,
       layersLocks: null,
     });
+    this._sendSelectedInstances();
 
     // Immediately update the properties editor to ensure they keep no reference
     // to the deleted instances.

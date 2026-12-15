@@ -1172,8 +1172,15 @@ namespace gdjs {
      * Get the electron module, if running as a electron renderer process.
      */
     getElectron() {
-      if (typeof require === 'function') {
-        return require('electron');
+      if (gdjs.hasElectronNodeIntegration()) {
+        try {
+          return require('electron');
+        } catch (requireError) {
+          console.error(
+            'Could not load electron module. Error is:',
+            requireError
+          );
+        }
       }
       return null;
     }
@@ -1183,7 +1190,7 @@ namespace gdjs {
      * Note that is not guaranteed to be supported in the future - avoid if possible.
      */
     getElectronRemote = () => {
-      if (typeof require === 'function') {
+      if (gdjs.hasElectronNodeIntegration()) {
         const runtimeGameOptions = this._game.getAdditionalOptions();
         const moduleId =
           runtimeGameOptions && runtimeGameOptions.electronRemoteRequirePath

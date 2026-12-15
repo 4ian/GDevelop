@@ -770,6 +770,42 @@ describe('libGD.js - GDJS related tests', function () {
       expect(object.isBold()).toBe(true);
       expect(object.getColor()).toBe('1;2;3');
     });
+
+    it('can generate code for the Color expression', function () {
+      const project = gd.ProjectHelper.createNewGDJSProject();
+      const layout = project.insertNewLayout('Scene', 0);
+      layout
+        .getObjects()
+        .insertNewObject(project, 'TextObject::Text', 'MyTextObject', 0);
+
+      const evt = layout
+        .getEvents()
+        .insertNewEvent(project, 'BuiltinCommonInstructions::Standard', 0);
+      const action = new gd.Instruction();
+      action.setType('TextObject::String');
+      action.setParametersCount(3);
+      action.setParameter(0, 'MyTextObject');
+      action.setParameter(1, '=');
+      action.setParameter(2, 'MyTextObject.Color()');
+      gd.asStandardEvent(evt).getActions().insert(action, 0);
+      action.delete();
+
+      const layoutCodeGenerator = new gd.LayoutCodeGenerator(project);
+      const diagnosticReport = new gd.DiagnosticReport();
+      const code = layoutCodeGenerator.generateLayoutCompleteCode(
+        layout,
+        new gd.SetString(),
+        diagnosticReport,
+        true
+      );
+      const errorCount = diagnosticReport.count();
+      diagnosticReport.delete();
+      layoutCodeGenerator.delete();
+      project.delete();
+
+      expect(errorCount).toBe(0);
+      expect(code).toMatch('.getColor()');
+    });
   });
   describe('TiledSpriteObject', function () {
     it('should expose TiledSpriteObject specific methods', function () {

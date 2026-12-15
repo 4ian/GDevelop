@@ -1,16 +1,15 @@
 // @ts-check
 /**
  * Run on the AWS Device Farm host, plugged into the Android device over USB:
- * runs the rounds of the benchmarks prepared by `device-farm.js` in Chrome
- * on the device, and saves the results of each round in the artifacts of the
- * run.
+ * runs the rounds of the game benchmarks prepared by `device-farm.js` in
+ * Chrome on the device, and saves their results in the artifacts of the run.
  */
 const { _android } = require('playwright-core');
 const fs = require('fs');
 const path = require('path');
 const {
   openBrowserOnDevice,
-  runVersionOnDevice,
+  runGameBenchmarksOnDevice,
 } = require('./device-benchmarks');
 
 const packagePath = path.join(__dirname, '../..');
@@ -45,34 +44,24 @@ const main = async () => {
         `The device is slower than usual (CPU check above ${options.maxCpuCheckMs}ms).`
       );
     }
+    const resultsByVersionAndRound = await runGameBenchmarksOnDevice(
+      devicePage,
+      {
+        runtimePaths: {
+          base: path.join(packagePath, 'GDJS/tests/.benchmark-runtimes/base'),
+          head: path.join(packagePath, 'GDJS/tests/.benchmark-runtimes/head'),
+        },
+        gamePaths: [...Array(options.gamesCount).keys()].map((index) =>
+          path.join(packagePath, 'games', String(index))
+        ),
+        roundsCount: options.rounds,
+      }
+    );
     fs.mkdirSync(resultsPath, { recursive: true });
     fs.writeFileSync(
-      path.join(resultsPath, 'device.json'),
-      JSON.stringify({ name: devicePage.name })
+      path.join(resultsPath, 'results.json'),
+      JSON.stringify({ name: devicePage.name, resultsByVersionAndRound })
     );
-    for (let round = 1; round <= options.rounds; round++) {
-      // Alternate which version runs first, like `compare-benchmarks.js`.
-      for (const version of round % 2 ? ['base', 'head'] : ['head', 'base']) {
-        console.log(
-          `⏱️  Running the benchmarks on ${version} (round ${round})...`
-        );
-        const results = await runVersionOnDevice(
-          devicePage,
-          `GDJS/tests/.benchmark-runtimes/${version}`,
-          {
-            grep: options.grep,
-            gamePath: options.hasGame ? path.join(packagePath, 'game') : null,
-            gameProjectPath: options.hasGame
-              ? path.join(packagePath, 'game-project.json')
-              : null,
-          }
-        );
-        fs.writeFileSync(
-          path.join(resultsPath, `${version}-${round}.json`),
-          JSON.stringify(results)
-        );
-      }
-    }
   } finally {
     await devicePage.close();
   }

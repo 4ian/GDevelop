@@ -443,7 +443,7 @@ const PreferencesDialog = ({
     setBlockPreviewAndExportOnDiagnosticErrors,
     setShowDeprecatedInstructionWarning,
     setUse3DEditor,
-    setUseRealTime2DEditor,
+    setUseLegacy2DEditor,
     setShowBasicProfilingCounters,
     setNewProjectsDefaultFolder,
     setUseShortcutToClosePreviewWindow,
@@ -1128,12 +1128,12 @@ const PreferencesDialog = ({
                 ),
             },
             {
-              id: 'use-experimental-real-time-2d-editor',
-              label: i18n._(t`Use experimental real-time 2D scene editor`),
+              id: 'use-legacy-2d-editor',
+              label: i18n._(t`Display the old, legacy 2D editor`),
               renderControl: () =>
                 renderToggle(
-                  values.useRealTime2DEditor,
-                  setUseRealTime2DEditor,
+                  values.useLegacy2DEditor || !is3DRenderingSupported,
+                  setUseLegacy2DEditor,
                   !is3DRenderingSupported
                 ),
             },

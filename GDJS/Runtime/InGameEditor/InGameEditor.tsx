@@ -5614,10 +5614,10 @@ namespace gdjs {
       this.gridOffsetX = instancesEditorSettings.gridOffsetX || 0;
       this.gridOffsetY = instancesEditorSettings.gridOffsetY || 0;
       this.gridOffsetZ = instancesEditorSettings.gridOffsetZ || 0;
-      this.gridColor = instancesEditorSettings.gridColor;
-      this.gridAlpha = instancesEditorSettings.gridAlpha;
-      this.isSnappingEnabledByDefault = instancesEditorSettings.snap;
-      this.gridType = instancesEditorSettings.gridType;
+      this.gridColor = instancesEditorSettings.gridColor || 0;
+      this.gridAlpha = instancesEditorSettings.gridAlpha || 0.5;
+      this.isSnappingEnabledByDefault = !!instancesEditorSettings.snap;
+      this.gridType = instancesEditorSettings.gridType || 'rectangular';
       this.divisionsCount = 10;
       this.editorMode = this.editor.getEditorMode();
       this.rebuildGrid();
@@ -8742,7 +8742,7 @@ namespace gdjs {
 
     private _hasActuallyMoved = false;
     private _objectMover: ObjectMover2D;
-    hasDuplicatedSelection = false;
+    canDuplicatSelection = true;
     isHovered = false;
 
     constructor(objectMover: ObjectMover2D) {
@@ -8995,7 +8995,7 @@ namespace gdjs {
           this.state = 'rotating';
         } else if (isAreaHovered) {
           this.state = 'panning';
-          this.hasDuplicatedSelection = false;
+          this.canDuplicatSelection = true;
         }
         if (this.state !== 'idle') {
           this.initialCursorPosition[0] = gdjs.evtTools.input.getCursorX(
@@ -9025,14 +9025,17 @@ namespace gdjs {
         // Only duplicate once the cursor has moved, to avoid silently
         // stacking a copy on the original with a Ctrl+click.
         if (
-          isControlOrCmdPressed(inputManager) &&
-          !this.hasDuplicatedSelection &&
+          this.canDuplicatSelection &&
           !editor._leftCursorButtonWatcher.hasCursorStayedStillWhilePressed({
             toleranceRadius: 3,
           })
         ) {
-          editor._duplicateSelectedObjects();
-          this.hasDuplicatedSelection = true;
+          if (isControlOrCmdPressed(inputManager)) {
+            editor._duplicateSelectedObjects();
+          }
+          // Don't duplicate the object if it has already started to move or
+          // has already been duplicated.
+          this.canDuplicatSelection = false;
         }
 
         const cursorX = gdjs.evtTools.input.getCursorX(currentScene, '', 0);

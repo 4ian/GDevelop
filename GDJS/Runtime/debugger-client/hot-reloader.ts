@@ -316,6 +316,9 @@ namespace gdjs {
             newScriptFiles,
             shouldGenerateScenesEventsCode
           );
+          this._runtimeGame
+            .getRenderer()
+            .createRendererPluginsRegisteredAfterCreation();
         }
         const newRuntimeGameStatus =
           newRuntimeGameOptions.initialRuntimeGameStatus;

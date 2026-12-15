@@ -4724,11 +4724,14 @@ namespace gdjs {
         let topVisibleLayer: gdjs.RuntimeLayer | null = null;
         let topLayerIndex = 0;
         for (const object of editedInstanceContainer.getAdhocListOfAllInstances()) {
-          if (is3D(object) || !cursorOnObject(object)) {
+          if (
+            is3D(object) ||
+            !this._isInstanceSelectable(object) ||
+            !cursorOnObject(object)
+          ) {
             continue;
           }
           const layer = editedInstanceContainer.getLayer(object.getLayer());
-          if (!layer.isVisible()) continue;
           const layerIndex =
             editedInstanceContainer._orderedLayers.indexOf(layer);
           if (

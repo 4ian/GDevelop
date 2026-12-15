@@ -91,10 +91,15 @@ describe('gdjs.InGameEditor selection', function () {
   });
 
   /**
+   * @typedef {{editorMode?: '2d-editor' | '3d-editor', isLayerLocked?: boolean}} EditorOptions
+   */
+
+  /**
    * @param {Array<InstanceData>} instances
+   * @param {EditorOptions} options
    * @returns {LayoutData}
    */
-  const createSceneData = (instances) => ({
+  const createSceneData = (instances, { editorMode, isLayerLocked }) => ({
     name: 'Scene',
     mangledName: 'Scene',
     title: '',
@@ -123,6 +128,7 @@ describe('gdjs.InGameEditor selection', function () {
         camera3DFarPlaneDistance: 10000,
         camera3DFieldOfView: 45,
         cameraType: 'perspective',
+        isLocked: isLayerLocked,
       },
     ],
     objects: [cubeObjectData, spriteObjectData],
@@ -140,17 +146,19 @@ describe('gdjs.InGameEditor selection', function () {
       gridAlpha: 1,
       snap: false,
       windowMask: false,
+      editorMode,
     },
   });
 
   /**
    * Create an editor showing the game area.
    * @param {Array<InstanceData>} instances
+   * @param {EditorOptions} options
    * @returns {Promise<gdjs.InGameEditor>}
    */
-  const createInGameEditor = async (instances) => {
+  const createInGameEditor = async (instances, options = {}) => {
     const projectData = gdjs.createProjectData({
-      layouts: [createSceneData(instances)],
+      layouts: [createSceneData(instances, options)],
     });
     runtimeGame = new gdjs.RuntimeGame(projectData, {
       initialRuntimeGameStatus: {
@@ -162,6 +170,16 @@ describe('gdjs.InGameEditor selection', function () {
         eventsBasedObjectType: null,
         eventsBasedObjectVariantName: null,
         editorId: 'scene-editor',
+      },
+      inGameEditorSettings: {
+        theme: {
+          iconButtonSelectedBackgroundColor: 'black',
+          iconButtonSelectedColor: 'black',
+          toolbarBackgroundColor: 'black',
+          toolbarSeparatorColor: 'black',
+          textColorPrimary: 'black',
+        },
+        isRealTime2DEditorEnabled: options.editorMode === '2d-editor',
       },
     });
     // The scene has no resources to load, and the loading screen needs images.
@@ -252,5 +270,54 @@ describe('gdjs.InGameEditor selection', function () {
     clickAtCenter(inGameEditor);
 
     expect(getSelectedObjectNames(inGameEditor)).to.eql(['Sprite']);
+  });
+
+  /**
+   * Drag from the center of the game area, without selecting anything first.
+   * @param {gdjs.InGameEditor} inGameEditor
+   */
+  const dragFromCenter = (inGameEditor) => {
+    const runtimeGame = inGameEditor.getRuntimeGame();
+    const inputManager = runtimeGame.getInputManager();
+    const centerX = runtimeGame.getGameResolutionWidth() / 2;
+    const centerY = runtimeGame.getGameResolutionHeight() / 2;
+    inputManager.onMouseMove(centerX, centerY);
+    runFrame(inGameEditor);
+    inputManager.onMouseButtonPressed(0);
+    runFrame(inGameEditor);
+    inputManager.onMouseMove(centerX + 100, centerY + 100);
+    runFrame(inGameEditor);
+    inputManager.onMouseButtonReleased(0);
+    runFrame(inGameEditor);
+  };
+
+  /** @param {gdjs.InGameEditor} inGameEditor */
+  const getSpriteX = (inGameEditor) => {
+    const editedInstanceContainer = inGameEditor.getEditedInstanceContainer();
+    if (!editedInstanceContainer) throw new Error('No scene is edited.');
+    return editedInstanceContainer.getObjects('Sprite')[0].getX();
+  };
+
+  it('moves the 2D object dragged in the 2D editor', async () => {
+    const inGameEditor = await createInGameEditor(
+      [createInstanceDataAtCenter('Sprite')],
+      { editorMode: '2d-editor' }
+    );
+
+    dragFromCenter(inGameEditor);
+
+    expect(getSpriteX(inGameEditor)).to.be.greaterThan(350);
+  });
+
+  it('moves no 2D object of a locked layer dragged in the 2D editor', async () => {
+    const inGameEditor = await createInGameEditor(
+      [createInstanceDataAtCenter('Sprite')],
+      { editorMode: '2d-editor', isLayerLocked: true }
+    );
+
+    dragFromCenter(inGameEditor);
+
+    expect(getSpriteX(inGameEditor)).to.be(350);
+    expect(getSelectedObjectNames(inGameEditor)).to.eql([]);
   });
 });

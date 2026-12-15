@@ -1339,6 +1339,7 @@ export default class SceneEditor extends React.Component<Props, State> {
           this.editorDisplay.instancesHandlers.forceRemountInstancesRenderers();
         this.updateToolbar();
         this._sendHotReloadAllInstances();
+        this._sendSelectedInstances();
       }
     );
   };
@@ -1362,6 +1363,7 @@ export default class SceneEditor extends React.Component<Props, State> {
           this.editorDisplay.instancesHandlers.forceRemountInstancesRenderers();
         this.updateToolbar();
         this._sendHotReloadAllInstances();
+        this._sendSelectedInstances();
       }
     );
   };

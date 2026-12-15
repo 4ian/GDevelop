@@ -51,7 +51,7 @@ namespace gdjs {
    */
   export class VideoRuntimeObject
     extends gdjs.RuntimeObject
-    implements gdjs.OpacityHandler
+    implements gdjs.Resizable, gdjs.OpacityHandler
   {
     _opacity: float;
     _loop: boolean;
@@ -245,6 +245,16 @@ namespace gdjs {
 
       this._renderer.setHeight(height);
       this.invalidateHitboxes();
+    }
+
+    /**
+     * Set the size of the video.
+     * @param width The new width in pixels.
+     * @param height The new height in pixels.
+     */
+    setSize(width: float, height: float): void {
+      this.setWidth(width);
+      this.setHeight(height);
     }
 
     /**

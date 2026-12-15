@@ -1,9 +1,9 @@
 // @ts-check
 /**
- * Run the rounds of the benchmarks on a real Android device of AWS Device
- * Farm. Device Farm offers no connection to drive a device from this machine:
- * the built versions of the game engine, the benchmarks and the game are
- * packed and uploaded, and `device-farm-host.js` runs them on the Device Farm
+ * Run the rounds of the game benchmarks on a real Android device of AWS
+ * Device Farm. Device Farm offers no connection to drive a device from this
+ * machine: the built versions of the game engine and the games are packed and
+ * uploaded, and `device-farm-host.js` runs them on the Device Farm
  * host, plugged into the device. Its results are then downloaded.
  * Used by `compare-benchmarks.js --device="DeviceFarm:Google Pixel 10@16"`.
  *
@@ -28,8 +28,8 @@ const os = require('os');
 const path = require('path');
 
 /**
- * @typedef {import('./device-benchmarks').BenchmarkResult} BenchmarkResult
- * @typedef {{rounds: number, grep: string, maxCpuCheckMs: number, hasGame: boolean}} DeviceFarmOptions
+ * @typedef {import('./device-benchmarks').ResultsByVersionAndRound} ResultsByVersionAndRound
+ * @typedef {{rounds: number, maxCpuCheckMs: number, gamesCount: number}} DeviceFarmOptions
  */
 
 // Device Farm only exists in this region.
@@ -65,32 +65,21 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * archive (a `.tgz` whose files are in `package/`).
  * @param {string} workPath
  * @param {DeviceFarmOptions} options
- * @param {string | null} gamePath
- * @param {string | null} gameProjectPath
+ * @param {Array<string>} gamePaths
  */
-const makeTestPackage = (workPath, options, gamePath, gameProjectPath) => {
+const makeTestPackage = (workPath, options, gamePaths) => {
   const packagePath = path.join(workPath, 'package');
   /** @type {Array<[string, string]>} */
   const links = [
-    // With the built versions of the game engine and the dependencies.
-    ['GDJS/tests', path.join(repositoryPath, 'GDJS/tests')],
-    ...fs
-      .readdirSync(path.join(repositoryPath, 'Extensions'))
-      .map((extensionName) => `Extensions/${extensionName}/benchmarks`)
-      .filter((benchmarksPath) =>
-        fs.existsSync(path.join(repositoryPath, benchmarksPath))
-      )
-      .map(
-        (benchmarksPath) =>
-          /** @type {[string, string]} */ ([
-            benchmarksPath,
-            path.join(repositoryPath, benchmarksPath),
-          ])
-      ),
-  ];
-  if (gamePath && gameProjectPath) {
-    links.push(['game', gamePath], ['game-project.json', gameProjectPath]);
-  }
+    'GDJS/tests/device-farm-host.js',
+    'GDJS/tests/device-benchmarks.js',
+    'GDJS/tests/node_modules/playwright-core',
+    'GDJS/tests/.benchmark-runtimes/base',
+    'GDJS/tests/.benchmark-runtimes/head',
+  ].map((filePath) => [filePath, path.join(repositoryPath, filePath)]);
+  gamePaths.forEach((gamePath, index) =>
+    links.push([`games/${index}`, gamePath])
+  );
   for (const [linkPath, targetPath] of links) {
     fs.mkdirSync(path.dirname(path.join(packagePath, linkPath)), {
       recursive: true,
@@ -112,10 +101,6 @@ const makeTestPackage = (workPath, options, gamePath, gameProjectPath) => {
       '--gzip',
       '--dereference',
       '--file=gdjs-benchmarks.tgz',
-      // Not used by the benchmarks.
-      '--exclude=package/GDJS/tests/games',
-      '--exclude=package/GDJS/tests/rendering-snapshots*',
-      '--exclude=package/GDJS/tests/.benchmark-runtimes/results',
       '--exclude=*.map',
       'package',
     ],
@@ -270,57 +255,35 @@ const downloadJobFiles = async (jobArn, outputPath) => {
 
 /**
  * @param {string} outputPath
- * @param {number} rounds
+ * @returns {{name: string, resultsByVersionAndRound: ResultsByVersionAndRound}}
  */
-const readResults = (outputPath, rounds) => {
-  const [deviceFilePath] = execFileSync(
+const readResults = (outputPath) => {
+  const [resultsFilePath] = execFileSync(
     'find',
-    [outputPath, '-path', '*/benchmark-results/device.json'],
+    [outputPath, '-path', '*/benchmark-results/results.json'],
     { encoding: 'utf8' }
   )
     .trim()
     .split('\n');
-  if (!deviceFilePath) throw new Error('The run saved no results.');
-  const resultsPath = path.dirname(deviceFilePath);
-  /** @type {{[version: string]: Array<Array<BenchmarkResult>>}} */
-  const resultsByVersionAndRound = { base: [], head: [] };
-  for (let round = 1; round <= rounds; round++) {
-    for (const version of ['base', 'head']) {
-      resultsByVersionAndRound[version].push(
-        JSON.parse(
-          fs.readFileSync(
-            path.join(resultsPath, `${version}-${round}.json`),
-            'utf8'
-          )
-        )
-      );
-    }
-  }
-  return {
-    name: JSON.parse(fs.readFileSync(deviceFilePath, 'utf8')).name,
-    resultsByVersionAndRound,
-  };
+  if (!resultsFilePath) throw new Error('The run saved no results.');
+  return JSON.parse(fs.readFileSync(resultsFilePath, 'utf8'));
 };
 
 /**
  * @param {{
  *   device: string,
  *   rounds: number,
- *   grep: string,
  *   maxCpuCheckMs: number,
- *   gamePath: string | null,
- *   gameProjectPath: string | null,
+ *   gamePaths: Array<string>,
  * }} options `device` is a model and Android version of Device Farm, like
  * `Google Pixel 10@16`.
- * @returns {Promise<{name: string, resultsByVersionAndRound: {[version: string]: Array<Array<BenchmarkResult>>}}>}
+ * @returns {Promise<{name: string, resultsByVersionAndRound: ResultsByVersionAndRound}>}
  */
 const runBenchmarksOnDeviceFarm = async ({
   device,
   rounds,
-  grep,
   maxCpuCheckMs,
-  gamePath,
-  gameProjectPath,
+  gamePaths,
 }) => {
   const [model, osVersion] = device.split('@');
   const { projects } = await client.send(new ListProjectsCommand({}));
@@ -331,9 +294,8 @@ const runBenchmarksOnDeviceFarm = async ({
   const workPath = fs.mkdtempSync(path.join(os.tmpdir(), 'gdjs-device-farm-'));
   makeTestPackage(
     workPath,
-    { rounds, grep, maxCpuCheckMs, hasGame: !!gamePath },
-    gamePath,
-    gameProjectPath
+    { rounds, maxCpuCheckMs, gamesCount: gamePaths.length },
+    gamePaths
   );
   console.log(`📦 Uploading the benchmarks to Device Farm...`);
   const uploads = {
@@ -366,7 +328,7 @@ const runBenchmarksOnDeviceFarm = async ({
       const outputPath = path.join(workPath, `run-${attempt}`);
       fs.mkdirSync(outputPath);
       if (jobArn) await downloadJobFiles(jobArn, outputPath);
-      if (result === 'PASSED') return readResults(outputPath, rounds);
+      if (result === 'PASSED') return readResults(outputPath);
     }
     throw new Error(
       `The benchmarks failed in ${maxRunAttempts} runs on ${device} (Device Farm).`

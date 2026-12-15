@@ -1,8 +1,7 @@
-# GitHub Action to run a selection of the benchmarks of the game engine
-# (GDJS/tests/benchmarks), and the benchmarks of a complete game (the
-# "Benchmark: …" gameplay tests of the "benchmark-3d-house-horror" example),
-# in Chrome on real Android devices of AWS Device Farm, compared to the base
-# branch (see `compare-benchmarks.js --device`).
+# GitHub Action to run the benchmarks of complete games (the "Benchmark: …"
+# gameplay tests of the "benchmark-3d-house-horror" and "benchmark-2d-isometric"
+# examples) in Chrome on real Android devices of AWS Device Farm, compared to
+# the base branch (see `compare-benchmarks.js --device`).
 # Runs on master, and on the pull requests labeled "Benchmark on devices".
 # Needs the DEVICE_FARM_AWS_ACCESS_KEY_ID and DEVICE_FARM_AWS_ACCESS_KEY_SECRET
 # secrets (an AWS user allowed to use Device Farm only).
@@ -28,13 +27,13 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  BENCHMARKS_GREP: "benchmark (static sprites|moving and rotating sprites|collisions and separation|platformer characters|heavy events|3D scene with lights and shadows)$"
+  BENCHMARK_GAMES: "benchmark-3d-house-horror benchmark-2d-isometric"
 
 jobs:
-  # Export the game with the latest GDevelop of master. Its events code and
-  # data are used as is; its game engine files are replaced by the versions
+  # Export the games with the latest GDevelop of master. Their events code and
+  # data are used as is; their game engine files are replaced by the versions
   # being compared.
-  export-benchmark-game:
+  export-benchmark-games:
     # Pull requests from forks have no access to the secrets.
     if: >-
       github.event_name != 'pull_request' ||
@@ -53,32 +52,32 @@ jobs:
           unzip -q gdevelop.zip -d gdevelop
           echo "GDEVELOP=$(find "$PWD/gdevelop" -type f -name gdevelop | head -n 1)" >> "$GITHUB_ENV"
 
-      - name: Download the game
+      - name: Download the games
         run: |
           git clone --depth 1 --filter=blob:none --sparse https://github.com/GDevelopApp/GDevelop-examples.git
-          git -C GDevelop-examples sparse-checkout set examples/benchmark-3d-house-horror
+          git -C GDevelop-examples sparse-checkout set $(printf 'examples/%s ' $BENCHMARK_GAMES)
 
-      - name: Export the game
+      # The export does not keep the gameplay tests: the project file is
+      # copied in it.
+      - name: Export the games
         run: |
-          xvfb-run -a --server-args="-screen 0 1280x800x24" "$GDEVELOP" "$PWD/$GAME_PATH/benchmark-3d-house-horror.json" --run-command EXPORT_HTML5_EXTERNAL --no-sandbox --disable-update-check
-          test -f "$GAME_PATH/build/index.html"
-        env:
-          GAME_PATH: GDevelop-examples/examples/benchmark-3d-house-horror
-
-      # The export does not keep the gameplay tests: the project file is needed too.
-      - name: Add the project file to the export
-        run: cp "$GAME_PATH/benchmark-3d-house-horror.json" "$GAME_PATH/build/gdjs-benchmarks-project.json"
-        env:
-          GAME_PATH: GDevelop-examples/examples/benchmark-3d-house-horror
+          for GAME in $BENCHMARK_GAMES; do
+            GAME_PATH="$PWD/GDevelop-examples/examples/$GAME"
+            xvfb-run -a --server-args="-screen 0 1280x800x24" "$GDEVELOP" "$GAME_PATH/$GAME.json" --run-command EXPORT_HTML5_EXTERNAL --no-sandbox --disable-update-check
+            test -f "$GAME_PATH/build/index.html"
+            cp "$GAME_PATH/$GAME.json" "$GAME_PATH/build/gdjs-benchmarks-project.json"
+            mkdir -p benchmark-games
+            mv "$GAME_PATH/build" "benchmark-games/$GAME"
+          done
 
       - uses: actions/upload-artifact@v4
         with:
-          name: benchmark-game
-          path: GDevelop-examples/examples/benchmark-3d-house-horror/build
+          name: benchmark-games
+          path: benchmark-games
           retention-days: 1
 
   compare-benchmarks-on-device:
-    needs: export-benchmark-game
+    needs: export-benchmark-games
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -116,8 +115,8 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: benchmark-game
-          path: benchmark-game
+          name: benchmark-games
+          path: benchmark-games
 
       - name: Install GDJS dependencies
         run: npm ci
@@ -133,7 +132,7 @@ jobs:
             echo "::notice::The Device Farm secrets are not set: the benchmarks are not run on devices."
             exit 0
           fi
-          npm run benchmark:compare -- --device="$DEVICE" --max-cpu-check-ms="$MAX_CPU_CHECK_MS" --grep="$BENCHMARKS_GREP" --game=../../benchmark-game --game-project=../../benchmark-game/gdjs-benchmarks-project.json --base-ref="$BASE_REF" --markdown=benchmark-results.md --json=benchmark-results.json
+          npm run benchmark:compare -- --device="$DEVICE" --max-cpu-check-ms="$MAX_CPU_CHECK_MS" $(printf -- '--game=../../benchmark-games/%s ' $BENCHMARK_GAMES) --base-ref="$BASE_REF" --markdown=benchmark-results.md --json=benchmark-results.json
           cat benchmark-results.md >> "$GITHUB_STEP_SUMMARY"
         working-directory: GDJS/tests
         env:

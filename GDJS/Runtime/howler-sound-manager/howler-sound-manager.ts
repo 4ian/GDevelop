@@ -545,6 +545,14 @@ namespace gdjs {
       });
     }
 
+    /**
+     * @returns true if the sounds and musics were paused with `pauseAllActiveSounds`
+     * and not resumed yet.
+     */
+    areAllActiveSoundsPaused(): boolean {
+      return this._paused;
+    }
+
     pauseAllActiveSounds(): void {
       const soundList = this._freeSounds.concat(this._freeMusics);
       for (let key in this._sounds) {

@@ -187,3 +187,63 @@ describe('gdjs.AbstractDebuggerClient.sendRuntimeGameDump', function () {
     });
   });
 });
+
+describe('gdjs.AbstractDebuggerClient pause and resume', function () {
+  const makeFakeDebuggerClient = (runtimeGame) => ({
+    _runtimegame: runtimeGame,
+    _hasPausedSounds: false,
+    pauseGame: gdjs.AbstractDebuggerClient.prototype.pauseGame,
+    resumeGame: gdjs.AbstractDebuggerClient.prototype.resumeGame,
+  });
+
+  const spyOnSoundManager = (soundManager) => {
+    const calls = [];
+    soundManager.pauseAllActiveSounds = function () {
+      calls.push('pause');
+      this._paused = true;
+    };
+    soundManager.resumeAllActiveSounds = function () {
+      calls.push('resume');
+      this._paused = false;
+    };
+    return calls;
+  };
+
+  it('pauses and resumes the sounds with the game', function () {
+    const runtimeGame = gdjs.getPixiRuntimeGame();
+    const calls = spyOnSoundManager(runtimeGame.getSoundManager());
+    const debuggerClient = makeFakeDebuggerClient(runtimeGame);
+
+    debuggerClient.pauseGame();
+    expect(runtimeGame.isPaused()).to.be(true);
+    expect(calls).to.eql(['pause']);
+
+    // Pausing again does not pause the sounds twice.
+    debuggerClient.pauseGame();
+    expect(calls).to.eql(['pause']);
+
+    debuggerClient.resumeGame();
+    expect(runtimeGame.isPaused()).to.be(false);
+    expect(calls).to.eql(['pause', 'resume']);
+
+    // Resuming again does not resume the sounds twice.
+    debuggerClient.resumeGame();
+    expect(calls).to.eql(['pause', 'resume']);
+  });
+
+  it('does not resume sounds that were paused for another reason', function () {
+    const runtimeGame = gdjs.getPixiRuntimeGame();
+    const soundManager = runtimeGame.getSoundManager();
+    const calls = spyOnSoundManager(soundManager);
+    const debuggerClient = makeFakeDebuggerClient(runtimeGame);
+
+    // Simulate the sounds being paused because the app went in background.
+    soundManager.pauseAllActiveSounds();
+    calls.length = 0;
+
+    debuggerClient.pauseGame();
+    debuggerClient.resumeGame();
+    expect(calls).to.eql([]);
+    expect(soundManager.areAllActiveSoundsPaused()).to.be(true);
+  });
+});

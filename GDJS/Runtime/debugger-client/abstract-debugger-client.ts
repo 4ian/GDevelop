@@ -249,6 +249,11 @@ namespace gdjs {
     _inGameDebugger: gdjs.InGameDebugger;
 
     _hasLoggedUncaughtException = false;
+    /**
+     * True when the sounds and musics were paused because the debugger paused the game,
+     * so that only the debugger resumes them.
+     */
+    _hasPausedSounds = false;
     /** The errors of the code of extensions in the in-game editor, by key. */
     _inGameEditorExtensionErrors = new Map<
       string,
@@ -321,6 +326,34 @@ namespace gdjs {
     }
 
     /**
+     * Pause the game, including the sounds and musics being played,
+     * so that the game does not seem to still be running.
+     */
+    pauseGame() {
+      this._runtimegame.pause(true);
+
+      const soundManager = this._runtimegame.getSoundManager();
+      // Don't touch the sounds if they were already paused for another reason
+      // (for example, the app being sent to the background).
+      if (!this._hasPausedSounds && !soundManager.areAllActiveSoundsPaused()) {
+        soundManager.pauseAllActiveSounds();
+        this._hasPausedSounds = true;
+      }
+    }
+
+    /**
+     * Resume the game, including the sounds and musics paused by `pauseGame`.
+     */
+    resumeGame() {
+      this._runtimegame.pause(false);
+
+      if (this._hasPausedSounds) {
+        this._hasPausedSounds = false;
+        this._runtimegame.getSoundManager().resumeAllActiveSounds();
+      }
+    }
+
+    /**
      * Should be called by derived class to handle a command
      * received from the debugger server.
      *
@@ -362,9 +395,9 @@ namespace gdjs {
 
       try {
         if (data.command === 'play') {
-          runtimeGame.pause(false);
+          that.resumeGame();
         } else if (data.command === 'pause') {
-          runtimeGame.pause(true);
+          that.pauseGame();
           that.sendRuntimeGameDump();
         } else if (data.command === 'refresh') {
           that.sendRuntimeGameDump();

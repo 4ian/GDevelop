@@ -19,7 +19,7 @@ import { CustomObjectEditorContainer } from '../EditorContainers/CustomObjectEdi
 import { GameplayTestEditorContainer } from '../EditorContainers/GameplayTestEditorContainer';
 
 // Supported editors
-type EditorRef =
+export type EditorRef =
   | DebuggerEditorContainer
   | EventsEditorContainer
   | EventsFunctionsExtensionEditorContainer
@@ -73,6 +73,30 @@ export type EditorTab = {|
   /** Set when the tab is in the 'external' pane, to remember where to return it. */
   originalPaneIdentifier?: string,
 |};
+
+const editorTabRefCallbacks: WeakMap<
+  EditorTab,
+  (editorRef: ?EditorRef) => void
+> = new WeakMap();
+
+/**
+ * Give the same ref callback to the editor of a tab at each render.
+ * A new callback makes React set the ref to null and then to the editor again
+ * during the commit. Callbacks run by the editor in between, like `setState`
+ * callbacks, would then not find the editor of their own tab.
+ */
+export const getEditorTabRefCallback = (
+  editorTab: EditorTab
+): ((editorRef: ?EditorRef) => void) => {
+  const existingRefCallback = editorTabRefCallbacks.get(editorTab);
+  if (existingRefCallback) return existingRefCallback;
+
+  const refCallback = (editorRef: ?EditorRef) => {
+    editorTab.editorRef = editorRef;
+  };
+  editorTabRefCallbacks.set(editorTab, refCallback);
+  return refCallback;
+};
 
 export type EditorTabsState = {|
   panes: {

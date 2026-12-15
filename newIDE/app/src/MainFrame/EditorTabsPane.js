@@ -18,6 +18,7 @@ import {
   getEditorTabOpenedWithKey,
   changeCurrentTab,
   closeEditorTab,
+  getEditorTabRefCallback,
   closeOtherEditorTabs,
   closeAllEditorTabs,
   moveTabToTheRightOfHoveredTab,
@@ -807,7 +808,7 @@ const EditorTabsPane: React.ComponentType<{
                     project: currentProject,
                     fileMetadata: currentFileMetadata,
                     storageProvider: getStorageProvider(),
-                    ref: editorRef => (editorTab.editorRef = editorRef),
+                    ref: getEditorTabRefCallback(editorTab),
                     setToolbar: editorToolbar => {
                       setEditorToolbar(editorToolbar, isCurrentTab);
                     },

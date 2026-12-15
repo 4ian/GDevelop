@@ -1768,6 +1768,7 @@ namespace gdjs {
 
     private _instancesEditorSettings: InstancesEditorSettings | null = null;
     private _toolbar: Toolbar;
+    private _cursorPositionStatus = new CursorPositionStatus();
     private _inGameEditorSettings: InGameEditorSettings;
     private _shortcuts: InGameEditorShortcuts = new InGameEditorShortcuts();
     private _isLeftMouseButtonCaptured = false;
@@ -2840,6 +2841,10 @@ namespace gdjs {
         '--in-game-editor-visible-area-top',
         visibleScreenArea.minY * 100 + '%'
       );
+      domElementContainer.style.setProperty(
+        '--in-game-editor-visible-area-bottom',
+        (1 - visibleScreenArea.maxY) * 100 + '%'
+      );
     }
 
     private _focusOnSelection() {
@@ -2942,8 +2947,13 @@ namespace gdjs {
         newObject.setX(selectedObject.getX());
         newObject.setY(selectedObject.getY());
         newObject.setAngle(selectedObject.getAngle());
-        newObject.setWidth(selectedObject.getWidth());
-        newObject.setHeight(selectedObject.getHeight());
+        if (isTextObject(newObject) && isTextObject(selectedObject)) {
+          newObject.setWrapping(selectedObject.isWrapping());
+        }
+        newObject.setWidth(runtimeObjectHelper.getObjectWidth(selectedObject));
+        newObject.setHeight(
+          runtimeObjectHelper.getObjectHeight(selectedObject)
+        );
         if (is3D(newObject) && is3D(selectedObject)) {
           newObject.setZ(selectedObject.getZ());
           newObject.setRotationX(selectedObject.getRotationX());
@@ -3352,17 +3362,13 @@ namespace gdjs {
         } else {
           const isLocked = this.isInstanceLocked(object);
 
-          const color =
-            instanceWireframeColor[
-              (isLocked ||
-              (!is3D(object) && this.getEditorMode() !== '2d-editor')
-                ? instanceStateFlag.locked
-                : 0) |
-                (isInSelection ? instanceStateFlag.selected : 0) |
-                (isHovered ? instanceStateFlag.hovered : 0)
-            ] || '#aaaaaa';
-
-          box.setColor(color);
+          box.setInstanceState(
+            (isLocked || (!is3D(object) && this.getEditorMode() !== '2d-editor')
+              ? instanceStateFlag.locked
+              : 0) |
+              (isInSelection ? instanceStateFlag.selected : 0) |
+              (isHovered ? instanceStateFlag.hovered : 0)
+          );
         }
       });
 
@@ -3535,7 +3541,11 @@ namespace gdjs {
         rotationX: !is3D(runtimeObject)
           ? undefined
           : runtimeObject.getRotationX(),
-        customSize: width !== defaultWidth || height !== defaultHeight,
+        // The default size of a text is the size of its text: it changes with
+        // the wrapping width, so it can't be compared to the instance size.
+        customSize: isTextObject(runtimeObject)
+          ? runtimeObject.isWrapping()
+          : width !== defaultWidth || height !== defaultHeight,
         width,
         height,
         depth: depth === defaultDepth ? undefined : depth,
@@ -3974,6 +3984,10 @@ namespace gdjs {
       }
 
       if (!this._draggedNewObject) {
+        // The object can still be unknown if the game was not reloaded yet
+        // after the object was created or renamed. Don't let `createObject`
+        // fall back on a placeholder that would be added to the scene.
+        if (!editedInstanceContainer.isObjectRegistered(name)) return;
         editedInstanceContainer._setLayerDefaultZOrders();
         const newObject = editedInstanceContainer.createObject(name);
         if (!newObject) return;
@@ -4969,6 +4983,13 @@ namespace gdjs {
         .getDomElementContainer();
       if (domElementContainer) {
         this._toolbar.render(domElementContainer);
+        this._cursorPositionStatus.render(
+          domElementContainer,
+          this.getEditorMode() === '2d-editor' &&
+            inputManager.isMouseInsideCanvas()
+            ? this._getProjectedCursor()
+            : null
+        );
       }
 
       // Prepare state of the mouse/cursor for the next frame.
@@ -4998,6 +5019,51 @@ namespace gdjs {
 
     _getEditorCamera(): EditorCamera {
       return this._editorCamera;
+    }
+  }
+
+  /**
+   * Display the cursor position in the scene, like the legacy 2D editor,
+   * to help measuring distances.
+   */
+  class CursorPositionStatus {
+    private _element: HTMLDivElement | null = null;
+    private _displayedText = '';
+
+    render(parent: HTMLElement, cursorPosition: FloatPoint | null) {
+      if (!this._element || this._element.parentElement !== parent) {
+        if (this._element) this._element.remove();
+        const element = document.createElement('div');
+        element.style.cssText = [
+          'position: fixed',
+          'right: calc(var(--in-game-editor-visible-area-right, 0%) + 15px)',
+          'bottom: calc(var(--in-game-editor-visible-area-bottom, 0%) + 15px)',
+          'color: #ddd',
+          "font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen-Sans, Ubuntu, 'Helvetica Neue', Helvetica, sans-serif",
+          'font-size: 14px',
+          'font-weight: 600',
+          // Readable over any scene content.
+          'text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 2px #000, 0 0 4px #000',
+          'letter-spacing: 0.5px',
+          // Same width for all digits, so the text does not jitter.
+          'font-variant-numeric: tabular-nums',
+          'white-space: pre',
+          'pointer-events: none',
+          'user-select: none',
+        ].join(';');
+        parent.appendChild(element);
+        this._element = element;
+        this._displayedText = '';
+      }
+
+      const text = cursorPosition
+        ? `X ${cursorPosition[0].toFixed(0)}   Y ${cursorPosition[1].toFixed(0)}`
+        : '';
+      if (text !== this._displayedText) {
+        this._displayedText = text;
+        this._element.textContent = text;
+        this._element.style.display = text ? 'block' : 'none';
+      }
     }
   }
 
@@ -7527,7 +7593,8 @@ namespace gdjs {
     update(): void;
     setVisible(visible: boolean): void;
     setLayer(layer: number): void;
-    setColor(color: THREE.ColorRepresentation): void;
+    /** @param instanceState A combination of `instanceStateFlag`. */
+    setInstanceState(instanceState: number): void;
   }
   class ObjectSelectionBoxHelper3D implements ObjectSelectionBoxHelper {
     editor: gdjs.InGameEditor;
@@ -7615,8 +7682,10 @@ namespace gdjs {
       this.boxHelper.layers.set(layer);
     }
 
-    setColor(color: THREE.ColorRepresentation): void {
-      this.boxHelper.material.color.set(color);
+    setInstanceState(instanceState: number): void {
+      this.boxHelper.material.color.set(
+        instanceWireframeColor[instanceState] || '#aaaaaa'
+      );
       this.boxHelper.material.needsUpdate = true;
     }
   }
@@ -7686,9 +7755,23 @@ namespace gdjs {
       }
     }
 
-    setColor(color: THREE.ColorRepresentation): void {
-      this.area.setStrokeColor(color);
-      this.area.setFillColor(color);
+    setInstanceState(instanceState: number): void {
+      // Same styles as the legacy 2D editor: a strong color filling the whole
+      // instance area is tiring for the eyes when moving the cursor over
+      // large instances like backgrounds.
+      if (instanceState & instanceStateFlag.selected) {
+        const color =
+          instanceState & instanceStateFlag.locked ? '#bc5753' : '#6868e8';
+        this.area.setFillColor(color);
+        this.area.setFillOpacity(0.24);
+        this.area.setStrokeColor(color);
+        this.area.setStrokeOpacity(0.8);
+      } else {
+        this.area.setFillColor('#eeeeff');
+        this.area.setFillOpacity(0.08);
+        this.area.setStrokeColor('#000000');
+        this.area.setStrokeOpacity(0.8);
+      }
     }
   }
 

@@ -320,4 +320,30 @@ describe('gdjs.InGameEditor selection', function () {
     expect(getSpriteX(inGameEditor)).to.be(350);
     expect(getSelectedObjectNames(inGameEditor)).to.eql([]);
   });
+
+  it('adds no placeholder when an object unknown to the game is dragged in', async () => {
+    const inGameEditor = await createInGameEditor(
+      [createInstanceDataAtCenter('Sprite')],
+      { editorMode: '2d-editor' }
+    );
+
+    // Like an object just created or renamed in the editor, before the game
+    // is reloaded with it.
+    for (const dropped of [false, true]) {
+      inGameEditor.dragNewInstance({
+        name: 'NotReloadedYet',
+        dropped,
+        isAltPressed: false,
+      });
+      runFrame(inGameEditor);
+    }
+
+    const editedInstanceContainer = inGameEditor.getEditedInstanceContainer();
+    if (!editedInstanceContainer) throw new Error('No scene is edited.');
+    expect(
+      editedInstanceContainer
+        .getAdhocListOfAllInstances()
+        .map((object) => object.getName())
+    ).to.eql(['Sprite']);
+  });
 });

@@ -1,14 +1,16 @@
 // @flow
 import * as React from 'react';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
 import Model3DPreview from './Model3DPreview';
+import Model3DRendererContext from './Model3DRendererContext';
+import {
+  createLight,
+  disposeModel,
+  uploadTexturesAndFreeImages,
+} from './Model3DRenderingUtils';
 import CheckeredBackground from '../CheckeredBackground';
-import { checkIfCredentialsRequired } from '../../Utils/CrossOrigin';
-import { dracoDecoderPath } from '../../Utils/DracoDecoder';
-import { traverseToRemoveMetalnessFromMeshes } from '../../ObjectsRendering/PixiResourcesLoader';
+import { load3DModel } from '../../ObjectsRendering/PixiResourcesLoader';
 
 const styles = {
   container: {
@@ -29,55 +31,9 @@ const styles = {
   },
 };
 
-let dracoLoader = null;
-const getOrCreateDracoLoader = () => {
-  if (!dracoLoader) {
-    dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath(dracoDecoderPath);
-  }
-  return dracoLoader;
-};
-
-// $FlowFixMe[value-as-type]
-const disposeModel = (model: THREE.Object3D) => {
-  model.traverse(node => {
-    if (node.geometry) node.geometry.dispose();
-    // The bones of skinned meshes are stored in a texture.
-    if (node.skeleton) node.skeleton.dispose();
-    if (!node.material) return;
-    const materials = Array.isArray(node.material)
-      ? node.material
-      : [node.material];
-    materials.forEach(material => {
-      Object.keys(material).forEach(key => {
-        const value = material[key];
-        if (!value || !value.isTexture) return;
-        // GLTFLoader decodes textures as ImageBitmaps, which are not freed by
-        // the garbage collector: close them explicitly.
-        if (value.image && typeof value.image.close === 'function') {
-          value.image.close();
-        }
-        value.dispose();
-      });
-      material.dispose();
-    });
-  });
-};
-
-// Same light as the one used to render the previews
-// (see Resource3DPreview.worker.js).
-const createLight = () => {
-  const light = new THREE.HemisphereLight();
-  light.intensity = Math.PI;
-  light.color = new THREE.Color(1, 1, 1);
-  light.groundColor = new THREE.Color(0.25, 0.25, 0.25);
-  light.position.set(0, 0, 1);
-  const lightGroup = new THREE.Group();
-  lightGroup.rotation.order = 'ZYX';
-  lightGroup.rotation.x = Math.PI / 4;
-  lightGroup.add(light);
-  return lightGroup;
-};
+// Wait for the selection to settle before loading a model, so that browsing
+// the resources does not load every model on the way.
+const modelLoadingDelayInMs = 150;
 
 /**
  * Place the camera so that the whole model is visible, seen from the same
@@ -120,6 +76,8 @@ const frameModel = (
 };
 
 type Props = {|
+  project: gdProject,
+  resourceName: string,
   modelUrl: string,
 |};
 
@@ -127,123 +85,140 @@ type Props = {|
  * Display a 3D model that can be rotated, zoomed and moved. The preview image
  * of the model is displayed while the model is loading, and stays displayed if
  * the model can't be loaded or rendered.
+ *
+ * The model only exists while the viewer is visible: it's freed when it's
+ * hidden (like when the editor tab is not the active one). The model is not the
+ * one cached for the scene editor, so that it can be entirely freed.
+ * The renderer is shared with the viewers displayed before and after this one
+ * (see Model3DRendererProvider).
  */
-const Model3DViewer = ({ modelUrl }: Props): React.Node => {
+const Model3DViewer = ({ project, resourceName, modelUrl }: Props) => {
+  const sharedRenderer = React.useContext(Model3DRendererContext);
   const viewerContainerRef = React.useRef<?HTMLDivElement>(null);
-  const [displayedModelUrl, setDisplayedModelUrl] = React.useState<?string>(
-    null
-  );
-  const isModelDisplayed = !!modelUrl && displayedModelUrl === modelUrl;
+  const [isContainerVisible, setIsContainerVisible] = React.useState(false);
+  const [isModelDisplayed, setIsModelDisplayed] = React.useState(false);
+  const [hasLostContext, setHasLostContext] = React.useState(false);
+
+  React.useEffect(() => {
+    const viewerContainer = viewerContainerRef.current;
+    if (!viewerContainer) return;
+    const resizeObserver = new ResizeObserver(() => {
+      setIsContainerVisible(
+        viewerContainer.clientWidth > 0 && viewerContainer.clientHeight > 0
+      );
+    });
+    resizeObserver.observe(viewerContainer);
+    return () => resizeObserver.disconnect();
+  }, []);
 
   React.useEffect(
     () => {
       const viewerContainer = viewerContainerRef.current;
-      if (!modelUrl || !viewerContainer) return;
+      if (!sharedRenderer || !viewerContainer || !isContainerVisible) return;
+      setIsModelDisplayed(false);
 
-      let renderer;
-      try {
-        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-      } catch (error) {
-        console.error('Unable to create the 3D model viewer:', error);
-        return;
-      }
-      renderer.setPixelRatio(window.devicePixelRatio);
-      const canvas = renderer.domElement;
-      canvas.style.display = 'block';
-      canvas.style.width = '100%';
-      canvas.style.height = '100%';
-      viewerContainer.appendChild(canvas);
-
-      const scene = new THREE.Scene();
-      scene.add(createLight());
-      const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
-      const controls = new OrbitControls(camera, canvas);
-
-      let isDisposed = false;
-      let model = null;
+      let isCancelled = false;
+      let gltf = null;
+      let controls = null;
+      let resizeObserver = null;
       let animationFrameId: ?AnimationFrameID = null;
 
-      const updateSize = () => {
-        const width = viewerContainer.clientWidth;
-        const height = viewerContainer.clientHeight;
-        if (!width || !height) return false;
-
-        renderer.setSize(width, height, false);
-        camera.aspect = width / height;
-        camera.updateProjectionMatrix();
-        return true;
-      };
-
-      // The scene is only rendered when something changed.
-      const requestRender = () => {
-        if (animationFrameId) return;
-        animationFrameId = requestAnimationFrame(() => {
-          animationFrameId = null;
-          renderer.render(scene, camera);
-        });
-      };
-      controls.addEventListener('change', requestRender);
-
-      const resizeObserver = new ResizeObserver(() => {
-        if (model && updateSize()) requestRender();
-      });
-      resizeObserver.observe(viewerContainer);
-
       const onContextLost = () => {
-        if (!isDisposed) setDisplayedModelUrl(null);
+        setIsModelDisplayed(false);
+        // The textures can't be uploaded again to another context.
+        releaseModel();
+        // Load the model again, but only once, with a new context.
+        setHasLostContext(true);
       };
-      canvas.addEventListener('webglcontextlost', onContextLost);
 
-      const loader = new GLTFLoader();
-      loader.setDRACOLoader(getOrCreateDracoLoader());
-      loader.setWithCredentials(checkIfCredentialsRequired(modelUrl));
-      loader.load(
-        modelUrl,
-        gltf => {
-          if (isDisposed) {
-            disposeModel(gltf.scene);
+      const displayModel = () => {
+        if (!gltf) return;
+        const model = gltf.scene;
+        const renderer = sharedRenderer.attach(viewerContainer, onContextLost);
+
+        const scene = new THREE.Scene();
+        scene.add(createLight());
+        scene.add(model);
+        const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000);
+        const newControls = new OrbitControls(camera, renderer.domElement);
+        controls = newControls;
+
+        const render = () => renderer.render(scene, camera);
+        const updateSize = () => {
+          const width = viewerContainer.clientWidth;
+          const height = viewerContainer.clientHeight;
+          if (!width || !height) return false;
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+          renderer.setSize(width, height, false);
+          camera.aspect = width / height;
+          camera.updateProjectionMatrix();
+          return true;
+        };
+
+        updateSize();
+        frameModel(model, camera, newControls);
+        uploadTexturesAndFreeImages(renderer, model, gltf.scenes);
+        render();
+        setIsModelDisplayed(true);
+
+        // The scene is only rendered when something changed.
+        newControls.addEventListener('change', () => {
+          if (animationFrameId) return;
+          animationFrameId = requestAnimationFrame(() => {
+            animationFrameId = null;
+            render();
+          });
+        });
+        resizeObserver = new ResizeObserver(() => {
+          // Render immediately: resizing the canvas clears it.
+          if (updateSize()) render();
+        });
+        resizeObserver.observe(viewerContainer);
+      };
+
+      const releaseModel = () => {
+        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+        animationFrameId = null;
+        if (resizeObserver) resizeObserver.disconnect();
+        if (controls) controls.dispose();
+        sharedRenderer.detach(viewerContainer);
+        // All the scenes of the file are loaded, even if only one is displayed.
+        if (gltf) gltf.scenes.forEach(disposeModel);
+        resizeObserver = null;
+        controls = null;
+        gltf = null;
+      };
+
+      const loadingTimeoutId = setTimeout(async () => {
+        try {
+          const loadedGltf = await load3DModel(project, resourceName);
+          if (isCancelled) {
+            loadedGltf.scenes.forEach(disposeModel);
             return;
           }
-
-          model = gltf.scene;
-          try {
-            // Like in the scene editor and in the game.
-            traverseToRemoveMetalnessFromMeshes(model);
-            scene.add(model);
-            updateSize();
-            frameModel(model, camera, controls);
-            renderer.render(scene, camera);
-            setDisplayedModelUrl(modelUrl);
-          } catch (error) {
-            console.error('Unable to display the 3D model:', error);
-          }
-        },
-        undefined,
-        error => {
-          console.error('Unable to load the 3D model:', error);
+          gltf = loadedGltf;
+          displayModel();
+        } catch (error) {
+          if (isCancelled) return;
+          console.error('Unable to display the 3D model:', error);
+          // The preview image stays displayed.
+          releaseModel();
         }
-      );
+      }, modelLoadingDelayInMs);
 
       return () => {
-        isDisposed = true;
-        if (animationFrameId) cancelAnimationFrame(animationFrameId);
-        resizeObserver.disconnect();
-        canvas.removeEventListener('webglcontextlost', onContextLost);
-        controls.dispose();
-        if (model) disposeModel(model);
-        renderer.dispose();
-        // Browsers only allow a few WebGL contexts at the same time: free it
-        // without waiting for the garbage collector.
-        renderer.forceContextLoss();
-        if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+        isCancelled = true;
+        clearTimeout(loadingTimeoutId);
+        releaseModel();
       };
     },
-    [modelUrl]
+    [project, resourceName, isContainerVisible, hasLostContext, sharedRenderer]
   );
 
+  const isViewerDisplayed = isModelDisplayed && isContainerVisible;
   return (
     <div style={styles.container}>
-      {isModelDisplayed ? (
+      {isViewerDisplayed ? (
         <CheckeredBackground borderRadius={4} />
       ) : (
         <Model3DPreview modelUrl={modelUrl} expand />
@@ -252,7 +227,7 @@ const Model3DViewer = ({ modelUrl }: Props): React.Node => {
         ref={viewerContainerRef}
         style={{
           ...styles.viewerContainer,
-          visibility: isModelDisplayed ? 'visible' : 'hidden',
+          visibility: isViewerDisplayed ? 'visible' : 'hidden',
         }}
       />
     </div>

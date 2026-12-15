@@ -186,4 +186,29 @@ describe('gdjs.AbstractDebuggerClient.sendRuntimeGameDump', function () {
       },
     });
   });
+
+  it('keeps variables named like an excluded key (e.g. "owner")', function () {
+    const runtimeGame = gdjs.getPixiRuntimeGame();
+    const variables = runtimeGame.getVariables();
+    variables.get('owner').setString('Player 1');
+    variables.get('MyStructure').getChild('owner').setNumber(2);
+    // @ts-ignore - simulate a behavior referencing its owner, which must still be excluded.
+    runtimeGame.__behaviorSample = { owner: { name: 'Player' } };
+
+    let message = '';
+    gdjs.AbstractDebuggerClient.prototype.sendRuntimeGameDump.call({
+      _runtimegame: runtimeGame,
+      _sendMessage: (sentMessage) => {
+        message = sentMessage;
+      },
+    });
+
+    const payload = JSON.parse(message).payload;
+    const serializedVariables = payload._variables._variables.items;
+    expect(serializedVariables.owner._str).to.be('Player 1');
+    expect(serializedVariables.MyStructure._children.owner._value).to.be(2);
+    expect(payload.__behaviorSample).to.eql({
+      owner: '[Removed from the debugger]',
+    });
+  });
 });

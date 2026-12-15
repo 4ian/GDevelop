@@ -13,6 +13,11 @@ namespace gdjs {
     40, // ArrowDown
   ];
 
+  const shiftKeyCode = 16;
+  // See KeyboardEvent.location.
+  const leftKeyLocation = 1;
+  const rightKeyLocation = 2;
+
   // Workaround for a macOS issue where "keyup" is not triggered when a key
   // is released while meta key is pressed.
   const keysPressedWithMetaPressedByCode = new Map<
@@ -822,6 +827,26 @@ namespace gdjs {
         }
 
         manager.onKeyReleased(e.keyCode, e.location);
+
+        if (e.keyCode === shiftKeyCode && !e.shiftKey) {
+          // No Shift key is pressed anymore. On Windows, when both Shift keys are
+          // pressed, releasing the first one does not trigger a "keyup" event.
+          // This means it would be considered as "stuck" from the game's perspective,
+          // so release the other Shift key too if it's still considered as pressed.
+          for (const location of [leftKeyLocation, rightKeyLocation]) {
+            if (
+              location !== e.location &&
+              manager.isKeyPressed(
+                gdjs.InputManager.getLocationAwareKeyCode(
+                  shiftKeyCode,
+                  location
+                )
+              )
+            ) {
+              manager.onKeyReleased(shiftKeyCode, location);
+            }
+          }
+        }
       };
 
       // Mouse:

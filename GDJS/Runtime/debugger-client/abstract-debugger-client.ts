@@ -1052,7 +1052,10 @@ namespace gdjs {
         function (key, value) {
           if (
             excludedValues.indexOf(value) !== -1 ||
-            excludedKeys.indexOf(key) !== -1
+            // Variables are stored by their name, which can be one of the excluded keys
+            // (like "owner"): they must always be kept.
+            (excludedKeys.indexOf(key) !== -1 &&
+              !(value instanceof gdjs.Variable))
           ) {
             return '[Removed from the debugger]';
           }

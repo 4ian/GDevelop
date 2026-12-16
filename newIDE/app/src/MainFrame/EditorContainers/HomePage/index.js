@@ -743,8 +743,8 @@ export const HomePage: React.ComponentType<Props> = React.memo<Props>(
     }
   ),
   // Prevent any update to the editor if the editor is not active,
-  // and so not visible to the user.
-  (prevProps, nextProps) => prevProps.isActive || nextProps.isActive
+  // and so not visible to the user. Returning true skips the update.
+  (prevProps, nextProps) => !prevProps.isActive && !nextProps.isActive
 );
 
 export const renderHomePageContainer = (

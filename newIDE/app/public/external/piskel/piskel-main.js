@@ -5,6 +5,11 @@ import {
   setTitle,
 } from '../utils/parent-editor-interface.js';
 import { createExternalEditorHeader } from '../utils/external-editor-header.js';
+import {
+  getFrameOrigin,
+  keepFrameOrigins,
+  restartHistory,
+} from './piskel-frame-origins.js';
 
 // Repeatedly try to gain access to piskel's control element and its methods
 // When succeeded, stop trying.
@@ -26,7 +31,7 @@ editorFrameEl.src = 'piskel-editor/index.html';
 const saveToGDevelop = async externalEditorHeader => {
   const editorFrameEl = document.querySelector('#piskel-frame');
   const pskl = editorFrameEl.contentWindow.pskl;
-  const layer = pskl.app.piskelController.getLayerAt(0);
+  const layers = pskl.app.piskelController.getLayers();
   const { state } = externalEditorHeader;
 
   // Save the images to resource using data URLs to
@@ -35,15 +40,15 @@ const saveToGDevelop = async externalEditorHeader => {
   const usedResourceNames = new Set();
   const usedLocalFilePaths = new Set();
   for (let i = 0; i < pskl.app.piskelController.getFrameCount(); i++) {
-    const frame = layer.getFrameAt(i);
+    const frameOrigin = getFrameOrigin(layers, i);
 
     // If a frame was made in piskel, `name` and `localFilePath` will be undefined.
     // If the user chose to create a new resource, they will also be undefined.
     const originalResourceName = state.isOverwritingExistingResource
-      ? frame.originalResourceName
+      ? frameOrigin.originalResourceName
       : undefined;
     const originalLocalFilePath = state.isOverwritingExistingResource
-      ? frame.originalLocalFilePath
+      ? frameOrigin.originalLocalFilePath
       : undefined;
     // A resource or a file shared by several frames is only overwritten by the first one.
     const name = usedResourceNames.has(originalResourceName)
@@ -55,7 +60,7 @@ const saveToGDevelop = async externalEditorHeader => {
         : originalLocalFilePath;
     usedResourceNames.add(name);
     usedLocalFilePaths.add(localFilePath);
-    const originalIndex = frame.originalIndex;
+    const originalIndex = frameOrigin.originalIndex;
 
     const canvas = pskl.app.piskelController.renderFrameAt(i, true);
     const dataUrl = canvas.toDataURL('image/png');
@@ -201,6 +206,8 @@ const loadImagesIntoPiskel = async externalEditorInput => {
     frame.originalResourceName = externalEditorInput.resources[i].name;
     frame.originalIndex = i;
   }
+
+  restartHistory(pskl);
 };
 
 // Load Layered Piskel document that was stored in GD as metadata
@@ -299,6 +306,8 @@ const loadPiskelDataFromGd = externalEditorInput => {
                   frame.originalResourceName = resource.name;
                   frame.originalLocalFilePath = resource.localFilePath;
                 });
+
+                restartHistory(pskl);
               });
             }
           );
@@ -344,6 +353,8 @@ const loadPiskelDataFromGd = externalEditorInput => {
           );
         });
       });
+
+      restartHistory(pskl);
     },
     // If Piskel serializer fails to deserialize, revert to loading flattened images
     error => {
@@ -399,6 +410,8 @@ onMessageFromParentEditor('open-external-editor-input', externalEditorInput => {
   );
 
   setTitle('GDevelop Image Editor (Piskel) - ' + externalEditorInput.name);
+
+  keepFrameOrigins(pskl);
 
   // If there were no resources sent by GD, create an empty piskel document
   if (externalEditorInput.resources.length === 0) {

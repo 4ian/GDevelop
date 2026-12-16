@@ -836,6 +836,9 @@ namespace gdjs {
       hostPeerId = null;
       _lobbyId = null;
       _websocket = null;
+      // Players are connected to each other before the game starts: without this,
+      // the connections (and the TURN relays they use) would stay open.
+      gdjs.multiplayerPeerJsHelper.disconnectFromAllPeers();
     };
 
     const handleLobbyUpdatedEvent = function ({
@@ -1175,7 +1178,6 @@ namespace gdjs {
      * connection attempts and removes the loader, so that another join can be started.
      */
     const abortJoinInProgress = (runtimeScene: gdjs.RuntimeScene) => {
-      gdjs.multiplayerPeerJsHelper.disconnectFromAllPeers();
       handleLeaveLobbyEvent();
       _actionAfterJoiningLobby = null;
       onLobbyQuickJoinFinished(runtimeScene);

@@ -99,6 +99,12 @@ namespace gdjs {
     const connections = new Map<string, Peer.DataConnection<NetworkMessage>>();
 
     /**
+     * Connections being established. They can stay so forever, while still
+     * using the relay (TURN) servers, if no route to the peer is found.
+     */
+    const pendingConnections = new Set<Peer.DataConnection<NetworkMessage>>();
+
+    /**
      * Contains a map of message triggered by other p2p clients.
      * It is keyed by the event name.
      */
@@ -297,6 +303,26 @@ namespace gdjs {
     };
 
     /**
+     * Internal function called to wait for a connection to be established.
+     */
+    const _waitForConnection = (
+      connection: Peer.DataConnection<NetworkMessage>,
+      onConnected?: () => void
+    ) => {
+      pendingConnections.add(connection);
+      connection.on('open', () => {
+        pendingConnections.delete(connection);
+        _onConnect(connection);
+        if (onConnected) onConnected();
+      });
+      connection.on('error', () => {
+        // Errors can also happen once connected.
+        if (!pendingConnections.delete(connection)) return;
+        connection.close();
+      });
+    };
+
+    /**
      * Internal function called when a remote client disconnects.
      * @param connectionID The ID of the peer that disconnected.
      */
@@ -334,8 +360,7 @@ namespace gdjs {
         }
       });
       peer.on('connection', (connection) => {
-        connection.on('open', () => {
-          _onConnect(connection);
+        _waitForConnection(connection, () => {
           justConnectedPeers.push(connection.peer);
         });
       });
@@ -356,17 +381,18 @@ namespace gdjs {
         _peerIdToConnectToOnceReady = id;
         return;
       }
-      const connection = peer.connect(id);
-      connection.on('open', () => {
-        _onConnect(connection);
-      });
+      _waitForConnection(peer.connect(id));
     };
 
     /**
-     * Disconnects from all other p2p clients.
+     * Disconnects from all other p2p clients, and stops connecting to new ones.
      */
     export const disconnectFromAllPeers = () => {
+      _peerIdToConnectToOnceReady = null;
       for (const connection of connections.values()) connection.close();
+      // The "close" event is not sent for a connection which was never opened.
+      for (const connection of pendingConnections) connection.close();
+      pendingConnections.clear();
     };
 
     /**

@@ -321,6 +321,64 @@ describe('gdjs.InGameEditor selection', function () {
     expect(getSelectedObjectNames(inGameEditor)).to.eql([]);
   });
 
+  it('selects the object dragged in from the objects list', async () => {
+    const inGameEditor = await createInGameEditor(
+      [createInstanceDataAtCenter('Sprite')],
+      { editorMode: '2d-editor' }
+    );
+    clickAtCenter(inGameEditor);
+
+    for (const dropped of [false, true]) {
+      inGameEditor.dragNewInstance({
+        name: 'Cube',
+        dropped,
+        isAltPressed: false,
+      });
+      runFrame(inGameEditor);
+    }
+
+    expect(getSelectedObjectNames(inGameEditor)).to.eql(['Cube']);
+  });
+
+  it('shows the 3D selection box of an object selected in the 2D editor after switching to the 3D editor', async () => {
+    const inGameEditor = await createInGameEditor(
+      [createInstanceDataAtCenter('Cube')],
+      { editorMode: '2d-editor' }
+    );
+    clickAtCenter(inGameEditor);
+
+    // Move the cursor away from the cube to not hover it.
+    inGameEditor.getRuntimeGame().getInputManager().onMouseMove(0, 0);
+    runFrame(inGameEditor);
+    const sceneData = createSceneData([], { editorMode: '3d-editor' });
+    inGameEditor.updateInstancesEditorSettings(sceneData.uiSettings);
+    runFrame(inGameEditor);
+
+    const editedInstanceContainer = inGameEditor.getEditedInstanceContainer();
+    if (!editedInstanceContainer) throw new Error('No scene is edited.');
+    const cube3DObject = editedInstanceContainer
+      .getObjects('Cube')[0]
+      .get3DRendererObject();
+    const threeGroup = editedInstanceContainer
+      .getLayer('')
+      .getRenderer()
+      .getThreeGroup();
+    if (!threeGroup) throw new Error('The layer has no 3D rendering.');
+    let cubeBoxes3DCount = 0;
+    let boxes2DCount = 0;
+    threeGroup.traverse((object3D) => {
+      if (
+        object3D instanceof THREE.BoxHelper &&
+        object3D.object === cube3DObject
+      ) {
+        cubeBoxes3DCount++;
+      }
+      if (object3D instanceof gdjs.InGameEditor.ThreeSquare) boxes2DCount++;
+    });
+    expect(cubeBoxes3DCount).to.be(1);
+    expect(boxes2DCount).to.be(0);
+  });
+
   it('adds no placeholder when an object unknown to the game is dragged in', async () => {
     const inGameEditor = await createInGameEditor(
       [createInstanceDataAtCenter('Sprite')],

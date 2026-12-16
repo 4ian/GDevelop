@@ -595,27 +595,6 @@ export default class SceneEditor extends React.Component<Props, State> {
       this._onInstancesMoved(modifiedInstances);
     }
 
-    const newlySelectedInstances = changes.selectedInstances
-      .map(selectedInstanceData => {
-        const {
-          persistentUuid,
-          defaultWidth,
-          defaultHeight,
-          defaultDepth,
-        } = selectedInstanceData;
-        const instance = getInstanceInLayoutWithPersistentUuid(
-          this.props.initialInstances,
-          persistentUuid
-        );
-        if (instance) {
-          instance.setDefaultWidth(defaultWidth);
-          instance.setDefaultHeight(defaultHeight);
-          instance.setDefaultDepth(defaultDepth || 0);
-        }
-        return instance || null;
-      })
-      .filter(Boolean);
-
     const justRemovedInstances = changes.removedInstances
       .map(removedInstanceData => {
         const { persistentUuid } = removedInstanceData;
@@ -671,6 +650,28 @@ export default class SceneEditor extends React.Component<Props, State> {
     if (justAddedInstances.length) {
       this._onInstancesAdded(justAddedInstances);
     }
+
+    // After the added instances, as they can be selected.
+    const newlySelectedInstances = changes.selectedInstances
+      .map(selectedInstanceData => {
+        const {
+          persistentUuid,
+          defaultWidth,
+          defaultHeight,
+          defaultDepth,
+        } = selectedInstanceData;
+        const instance = getInstanceInLayoutWithPersistentUuid(
+          this.props.initialInstances,
+          persistentUuid
+        );
+        if (instance) {
+          instance.setDefaultWidth(defaultWidth);
+          instance.setDefaultHeight(defaultHeight);
+          instance.setDefaultDepth(defaultDepth || 0);
+        }
+        return instance || null;
+      })
+      .filter(Boolean);
 
     if (!changes.isSendingBackSelectionForDefaultSize) {
       this.instancesSelection.selectInstances({

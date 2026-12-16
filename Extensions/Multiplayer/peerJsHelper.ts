@@ -105,6 +105,14 @@ namespace gdjs {
     const pendingConnections = new Set<Peer.DataConnection<NetworkMessage>>();
 
     /**
+     * IDs of the connected peers reached through a relay (TURN) server.
+     */
+    const relayedPeerIds = new Set<string>();
+    // The route of a connection can change while connected.
+    const RELAY_CHECK_INTERVAL_IN_MS = 10000;
+    const UNKNOWN_ROUTE_RETRY_INTERVAL_IN_MS = 1000;
+
+    /**
      * Contains a map of message triggered by other p2p clients.
      * It is keyed by the event name.
      */
@@ -256,11 +264,85 @@ namespace gdjs {
     };
 
     /**
+     * Returns true if the connection goes through a relay (TURN) server, false if
+     * it is direct, and null if the route is not known (yet).
+     */
+    const isConnectionRelayed = async (
+      connection: Peer.DataConnection<NetworkMessage>
+    ): Promise<boolean | null> => {
+      if (!connection.peerConnection) return null;
+
+      const stats = new Map<string, any>();
+      (await connection.peerConnection.getStats()).forEach((report) => {
+        stats.set(report.id, report);
+      });
+      const reports = Array.from(stats.values());
+
+      const transport = reports.find(
+        (report) =>
+          report.type === 'transport' && report.selectedCandidatePairId
+      );
+      const selectedCandidatePair = transport
+        ? stats.get(transport.selectedCandidatePairId)
+        : // Not all browsers tell the candidate pair used by the transport.
+          reports.find(
+            (report) =>
+              report.type === 'candidate-pair' &&
+              (report.selected ||
+                (report.nominated && report.state === 'succeeded'))
+          );
+      if (!selectedCandidatePair) return null;
+
+      return [
+        selectedCandidatePair.localCandidateId,
+        selectedCandidatePair.remoteCandidateId,
+      ].some((candidateId) => {
+        const candidate = stats.get(candidateId);
+        return !!candidate && candidate.candidateType === 'relay';
+      });
+    };
+
+    /**
+     * Regularly check if the connection goes through a relay (TURN) server,
+     * until it is closed.
+     */
+    const watchConnectionRoute = async (
+      connection: Peer.DataConnection<NetworkMessage>
+    ) => {
+      let isRelayed: boolean | null = null;
+      try {
+        isRelayed = await isConnectionRelayed(connection);
+      } catch (error) {
+        logger.warn(
+          `Unable to know if the connection to peer ${connection.peer} is relayed: ${error}`
+        );
+      }
+      if (connections.get(connection.peer) !== connection) return;
+
+      if (isRelayed && !relayedPeerIds.has(connection.peer)) {
+        relayedPeerIds.add(connection.peer);
+        logger.info(
+          `Connection to peer ${connection.peer} uses a TURN relay: synchronization limited to ${gdjs.multiplayer.RELAYED_PEER_MAX_SYNC_RATE} updates per second.`
+        );
+      } else if (isRelayed === false) {
+        relayedPeerIds.delete(connection.peer);
+      }
+
+      setTimeout(
+        () => watchConnectionRoute(connection),
+        isRelayed === null
+          ? UNKNOWN_ROUTE_RETRY_INTERVAL_IN_MS
+          : RELAY_CHECK_INTERVAL_IN_MS
+      );
+    };
+
+    /**
      * Internal function called when a connection with a remote peer is initiated.
      * @param connection The DataConnection of the peer
      */
     const _onConnect = (connection: Peer.DataConnection<NetworkMessage>) => {
       connections.set(connection.peer, connection);
+      watchConnectionRoute(connection);
       connection.on('data', async (data) => {
         if (isValidNetworkMessage(data)) {
           const messagesList = getOrCreateMessagesList(data.messageName);
@@ -330,6 +412,7 @@ namespace gdjs {
       if (!connections.has(connectionID)) return;
       justDisconnectedPeers.push(connectionID);
       connections.delete(connectionID);
+      relayedPeerIds.delete(connectionID);
     };
 
     /**
@@ -506,6 +589,17 @@ namespace gdjs {
      * Returns the list of all currently connected peers.
      */
     export const getAllPeers = () => Array.from(connections.keys());
+
+    /**
+     * Returns true if the connection to this peer goes through a relay (TURN) server.
+     */
+    export const isPeerRelayed = (peerId: string): boolean =>
+      relayedPeerIds.has(peerId);
+
+    /**
+     * Returns true if at least one connection goes through a relay (TURN) server.
+     */
+    export const isAnyPeerRelayed = (): boolean => relayedPeerIds.size > 0;
 
     gdjs.callbacksRuntimeScenePostEvents.push(() => {
       // Clear the list of messages at the end of the frame, assuming they've been all processed.

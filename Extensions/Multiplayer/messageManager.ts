@@ -270,6 +270,255 @@ namespace gdjs {
     };
 
     /**
+     * The updates recently sent to the peers reached through a relay (TURN) server,
+     * by peer ID and then by update (see `sendUpdateTo`).
+     */
+    const _relayedUpdatesByPeerId = new Map<
+      string,
+      Map<
+        string,
+        {
+          messageName: string;
+          lastSentAt: number;
+          // The update waiting to be sent, if any.
+          pendingData: object | null;
+        }
+      >
+    >();
+    const _inactivePeerIds = new Set<string>();
+    let _isCurrentPlayerInactive = false;
+    const _playerNumbersLeavingForInactivity = new Set<number>();
+
+    const getMinimumTimeBetweenRelayedUpdates = (peerId: string): number =>
+      1000 /
+      (_isCurrentPlayerInactive || _inactivePeerIds.has(peerId)
+        ? gdjs.multiplayer.INACTIVE_RELAYED_PEER_MAX_SYNC_RATE
+        : gdjs.multiplayer.RELAYED_PEER_MAX_SYNC_RATE);
+
+    /**
+     * Some parts of an update (variables, effects...) are only sent when they changed:
+     * keep the ones of the pending update if they are not in the new one.
+     */
+    const mergeUpdates = (pendingData: object, newData: object): object => {
+      const mergedData = { ...pendingData };
+      for (const key in newData) {
+        if (newData[key] !== undefined) mergedData[key] = newData[key];
+      }
+      return mergedData;
+    };
+
+    /**
+     * Send an update of the state of an instance, a scene or the game.
+     *
+     * The peers reached through a relay (TURN) server receive fewer updates, because
+     * the data going through it is limited and has a cost: updates sent too quickly
+     * are merged into a single one, sent later by `sendPendingUpdates`.
+     *
+     * @param originalSender The peer who sent the update, when relayed by the host.
+     */
+    const sendUpdateTo = (
+      peerIds: string[],
+      messageName: string,
+      data: object,
+      originalSender: string = ''
+    ): void => {
+      const peerIdsToSendNow: string[] = [];
+      for (const peerId of peerIds) {
+        if (
+          !gdjs.multiplayerPeerJsHelper.isPeerRelayed(peerId) &&
+          // If the peer was relayed until now, its pending updates must be sent first.
+          !_relayedUpdatesByPeerId.has(peerId)
+        ) {
+          peerIdsToSendNow.push(peerId);
+          continue;
+        }
+
+        let relayedUpdates = _relayedUpdatesByPeerId.get(peerId);
+        if (!relayedUpdates) {
+          relayedUpdates = new Map();
+          _relayedUpdatesByPeerId.set(peerId, relayedUpdates);
+        }
+        // Scenes have the same message name, but must not be merged together.
+        const updateKey = `${originalSender}|${messageName}|${data['id'] || ''}`;
+        const relayedUpdate = relayedUpdates.get(updateKey);
+        if (!relayedUpdate) {
+          relayedUpdates.set(updateKey, {
+            messageName,
+            lastSentAt: getTimeNow(),
+            pendingData: null,
+          });
+          peerIdsToSendNow.push(peerId);
+          continue;
+        }
+
+        // Always go through the pending update, so that nothing it contains is lost.
+        relayedUpdate.pendingData = relayedUpdate.pendingData
+          ? mergeUpdates(relayedUpdate.pendingData, data)
+          : data;
+      }
+
+      if (peerIdsToSendNow.length) {
+        sendDataTo(peerIdsToSendNow, messageName, data);
+      }
+    };
+
+    /**
+     * Send the updates delayed by `sendUpdateTo` for long enough.
+     * To be called at each frame, once the updates of the frame are known.
+     */
+    const sendPendingUpdates = (): void => {
+      const connectedPeerIds = gdjs.multiplayerPeerJsHelper.getAllPeers();
+      for (const peerId of Array.from(_inactivePeerIds)) {
+        if (!connectedPeerIds.includes(peerId)) _inactivePeerIds.delete(peerId);
+      }
+
+      const now = getTimeNow();
+      _relayedUpdatesByPeerId.forEach((relayedUpdates, peerId) => {
+        if (!connectedPeerIds.includes(peerId)) {
+          _relayedUpdatesByPeerId.delete(peerId);
+          return;
+        }
+
+        const isRelayed = gdjs.multiplayerPeerJsHelper.isPeerRelayed(peerId);
+        if (!isRelayed) _relayedUpdatesByPeerId.delete(peerId);
+        const minimumTimeBetweenUpdates = isRelayed
+          ? getMinimumTimeBetweenRelayedUpdates(peerId)
+          : 0;
+        relayedUpdates.forEach((relayedUpdate, updateKey) => {
+          if (now - relayedUpdate.lastSentAt < minimumTimeBetweenUpdates) {
+            return;
+          }
+          const { messageName, pendingData } = relayedUpdate;
+          if (!pendingData) {
+            // Forget it, as the instance may not exist anymore.
+            relayedUpdates.delete(updateKey);
+            return;
+          }
+          relayedUpdate.pendingData = null;
+          relayedUpdate.lastSentAt = now;
+          sendDataTo([peerId], messageName, pendingData);
+        });
+      });
+    };
+
+    /**
+     * Send right away the delayed updates that would be outdated once the given message is
+     * received, or that the receiver can need to handle it.
+     */
+    const sendPendingUpdatesBeforeMessage = (
+      peerIds: string[],
+      messageName: string
+    ): void => {
+      if (!_relayedUpdatesByPeerId.size) return;
+
+      let isUpdateConcerned: (updateMessageName: string) => boolean;
+      if (
+        messageName.startsWith(destroyInstanceMessageNamePrefix) ||
+        messageName.startsWith(changeInstanceOwnerMessageNamePrefix)
+      ) {
+        const matches = /#instance_([^#]+)/.exec(messageName);
+        if (!matches) return;
+        const instancePart = `#instance_${matches[1]}#`;
+        isUpdateConcerned = (updateMessageName) =>
+          updateMessageName.startsWith(updateInstanceMessageNamePrefix) &&
+          updateMessageName.includes(instancePart);
+      } else if (messageName.startsWith(changeVariableOwnerMessageNamePrefix)) {
+        isUpdateConcerned = (updateMessageName) =>
+          updateMessageName.startsWith(updateSceneMessageNamePrefix) ||
+          updateMessageName.startsWith(updateGameMessageNamePrefix);
+      } else if (
+        messageName.startsWith(customMessageNamePrefix) ||
+        messageName === endGameMessageName
+      ) {
+        isUpdateConcerned = () => true;
+      } else {
+        return;
+      }
+
+      for (const peerId of peerIds) {
+        const relayedUpdates = _relayedUpdatesByPeerId.get(peerId);
+        if (!relayedUpdates) continue;
+        relayedUpdates.forEach((relayedUpdate) => {
+          const { messageName: updateMessageName, pendingData } = relayedUpdate;
+          if (!pendingData || !isUpdateConcerned(updateMessageName)) return;
+          relayedUpdate.pendingData = null;
+          relayedUpdate.lastSentAt = getTimeNow();
+          sendDataTo([peerId], updateMessageName, pendingData);
+        });
+      }
+    };
+
+    const playerInactivityMessageName = '#playerInactivity';
+    /**
+     * Change the rate of the updates exchanged with the other players when
+     * the current player is inactive (or active again).
+     */
+    const setCurrentPlayerInactive = (isInactive: boolean): void => {
+      _isCurrentPlayerInactive = isInactive;
+      sendDataTo(
+        gdjs.multiplayerPeerJsHelper.getAllPeers(),
+        playerInactivityMessageName,
+        { isInactive }
+      );
+    };
+
+    const playerLeavingForInactivityMessageName = '#playerLeavingForInactivity';
+    /**
+     * Tell the other players that the current player is about to be disconnected
+     * because they are inactive.
+     */
+    const sendPlayerLeavingForInactivity = (): void => {
+      sendDataTo(
+        gdjs.multiplayerPeerJsHelper.getAllPeers(),
+        playerLeavingForInactivityMessageName,
+        { playerNumber: gdjs.multiplayer.getCurrentPlayerNumber() }
+      );
+    };
+    const isPlayerLeavingForInactivity = (playerNumber: number): boolean =>
+      _playerNumbersLeavingForInactivity.has(playerNumber);
+
+    const handlePlayerInactivityMessagesReceived = (): void => {
+      const p2pMessagesMap = gdjs.multiplayerPeerJsHelper.getAllMessagesMap();
+
+      const inactivityMessagesList = p2pMessagesMap.get(
+        playerInactivityMessageName
+      );
+      if (inactivityMessagesList) {
+        inactivityMessagesList.getMessages().forEach((message) => {
+          if (message.getData().isInactive) {
+            _inactivePeerIds.add(message.getSender());
+          } else {
+            _inactivePeerIds.delete(message.getSender());
+          }
+        });
+      }
+
+      const leavingMessagesList = p2pMessagesMap.get(
+        playerLeavingForInactivityMessageName
+      );
+      if (leavingMessagesList) {
+        leavingMessagesList.getMessages().forEach((message) => {
+          const { playerNumber } = message.getData();
+          _playerNumbersLeavingForInactivity.add(playerNumber);
+          logger.info(
+            `Player ${playerNumber} is being disconnected after 5 minutes without input (AFK).`
+          );
+
+          // The players are only connected to the host.
+          if (gdjs.multiplayer.isCurrentPlayerHost()) {
+            sendDataTo(
+              gdjs.multiplayerPeerJsHelper
+                .getAllPeers()
+                .filter((peerId) => peerId !== message.getSender()),
+              playerLeavingForInactivityMessageName,
+              { playerNumber }
+            );
+          }
+        });
+      }
+    };
+
+    /**
      * Main function to send messages to other players, via P2P.
      * Takes into account the simulation of network latency and packet loss.
      */
@@ -278,6 +527,8 @@ namespace gdjs {
       messageName: string,
       data: object
     ): void => {
+      sendPendingUpdatesBeforeMessage(peerIds, messageName);
+
       if (
         SIMULATE_NETWORK_PACKET_LOSS_CHANCE > 0 &&
         Math.random() < SIMULATE_NETWORK_PACKET_LOSS_CHANCE
@@ -771,7 +1022,7 @@ namespace gdjs {
               // No one else to relay the message to.
               return;
             }
-            sendDataTo(otherPeerIds, messageName, messageData);
+            sendUpdateTo(otherPeerIds, messageName, messageData, messageSender);
           }
         });
       });
@@ -1729,7 +1980,7 @@ namespace gdjs {
         sceneNetworkSyncData,
       });
 
-      sendDataTo(connectedPeerIds, messageName, messageData);
+      sendUpdateTo(connectedPeerIds, messageName, messageData);
 
       lastSceneSyncTimestamp = getTimeNow();
       lastSentSceneSyncData = sceneNetworkSyncData;
@@ -1783,7 +2034,7 @@ namespace gdjs {
               (peerId) => peerId !== messageSender
             );
 
-            sendDataTo(otherPeerIds, messageName, messageData);
+            sendUpdateTo(otherPeerIds, messageName, messageData, messageSender);
           }
         });
       });
@@ -1892,7 +2143,7 @@ namespace gdjs {
         gameNetworkSyncData,
       });
 
-      sendDataTo(connectedPeerIds, messageName, messageData);
+      sendUpdateTo(connectedPeerIds, messageName, messageData);
 
       lastGameSyncTimestamp = getTimeNow();
       lastSentGameSyncData = gameNetworkSyncData;
@@ -1934,7 +2185,7 @@ namespace gdjs {
               (peerId) => peerId !== messageSender
             );
 
-            sendDataTo(otherPeerIds, messageName, messageData);
+            sendUpdateTo(otherPeerIds, messageName, messageData, messageSender);
           }
         });
       });
@@ -2355,6 +2606,7 @@ namespace gdjs {
       if (playerNumberWhoLeft !== undefined) {
         _playerNumbersWhoJustLeft = _playerNumbersWhoJustLeft.slice(1);
         delete _temporaryPlayerNumberToUsername[playerNumberWhoLeft];
+        _playerNumbersLeavingForInactivity.delete(playerNumberWhoLeft);
       }
     };
 
@@ -2497,6 +2749,10 @@ namespace gdjs {
       _playerNumbersWhoJustJoined = [];
       expectedMessageAcknowledgements = {};
       _lastClockReceivedByInstanceByScene = {};
+      _relayedUpdatesByPeerId.clear();
+      _inactivePeerIds.clear();
+      _isCurrentPlayerInactive = false;
+      _playerNumbersLeavingForInactivity.clear();
     };
 
     const clearPlayerTempData = (playerNumber: number) => {
@@ -2509,6 +2765,14 @@ namespace gdjs {
 
     return {
       sendDataTo,
+      // Updates, sent less often to the peers reached through a relay server.
+      sendUpdateTo,
+      sendPendingUpdates,
+      // Inactivity.
+      setCurrentPlayerInactive,
+      sendPlayerLeavingForInactivity,
+      isPlayerLeavingForInactivity,
+      handlePlayerInactivityMessagesReceived,
       // Acks.
       addExpectedMessageAcknowledgement,
       handleAcknowledgeMessagesReceived,

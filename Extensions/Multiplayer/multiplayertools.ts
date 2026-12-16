@@ -171,6 +171,30 @@ namespace gdjs {
     // The number of times per second an object should be synchronized if it keeps changing.
     export let _objectMaxSyncRate = DEFAULT_OBJECT_MAX_SYNC_RATE;
 
+    // The data going through relay (TURN) servers is limited and has a cost. When a player is
+    // reached through one of them, send fewer updates, and even fewer if they are inactive.
+    export const RELAYED_PEER_MAX_SYNC_RATE = 10;
+    // At least 3: instances without a network ID are destroyed after 500ms.
+    export const INACTIVE_RELAYED_PEER_MAX_SYNC_RATE = 3;
+
+    const INACTIVITY_CHECK_INTERVAL_IN_MS = 1000;
+    const INACTIVITY_BEFORE_REDUCED_SYNC_IN_MS = 60 * 1000;
+    const INACTIVITY_BEFORE_WARNING_IN_MS = 4 * 60 * 1000;
+    const WARNING_BEFORE_DISCONNECTION_IN_MS = 60 * 1000;
+    // Closing a connection loses the messages not sent yet.
+    const TIME_TO_INFORM_PLAYERS_BEFORE_DISCONNECTION_IN_MS = 500;
+    // Time left to a player who is back to read that they were disconnected.
+    const INACTIVITY_DISCONNECTION_MIN_READING_TIME_IN_MS = 5000;
+    const GAMEPAD_AXIS_MIN_MOVEMENT = 0.2;
+    let _inactivityCheckInterval: ReturnType<typeof setInterval> | null = null;
+    let _lastInputAt = 0;
+    let _lastGamepadsState: number[] = [];
+    let _inactivityWarningDisplayedAt: number | null = null;
+    // The host knowing that the current player is inactive, if any.
+    let _hostPeerIdAwareOfInactivity: string | null = null;
+    let _isDisconnectedForInactivity = false;
+    let _backAfterDisconnectionAt: number | null = null;
+
     // Save if we are on dev environment so we don't need to use the runtimeGame every time.
     let isUsingGDevelopDevelopmentEnvironment = false;
 
@@ -186,6 +210,7 @@ namespace gdjs {
         if (disableMultiplayerForTesting) return;
 
         gdjs.multiplayerMessageManager.handleHeartbeatsToSend();
+        gdjs.multiplayerMessageManager.handlePlayerInactivityMessagesReceived();
         gdjs.multiplayerMessageManager.handleJustDisconnectedPeers(
           runtimeScene
         );
@@ -248,6 +273,7 @@ namespace gdjs {
         gdjs.multiplayerMessageManager.handleUpdateSceneMessagesToSend(
           runtimeScene
         );
+        gdjs.multiplayerMessageManager.sendPendingUpdates();
       }
     );
 
@@ -425,7 +451,10 @@ namespace gdjs {
         const playerUsername = getPlayerUsername(lastestPlayerWhoJustLeft);
         gdjs.multiplayerComponents.displayPlayerLeftNotification(
           runtimeScene,
-          playerUsername
+          playerUsername,
+          gdjs.multiplayerMessageManager.isPlayerLeavingForInactivity(
+            lastestPlayerWhoJustLeft
+          )
         );
         // We remove the players who just left 1 by 1, so that they can be treated in different frames.
         // This is especially important if the expression to know the latest player who just left is used,
@@ -987,12 +1016,219 @@ namespace gdjs {
       if (_isQuickJoiningOrStartingAGame)
         onLobbyQuickJoinFinished(runtimeScene);
       markLobbyGameAsStarted(runtimeScene);
+      startWatchingInactivity(runtimeScene);
       removeLobbiesContainer(runtimeScene);
       // Close the websocket, as we don't need it anymore.
       if (_websocket) {
         _websocket.close();
       }
       focusOnGame(runtimeScene);
+    };
+
+    const playerInputEventNames = [
+      'keydown',
+      'mousedown',
+      'mousemove',
+      'wheel',
+      'touchstart',
+      'touchmove',
+    ];
+
+    const onPlayerInput = (event?: Event) => {
+      // Browsers can send "mousemove" events even if the mouse is still.
+      if (
+        event instanceof MouseEvent &&
+        event.type === 'mousemove' &&
+        !event.movementX &&
+        !event.movementY
+      ) {
+        return;
+      }
+
+      _lastInputAt = getTimeNow();
+      if (_isDisconnectedForInactivity && _backAfterDisconnectionAt === null) {
+        _backAfterDisconnectionAt = _lastInputAt;
+      }
+      if (_inactivityWarningDisplayedAt !== null) {
+        _inactivityWarningDisplayedAt = null;
+        gdjs.multiplayerComponents.removeInactivityNotification();
+      }
+    };
+
+    const listenToPlayerInputs = () => {
+      for (const eventName of playerInputEventNames) {
+        window.addEventListener(eventName, onPlayerInput, {
+          capture: true,
+          passive: true,
+        });
+      }
+    };
+
+    const stopListeningToPlayerInputs = () => {
+      for (const eventName of playerInputEventNames) {
+        window.removeEventListener(eventName, onPlayerInput, {
+          capture: true,
+        });
+      }
+    };
+
+    /**
+     * Gamepads don't send events: compare their state with the last known one.
+     */
+    const hasAnyGamepadChanged = (): boolean => {
+      if (typeof navigator.getGamepads !== 'function') return false;
+
+      const gamepadsState: number[] = [];
+      for (const gamepad of Array.from(navigator.getGamepads())) {
+        if (!gamepad) continue;
+        gamepadsState.push(
+          ...gamepad.axes,
+          ...gamepad.buttons.map((button) => button.value)
+        );
+      }
+      const hasChanged =
+        gamepadsState.length !== _lastGamepadsState.length ||
+        gamepadsState.some(
+          (value, index) =>
+            Math.abs(value - _lastGamepadsState[index]) >
+            GAMEPAD_AXIS_MIN_MOVEMENT
+        );
+      // Keep the same reference otherwise, to ignore sticks slightly drifting.
+      if (hasChanged) _lastGamepadsState = gamepadsState;
+      return hasChanged;
+    };
+
+    /**
+     * Tell the host when the current player becomes inactive, or is active again,
+     * so that both send fewer updates to each other.
+     */
+    const updateInactivityKnownByHost = (isInactive: boolean) => {
+      const hostPeerIdToInform =
+        isInactive &&
+        // The other players need the updates of the host, even if it is inactive.
+        !isCurrentPlayerHost() &&
+        gdjs.multiplayerPeerJsHelper.isAnyPeerRelayed()
+          ? hostPeerId
+          : null;
+      if (hostPeerIdToInform === _hostPeerIdAwareOfInactivity) return;
+
+      _hostPeerIdAwareOfInactivity = hostPeerIdToInform;
+      gdjs.multiplayerMessageManager.setCurrentPlayerInactive(
+        !!hostPeerIdToInform
+      );
+      if (hostPeerIdToInform) {
+        logger.info(
+          `No input for 1 minute (AFK): synchronization reduced to ${INACTIVE_RELAYED_PEER_MAX_SYNC_RATE} updates per second.`
+        );
+      } else if (!isInactive) {
+        logger.info('Player is active again: synchronization restored.');
+      }
+    };
+
+    const checkInactivity = (runtimeScene: gdjs.RuntimeScene) => {
+      if (hasAnyGamepadChanged()) onPlayerInput();
+
+      const now = getTimeNow();
+      const inactivityDuration = now - _lastInputAt;
+      updateInactivityKnownByHost(
+        inactivityDuration >= INACTIVITY_BEFORE_REDUCED_SYNC_IN_MS
+      );
+
+      if (
+        inactivityDuration < INACTIVITY_BEFORE_WARNING_IN_MS ||
+        // Being inactive has no cost when all the connections are direct.
+        !gdjs.multiplayerPeerJsHelper.isAnyPeerRelayed() ||
+        // Disconnecting the host would end the game of the active players.
+        (isCurrentPlayerHost() && shouldEndLobbyWhenHostLeaves())
+      ) {
+        if (_inactivityWarningDisplayedAt !== null) {
+          _inactivityWarningDisplayedAt = null;
+          gdjs.multiplayerComponents.removeInactivityNotification();
+        }
+        return;
+      }
+
+      if (_inactivityWarningDisplayedAt === null) {
+        _inactivityWarningDisplayedAt = now;
+        gdjs.multiplayerComponents.displayInactivityWarningNotification(
+          runtimeScene
+        );
+        return;
+      }
+
+      if (
+        now - _inactivityWarningDisplayedAt >=
+        WARNING_BEFORE_DISCONNECTION_IN_MS
+      ) {
+        disconnectForInactivity(runtimeScene);
+      }
+    };
+
+    const disconnectForInactivity = async (runtimeScene: gdjs.RuntimeScene) => {
+      stopWatchingInactivity();
+      gdjs.multiplayerMessageManager.sendPlayerLeavingForInactivity();
+      await new Promise((resolve) =>
+        setTimeout(resolve, TIME_TO_INFORM_PLAYERS_BEFORE_DISCONNECTION_IN_MS)
+      );
+      // The game can have ended in the meantime.
+      if (!_isLobbyGameRunning) return;
+
+      leaveGameLobby();
+      logger.info(
+        'Disconnected from the lobby game after 5 minutes without input (AFK).'
+      );
+      _isDisconnectedForInactivity = true;
+      _backAfterDisconnectionAt = null;
+      listenToPlayerInputs();
+      gdjs.multiplayerComponents.displayInactivityDisconnectionNotification(
+        runtimeScene,
+        dismissInactivityDisconnection
+      );
+    };
+
+    const dismissInactivityDisconnection = () => {
+      if (!_isDisconnectedForInactivity) return;
+      _isDisconnectedForInactivity = false;
+      _backAfterDisconnectionAt = null;
+      if (!_inactivityCheckInterval) stopListeningToPlayerInputs();
+      gdjs.multiplayerComponents.removeInactivityNotification();
+    };
+
+    gdjs.registerRuntimeSceneLoadedCallback(() => {
+      // Keep the notification if the scene changed because of the disconnection (to go back
+      // to a menu for example), as the player would not have the time to see it.
+      if (
+        _backAfterDisconnectionAt !== null &&
+        getTimeNow() - _backAfterDisconnectionAt >=
+          INACTIVITY_DISCONNECTION_MIN_READING_TIME_IN_MS
+      ) {
+        dismissInactivityDisconnection();
+      }
+    });
+
+    const startWatchingInactivity = (runtimeScene: gdjs.RuntimeScene) => {
+      stopWatchingInactivity();
+      dismissInactivityDisconnection();
+      _lastInputAt = getTimeNow();
+      _hostPeerIdAwareOfInactivity = null;
+      listenToPlayerInputs();
+      // Not done in the game loop, because it's paused when the game is in a hidden tab
+      // while the other players continue to send updates.
+      _inactivityCheckInterval = setInterval(
+        () => checkInactivity(runtimeScene),
+        INACTIVITY_CHECK_INTERVAL_IN_MS
+      );
+    };
+
+    const stopWatchingInactivity = () => {
+      if (!_inactivityCheckInterval) return;
+      clearInterval(_inactivityCheckInterval);
+      _inactivityCheckInterval = null;
+      stopListeningToPlayerInputs();
+      if (_inactivityWarningDisplayedAt !== null) {
+        _inactivityWarningDisplayedAt = null;
+        gdjs.multiplayerComponents.removeInactivityNotification();
+      }
     };
 
     const markLobbyGameAsStarted = (runtimeScene: gdjs.RuntimeScene) => {
@@ -1049,6 +1285,7 @@ namespace gdjs {
       playerNumber = null;
       hostPeerId = null;
       _isReadyToSendOrReceiveGameUpdateMessages = false;
+      stopWatchingInactivity();
       if (_lobbyHeartbeatIntervalFunction) {
         clearInterval(_lobbyHeartbeatIntervalFunction);
         _lobbyHeartbeatIntervalFunction = null;

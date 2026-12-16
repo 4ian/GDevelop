@@ -697,6 +697,8 @@ namespace gdjs {
           lobby.isHost
             ? otherPeerIds
             : [getPeerIdOfPlayer(lobby.hostPlayerNumber)],
+        isPeerRelayed: () => false,
+        isAnyPeerRelayed: () => false,
         getJustDisconnectedPeers: () => [],
         getOrCreateMessagesList: (messageName: string) =>
           this._getOrCreateMessagesList(messageName),

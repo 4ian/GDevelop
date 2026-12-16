@@ -370,11 +370,13 @@ namespace gdjs {
       initialInstanceData: InstanceData
     ) {
       if (initialInstanceData.customSize) {
-        this._wrapping = true;
-        this._wrappingWidth = Math.max(1, initialInstanceData.width);
         this._requestedHeight = initialInstanceData.height;
-        this._renderer.updateStyle();
-        this.invalidateHitboxes();
+        if (initialInstanceData.width !== 0) {
+          this._wrapping = true;
+          this._wrappingWidth = Math.max(1, initialInstanceData.width);
+          this._renderer.updateStyle();
+          this.invalidateHitboxes();
+        }
       } else {
         this.setWrapping(false);
       }
@@ -735,7 +737,11 @@ namespace gdjs {
     }
 
     override setWidth(width: float): void {
-      this.setWrappingWidth(width);
+      if (width === 0) {
+        this.setWrapping(false);
+      } else {
+        this.setWrappingWidth(width);
+      }
     }
 
     getRequestedHeight(): float {
@@ -743,7 +749,14 @@ namespace gdjs {
     }
 
     override setHeight(height: float): void {
+      if (height === 0) {
+        this.setWrapping(false);
+      }
       this._requestedHeight = height;
+    }
+
+    override getOriginalWidth(): float {
+      return this._wrapping ? 0 : this.getWidth();
     }
 
     override getDrawableY(): float {

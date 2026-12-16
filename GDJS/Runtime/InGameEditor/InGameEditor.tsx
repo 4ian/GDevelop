@@ -1065,15 +1065,13 @@ namespace gdjs {
     }
 
     getObjectHeight(instance: gdjs.RuntimeObject): number {
-      return isTextObject(instance) && instance.isWrapping()
+      return isTextObject(instance)
         ? instance.getRequestedHeight() || instance.getHeight()
         : instance.getHeight();
     }
 
     getObjectDrawableY(instance: gdjs.RuntimeObject): number {
-      return isTextObject(instance) &&
-        instance.isWrapping() &&
-        instance.getHeight()
+      return isTextObject(instance) && instance.getHeight()
         ? ((instance.getDrawableY() - instance.getY()) / instance.getHeight()) *
             this.getObjectHeight(instance) +
             instance.getY()
@@ -3549,9 +3547,7 @@ namespace gdjs {
           : runtimeObject.getRotationX(),
         // The default size of a text is the size of its text: it changes with
         // the wrapping width, so it can't be compared to the instance size.
-        customSize: isTextObject(runtimeObject)
-          ? runtimeObject.isWrapping()
-          : width !== defaultWidth || height !== defaultHeight,
+        customSize: width !== defaultWidth || height !== defaultHeight,
         width,
         height,
         depth: depth === defaultDepth ? undefined : depth,
@@ -4281,6 +4277,10 @@ namespace gdjs {
       if (!this._isSelectionHidden) {
         this._selectionControls.forceUpdate();
       }
+      // Always send back default size to make sure the side panel display the
+      // right size. This is particulary useful when text object size are reset
+      // since their default size changes.
+      this._sendSelectionUpdate({ isSendingBackSelectionForDefaultSize: true });
     }
 
     addInstances(instances: Array<InstanceData>) {

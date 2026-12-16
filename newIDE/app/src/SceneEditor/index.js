@@ -665,6 +665,14 @@ export default class SceneEditor extends React.Component<Props, State> {
           persistentUuid
         );
         if (instance) {
+          if (instance.hasCustomSize()) {
+            if (instance.getCustomWidth() === 0) {
+              instance.setCustomWidth(defaultWidth);
+            }
+            if (instance.getCustomHeight() === 0) {
+              instance.setCustomHeight(defaultHeight);
+            }
+          }
           instance.setDefaultWidth(defaultWidth);
           instance.setDefaultHeight(defaultHeight);
           instance.setDefaultDepth(defaultDepth || 0);
@@ -672,6 +680,11 @@ export default class SceneEditor extends React.Component<Props, State> {
         return instance || null;
       })
       .filter(Boolean);
+    // New default size might change the instance size to display in the
+    // property editor.
+    if (changes.selectedInstances.length > 0) {
+      this.forceUpdatePropertiesEditor();
+    }
 
     if (!changes.isSendingBackSelectionForDefaultSize) {
       this.instancesSelection.selectInstances({

@@ -1,5 +1,7 @@
 // @flow
-import { isURL } from './ResourceUtils';
+import { isURL, extractRelativeFolderSegments } from './ResourceUtils';
+
+export { extractRelativeFolderSegments };
 
 export type ResourceFolderTreeViewItem = {
   kind: 'folder',
@@ -35,8 +37,6 @@ export type BuiltResourceFolderTree = {|
   topLevelFolderIds: Array<string>,
 |};
 
-const WINDOWS_DRIVE_PREFIX_REGEX = /^[a-zA-Z]:(\/|$)/;
-
 export const getFolderTreeItemId = (folderPath: string): string =>
   `folder:${folderPath}`;
 
@@ -49,39 +49,6 @@ const normalizeRelativePathCandidate = (rawPath: string): string => {
     normalized = normalized.slice(2);
   }
   return normalized;
-};
-
-/**
- * Extracts relative project-internal folder segments from a path string.
- * Returns `[]` for URLs, absolute paths, Windows drive paths, parent traversal
- * (`..`), or root-level filenames so that external/URL resources stay at root.
- */
-export const extractRelativeFolderSegments = (
-  rawPath: string
-): Array<string> => {
-  if (!rawPath || isURL(rawPath)) return [];
-
-  const normalized = rawPath.replace(/\\/g, '/').replace(/\/+/g, '/');
-  if (
-    normalized.startsWith('/') ||
-    WINDOWS_DRIVE_PREFIX_REGEX.test(normalized)
-  ) {
-    return [];
-  }
-
-  const segments = normalized
-    .split('/')
-    .filter(segment => segment !== '' && segment !== '.');
-
-  if (segments.includes('..')) {
-    return [];
-  }
-
-  if (segments.length <= 1) {
-    return [];
-  }
-
-  return segments.slice(0, -1);
 };
 
 /**

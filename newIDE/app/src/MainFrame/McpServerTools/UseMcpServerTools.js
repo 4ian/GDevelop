@@ -16,6 +16,10 @@ import { type McpServerTool } from './McpServerTool';
 import { makeLookupTools } from './LookupTools';
 import { makeProjectCreationTools } from './ProjectCreationTools';
 import { makeAiRequestTools } from './AiRequestTools';
+import { makeServiceTools } from './ServiceTools';
+import { makeServiceFunctions } from '../../EditorFunctions/ServiceFunctions';
+import useAlertDialog from '../../UI/Alert/useAlertDialog';
+import { t } from '@lingui/macro';
 import {
   startAutomatedAiRequest,
   getAutomatedAiRequestRun,
@@ -42,6 +46,7 @@ export const useMcpServerTools = ({
   lookupTools: Array<McpServerTool>,
   projectCreationTools: Array<McpServerTool>,
   aiRequestTools: Array<McpServerTool>,
+  serviceTools: Array<McpServerTool>,
 |} => {
   const { profile, getAuthorizationHeader } = React.useContext(
     AuthenticatedUserContext
@@ -58,6 +63,9 @@ export const useMcpServerTools = ({
   projectRef.current = project;
   const openAskAiRef = React.useRef(openAskAi);
   openAskAiRef.current = openAskAi;
+  const { showConfirmation } = useAlertDialog();
+  const showConfirmationRef = React.useRef(showConfirmation);
+  showConfirmationRef.current = showConfirmation;
 
   // Like for the GDevelop AI, the extensions of the project are given so that
   // they are documented too.
@@ -185,5 +193,32 @@ export const useMcpServerTools = ({
     []
   );
 
-  return { lookupTools, projectCreationTools, aiRequestTools };
+  const serviceTools = React.useMemo(
+    () =>
+      makeServiceTools(
+        makeServiceFunctions({
+          getUser: () =>
+            profileRef.current
+              ? {
+                  id: profileRef.current.id,
+                  getAuthorizationHeader: () =>
+                    getAuthorizationHeaderRef.current(),
+                }
+              : null,
+          getOpenedProjectGameId: () =>
+            projectRef.current ? projectRef.current.getProjectUuid() : null,
+          confirmServiceOperation: serviceOperation =>
+            showConfirmationRef.current({
+              title: t`Allow the AI agent to do this?`,
+              message: t`An AI agent connected to GDevelop asks to: ${
+                serviceOperation.summary
+              }`,
+              confirmButtonLabel: t`Allow`,
+            }),
+        })
+      ),
+    []
+  );
+
+  return { lookupTools, projectCreationTools, aiRequestTools, serviceTools };
 };

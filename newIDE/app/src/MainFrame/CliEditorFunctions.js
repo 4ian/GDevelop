@@ -281,6 +281,7 @@ export const runCliEditorFunctionCalls = async ({
         searchAndInstallResources: services.searchAndInstallResources,
         attachmentsForResources: services.attachmentsForResources,
         getAssetStoreTagForNewObject: services.getAssetStoreTagForNewObject,
+        serviceFunctions: services.serviceFunctions,
       });
 
       const success = result.status === 'finished' && result.success;

@@ -1,0 +1,219 @@
+// @flow
+import axios from 'axios';
+import {
+  GDevelopAnalyticsApi,
+  GDevelopBuildApi,
+  GDevelopGameApi,
+  GDevelopGenerationApi,
+  GDevelopPlayApi,
+  GDevelopUsageApi,
+  GDevelopUserApi,
+} from './ApiConfigs';
+import { extractGDevelopApiErrorStatusAndCode } from './Errors';
+
+/**
+ * A route of the GDevelop services an agent can call (a leaderboard to
+ * create, the metrics of a game to read...). The list is served by the
+ * backend, which builds it from the routes themselves: an operation added or
+ * changed there can be called without a new version of the editor.
+ */
+export type ServiceOperationEffect = 'read' | 'write' | 'destructive' | 'spend';
+
+export type ServiceOperation = {
+  id: string,
+  summary: string,
+  effect: ServiceOperationEffect,
+  api: string,
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
+  path: string,
+  isAuthenticated: boolean,
+  parameters: {
+    [string]: { in: 'path' | 'query' | 'body', required: boolean, ... },
+  },
+  returns: string,
+  signature: string,
+  returnedTypeDefinitions: Array<string>,
+  ...
+};
+
+export type ServiceOperationCallResult =
+  | {| success: true, data: any |}
+  | {| success: false, message: string |};
+
+const baseUrlByApi: { [string]: string } = {
+  'analytics-api': GDevelopAnalyticsApi.baseUrl,
+  'build-api': GDevelopBuildApi.baseUrl,
+  'game-api': GDevelopGameApi.baseUrl,
+  'play-api': GDevelopPlayApi.baseUrl,
+  'usage-api': GDevelopUsageApi.baseUrl,
+  'user-api': GDevelopUserApi.baseUrl,
+};
+
+let serviceOperationsPromise: ?Promise<Array<ServiceOperation>> = null;
+
+export const listServiceOperations = (): Promise<Array<ServiceOperation>> => {
+  if (!serviceOperationsPromise) {
+    serviceOperationsPromise = axios
+      .get<any>(`${GDevelopGenerationApi.baseUrl}/service-operation`)
+      .then(response => {
+        if (!Array.isArray(response.data)) {
+          throw new Error('Invalid response from the service operations API.');
+        }
+        return response.data;
+      })
+      .catch(error => {
+        // A failure is not kept: the next call tries again.
+        serviceOperationsPromise = null;
+        throw error;
+      });
+  }
+  return serviceOperationsPromise;
+};
+
+export const searchServiceOperations = async (
+  search: string
+): Promise<Array<ServiceOperation>> => {
+  const response = await axios.get<any>(
+    `${GDevelopGenerationApi.baseUrl}/service-operation`,
+    { params: { search } }
+  );
+  if (!Array.isArray(response.data)) {
+    throw new Error('Invalid response from the service operations API.');
+  }
+  return response.data;
+};
+
+/**
+ * What an agent is given to call the operations: each one written as a
+ * function, then the types they return (once each).
+ */
+export const describeServiceOperations = (
+  serviceOperations: Array<ServiceOperation>
+): string => {
+  const typeDefinitions = new Set<string>();
+  serviceOperations.forEach(serviceOperation =>
+    serviceOperation.returnedTypeDefinitions.forEach(typeDefinition =>
+      typeDefinitions.add(typeDefinition)
+    )
+  );
+  return [
+    ...serviceOperations.map(
+      ({ summary, effect, signature }) =>
+        `// ${summary} (${effect})\n${signature}`
+    ),
+    ...typeDefinitions,
+  ].join('\n');
+};
+
+/** An operation changing something that the user can't get back, or using their credits. */
+export const needsUserConfirmation = (
+  serviceOperation: ServiceOperation
+): boolean =>
+  serviceOperation.effect === 'destructive' ||
+  serviceOperation.effect === 'spend';
+
+/**
+ * Call an operation with the parameters given by an agent, as the logged in
+ * user. Errors are explained so that the agent can correct its call.
+ */
+export const callServiceOperation = async ({
+  serviceOperation,
+  parameters,
+  getAuthorizationHeader,
+  userId,
+}: {|
+  serviceOperation: ServiceOperation,
+  parameters: { [string]: any },
+  getAuthorizationHeader: () => Promise<string>,
+  userId: string,
+|}): Promise<ServiceOperationCallResult> => {
+  const baseUrl = baseUrlByApi[serviceOperation.api];
+  if (!baseUrl) {
+    return {
+      success: false,
+      message: `"${
+        serviceOperation.id
+      }" can't be called by this version of GDevelop.`,
+    };
+  }
+
+  const unknownNames = Object.keys(parameters).filter(
+    name => !serviceOperation.parameters[name]
+  );
+  const missingNames = Object.keys(serviceOperation.parameters).filter(
+    name =>
+      serviceOperation.parameters[name].required &&
+      (parameters[name] === undefined || parameters[name] === null)
+  );
+  if (unknownNames.length || missingNames.length) {
+    return {
+      success: false,
+      message: [
+        unknownNames.length
+          ? `Unknown parameters: ${unknownNames.join(', ')}.`
+          : '',
+        missingNames.length
+          ? `Missing parameters: ${missingNames.join(', ')}.`
+          : '',
+        `Expected: ${serviceOperation.signature}`,
+      ]
+        .filter(Boolean)
+        .join(' '),
+    };
+  }
+
+  let path = serviceOperation.path;
+  const query: { [string]: any } = {};
+  const body: { [string]: any } = {};
+  Object.keys(parameters).forEach(name => {
+    const value = parameters[name];
+    const location = serviceOperation.parameters[name].in;
+    if (location === 'path') {
+      path = path.replace(`{${name}}`, encodeURIComponent(String(value)));
+    } else if (location === 'query') {
+      query[name] =
+        value && typeof value === 'object' ? JSON.stringify(value) : value;
+    } else {
+      body[name] = value;
+    }
+  });
+
+  try {
+    const hasBody =
+      serviceOperation.method !== 'GET' && serviceOperation.method !== 'DELETE';
+    const response = await axios.request({
+      method: serviceOperation.method,
+      url: `${baseUrl}/${path}`,
+      params: serviceOperation.isAuthenticated ? { ...query, userId } : query,
+      data: hasBody ? body : undefined,
+      headers: serviceOperation.isAuthenticated
+        ? { Authorization: await getAuthorizationHeader() }
+        : {},
+    });
+    return { success: true, data: response.data };
+  } catch (error) {
+    const statusAndCode = extractGDevelopApiErrorStatusAndCode(error);
+    if (!statusAndCode) {
+      return {
+        success: false,
+        message: `The call could not be made (${error.message ||
+          'network error'}). Try again.`,
+      };
+    }
+    const responseData = error.response ? error.response.data : null;
+    const details = statusAndCode.code
+      ? `code "${statusAndCode.code}"`
+      : responseData
+      ? JSON.stringify(responseData).slice(0, 500)
+      : 'no details';
+    return {
+      success: false,
+      message:
+        statusAndCode.status === 403
+          ? `Refused (${details}): the user does not own this game, or their plan does not allow it.`
+          : statusAndCode.status === 404
+          ? `Not found (${details}): check the ids. A game must be registered (games.registerGame) before it has leaderboards, builds or metrics.`
+          : `Failed with status ${statusAndCode.status} (${details}).`,
+    };
+  }
+};

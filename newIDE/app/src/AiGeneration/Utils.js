@@ -334,6 +334,7 @@ export const useProcessFunctionCalls = ({
     attachmentsForResources,
     generateEvents,
     getAssetStoreTagForNewObject,
+    serviceFunctions,
     prefetchStores,
   } = useEditorFunctionsServices({
     project,
@@ -603,6 +604,7 @@ export const useProcessFunctionCalls = ({
           searchAndInstallResources,
           attachmentsForResources,
           getAssetStoreTagForNewObject,
+          serviceFunctions,
         });
 
         // If the request was suspended while we were processing, discard the
@@ -676,6 +678,7 @@ export const useProcessFunctionCalls = ({
       searchAndInstallResources,
       attachmentsForResources,
       getAssetStoreTagForNewObject,
+      serviceFunctions,
       generateEvents,
       onSendEditorFunctionCallResults,
       getIsAutoEditEnabled,

@@ -203,6 +203,7 @@ import { capScriptExecutionResult } from './ScriptExecution/CapScriptOutput';
 import { isNoOpConsideredSuccess } from './IsNoOpConsideredSuccess';
 import { createImageFromCode } from './CreateImageFromCode';
 import { copyFromExample } from './CopyFromExample';
+import { type ServiceFunctions } from './ServiceFunctions';
 import {
   inspectExtension,
   type InspectedCustomBehavior,
@@ -438,6 +439,9 @@ export type EditorFunctionGenericOutput = {|
   // Set to true when the function call was aborted mid-execution (e.g. the AI
   // request was suspended while event generation was still polling).
   aborted?: true,
+
+  // `search_services`: the operations found, written as functions.
+  operations?: string,
 |};
 
 export type EventsGenerationResult =
@@ -672,6 +676,9 @@ export type LaunchFunctionOptionsWithoutProject = {|
    * the registry is not loaded yet.
    */
   getAssetStoreTagForNewObject: (objectType: string) => string | null,
+  // The GDevelop services of the logged in user (see `ServiceFunctions.js`).
+  // Absent where no user can be logged in.
+  serviceFunctions?: ServiceFunctions,
 |};
 
 /**
@@ -12512,6 +12519,36 @@ const searchResourceStore: EditorFunction = {
   modifiesProject: false,
 };
 
+const servicesUnavailableMessage =
+  'The GDevelop online services are not available here.';
+
+const searchServices: EditorFunctionWithoutProject = {
+  renderForEditor: () => ({
+    text: <Trans>Searching the GDevelop online services.</Trans>,
+  }),
+  launchFunction: async ({ args, serviceFunctions }) =>
+    serviceFunctions
+      ? { ...(await serviceFunctions.searchServices(args)) }
+      : makeGenericFailure(servicesUnavailableMessage),
+  modifiesProject: false,
+};
+
+const callService: EditorFunctionWithoutProject = {
+  renderForEditor: ({ args }) => ({
+    text: (
+      <Trans>
+        Using the GDevelop online services (
+        {SafeExtractor.extractStringProperty(args, 'operation') || ''}).
+      </Trans>
+    ),
+  }),
+  launchFunction: async ({ args, serviceFunctions }) =>
+    serviceFunctions
+      ? { ...(await serviceFunctions.callService(args)) }
+      : makeGenericFailure(servicesUnavailableMessage),
+  modifiesProject: false,
+};
+
 export const editorFunctions: { [string]: EditorFunction } = {
   run_script: runScript,
   create_object: createOrReplaceObject,
@@ -12580,4 +12617,6 @@ export const editorFunctionsWithoutProject: {
 } = {
   initialize_project: initializeProject,
   get_game_starter_summary: getGameStarterSummary,
+  search_services: searchServices,
+  call_service: callService,
 };

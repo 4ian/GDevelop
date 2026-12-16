@@ -11,6 +11,10 @@ import { type ResourceManagementProps } from '../ResourcesList/ResourceSource';
 import { ObjectStoreContext } from '../AssetStore/ObjectStoreContext';
 import { ExtensionStoreContext } from '../AssetStore/ExtensionStore/ExtensionStoreContext';
 import { enumerateObjectTypes } from '../ObjectsList/EnumerateObjects';
+import AuthenticatedUserContext from '../Profile/AuthenticatedUserContext';
+import useAlertDialog from '../UI/Alert/useAlertDialog';
+import { makeServiceFunctions } from '../EditorFunctions/ServiceFunctions';
+import { t } from '@lingui/macro';
 import {
   type FileMetadata,
   type StorageProvider,
@@ -27,6 +31,7 @@ export type EditorFunctionsServices = {|
     | 'attachmentsForResources'
     | 'generateEvents'
     | 'getAssetStoreTagForNewObject'
+    | 'serviceFunctions'
   >,
   /** Load the object and extension stores, used by the services above. */
   prefetchStores: () => void,
@@ -121,6 +126,44 @@ export const useEditorFunctionsServices = ({
     [project, translatedObjectShortHeadersByType]
   );
 
+  const { profile, getAuthorizationHeader } = React.useContext(
+    AuthenticatedUserContext
+  );
+  const { showConfirmation } = useAlertDialog();
+  // The functions are created once: they read the latest user and project.
+  const latestRef = React.useRef({
+    profile,
+    getAuthorizationHeader,
+    project,
+    showConfirmation,
+  });
+  latestRef.current = {
+    profile,
+    getAuthorizationHeader,
+    project,
+    showConfirmation,
+  };
+  const serviceFunctions = React.useMemo(
+    () =>
+      makeServiceFunctions({
+        getUser: () => {
+          const { profile, getAuthorizationHeader } = latestRef.current;
+          return profile ? { id: profile.id, getAuthorizationHeader } : null;
+        },
+        getOpenedProjectGameId: () => {
+          const { project } = latestRef.current;
+          return project ? project.getProjectUuid() : null;
+        },
+        confirmServiceOperation: serviceOperation =>
+          latestRef.current.showConfirmation({
+            title: t`Allow the AI to do this?`,
+            message: t`The AI asks to: ${serviceOperation.summary}`,
+            confirmButtonLabel: t`Allow`,
+          }),
+      }),
+    []
+  );
+
   return {
     ensureExtensionInstalled,
     searchAndInstallAsset,
@@ -129,6 +172,7 @@ export const useEditorFunctionsServices = ({
     attachmentsForResources,
     generateEvents,
     getAssetStoreTagForNewObject,
+    serviceFunctions,
     prefetchStores,
   };
 };

@@ -36,6 +36,7 @@ import PixiResourcesLoader from '../ObjectsRendering/PixiResourcesLoader';
 import { type EnsureExtensionInstalledOptions } from '../AiGeneration/UseEnsureExtensionInstalled';
 import { normalizeLegacyArguments } from './Scope';
 import { type AttachmentsForResources } from './AttachmentResources';
+import { type ServiceFunctions } from './ServiceFunctions';
 
 type ProcessEditorFunctionCallsOptions = {|
   project: ?gdProject,
@@ -100,6 +101,7 @@ type ProcessEditorFunctionCallsOptions = {|
   ) => Promise<ResourceSearchAndInstallResult>,
   attachmentsForResources: AttachmentsForResources,
   getAssetStoreTagForNewObject: (objectType: string) => string | null,
+  serviceFunctions?: ServiceFunctions,
 |};
 
 export const processEditorFunctionCalls = async ({
@@ -135,6 +137,7 @@ export const processEditorFunctionCalls = async ({
   searchAndInstallResources,
   attachmentsForResources,
   getAssetStoreTagForNewObject,
+  serviceFunctions,
 }: ProcessEditorFunctionCallsOptions): Promise<{|
   results: Array<EditorFunctionCallResult>,
   createdSceneNames: Array<string>,
@@ -270,6 +273,7 @@ export const processEditorFunctionCalls = async ({
         searchAndInstallResources,
         attachmentsForResources,
         getAssetStoreTagForNewObject,
+        serviceFunctions,
         PixiResourcesLoader,
       };
 

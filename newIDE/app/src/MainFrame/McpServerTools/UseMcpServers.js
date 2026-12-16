@@ -72,6 +72,7 @@ export const useMcpServers = ({
     lookupTools,
     projectCreationTools,
     aiRequestTools,
+    serviceTools,
   } = useMcpServerTools({
     i18n,
     project,
@@ -79,8 +80,17 @@ export const useMcpServers = ({
     openAskAi,
   });
   const liveServerTools = React.useMemo(
-    () => [...lookupTools, ...projectCreationTools, ...aiRequestTools],
-    [lookupTools, projectCreationTools, aiRequestTools]
+    () => [
+      ...lookupTools,
+      ...projectCreationTools,
+      ...aiRequestTools,
+      ...serviceTools,
+    ],
+    [lookupTools, projectCreationTools, aiRequestTools, serviceTools]
+  );
+  const stdioServerTools = React.useMemo(
+    () => [...lookupTools, ...serviceTools],
+    [lookupTools, serviceTools]
   );
   const makeHandlers = React.useCallback(
     (transport: 'stdio' | 'http'): CliMcpServerHandlers => ({
@@ -111,7 +121,7 @@ export const useMcpServers = ({
         handlers: {
           ...handlers,
           isReadOnly: !!appArguments['read-only'],
-          serverTools: lookupTools,
+          serverTools: stdioServerTools,
           runEditorFunctionCalls: async (functionCalls, options) => {
             await projectReady.promise;
             return handlers.runEditorFunctionCalls(functionCalls, options);
@@ -131,7 +141,7 @@ export const useMcpServers = ({
       ipcRenderer.send('mcp-ready');
       return () => ipcRenderer.removeListener('mcp-message', onMcpMessageEvent);
     },
-    [makeHandlers, lookupTools]
+    [makeHandlers, stdioServerTools]
   );
   const onMcpProjectReady = React.useCallback(
     () => projectReadyRef.current.resolve(),

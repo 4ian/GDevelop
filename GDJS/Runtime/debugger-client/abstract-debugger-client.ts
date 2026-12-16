@@ -232,6 +232,9 @@ namespace gdjs {
         currentSceneTimeFromStart: currentScene
           ? currentScene.getTimeManager().getTimeFromStart()
           : null,
+        inGameEditorMode: runtimeGame.isInGameEdition()
+          ? runtimeGame.getInGameEditor()?.getEditorMode() || null
+          : null,
         gdjsKeys: Object.keys(gdjs).slice(0, 1000),
       },
     };

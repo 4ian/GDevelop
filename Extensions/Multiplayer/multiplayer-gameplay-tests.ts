@@ -697,6 +697,7 @@ namespace gdjs {
           lobby.isHost
             ? otherPeerIds
             : [getPeerIdOfPlayer(lobby.hostPlayerNumber)],
+        isPeerInterrupted: () => false,
         isPeerRelayed: () => false,
         isAnyPeerRelayed: () => false,
         getJustDisconnectedPeers: () => [],

@@ -211,12 +211,14 @@ describe('Multiplayer', () => {
    */
   const createMultiplayerManagersMock = () => {
     /**
-     * @type {{ currentPeerId: string, otherPeerIds: string[], justDisconnectedPeers: string[] }}
+     * @type {{ currentPeerId: string, otherPeerIds: string[], justDisconnectedPeers: string[], relayedPeerIds: string[], interruptedPeerIds: string[] }}
      */
     const p2pState = {
       currentPeerId: '',
       otherPeerIds: [],
       justDisconnectedPeers: [],
+      relayedPeerIds: [],
+      interruptedPeerIds: [],
     };
 
     /** @type {Record<string, Map<string, MockedMessagesList>>} */
@@ -285,6 +287,10 @@ describe('Multiplayer', () => {
       isReady: () => true,
       getJustDisconnectedPeers: () => p2pState.justDisconnectedPeers,
       getAllPeers: () => p2pState.otherPeerIds,
+      isPeerInterrupted: (peerId) =>
+        p2pState.interruptedPeerIds.includes(peerId),
+      isPeerRelayed: (peerId) => p2pState.relayedPeerIds.includes(peerId),
+      isAnyPeerRelayed: () => p2pState.relayedPeerIds.length > 0,
     };
 
     gdjs.multiplayerPeerJsHelper = peerJsHelperMock;
@@ -309,6 +315,36 @@ describe('Multiplayer', () => {
       for (const messagesList of getPeerMessages(peerId).values()) {
         messagesList.data = [];
       }
+    };
+
+    /**
+     * Helper to simulate peers reached through a relay (TURN) server.
+     * @param {string[]} peerIds
+     */
+    const setRelayedPeers = (peerIds) => {
+      p2pState.relayedPeerIds = peerIds;
+    };
+
+    /**
+     * Helper to simulate peers not answering because their network is interrupted.
+     * @param {string[]} peerIds
+     */
+    const setInterruptedPeers = (peerIds) => {
+      p2pState.interruptedPeerIds = peerIds;
+    };
+
+    /**
+     * Helper to get the messages received by a peer and not processed yet.
+     * @param {string} peerId
+     * @param {string} messageNamePrefix
+     */
+    const getReceivedMessages = (peerId, messageNamePrefix) => {
+      const messages = [];
+      for (const [messageName, messagesList] of getPeerMessages(peerId)) {
+        if (messageName.startsWith(messageNamePrefix))
+          messages.push(...messagesList.getMessages());
+      }
+      return messages;
     };
 
     const expectNoMessagesToBeProcessed = () => {
@@ -446,6 +482,9 @@ describe('Multiplayer', () => {
       markAllPeerMessagesAsProcessed,
       markPeerMessagesAsProcessed,
       expectNoMessagesToBeProcessed,
+      setRelayedPeers,
+      setInterruptedPeers,
+      getReceivedMessages,
     };
   };
 
@@ -3481,6 +3520,226 @@ describe('Multiplayer', () => {
       // the stale value from the initial setup.
       const nonHostPingForP2 = gdjs.multiplayerMessageManager.getPlayerPing(2);
       expect(nonHostPingForP2).to.be(hostPingForP2);
+    });
+  });
+
+  describe('Peers reached through a relay (TURN) server', () => {
+    const allConnectedPlayers = [
+      { playerNumber: 1, peerId: 'player-1', isHost: true },
+      { playerNumber: 2, peerId: 'player-2' },
+      { playerNumber: 3, peerId: 'player-3' },
+    ];
+
+    it('sends fewer updates to relayed peers, up to the last state', async () => {
+      const {
+        switchToPeer,
+        initiateGameWithPlayers,
+        setRelayedPeers,
+        getReceivedMessages,
+      } = createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 1, allConnectedPlayers });
+      setRelayedPeers(['player-3']);
+
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const object = runtimeScene.createObject('MySpriteObject');
+      if (!object) throw new Error('Object not created');
+
+      const startTime = performance.now();
+      let framesCount = 0;
+      while (performance.now() - startTime < 500) {
+        framesCount++;
+        object.setX(framesCount);
+        runtimeScene.renderAndStep(1000 / 60);
+        await delay(5);
+      }
+      const duration = performance.now() - startTime;
+
+      const directUpdates = getReceivedMessages('player-2', '#updateInstance');
+      const relayedUpdates = getReceivedMessages('player-3', '#updateInstance');
+      expect(directUpdates.length).to.be(framesCount);
+      expect(relayedUpdates.length).to.be.greaterThan(1);
+      expect(relayedUpdates.length).to.be.lessThan(duration / 100 + 2);
+
+      // The last state is sent, even if nothing changes anymore.
+      await delay(110);
+      gdjs.multiplayerMessageManager.sendPendingUpdates();
+      const lastRelayedUpdate = getReceivedMessages(
+        'player-3',
+        '#updateInstance'
+      ).pop();
+      expect(lastRelayedUpdate.getData().x).to.be(framesCount);
+    });
+
+    it('does not lose the variables of an update merged with a newer one', async () => {
+      const {
+        switchToPeer,
+        initiateGameWithPlayers,
+        setRelayedPeers,
+        getReceivedMessages,
+      } = createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 1, allConnectedPlayers });
+      setRelayedPeers(['player-3']);
+
+      const { multiplayerMessageManager } = gdjs;
+      const sendUpdate = (data) =>
+        multiplayerMessageManager.sendUpdateTo(
+          ['player-3'],
+          '#updateInstance#owner_0#object_A#instance_1#scene_1',
+          data
+        );
+      sendUpdate({ _clock: 1, x: 1 });
+      sendUpdate({ _clock: 2, x: 2, var: ['changed'] });
+      sendUpdate({ _clock: 3, x: 3 });
+
+      await delay(110);
+      multiplayerMessageManager.sendPendingUpdates();
+
+      expect(
+        getReceivedMessages('player-3', '#updateInstance').map((message) =>
+          message.getData()
+        )
+      ).to.eql([
+        { _clock: 1, x: 1 },
+        { _clock: 3, x: 3, var: ['changed'] },
+      ]);
+    });
+
+    it('does not send an update of an instance after its destruction', async () => {
+      const {
+        switchToPeer,
+        initiateGameWithPlayers,
+        setRelayedPeers,
+        getReceivedMessages,
+        markAllPeerMessagesAsProcessed,
+      } = createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 1, allConnectedPlayers });
+      setRelayedPeers(['player-3']);
+
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const object = runtimeScene.createObject('MySpriteObject');
+      if (!object) throw new Error('Object not created');
+      runtimeScene.renderAndStep(1000 / 60);
+      object.setX(10);
+      runtimeScene.renderAndStep(1000 / 60);
+      object.deleteFromScene();
+      expect(getReceivedMessages('player-3', '#destroyInstance').length).to.be(
+        1
+      );
+
+      markAllPeerMessagesAsProcessed();
+      await delay(110);
+      gdjs.multiplayerMessageManager.sendPendingUpdates();
+      expect(getReceivedMessages('player-3', '#updateInstance')).to.eql([]);
+    });
+  });
+
+  describe('Order of the messages sent to relayed peers', () => {
+    it('sends the delayed updates before a custom message and the end of the game', () => {
+      const allConnectedPlayers = [
+        { playerNumber: 1, peerId: 'player-1', isHost: true },
+        { playerNumber: 2, peerId: 'player-2' },
+      ];
+      const {
+        switchToPeer,
+        initiateGameWithPlayers,
+        setRelayedPeers,
+        getReceivedMessages,
+      } = createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 1, allConnectedPlayers });
+      setRelayedPeers(['player-2']);
+
+      const { multiplayerMessageManager } = gdjs;
+      const sendScore = (score) =>
+        multiplayerMessageManager.sendUpdateTo(['player-2'], '#updateScene', {
+          id: 'scene',
+          score,
+        });
+      const getReceivedScores = () =>
+        getReceivedMessages('player-2', '#updateScene').map(
+          (message) => message.getData().score
+        );
+
+      sendScore(1);
+      sendScore(2);
+      expect(getReceivedScores()).to.eql([1]);
+      multiplayerMessageManager.sendCustomMessage('ShowScore', '');
+      expect(getReceivedScores()).to.eql([1, 2]);
+
+      sendScore(3);
+      multiplayerMessageManager.sendEndGameMessage();
+      expect(getReceivedScores()).to.eql([1, 2, 3]);
+    });
+  });
+
+  describe('Peers whose network is interrupted', () => {
+    const allConnectedPlayers = [
+      { playerNumber: 1, peerId: 'player-1', isHost: true },
+      { playerNumber: 2, peerId: 'player-2' },
+    ];
+
+    it('only sends the last state of an object when the network is back', () => {
+      const {
+        switchToPeer,
+        initiateGameWithPlayers,
+        setInterruptedPeers,
+        getReceivedMessages,
+      } = createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 1, allConnectedPlayers });
+
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const object = runtimeScene.createObject('MySpriteObject');
+      if (!object) throw new Error('Object not created');
+
+      setInterruptedPeers(['player-2']);
+      for (let x = 1; x <= 20; x++) {
+        object.setX(x);
+        runtimeScene.renderAndStep(1000 / 60);
+      }
+      expect(getReceivedMessages('player-2', '#updateInstance')).to.eql([]);
+
+      setInterruptedPeers([]);
+      gdjs.multiplayerMessageManager.sendPendingUpdates();
+      const updates = getReceivedMessages('player-2', '#updateInstance');
+      expect(updates.map((message) => message.getData().x)).to.eql([20]);
+
+      // Updates are then sent as usual.
+      object.setX(21);
+      runtimeScene.renderAndStep(1000 / 60);
+      expect(
+        getReceivedMessages('player-2', '#updateInstance').map(
+          (message) => message.getData().x
+        )
+      ).to.eql([20, 21]);
+    });
+
+    it('keeps the ownership of an object taken while the network is interrupted', async () => {
+      const { switchToPeer, initiateGameWithPlayers, setInterruptedPeers } =
+        createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 2, allConnectedPlayers });
+
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const object = runtimeScene.createObject('MySpriteObject');
+      if (!object) throw new Error('Object not created');
+      object.networkId = 'object-id';
+      const { behavior } = getObjectAndMultiplayerBehaviorsFromScene(
+        runtimeScene,
+        'MySpriteObject'
+      )[0];
+
+      setInterruptedPeers(['player-1']);
+      behavior.takeObjectOwnership();
+      // Without answer, the ownership is otherwise given back after about 1 second.
+      for (let index = 0; index < 8; index++) {
+        await delay(210);
+        runtimeScene.renderAndStep(1000 / 60);
+      }
+      expect(behavior.getPlayerObjectOwnership()).to.be(2);
     });
   });
 

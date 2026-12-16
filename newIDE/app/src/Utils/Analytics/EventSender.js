@@ -608,9 +608,6 @@ export type GameCrashPlace =
   | 'in-game-editor-2d'
   | 'in-game-editor-3d';
 
-/** The day a `game_crashed` event was last sent, for each place it crashed in. */
-const gameCrashedEventDays: { [GameCrashPlace]: string } = {};
-
 /**
  * Sent when a preview or the in-game editor crashes, at most once per day
  * and per place, to count the users impacted without an event per crash.
@@ -622,14 +619,11 @@ export const sendGameCrashed = ({
   place: GameCrashPlace,
   message: string,
 |}) => {
-  const day = new Date().toISOString().slice(0, 10);
-  if (gameCrashedEventDays[place] === day) return;
-  gameCrashedEventDays[place] = day;
-
-  recordEvent('game_crashed', {
-    place,
-    message: message.slice(0, 200),
-  });
+  recordDailyAggregatedEvent(
+    'game_crashed',
+    { place, message: message.slice(0, 200) },
+    `game_crashed-${place}`
+  );
 };
 
 export const sendErrorMessage = (

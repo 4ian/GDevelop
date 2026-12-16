@@ -195,4 +195,17 @@ describe('gdjs.TextRuntimeObject', function () {
     expect(pixiText.position.x).to.be(8);
     expect(pixiText.position.y).to.be(500);
   });
+
+  it('keeps wrapping a text when a game sets its width or height to 0', function () {
+    const runtimeGame = gdjs.getPixiRuntimeGame();
+    const runtimeScene = new gdjs.TestRuntimeScene(runtimeGame);
+    const text = createTextObject(runtimeScene);
+    text.setWrapping(true);
+    text.setWrappingWidth(200);
+
+    text.setHeight(0);
+    text.setWidth(0);
+
+    expect(text.isWrapping()).to.be(true);
+  });
 });

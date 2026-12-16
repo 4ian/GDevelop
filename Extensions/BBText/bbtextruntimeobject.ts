@@ -409,18 +409,26 @@ namespace gdjs {
     }
 
     override setHeight(height: float): void {
-      if (height === 0) {
+      if (height === 0 && this._isSizeResetByEditor()) {
         this.setWrapping(false);
       }
       this._requestedHeight = height;
     }
 
     override setWidth(width: float): void {
-      if (width === 0) {
+      if (width === 0 && this._isSizeResetByEditor()) {
         this.setWrapping(false);
       } else {
         this.setWrappingWidth(width);
       }
+    }
+
+    /**
+     * The editor resets the size of an instance with a size of 0: the text
+     * stops wrapping. Games keep their behavior for a size of 0.
+     */
+    private _isSizeResetByEditor(): boolean {
+      return this.getInstanceContainer().getGame().isInGameEdition();
     }
 
     override getOriginalWidth(): float {

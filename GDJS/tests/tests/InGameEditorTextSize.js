@@ -271,4 +271,25 @@ describe('Size of text instances edited in the in-game editor', function () {
     expect(addedInstances[0].customSize).to.be(true);
     expect(addedInstances[0].width).to.be(200);
   });
+
+  it('stops wrapping a text whose width is reset while its height stays custom', async () => {
+    const inGameEditor = await createInGameEditor();
+    stretchTextHorizontally(inGameEditor);
+
+    // The width reset button of the properties panel sets the default width,
+    // which is 0 for a text that wraps.
+    inGameEditor.reloadInstances(
+      [createInstanceData({ customSize: true, width: 0, height: 100 })],
+      () => {}
+    );
+    runFrame(inGameEditor);
+
+    const editedInstanceContainer = inGameEditor.getEditedInstanceContainer();
+    if (!editedInstanceContainer) throw new Error('No scene is edited.');
+    const text = editedInstanceContainer.getObjects('Title')[0];
+    if (!(text instanceof gdjs.TextRuntimeObject)) {
+      throw new Error('The instance is not a text.');
+    }
+    expect(text.isWrapping()).to.be(false);
+  });
 });

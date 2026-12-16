@@ -107,6 +107,15 @@ namespace gdjs {
     const UNKNOWN_ROUTE_RETRY_INTERVAL_IN_MS = 1000;
 
     /**
+     * IDs of the connected peers who are not answering, but may come back.
+     */
+    const interruptedPeerIds = new Set<string>();
+    // Must be the same for all the players: when the host is lost, the backend only waits
+    // for 3 seconds to receive the host change requests of everyone.
+    const MAX_INTERRUPTION_DURATION_IN_MS = 5000;
+    const CONNECTION_CHECK_INTERVAL_IN_MS = 1000;
+
+    /**
      * Contains a map of message triggered by other p2p clients.
      * It is keyed by the event name.
      */
@@ -330,11 +339,96 @@ namespace gdjs {
       );
     };
 
+    const getConnectionStatus = ({
+      peerConnection,
+    }: Peer.DataConnection<NetworkMessage>):
+      | 'connected'
+      | 'interrupted'
+      | 'lost' => {
+      // PeerJS removes it when the connection is closed.
+      if (!peerConnection) return 'lost';
+      const states = [
+        peerConnection.connectionState,
+        peerConnection.iceConnectionState,
+      ];
+      if (states.includes('failed') || states.includes('closed')) return 'lost';
+      return states.includes('disconnected') ? 'interrupted' : 'connected';
+    };
+
+    /**
+     * Watch the connection until it's closed. When the network is interrupted, let some
+     * time to the connection to come back before considering that the peer is disconnected.
+     */
+    const watchConnectionStatus = (
+      connection: Peer.DataConnection<NetworkMessage>
+    ) => {
+      let interruptionTimeout: ReturnType<typeof setTimeout> | null = null;
+
+      const updateStatus = () => {
+        if (connections.get(connection.peer) !== connection) {
+          if (interruptionTimeout) clearTimeout(interruptionTimeout);
+          clearInterval(checkInterval);
+          return;
+        }
+
+        const status = getConnectionStatus(connection);
+        if (
+          status === 'lost' ||
+          (status === 'interrupted' &&
+            !interruptionTimeout &&
+            !gdjs.multiplayerMessageManager.canWaitForInterruptedPeers())
+        ) {
+          _closeConnection(connection);
+        } else if (status === 'interrupted' && !interruptionTimeout) {
+          logger.info(
+            `Connection to peer ${connection.peer} is interrupted, waiting for it to come back.`
+          );
+          interruptedPeerIds.add(connection.peer);
+          interruptionTimeout = setTimeout(() => {
+            interruptionTimeout = null;
+            if (
+              connections.get(connection.peer) !== connection ||
+              getConnectionStatus(connection) === 'connected'
+            ) {
+              interruptedPeerIds.delete(connection.peer);
+              return;
+            }
+            logger.info(
+              `Connection to peer ${connection.peer} did not come back, closing it.`
+            );
+            _closeConnection(connection);
+          }, MAX_INTERRUPTION_DURATION_IN_MS);
+        } else if (status === 'connected' && interruptionTimeout) {
+          logger.info(`Connection to peer ${connection.peer} is back.`);
+          clearTimeout(interruptionTimeout);
+          interruptionTimeout = null;
+          interruptedPeerIds.delete(connection.peer);
+        }
+      };
+
+      connection.on('iceStateChanged', updateStatus);
+      if (connection.peerConnection) {
+        connection.peerConnection.addEventListener(
+          'connectionstatechange',
+          updateStatus
+        );
+      }
+      // Also regularly check it, as events are not reliable on all browsers.
+      const checkInterval = setInterval(
+        updateStatus,
+        CONNECTION_CHECK_INTERVAL_IN_MS
+      );
+    };
+
     /**
      * Internal function called when a connection with a remote peer is initiated.
      * @param connection The DataConnection of the peer
      */
     const _onConnect = (connection: Peer.DataConnection<NetworkMessage>) => {
+      // The peer can leave and come back before its interrupted connection is closed.
+      const previousConnection = connections.get(connection.peer);
+      if (previousConnection) _closeConnection(previousConnection);
+
       connections.set(connection.peer, connection);
       watchConnectionRoute(connection);
       connection.on('data', async (data) => {
@@ -352,42 +446,62 @@ namespace gdjs {
       // but we want onDisconnect to trigger for any type of disconnection,
       // so we register a listener for both event types.
       connection.on('error', () => {
-        _onDisconnect(connection.peer);
+        _closeConnection(connection);
       });
       connection.on('close', () => {
-        _onDisconnect(connection.peer);
+        _onDisconnect(connection);
       });
-      connection.on('iceStateChanged', (state) => {
-        if (state === 'disconnected') {
-          _onDisconnect(connection.peer);
-        }
-      });
-
-      // Regularly check for disconnection as the built in way is not reliable.
-      (function disconnectChecker() {
-        if (
-          connection.peerConnection &&
-          (connection.peerConnection.connectionState === 'failed' ||
-            connection.peerConnection.connectionState === 'disconnected' ||
-            connection.peerConnection.connectionState === 'closed')
-        ) {
-          _onDisconnect(connection.peer);
-        } else {
-          setTimeout(disconnectChecker, 1000);
-        }
-      })();
+      watchConnectionStatus(connection);
     };
 
     /**
      * Internal function called when a remote client disconnects.
-     * @param connectionID The ID of the peer that disconnected.
      */
-    const _onDisconnect = (connectionID: string) => {
-      if (!connections.has(connectionID)) return;
-      justDisconnectedPeers.push(connectionID);
-      connections.delete(connectionID);
-      relayedPeerIds.delete(connectionID);
+    const _onDisconnect = (connection: Peer.DataConnection<NetworkMessage>) => {
+      // The peer may already be connected again with another connection.
+      if (connections.get(connection.peer) !== connection) return;
+      justDisconnectedPeers.push(connection.peer);
+      _forgetConnection(connection);
     };
+
+    const _forgetConnection = (
+      connection: Peer.DataConnection<NetworkMessage>
+    ) => {
+      connections.delete(connection.peer);
+      relayedPeerIds.delete(connection.peer);
+      interruptedPeerIds.delete(connection.peer);
+    };
+
+    /**
+     * Close the connection and consider that the peer is disconnected. If it was not closed,
+     * the peer could continue to send data if the network is back.
+     */
+    const _closeConnection = (
+      connection: Peer.DataConnection<NetworkMessage>
+    ) => {
+      _onDisconnect(connection);
+      connection.close();
+    };
+
+    // Close the connections when the player leaves the page, so that the other players know
+    // it right away instead of believing that the network is interrupted.
+    let peerIdsDisconnectedByPageHide: string[] = [];
+    window.addEventListener('pagehide', () => {
+      for (const connection of Array.from(connections.values())) {
+        peerIdsDisconnectedByPageHide.push(connection.peer);
+        // The game can still run for a few frames: don't let it believe that the other
+        // players left, because the host would tell it to the backend.
+        _forgetConnection(connection);
+        connection.close();
+      }
+    });
+    window.addEventListener('pageshow', (event) => {
+      // The page can be restored as it was (with the "back" button for example).
+      if (event.persisted) {
+        justDisconnectedPeers.push(...peerIdsDisconnectedByPageHide);
+      }
+      peerIdsDisconnectedByPageHide = [];
+    });
 
     /**
      * Internal function called to initialize PeerJS after it
@@ -569,6 +683,13 @@ namespace gdjs {
      */
     export const isPeerRelayed = (peerId: string): boolean =>
       relayedPeerIds.has(peerId);
+
+    /**
+     * Returns true if the peer is still considered as connected, but is not answering
+     * because the network is interrupted.
+     */
+    export const isPeerInterrupted = (peerId: string): boolean =>
+      interruptedPeerIds.has(peerId);
 
     /**
      * Returns true if at least one connection goes through a relay (TURN) server.

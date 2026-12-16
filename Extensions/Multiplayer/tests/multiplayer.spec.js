@@ -211,13 +211,14 @@ describe('Multiplayer', () => {
    */
   const createMultiplayerManagersMock = () => {
     /**
-     * @type {{ currentPeerId: string, otherPeerIds: string[], justDisconnectedPeers: string[], relayedPeerIds: string[] }}
+     * @type {{ currentPeerId: string, otherPeerIds: string[], justDisconnectedPeers: string[], relayedPeerIds: string[], interruptedPeerIds: string[] }}
      */
     const p2pState = {
       currentPeerId: '',
       otherPeerIds: [],
       justDisconnectedPeers: [],
       relayedPeerIds: [],
+      interruptedPeerIds: [],
     };
 
     /** @type {Record<string, Map<string, MockedMessagesList>>} */
@@ -286,6 +287,8 @@ describe('Multiplayer', () => {
       isReady: () => true,
       getJustDisconnectedPeers: () => p2pState.justDisconnectedPeers,
       getAllPeers: () => p2pState.otherPeerIds,
+      isPeerInterrupted: (peerId) =>
+        p2pState.interruptedPeerIds.includes(peerId),
       isPeerRelayed: (peerId) => p2pState.relayedPeerIds.includes(peerId),
       isAnyPeerRelayed: () => p2pState.relayedPeerIds.length > 0,
     };
@@ -320,6 +323,14 @@ describe('Multiplayer', () => {
      */
     const setRelayedPeers = (peerIds) => {
       p2pState.relayedPeerIds = peerIds;
+    };
+
+    /**
+     * Helper to simulate peers not answering because their network is interrupted.
+     * @param {string[]} peerIds
+     */
+    const setInterruptedPeers = (peerIds) => {
+      p2pState.interruptedPeerIds = peerIds;
     };
 
     /**
@@ -472,6 +483,7 @@ describe('Multiplayer', () => {
       markPeerMessagesAsProcessed,
       expectNoMessagesToBeProcessed,
       setRelayedPeers,
+      setInterruptedPeers,
       getReceivedMessages,
     };
   };
@@ -3660,6 +3672,74 @@ describe('Multiplayer', () => {
       sendScore(3);
       multiplayerMessageManager.sendEndGameMessage();
       expect(getReceivedScores()).to.eql([1, 2, 3]);
+    });
+  });
+
+  describe('Peers whose network is interrupted', () => {
+    const allConnectedPlayers = [
+      { playerNumber: 1, peerId: 'player-1', isHost: true },
+      { playerNumber: 2, peerId: 'player-2' },
+    ];
+
+    it('only sends the last state of an object when the network is back', () => {
+      const {
+        switchToPeer,
+        initiateGameWithPlayers,
+        setInterruptedPeers,
+        getReceivedMessages,
+      } = createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 1, allConnectedPlayers });
+
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const object = runtimeScene.createObject('MySpriteObject');
+      if (!object) throw new Error('Object not created');
+
+      setInterruptedPeers(['player-2']);
+      for (let x = 1; x <= 20; x++) {
+        object.setX(x);
+        runtimeScene.renderAndStep(1000 / 60);
+      }
+      expect(getReceivedMessages('player-2', '#updateInstance')).to.eql([]);
+
+      setInterruptedPeers([]);
+      gdjs.multiplayerMessageManager.sendPendingUpdates();
+      const updates = getReceivedMessages('player-2', '#updateInstance');
+      expect(updates.map((message) => message.getData().x)).to.eql([20]);
+
+      // Updates are then sent as usual.
+      object.setX(21);
+      runtimeScene.renderAndStep(1000 / 60);
+      expect(
+        getReceivedMessages('player-2', '#updateInstance').map(
+          (message) => message.getData().x
+        )
+      ).to.eql([20, 21]);
+    });
+
+    it('keeps the ownership of an object taken while the network is interrupted', async () => {
+      const { switchToPeer, initiateGameWithPlayers, setInterruptedPeers } =
+        createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 2, allConnectedPlayers });
+
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const object = runtimeScene.createObject('MySpriteObject');
+      if (!object) throw new Error('Object not created');
+      object.networkId = 'object-id';
+      const { behavior } = getObjectAndMultiplayerBehaviorsFromScene(
+        runtimeScene,
+        'MySpriteObject'
+      )[0];
+
+      setInterruptedPeers(['player-1']);
+      behavior.takeObjectOwnership();
+      // Without answer, the ownership is otherwise given back after about 1 second.
+      for (let index = 0; index < 8; index++) {
+        await delay(210);
+        runtimeScene.renderAndStep(1000 / 60);
+      }
+      expect(behavior.getPlayerObjectOwnership()).to.be(2);
     });
   });
 

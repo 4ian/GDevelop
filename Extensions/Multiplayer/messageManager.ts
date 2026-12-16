@@ -179,6 +179,8 @@ namespace gdjs {
         ping: number;
         playerId: string;
         username: string;
+        // Not set by the games exported with an older version of GDevelop.
+        canWaitForInterruptedPeers?: boolean;
       };
     } = {};
     let _playerNumbersWhoJustLeft: number[] = [];
@@ -270,8 +272,9 @@ namespace gdjs {
     };
 
     /**
-     * The updates recently sent to the peers reached through a relay (TURN) server,
-     * by peer ID and then by update (see `sendUpdateTo`).
+     * The updates recently sent to the peers reached through a relay (TURN) server, or
+     * waiting for a peer whose network is interrupted, by peer ID and then by update
+     * (see `sendUpdateTo`).
      */
     const _relayedUpdatesByPeerId = new Map<
       string,
@@ -313,6 +316,8 @@ namespace gdjs {
      * The peers reached through a relay (TURN) server receive fewer updates, because
      * the data going through it is limited and has a cost: updates sent too quickly
      * are merged into a single one, sent later by `sendPendingUpdates`.
+     * It's the same for the peers whose network is interrupted: they receive the last
+     * state when they are back, instead of all the updates they missed.
      *
      * @param originalSender The peer who sent the update, when relayed by the host.
      */
@@ -324,7 +329,10 @@ namespace gdjs {
     ): void => {
       const peerIdsToSendNow: string[] = [];
       for (const peerId of peerIds) {
+        const isInterrupted =
+          gdjs.multiplayerPeerJsHelper.isPeerInterrupted(peerId);
         if (
+          !isInterrupted &&
           !gdjs.multiplayerPeerJsHelper.isPeerRelayed(peerId) &&
           // If the peer was relayed until now, its pending updates must be sent first.
           !_relayedUpdatesByPeerId.has(peerId)
@@ -344,10 +352,10 @@ namespace gdjs {
         if (!relayedUpdate) {
           relayedUpdates.set(updateKey, {
             messageName,
-            lastSentAt: getTimeNow(),
-            pendingData: null,
+            lastSentAt: isInterrupted ? 0 : getTimeNow(),
+            pendingData: isInterrupted ? data : null,
           });
-          peerIdsToSendNow.push(peerId);
+          if (!isInterrupted) peerIdsToSendNow.push(peerId);
           continue;
         }
 
@@ -378,6 +386,7 @@ namespace gdjs {
           _relayedUpdatesByPeerId.delete(peerId);
           return;
         }
+        if (gdjs.multiplayerPeerJsHelper.isPeerInterrupted(peerId)) return;
 
         const isRelayed = gdjs.multiplayerPeerJsHelper.isPeerRelayed(peerId);
         if (!isRelayed) _relayedUpdatesByPeerId.delete(peerId);
@@ -1333,6 +1342,11 @@ namespace gdjs {
         } else {
           // Some peers have not acknowledged the message, let's resend it to them.
           for (const peerId of peerWhoHaventAcknowledged) {
+            if (gdjs.multiplayerPeerJsHelper.isPeerInterrupted(peerId)) {
+              // The message will be received when the network is back: don't give up on it.
+              acknowledgements[peerId].lastMessageSentAt = getTimeNow();
+              continue;
+            }
             const {
               lastMessageSentAt,
               originalMessageName,
@@ -2233,6 +2247,7 @@ namespace gdjs {
         ping: 0, // we are the host, so we don't need to compute the ping.
         playerId: gdjs.playerAuthentication.getUserId(),
         username: gdjs.playerAuthentication.getUsername(),
+        canWaitForInterruptedPeers: true,
       };
       for (const playerNumber in _playersInfo) {
         _playersInfo[playerNumber] = {
@@ -2262,6 +2277,7 @@ namespace gdjs {
           sentAt: heartbeatSentAt,
           playerId: gdjs.playerAuthentication.getUserId(),
           username: gdjs.playerAuthentication.getUsername(),
+          canWaitForInterruptedPeers: true,
         },
       };
     };
@@ -2435,6 +2451,7 @@ namespace gdjs {
             ping: averagePing,
             playerId: messageData.playerId,
             username: messageData.username,
+            canWaitForInterruptedPeers: messageData.canWaitForInterruptedPeers,
           };
 
           // If there are new players, let's resend a heartbeat right away so that everyone is aware of them
@@ -2447,6 +2464,20 @@ namespace gdjs {
           }
         });
       });
+    };
+
+    /**
+     * Returns true if all the players wait for the peers whose network is interrupted.
+     * Games exported with an older version of GDevelop disconnect them right away: everyone
+     * must do the same, or a player would stay connected to someone who forgot them, and the
+     * players would not change of host at the same time.
+     */
+    const canWaitForInterruptedPeers = (): boolean => {
+      const playersInfo = Object.values(_playersInfo);
+      return (
+        playersInfo.length > 0 &&
+        playersInfo.every((playerInfo) => playerInfo.canWaitForInterruptedPeers)
+      );
     };
 
     const hasReceivedHeartbeatFromPlayer = (playerNumber: number) => {
@@ -2542,6 +2573,10 @@ namespace gdjs {
         gdjs.multiplayerPeerJsHelper.getJustDisconnectedPeers();
       if (justDisconnectedPeers.length) {
         for (const disconnectedPeer of justDisconnectedPeers) {
+          // Nothing known about the previous connection applies if the peer is already back.
+          _relayedUpdatesByPeerId.delete(disconnectedPeer);
+          _inactivePeerIds.delete(disconnectedPeer);
+
           const disconnectedPlayerNumber =
             _peerIdToPlayerNumber[disconnectedPeer];
           if (!disconnectedPlayerNumber) {
@@ -2813,6 +2848,7 @@ namespace gdjs {
       // Heartbeats.
       handleHeartbeatsToSend,
       handleHeartbeatsReceived,
+      canWaitForInterruptedPeers,
       hasReceivedHeartbeatFromPlayer,
       // Pings & usernames.
       getPlayerPing,

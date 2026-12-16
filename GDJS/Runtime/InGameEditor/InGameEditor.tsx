@@ -2478,6 +2478,9 @@ namespace gdjs {
             : '2d-editor';
       }
       // end of compatibility code
+      // Selection boxes are drawn differently in 2D and 3D: they are created
+      // again at the next frame for the current mode.
+      this._removeSelectionBoxes();
       if (this.getEditorMode() === '3d-editor') {
         this._selectionControls2D.remove();
         this._selectionControls = this._selectionControls3D;
@@ -3403,13 +3406,16 @@ namespace gdjs {
     setSelectionVisible(visible: boolean) {
       this._isSelectionHidden = !visible;
       if (!visible) {
-        // Cleanup selection boxes
-        this._selectionBoxes.forEach((box) => {
-          box.setVisible(false);
-        });
-        this._selectionBoxes.clear();
+        this._removeSelectionBoxes();
         this._selectionControls.remove();
       }
+    }
+
+    private _removeSelectionBoxes() {
+      this._selectionBoxes.forEach((box) => {
+        box.setVisible(false);
+      });
+      this._selectionBoxes.clear();
     }
 
     activate(enable: boolean) {
@@ -4117,6 +4123,9 @@ namespace gdjs {
               return;
             }
           }
+          // Select it to be ready to edit it, like painting a tile map.
+          this._selection.clear();
+          this._selection.add(this._draggedNewObject);
           this._sendSelectionUpdate({
             addedObjects: [this._draggedNewObject],
           });

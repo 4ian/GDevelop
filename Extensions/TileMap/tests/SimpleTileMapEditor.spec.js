@@ -67,6 +67,16 @@ describe('gdjs.SimpleTileMapEditor', function () {
     initialVariables: [],
   };
 
+  /** @type {InstanceData} */
+  const emptyTileMapInstanceData = {
+    ...tileMapInstanceData,
+    persistentUuid: 'empty-tile-map-1',
+    // At the center of the game area, as an empty tile map is a single tile.
+    x: 400 - 16,
+    y: 300 - 16,
+    stringProperties: [],
+  };
+
   /** @type {LayoutData} */
   const sceneData = {
     name: 'Scene',
@@ -129,13 +139,16 @@ describe('gdjs.SimpleTileMapEditor', function () {
     );
 
   /**
-   * Create an editor of a scene with a tile map, and the tile map editor,
-   * with the tile map selected.
+   * Create an editor of a scene with tile maps, and the tile map editor,
+   * with the non-empty tile map selected.
+   * @param {{instances?: Array<InstanceData>}} options
    */
-  const createTileMapEditor = async () => {
+  const createTileMapEditor = async ({
+    instances = [tileMapInstanceData],
+  } = {}) => {
     runtimeGame = new gdjs.RuntimeGame(
       gdjs.createProjectData({
-        layouts: [sceneData],
+        layouts: [{ ...sceneData, instances }],
         resources: {
           resources: [
             {
@@ -176,6 +189,7 @@ describe('gdjs.SimpleTileMapEditor', function () {
       gdjs.callbacksInGameEditorPostStep[
         gdjs.callbacksInGameEditorPostStep.length - 1
       ];
+    inGameEditor.zoomToInitialPosition({ minX: 0, minY: 0, maxX: 1, maxY: 1 });
     inGameEditor.setSelectedObjects([tileMapInstanceData.persistentUuid]);
     inGameEditor.updateAndRender();
     return { inGameEditor, tileMapEditor };
@@ -222,5 +236,34 @@ describe('gdjs.SimpleTileMapEditor', function () {
     expect(tileMapEditor.isCursorVisible).to.be(false);
     tileMapEditor.switchToEraser();
     expect(tileMapEditor.isCursorVisible).to.be(true);
+  });
+
+  it('selects an empty tile map when its placeholder is clicked', async () => {
+    const { inGameEditor } = await createTileMapEditor({
+      instances: [emptyTileMapInstanceData],
+    });
+    const runtimeGame = inGameEditor.getRuntimeGame();
+    const inputManager = runtimeGame.getInputManager();
+    /** @param {gdjs.InGameEditor} inGameEditor */
+    const runFrame = (inGameEditor) => {
+      inGameEditor.updateAndRender();
+      inputManager.onFrameEnded();
+    };
+    runFrame(inGameEditor);
+
+    // On the placeholder text, but outside of the single tile.
+    inputManager.onMouseMove(
+      runtimeGame.getGameResolutionWidth() / 2 + 60,
+      runtimeGame.getGameResolutionHeight() / 2
+    );
+    runFrame(inGameEditor);
+    inputManager.onMouseButtonPressed(0);
+    runFrame(inGameEditor);
+    inputManager.onMouseButtonReleased(0);
+    runFrame(inGameEditor);
+
+    expect(
+      inGameEditor.getSelectedObjects().map((object) => object.persistentUuid)
+    ).to.eql([emptyTileMapInstanceData.persistentUuid]);
   });
 });

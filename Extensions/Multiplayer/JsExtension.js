@@ -353,6 +353,35 @@ module.exports = {
 
     extension
       .addAction(
+        'CancelLobbyJoin',
+        _('Cancel lobby join'),
+        _(
+          'Cancel a lobby join still in progress (quick join or join with a lobby ID): leave the lobby being joined and hide the loader, so that the player can try again. Does nothing once the lobby game has started.'
+        ),
+        _('Cancel the lobby join in progress'),
+        _('Lobbies'),
+        'JsPlatform/Extensions/multiplayer.svg',
+        'JsPlatform/Extensions/multiplayer.svg'
+      )
+      .addCodeOnlyParameter('currentScene', '')
+      .setHelpPath('/all-features/multiplayer')
+      .getCodeExtraInformation()
+      .setIncludeFile('Extensions/Multiplayer/peer.js')
+      .addIncludeFile('Extensions/Multiplayer/peerJsHelper.js')
+      .addIncludeFile(
+        'Extensions/PlayerAuthentication/playerauthenticationcomponents.js'
+      )
+      .addIncludeFile(
+        'Extensions/PlayerAuthentication/playerauthenticationtools.js'
+      )
+      .addIncludeFile('Extensions/Multiplayer/multiplayercomponents.js')
+      .addIncludeFile('Extensions/Multiplayer/messageManager.js')
+      .addIncludeFile('Extensions/Multiplayer/multiplayerVariablesManager.js')
+      .addIncludeFile('Extensions/Multiplayer/multiplayertools.js')
+      .setFunctionName('gdjs.multiplayer.cancelLobbyJoin');
+
+    extension
+      .addAction(
         'LeaveGameLobby',
         _('Leave Game Lobby'),
         _(
@@ -869,6 +898,41 @@ module.exports = {
       .addIncludeFile('Extensions/Multiplayer/multiplayerVariablesManager.js')
       .addIncludeFile('Extensions/Multiplayer/multiplayertools.js')
       .setFunctionName('gdjs.multiplayer.endLobbyWhenHostLeaves');
+
+    extension
+      .addAction(
+        'SetInactivityDurationBeforeDisconnection',
+        _('Inactivity duration before disconnection'),
+        _(
+          'Set after how many minutes without any input a player is disconnected from the lobby game (a warning is displayed during the last 10% of this duration). It must be between 1 and 30 minutes (5 by default). Only players connected through a relay server are concerned. Increase it if players can stay a long time without playing, for example in turn-based games.'
+        ),
+        _('Disconnect inactive players after _PARAM0_ minutes'),
+        _('Advanced'),
+        'JsPlatform/Extensions/multiplayer.svg',
+        'JsPlatform/Extensions/multiplayer.svg'
+      )
+      .addParameter(
+        'expression',
+        _('Duration (in minutes, between 1 and 30)'),
+        '',
+        false
+      )
+      .setHelpPath('/all-features/multiplayer')
+      .getCodeExtraInformation()
+      .setIncludeFile('Extensions/Multiplayer/peer.js')
+      .addIncludeFile('Extensions/Multiplayer/peerJsHelper.js')
+      .addIncludeFile(
+        'Extensions/PlayerAuthentication/playerauthenticationcomponents.js'
+      )
+      .addIncludeFile(
+        'Extensions/PlayerAuthentication/playerauthenticationtools.js'
+      )
+      .addIncludeFile('Extensions/Multiplayer/messageManager.js')
+      .addIncludeFile('Extensions/Multiplayer/multiplayerVariablesManager.js')
+      .addIncludeFile('Extensions/Multiplayer/multiplayertools.js')
+      .setFunctionName(
+        'gdjs.multiplayer.setInactivityDurationBeforeDisconnection'
+      );
 
     extension
       .addStrExpression(

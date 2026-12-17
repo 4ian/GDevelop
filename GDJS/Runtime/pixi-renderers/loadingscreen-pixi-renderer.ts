@@ -22,7 +22,7 @@ namespace gdjs {
     return !object || object.alpha >= 1;
   };
 
-  class LoadingScreenPixiRenderer {
+  class LoadingScreenPixiRenderer implements gdjs.LoadingScreen {
     _pixiRenderer: PIXI.Renderer | null;
     _loadingScreenData: LoadingScreenData;
     _isFirstLayout: boolean;

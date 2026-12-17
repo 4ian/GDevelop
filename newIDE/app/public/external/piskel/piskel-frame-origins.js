@@ -24,7 +24,7 @@ const getFrameOrigins = layers =>
     .getFrames()
     .map((frame, frameIndex) => getFrameOrigin(layers, frameIndex));
 
-const setFrameOrigins = (layers, frameOrigins) => {
+export const setFrameOrigins = (layers, frameOrigins) => {
   layers.forEach(layer => {
     layer.getFrames().forEach((frame, frameIndex) => {
       frame.origin = frameOrigins[frameIndex];

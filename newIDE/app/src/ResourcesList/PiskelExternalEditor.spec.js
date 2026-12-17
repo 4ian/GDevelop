@@ -44,11 +44,13 @@ const RED = 0xff0000ff;
 const GREEN = 0xff00ff00;
 const BLUE = 0xffff0000;
 const WHITE = 0xffffffff;
+const YELLOW = 0xff00ffff;
 const colorNames = {
   [RED]: 'red',
   [GREEN]: 'green',
   [BLUE]: 'blue',
   [WHITE]: 'white',
+  [YELLOW]: 'yellow',
 };
 
 const makeResource = (name: string, color: number) => ({
@@ -66,10 +68,16 @@ class FakeImage {
   height: number = SIZE;
   color = 0;
   onload = () => {};
+  onerror = () => {};
   // $FlowFixMe[unsafe-getters-setters]
   set src(dataUrl: string) {
-    this.color = Number(dataUrl.split(',')[1]);
-    Promise.resolve().then(() => this.onload());
+    const [, color, behavior] = dataUrl.split(',');
+    this.color = Number(color);
+    if (behavior === 'slow') setTimeout(() => this.onload(), 5);
+    else
+      Promise.resolve().then(() =>
+        behavior === 'broken' ? this.onerror() : this.onload()
+      );
   }
 }
 
@@ -240,13 +248,13 @@ const openPiskel = async ({
         replay: {},
       });
     },
-    resize: (resizeContent: boolean = false) =>
+    resize: () =>
       app.piskelController.setPiskel(
         pskl.utils.ResizeUtils.resizePiskel(app.piskelController.getPiskel(), {
           width: SIZE * 2,
           height: SIZE * 2,
           origin: 'TOPLEFT',
-          resizeContent,
+          resizeContent: false,
         }),
         { preserveState: true }
       ),
@@ -402,6 +410,27 @@ describe('Piskel external editor', () => {
     });
   });
 
+  describe('images loaded out of order or not loaded', () => {
+    it('overwrites the right resources when an image is slow to load', async () => {
+      const slowRed = { ...red, dataUrl: `${red.dataUrl},slow` };
+      const piskel = await openPiskel({ resources: [slowRed, green, blue] });
+      expect(summarize(piskel.save())).toEqual(allOverwritten);
+    });
+
+    it('overwrites the right resources when an image can not be loaded', async () => {
+      const consoleError = jest
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+      const brokenRed = { ...red, dataUrl: `${red.dataUrl},broken` };
+      const piskel = await openPiskel({ resources: [brokenRed, green, blue] });
+      consoleError.mockRestore();
+      expect(summarize(piskel.save())).toEqual([
+        greenOverwritten,
+        blueOverwritten,
+      ]);
+    });
+  });
+
   describe('images with layers', () => {
     const reopenLayeredImages = async (resources: Array<any>) => {
       const piskel = await openPiskel({ resources: [red, green, blue] });
@@ -459,6 +488,27 @@ describe('Piskel external editor', () => {
       expect(summarize(piskel.save())).toEqual(expectedOutput);
     });
 
+    it('imports frames in the right order when an image is slow to load', async () => {
+      const slowWhite = { ...white, dataUrl: `${white.dataUrl},slow` };
+      const yellow = makeResource('yellow.png', YELLOW);
+      const piskel = await reopenLayeredImages([slowWhite, yellow, red]);
+      expect(summarize(piskel.save())).toEqual([
+        'white -> white.png (assets/white.png), index 0',
+        'yellow -> yellow.png (assets/yellow.png), index 1',
+        'red -> red.png (assets/red.png), index 2',
+      ]);
+    });
+
+    it('imports a frame duplicated in GDevelop', async () => {
+      const piskel = await reopenLayeredImages([red, red, green, blue]);
+      expect(summarize(piskel.save())).toEqual([
+        redOverwritten,
+        'red -> new resource, index 1',
+        'green -> green.png (assets/green.png), index 2',
+        'blue -> blue.png (assets/blue.png), index 3',
+      ]);
+    });
+
     describe('when an image is used by several frames', () => {
       const shared = makeResource('shared.png', RED);
       // Saved by a previous version of GDevelop, where a name could be repeated.
@@ -486,10 +536,18 @@ describe('Piskel external editor', () => {
 
       it('uses the index of the frames in GDevelop when they were moved', async () => {
         const piskel = await reopenWithSharedImage([shared, blue, shared]);
-        expect(summarize(piskel.save()).sort()).toEqual([
+        expect(summarize(piskel.save())).toEqual([
+          'red -> shared.png (assets/shared.png), index 0',
           'blue -> blue.png (assets/blue.png), index 1',
           'green -> new resource, index 2',
+        ]);
+      });
+
+      it('removes the frame which was removed in GDevelop', async () => {
+        const piskel = await reopenWithSharedImage([shared, blue]);
+        expect(summarize(piskel.save())).toEqual([
           'red -> shared.png (assets/shared.png), index 0',
+          'blue -> blue.png (assets/blue.png), index 1',
         ]);
       });
     });

@@ -50,6 +50,7 @@ void ObjectsContainer::Init(const gd::ObjectsContainer& other) {
   // The objects folders are not copied.
   // It's not an issue because the UI uses the serialization for duplication.
   rootFolder = gd::make_unique<gd::ObjectFolderOrObject>("__ROOT");
+  behaviorsSharedData = gd::Clone(other.behaviorsSharedData);
 }
 
 void ObjectsContainer::SerializeObjectsTo(SerializerElement& element) const {

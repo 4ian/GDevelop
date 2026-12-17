@@ -95,6 +95,23 @@ namespace gdjs {
     ) {
       this._setOriginalInnerArea(eventsBasedObjectVariantData);
 
+      // Cache the initial shared data of the behaviors
+      if (eventsBasedObjectVariantData.behaviorsSharedData) {
+        for (
+          let i = 0,
+            len = eventsBasedObjectVariantData.behaviorsSharedData.length;
+          i < len;
+          ++i
+        ) {
+          const behaviorSharedData =
+            eventsBasedObjectVariantData.behaviorsSharedData[i];
+          this.setInitialSharedDataForBehavior(
+            behaviorSharedData.name,
+            behaviorSharedData
+          );
+        }
+      }
+
       // Registering objects
       for (
         let i = 0, len = eventsBasedObjectVariantData.objects.length;

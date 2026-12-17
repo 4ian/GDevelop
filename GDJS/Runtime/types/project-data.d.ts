@@ -309,6 +309,7 @@ declare interface InstanceContainerData {
   objects: ObjectData[];
   objectsGroups: ObjectGroupData[];
   layers: LayerData[];
+  behaviorsSharedData?: BehaviorSharedData[];
 }
 
 declare interface LayoutData extends InstanceContainerData {
@@ -319,7 +320,6 @@ declare interface LayoutData extends InstanceContainerData {
   name: string;
   stopSoundsOnStartup: boolean;
   title: string;
-  behaviorsSharedData: BehaviorSharedData[];
   usedResources: ResourceReference[];
   resourcesPreloading?: 'at-startup' | 'never' | 'inherit';
   resourcesUnloading?: 'at-scene-exit' | 'never' | 'inherit';

@@ -196,17 +196,19 @@ namespace gdjs {
         );
       }
 
-      //Cache the initial shared data of the behaviors
-      for (
-        let i = 0, len = sceneData.behaviorsSharedData.length;
-        i < len;
-        ++i
-      ) {
-        const behaviorSharedData = sceneData.behaviorsSharedData[i];
-        this.setInitialSharedDataForBehavior(
-          behaviorSharedData.name,
-          behaviorSharedData
-        );
+      // Cache the initial shared data of the behaviors
+      if (sceneData.behaviorsSharedData) {
+        for (
+          let i = 0, len = sceneData.behaviorsSharedData.length;
+          i < len;
+          ++i
+        ) {
+          const behaviorSharedData = sceneData.behaviorsSharedData[i];
+          this.setInitialSharedDataForBehavior(
+            behaviorSharedData.name,
+            behaviorSharedData
+          );
+        }
       }
 
       //Registering objects: Global objects first...

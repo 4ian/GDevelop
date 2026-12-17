@@ -10,6 +10,7 @@ type Props = {|
     | 'instances-of-object'
     | 'object'
     | 'scene'
+    | 'variant'
     | 'objectGroup'
     | 'layer',
   persistedPanelStateId: string | null,

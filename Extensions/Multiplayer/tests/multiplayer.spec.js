@@ -3956,6 +3956,135 @@ describe('Multiplayer', () => {
     });
   });
 
+  describe('Disconnection of inactive players', () => {
+    const lobbyId = 'fake-lobby-id';
+    /** @type {sinon.SinonFakeTimers} */
+    let clock;
+    /** @type {sinon.SinonSandbox} */
+    let sandbox;
+    /** @type {any[]} */
+    let websockets;
+    // Quick joins too close to the first one are ignored: let time pass between tests.
+    let testStartTime = Date.now();
+
+    beforeEach(() => {
+      testStartTime += 1000 * 1000;
+      clock = sinon.useFakeTimers(testStartTime);
+      sandbox = sinon.createSandbox();
+      sandbox
+        .stub(gdjs.playerAuthentication, 'getUserId')
+        .returns('fake-player-id');
+      sandbox
+        .stub(gdjs.playerAuthentication, 'getUserToken')
+        .returns('fake-player-token');
+      websockets = [];
+      sandbox.stub(window, 'WebSocket').callsFake(function () {
+        this.send = sinon.spy();
+        this.close = sinon.spy();
+        websockets.push(this);
+      });
+    });
+
+    afterEach(async () => {
+      await gdjs.multiplayer.leaveGameLobby();
+      sandbox.restore();
+      clock.restore();
+    });
+
+    const receiveWebsocketMessage = (type, data) =>
+      websockets[websockets.length - 1].onmessage({
+        data: JSON.stringify({ type, data }),
+      });
+
+    const joinGameAsRelayedPlayer = async () => {
+      const { switchToPeer, initiateGameWithPlayers, setRelayedPeers } =
+        createMultiplayerManagersMock();
+      const allConnectedPlayers = [
+        { playerNumber: 1, peerId: 'player-1', isHost: true },
+        { playerNumber: 2, peerId: 'player-2' },
+      ];
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 2, allConnectedPlayers });
+      setRelayedPeers(['player-1']);
+      sandbox.stub(window, 'fetch').resolves(
+        new Response(
+          JSON.stringify({
+            status: 'join-game',
+            lobby: { id: lobbyId, status: 'playing' },
+          })
+        )
+      );
+
+      await gdjs.multiplayer.authenticateAndQuickJoinLobby(
+        makeTestRuntimeSceneWithNetworkId(),
+        false,
+        false
+      );
+      receiveWebsocketMessage('connectionId', {
+        connectionId: 'connection-1',
+        positionInLobby: 2,
+      });
+      receiveWebsocketMessage('gameStarted', {});
+      websockets[0].onclose();
+      expect(gdjs.multiplayer.isLobbyGameRunning()).to.be(true);
+    };
+
+    afterEach(() => {
+      gdjs.multiplayer.setInactivityDurationBeforeDisconnection(5);
+    });
+
+    [
+      { minutes: 1, warningSeconds: 54 },
+      { minutes: 5, warningSeconds: 4.5 * 60 },
+      { minutes: 30, warningSeconds: 27 * 60 },
+    ].forEach(({ minutes, warningSeconds }) => {
+      it(`warns after ${warningSeconds} seconds when set to ${minutes} minute(s)`, async () => {
+        const displayWarning = sandbox.stub(
+          gdjs.multiplayerComponents,
+          'displayInactivityWarningNotification'
+        );
+        gdjs.multiplayer.setInactivityDurationBeforeDisconnection(minutes);
+        await joinGameAsRelayedPlayer();
+        clock.tick((warningSeconds - 2) * 1000);
+        expect(displayWarning.called).to.be(false);
+        clock.tick(4 * 1000);
+        expect(displayWarning.callCount).to.be(1);
+      });
+    });
+
+    it('disconnects a relayed player after 5 minutes without input', async () => {
+      await joinGameAsRelayedPlayer();
+      clock.tick(4.5 * 60 * 1000);
+      window.dispatchEvent(new KeyboardEvent('keydown'));
+      clock.tick(4.5 * 60 * 1000);
+      expect(gdjs.multiplayer.isLobbyGameRunning()).to.be(true);
+      clock.tick(60 * 1000);
+      // The other players are informed just before the disconnection.
+      await clock.tickAsync(1000);
+      expect(gdjs.multiplayer.isLobbyGameRunning()).to.be(false);
+    });
+
+    [
+      { minutes: 10, expectedMinutes: 10 },
+      { minutes: 1, expectedMinutes: 1 },
+      { minutes: 0, expectedMinutes: 1 },
+      { minutes: 1000, expectedMinutes: 30 },
+      { minutes: Infinity, expectedMinutes: 30 },
+      { minutes: NaN, expectedMinutes: 5 },
+    ].forEach(({ minutes, expectedMinutes }) => {
+      it(`disconnects after ${expectedMinutes} minutes when set to ${minutes}`, async () => {
+        gdjs.multiplayer.setInactivityDurationBeforeDisconnection(minutes);
+        await joinGameAsRelayedPlayer();
+        clock.tick((expectedMinutes - 0.5) * 60 * 1000);
+        await clock.tickAsync(1000);
+        expect(gdjs.multiplayer.isLobbyGameRunning()).to.be(true);
+        clock.tick(60 * 1000);
+        await clock.tickAsync(1000);
+        expect(gdjs.multiplayer.isLobbyGameRunning()).to.be(false);
+      });
+    });
+  });
+
   describe('Player joins and leaves', () => {
     it('detects a player leaving and send it to other players', async () => {
       const { switchToPeer, initiateGameWithPlayers } =

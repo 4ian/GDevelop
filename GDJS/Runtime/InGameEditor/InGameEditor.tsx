@@ -9516,7 +9516,7 @@ namespace gdjs {
      * Shown by the editor instead of the game loading screen, so that the last
      * rendered frame stays visible while assets are loaded.
      */
-    export class LoadingIndicator {
+    export class LoadingIndicator implements gdjs.LoadingScreen {
       private _element: HTMLDivElement | null = null;
       private _arc: SVGCircleElement | null = null;
 

@@ -2042,6 +2042,24 @@ namespace gdjs {
       this._currentScene.onGameResolutionResized();
     }
 
+    /**
+     * Unload the edited scene. Its objects must not be used once the resources
+     * they display are unloaded: until a scene is loaded again, the editor
+     * keeps showing the last rendered frame.
+     */
+    unloadCurrentScene() {
+      if (this._currentScene) {
+        this._currentScene.unloadScene();
+        this._currentScene = null;
+      }
+      this._editedInstanceContainer = null;
+      // Clear any reference to `RuntimeObject` from the unloaded scene.
+      this._selectionBoxes.clear();
+      this._hiddenInstanceMarkers.clear();
+      this._selectionControls.remove();
+      this._draggedNewObject = null;
+    }
+
     async switchToSceneOrVariant(
       editorId: string | null,
       sceneName: string | null,
@@ -2050,10 +2068,7 @@ namespace gdjs {
       eventsBasedObjectVariantName: string | null,
       editorCameraState: EditorCameraState | null
     ) {
-      if (this._currentScene) {
-        this._currentScene.unloadScene();
-        this._currentScene = null;
-      }
+      this.unloadCurrentScene();
       this._editedLocation = null;
       // The 3D scene is rebuilt and the inner area marker is lost in the process.
       this._threeInnerArea = null;
@@ -2063,11 +2078,6 @@ namespace gdjs {
       const previousEditorId = this._editorId;
       const previousSelectedLayerName = this._selectedLayerName;
       this._selectedLayerName = '';
-      // Clear any reference to `RuntimeObject` from the unloaded scene.
-      this._selectionBoxes.clear();
-      this._hiddenInstanceMarkers.clear();
-      this._selectionControls.remove();
-      this._draggedNewObject = null;
       const selectedObjectIds = this._selection
         .getSelectedObjects()
         .map((object) => object.persistentUuid)
@@ -5624,6 +5634,7 @@ namespace gdjs {
     private deltaY = 0;
     private lastCursorX: float = 0;
     private lastCursorY: float = 0;
+    private _hasHadMultipleTouches = false;
 
     constructor(mouseButton: integer) {
       this.mouseButton = mouseButton;
@@ -5642,26 +5653,37 @@ namespace gdjs {
       );
       const cursorX = inputManager.getCursorX();
       const cursorY = inputManager.getCursorY();
+      const touchCount = getCurrentTouchIdentifiers(inputManager).length;
 
       this._isMouseButtonJustPressed =
         isMouseButtonPressed && !this.wasMouseButtonPressed;
 
+      if (touchCount >= 2) {
+        this._hasHadMultipleTouches = true;
+      }
       if (isMouseButtonPressed) {
         if (!this.wasMouseButtonPressed) {
           this.pressedButtonTime = Date.now();
         }
-        // Use movement deltas when pointer is locked, otherwise use cursor position delta
-        this.deltaX += renderer.isPointerLocked()
-          ? inputManager.getMouseMovementX()
-          : cursorX - this.lastCursorX;
-        this.deltaY += renderer.isPointerLocked()
-          ? inputManager.getMouseMovementY()
-          : cursorY - this.lastCursorY;
+        if (renderer.isPointerLocked()) {
+          this.deltaX += inputManager.getMouseMovementX();
+          this.deltaY += inputManager.getMouseMovementY();
+        } else if (this.wasMouseButtonPressed) {
+          // A finger moves the cursor where it touches in the frame it presses
+          // the button: this jump is not a move.
+          this.deltaX += cursorX - this.lastCursorX;
+          this.deltaY += cursorY - this.lastCursorY;
+        }
       } else if (!isMouseButtonReleased) {
         // Let callers run checks at released.
         this.pressedButtonTime = 0;
         this.deltaX = 0;
         this.deltaY = 0;
+        // Each finger lifted releases the button: the gesture only ends
+        // when the last one is lifted.
+        if (touchCount === 0) {
+          this._hasHadMultipleTouches = false;
+        }
       }
 
       this.wasMouseButtonPressed = isMouseButtonPressed;
@@ -5674,9 +5696,12 @@ namespace gdjs {
     }: {
       toleranceRadius: float;
     }) {
+      // Fingers moving the view are not a click, even when they come back
+      // where they started.
       return (
+        !this._hasHadMultipleTouches &&
         this.deltaX * this.deltaX + this.deltaY * this.deltaY <=
-        toleranceRadius * toleranceRadius
+          toleranceRadius * toleranceRadius
       );
     }
 
@@ -8418,6 +8443,9 @@ namespace gdjs {
       // keep handling (and raycasting on) all the pointer events, making the
       // editor slower and slower and interfering with the new controls.
       this.threeTransformControls.dispose();
+      // Controls removed while dragged, by a second finger or Space to move the
+      // view, never tell the drag ended: end the move to send it to the IDE.
+      this._selectionControlsMovementTotalDelta = null;
       this.dummyThreeObject.removeFromParent();
       this.editor.getEditorGrid().setVisible(false);
       this._isShown = false;
@@ -9166,6 +9194,11 @@ namespace gdjs {
         return;
       }
       editor.captureLeftMouseButton();
+      // A second finger moves the view: the selection keeps what was done
+      // before, instead of following the cursor, which jumps to that finger.
+      if (!editor.isCapturedLeftMouseButtonPressed()) {
+        return;
+      }
       const editorGrid = editor.getEditorGrid();
       if (this.state === 'panning') {
         // Only duplicate once the cursor has moved, to avoid silently

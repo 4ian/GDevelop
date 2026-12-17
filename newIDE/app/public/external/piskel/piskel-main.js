@@ -5,6 +5,11 @@ import {
   setTitle,
 } from '../utils/parent-editor-interface.js';
 import { createExternalEditorHeader } from '../utils/external-editor-header.js';
+import {
+  getFrameOrigin,
+  keepFrameOrigins,
+  restartHistory,
+} from './piskel-frame-origins.js';
 
 // Repeatedly try to gain access to piskel's control element and its methods
 // When succeeded, stop trying.
@@ -26,7 +31,7 @@ editorFrameEl.src = 'piskel-editor/index.html';
 const saveToGDevelop = async externalEditorHeader => {
   const editorFrameEl = document.querySelector('#piskel-frame');
   const pskl = editorFrameEl.contentWindow.pskl;
-  const layer = pskl.app.piskelController.getLayerAt(0);
+  const layers = pskl.app.piskelController.getLayers();
   const { state } = externalEditorHeader;
 
   // Save the images to resource using data URLs to
@@ -35,15 +40,14 @@ const saveToGDevelop = async externalEditorHeader => {
   const usedResourceNames = new Set();
   const usedLocalFilePaths = new Set();
   for (let i = 0; i < pskl.app.piskelController.getFrameCount(); i++) {
-    const frame = layer.getFrameAt(i);
-
-    // If a frame was made in piskel, `name` and `localFilePath` will be undefined.
+    // If a frame was made in piskel, it has no origin: `name` and `localFilePath` will be undefined.
+    const frameOrigin = getFrameOrigin(layers, i) || {};
     // If the user chose to create a new resource, they will also be undefined.
     const originalResourceName = state.isOverwritingExistingResource
-      ? frame.originalResourceName
+      ? frameOrigin.resourceName
       : undefined;
     const originalLocalFilePath = state.isOverwritingExistingResource
-      ? frame.originalLocalFilePath
+      ? frameOrigin.localFilePath
       : undefined;
     // A resource or a file shared by several frames is only overwritten by the first one.
     const name = usedResourceNames.has(originalResourceName)
@@ -55,7 +59,7 @@ const saveToGDevelop = async externalEditorHeader => {
         : originalLocalFilePath;
     usedResourceNames.add(name);
     usedLocalFilePaths.add(localFilePath);
-    const originalIndex = frame.originalIndex;
+    const originalIndex = frameOrigin.index;
 
     const canvas = pskl.app.piskelController.renderFrameAt(i, true);
     const dataUrl = canvas.toDataURL('image/png');
@@ -192,15 +196,18 @@ const loadImagesIntoPiskel = async externalEditorInput => {
   );
   piskelController.setPiskel(piskelFile, {});
 
-  // Add original path variable to imported frame objects, so we can overwrite them later when saving changes.
+  // Store the origin of the imported frames, so we can overwrite them later when saving changes.
   const layer = piskelController.getLayerAt(0);
   for (let i = 0; i < piskelController.getFrameCount(); i++) {
-    const frame = layer.getFrameAt(i);
-    frame.originalLocalFilePath =
-      externalEditorInput.resources[i].localFilePath;
-    frame.originalResourceName = externalEditorInput.resources[i].name;
-    frame.originalIndex = i;
+    const { name, localFilePath } = externalEditorInput.resources[i];
+    layer.getFrameAt(i).origin = {
+      resourceName: name,
+      localFilePath,
+      index: i,
+    };
   }
+
+  restartHistory(pskl);
 };
 
 // Load Layered Piskel document that was stored in GD as metadata
@@ -237,22 +244,28 @@ const loadPiskelDataFromGd = externalEditorInput => {
     piskel => {
       piskelController.setPiskel(piskel);
 
-      // Set piskel frames original data to their saved data counterpart - on all layers.
+      // Set the origin of the frames from their saved resource name - on all layers.
       piskelController.getLayers().forEach(layer => {
+        // The same resource can be used by several frames: match each of them separately.
+        const matchedIndexes = new Set();
         layer.getFrames().forEach((frame, index) => {
-          frame.originalResourceName = savedResourceNames[index];
+          const resourceName = savedResourceNames[index];
 
-          // Find the resource with this name, so that we can also restore the
-          // localFilePath which is used to track the file were to save changes.
-          const existingResource = externalEditorInput.resources.find(
-            resource => {
-              return resource.name === frame.originalResourceName;
-            }
+          // Find the resource with this name, to also restore the localFilePath (the file
+          // where to save changes) and the index, which can have changed in GDevelop.
+          const resourceIndex = externalEditorInput.resources.findIndex(
+            (resource, i) =>
+              resource.name === resourceName && !matchedIndexes.has(i)
           );
-          if (existingResource && existingResource.localFilePath)
-            frame.originalLocalFilePath = existingResource.localFilePath;
-
-          frame.originalIndex = index;
+          matchedIndexes.add(resourceIndex);
+          const existingResource = externalEditorInput.resources[resourceIndex];
+          frame.origin = {
+            resourceName,
+            localFilePath: existingResource
+              ? existingResource.localFilePath
+              : undefined,
+            index: existingResource ? resourceIndex : undefined,
+          };
         });
       });
 
@@ -294,11 +307,14 @@ const loadPiskelDataFromGd = externalEditorInput => {
                     piskelController.getCurrentFrameIndex(),
                     frameIndex
                   );
-                  const frame = layer.getFrameAt(frameIndex);
-                  frame.originalIndex = frameIndex;
-                  frame.originalResourceName = resource.name;
-                  frame.originalLocalFilePath = resource.localFilePath;
+                  layer.getFrameAt(frameIndex).origin = {
+                    resourceName: resource.name,
+                    localFilePath: resource.localFilePath,
+                    index: frameIndex,
+                  };
                 });
+
+                restartHistory(pskl);
               });
             }
           );
@@ -313,8 +329,8 @@ const loadPiskelDataFromGd = externalEditorInput => {
         .forEach(frame => {
           // The frame was in metadata, but is not in GDevelop frames, if so remove it
           if (
-            savedResourceNames.includes(frame.originalResourceName) &&
-            !flattenedResourceNames.includes(frame.originalResourceName)
+            savedResourceNames.includes(frame.origin.resourceName) &&
+            !flattenedResourceNames.includes(frame.origin.resourceName)
           ) {
             framesToDelete.push(frame);
           }
@@ -336,14 +352,16 @@ const loadPiskelDataFromGd = externalEditorInput => {
       });
 
       // Put frames in the same order as they were in GD
+      // (the empty frame inserted if all of them were removed has no origin).
+      const getFrameOrder = frame =>
+        frame.origin
+          ? flattenedResourceNames.indexOf(frame.origin.resourceName)
+          : -1;
       piskelController.getLayers().forEach(layer => {
-        layer.getFrames().sort((a, b) => {
-          return (
-            flattenedResourceNames.indexOf(a.originalResourceName) -
-            flattenedResourceNames.indexOf(b.originalResourceName)
-          );
-        });
+        layer.getFrames().sort((a, b) => getFrameOrder(a) - getFrameOrder(b));
       });
+
+      restartHistory(pskl);
     },
     // If Piskel serializer fails to deserialize, revert to loading flattened images
     error => {
@@ -399,6 +417,8 @@ onMessageFromParentEditor('open-external-editor-input', externalEditorInput => {
   );
 
   setTitle('GDevelop Image Editor (Piskel) - ' + externalEditorInput.name);
+
+  keepFrameOrigins(pskl);
 
   // If there were no resources sent by GD, create an empty piskel document
   if (externalEditorInput.resources.length === 0) {

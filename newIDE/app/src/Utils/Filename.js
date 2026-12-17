@@ -40,3 +40,8 @@ export function sanitizeFilePath(input: string): string {
     .replace(windowsReservedRe, replacement)
     .replace(windowsTrailingRe, replacement);
 }
+
+export const removeExtensionFromFileName = (fileName: string): string => {
+  const dotIndex = fileName.lastIndexOf('.');
+  return dotIndex < 0 ? fileName : fileName.substring(0, dotIndex);
+};

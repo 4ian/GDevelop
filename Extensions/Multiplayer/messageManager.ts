@@ -510,7 +510,7 @@ namespace gdjs {
           const { playerNumber } = message.getData();
           _playerNumbersLeavingForInactivity.add(playerNumber);
           logger.info(
-            `Player ${playerNumber} is being disconnected after 5 minutes without input (AFK).`
+            `Player ${playerNumber} is being disconnected because they are inactive (AFK).`
           );
 
           // The players are only connected to the host.

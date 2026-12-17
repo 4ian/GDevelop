@@ -50,7 +50,7 @@ namespace gdjs {
 
   const getTimeNow =
     window.performance && typeof window.performance.now === 'function'
-      ? window.performance.now.bind(window.performance)
+      ? () => window.performance.now()
       : Date.now;
 
   const fetchAsPlayer = async ({
@@ -179,13 +179,19 @@ namespace gdjs {
 
     const INACTIVITY_CHECK_INTERVAL_IN_MS = 1000;
     const INACTIVITY_BEFORE_REDUCED_SYNC_IN_MS = 60 * 1000;
-    const INACTIVITY_BEFORE_WARNING_IN_MS = 4 * 60 * 1000;
-    const WARNING_BEFORE_DISCONNECTION_IN_MS = 60 * 1000;
+    const DEFAULT_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES = 5;
+    const MIN_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES = 1;
+    // Nothing else stops an inactive player from using a relay, so it can't be unlimited.
+    const MAX_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES = 30;
+    // The warning is displayed during the last part of the inactivity duration.
+    const WARNING_DURATION_RATIO = 0.1;
     // Closing a connection loses the messages not sent yet.
     const TIME_TO_INFORM_PLAYERS_BEFORE_DISCONNECTION_IN_MS = 500;
     // Time left to a player who is back to read that they were disconnected.
     const INACTIVITY_DISCONNECTION_MIN_READING_TIME_IN_MS = 5000;
     const GAMEPAD_AXIS_MIN_MOVEMENT = 0.2;
+    let _inactivityBeforeDisconnectionInMs =
+      DEFAULT_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES * 60 * 1000;
     let _inactivityCheckInterval: ReturnType<typeof setInterval> | null = null;
     let _lastInputAt = 0;
     let _lastGamepadsState: number[] = [];
@@ -427,6 +433,23 @@ namespace gdjs {
 
     export const shouldEndLobbyWhenHostLeaves = () =>
       _shouldEndLobbyWhenHostLeaves;
+
+    /**
+     * Action to choose after how long without input the players connected
+     * through a relay (TURN) server are disconnected.
+     * @param minutes Brought back between 1 and 30 minutes.
+     */
+    export const setInactivityDurationBeforeDisconnection = (
+      minutes: number
+    ) => {
+      const validMinutes = Number.isNaN(minutes)
+        ? DEFAULT_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES
+        : Math.max(
+            MIN_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES,
+            Math.min(MAX_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES, minutes)
+          );
+      _inactivityBeforeDisconnectionInMs = validMinutes * 60 * 1000;
+    };
 
     /**
      * Returns the player username at the given number in the lobby.
@@ -1134,8 +1157,11 @@ namespace gdjs {
         inactivityDuration >= INACTIVITY_BEFORE_REDUCED_SYNC_IN_MS
       );
 
+      const warningDurationInMs =
+        _inactivityBeforeDisconnectionInMs * WARNING_DURATION_RATIO;
       if (
-        inactivityDuration < INACTIVITY_BEFORE_WARNING_IN_MS ||
+        inactivityDuration <
+          _inactivityBeforeDisconnectionInMs - warningDurationInMs ||
         // Being inactive has no cost when all the connections are direct.
         !gdjs.multiplayerPeerJsHelper.isAnyPeerRelayed() ||
         // Disconnecting the host would end the game of the active players.
@@ -1156,10 +1182,7 @@ namespace gdjs {
         return;
       }
 
-      if (
-        now - _inactivityWarningDisplayedAt >=
-        WARNING_BEFORE_DISCONNECTION_IN_MS
-      ) {
+      if (now - _inactivityWarningDisplayedAt >= warningDurationInMs) {
         disconnectForInactivity(runtimeScene);
       }
     };
@@ -1175,7 +1198,7 @@ namespace gdjs {
 
       leaveGameLobby();
       logger.info(
-        'Disconnected from the lobby game after 5 minutes without input (AFK).'
+        'Disconnected from the lobby game after being inactive for too long (AFK).'
       );
       _isDisconnectedForInactivity = true;
       _backAfterDisconnectionAt = null;

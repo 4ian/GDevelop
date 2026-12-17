@@ -50,13 +50,9 @@ import ThreeDotsMenu from '../../../UI/CustomSvgIcons/ThreeDotsMenu';
 import ElementWithMenu from '../../../UI/Menu/ElementWithMenu';
 import MountOnFirstVisible from '../../../UI/MountOnFirstVisible';
 import { renameObjectAnimationReferences } from '../../../Utils/ObjectAnimationsRefactoring';
+import { removeExtensionFromFileName } from '../../../Utils/Filename';
 
 const gd: libGDevelop = global.gd;
-
-const removeExtensionFromFileName = (fileName: string) => {
-  const dotIndex = fileName.lastIndexOf('.');
-  return dotIndex < 0 ? fileName : fileName.substring(0, dotIndex);
-};
 
 // $FlowFixMe[underconstrained-implicit-instantiation]
 const DragSourceAndDropTarget = makeDragSourceAndDropTarget(

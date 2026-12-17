@@ -43,6 +43,11 @@ namespace gdjs {
     private _pointerLockReasons: Set<string> = new Set();
 
     _pixiRenderer: PIXI.Renderer | null = null;
+    /**
+     * The names of the PixiJS renderer plugins registered when the renderer
+     * was created, including the ones removed on purpose since.
+     */
+    private _pixiRendererPluginNamesAtCreation: Set<string> = new Set();
     private _threeRenderer: THREE.WebGLRenderer | null = null;
     private _gameCanvas: HTMLCanvasElement | null = null;
     private _domElementsContainer: HTMLDivElement | null = null;
@@ -180,10 +185,40 @@ namespace gdjs {
         }) as PIXI.Renderer;
       }
 
+      this._pixiRendererPluginNamesAtCreation = new Set(
+        Object.keys(PIXI.Renderer.__plugins)
+      );
+
       // Deactivating accessibility support in PixiJS renderer, as we want to be in control of this.
       // See https://github.com/pixijs/pixijs/issues/5111#issuecomment-420047824
       this._pixiRenderer.plugins.accessibility.destroy();
       delete this._pixiRenderer.plugins.accessibility;
+    }
+
+    /**
+     * Create the PixiJS renderer plugins registered by scripts loaded after the
+     * renderer was created (for example, the tile map renderer of an extension
+     * added during a hot-reload): PixiJS only creates the plugins registered
+     * when a renderer is constructed.
+     */
+    createRendererPluginsRegisteredAfterCreation(): void {
+      const pixiRenderer = this._pixiRenderer;
+      if (!pixiRenderer) return;
+
+      const rendererPlugins = PIXI.Renderer.__plugins;
+      for (const pluginName in rendererPlugins) {
+        if (this._pixiRendererPluginNamesAtCreation.has(pluginName)) continue;
+
+        this._pixiRendererPluginNamesAtCreation.add(pluginName);
+        if (pixiRenderer.plugins[pluginName]) continue;
+        const plugin = new rendererPlugins[pluginName](pixiRenderer);
+        pixiRenderer.plugins[pluginName] = plugin;
+        // Plugins created with the renderer are set up when its WebGL context
+        // is, which already happened (batch renderers, like Spine's, need it).
+        if (pixiRenderer.runners.contextChange.contains(plugin)) {
+          plugin.contextChange(pixiRenderer.gl);
+        }
+      }
     }
 
     /**
@@ -1172,8 +1207,15 @@ namespace gdjs {
      * Get the electron module, if running as a electron renderer process.
      */
     getElectron() {
-      if (typeof require === 'function') {
-        return require('electron');
+      if (gdjs.hasElectronNodeIntegration()) {
+        try {
+          return require('electron');
+        } catch (requireError) {
+          console.error(
+            'Could not load electron module. Error is:',
+            requireError
+          );
+        }
       }
       return null;
     }
@@ -1183,7 +1225,7 @@ namespace gdjs {
      * Note that is not guaranteed to be supported in the future - avoid if possible.
      */
     getElectronRemote = () => {
-      if (typeof require === 'function') {
+      if (gdjs.hasElectronNodeIntegration()) {
         const runtimeGameOptions = this._game.getAdditionalOptions();
         const moduleId =
           runtimeGameOptions && runtimeGameOptions.electronRemoteRequirePath

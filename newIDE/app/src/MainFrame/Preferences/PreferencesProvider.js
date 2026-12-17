@@ -149,7 +149,7 @@ export const getInitialPreferences = (): {
   gameplayTestFrameZoomFactor: number | null,
   themeName: any,
   use3DEditor: boolean,
-  useRealTime2DEditor: boolean,
+  useLegacy2DEditor: boolean,
   useBackgroundSerializerForSaving: boolean,
   showJsTypeError: boolean,
   canonicalEventSerialization: boolean,
@@ -368,7 +368,7 @@ export default class PreferencesProvider extends React.Component<Props, State> {
     // $FlowFixMe[method-unbinding]
     getUse3DEditor: (this._getUse3DEditor.bind(this): any),
     // $FlowFixMe[method-unbinding]
-    setUseRealTime2DEditor: (this._setUseRealTime2DEditor.bind(this): any),
+    setUseLegacy2DEditor: (this._setUseLegacy2DEditor.bind(this): any),
     // $FlowFixMe[method-unbinding]
     getUseRealTime2DEditor: (this._getUseRealTime2DEditor.bind(this): any),
     // $FlowFixMe[method-unbinding]
@@ -838,20 +838,21 @@ export default class PreferencesProvider extends React.Component<Props, State> {
     return this.state.values.use3DEditor;
   }
 
-  _setUseRealTime2DEditor(useRealTime2DEditor: boolean) {
+  _setUseLegacy2DEditor(useLegacy2DEditor: boolean) {
     this.setState(
       state => ({
         values: {
           ...state.values,
-          useRealTime2DEditor,
+          useLegacy2DEditor,
         },
       }),
       () => this._persistValuesToLocalStorage(this.state)
     );
   }
 
-  _getUseRealTime2DEditor(): any {
-    return this.state.values.useRealTime2DEditor;
+  _getUseRealTime2DEditor(): boolean {
+    // The real-time 2D editor runs the game, which requires WebGL2.
+    return !this.state.values.useLegacy2DEditor && isWebGL2Supported();
   }
 
   _setShowBasicProfilingCounters(showBasicProfilingCounters: boolean) {

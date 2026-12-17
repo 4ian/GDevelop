@@ -146,6 +146,8 @@ namespace gdjs {
       | null = null;
     let _isQuickJoiningOrStartingAGame = false;
     let _lastQuickJoinRequestDoneAt: number | null = null;
+    // Changed when a quick join starts or is cancelled, to ignore the answers to the previous ones.
+    let _currentQuickJoinId = 0;
     // A player joining a game in progress gives up if not connected to the host by then.
     const JOIN_GAME_TIMEOUT_IN_MS = 10000;
     let _joinGameTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -1438,6 +1440,7 @@ namespace gdjs {
      * connection attempts and removes the loader, so that another join can be started.
      */
     const abortJoinInProgress = (runtimeScene: gdjs.RuntimeScene) => {
+      _currentQuickJoinId++;
       handleLeaveLobbyEvent();
       _actionAfterJoiningLobby = null;
       onLobbyQuickJoinFinished(runtimeScene);
@@ -1447,10 +1450,12 @@ namespace gdjs {
 
     /**
      * Action to cancel a lobby join still in progress (quick join or join with a lobby ID).
-     * Does nothing once the lobby game is running (use leaveGameLobby).
+     * Does nothing if there is none, or once the lobby game is running (use leaveGameLobby).
      */
     export const cancelLobbyJoin = (runtimeScene: gdjs.RuntimeScene) => {
       if (_isLobbyGameRunning) return;
+      // Don't make the player leave a lobby where they are waiting for the game to start.
+      if (!_isQuickJoiningOrStartingAGame && !_joinGameTimeout) return;
       abortJoinInProgress(runtimeScene);
     };
 
@@ -1995,6 +2000,7 @@ namespace gdjs {
 
       _quickJoinLobbyFailureReason = null;
       _isQuickJoiningOrStartingAGame = true;
+      const quickJoinId = ++_currentQuickJoinId;
       if (displayLoader) {
         gdjs.multiplayerComponents.displayLoader(runtimeScene, true);
       }
@@ -2018,6 +2024,7 @@ namespace gdjs {
               }),
             })
           );
+        if (quickJoinId !== _currentQuickJoinId) return;
 
         if (
           quickJoinLobbyResponse.status === 'full' ||
@@ -2057,6 +2064,7 @@ namespace gdjs {
         }
         handleJoinLobbyEvent(runtimeScene, quickJoinLobbyResponse.lobby.id);
       } catch (error) {
+        if (quickJoinId !== _currentQuickJoinId) return;
         logger.error('An error occurred while joining a lobby:', error);
         _quickJoinLobbyJustFailed = true;
         _quickJoinLobbyFailureReason = 'UNKNOWN';
@@ -2088,6 +2096,7 @@ namespace gdjs {
 
       _quickJoinLobbyFailureReason = null;
       _isQuickJoiningOrStartingAGame = true;
+      const quickJoinId = ++_currentQuickJoinId;
       if (displayLoader) {
         gdjs.multiplayerComponents.displayLoader(runtimeScene, true);
       }
@@ -2104,6 +2113,7 @@ namespace gdjs {
               dev: isUsingGDevelopDevelopmentEnvironment,
             })
         );
+        if (quickJoinId !== _currentQuickJoinId) return;
 
         const isFull = lobby.players.length === lobby.maxPlayers;
         if (isFull) {
@@ -2131,6 +2141,7 @@ namespace gdjs {
 
         handleJoinLobbyEvent(runtimeScene, lobbyID);
       } catch (error) {
+        if (quickJoinId !== _currentQuickJoinId) return;
         const errorCode = parseInt(
           (error as Error).message.match(/\d{3}/)?.[0] || ''
         );

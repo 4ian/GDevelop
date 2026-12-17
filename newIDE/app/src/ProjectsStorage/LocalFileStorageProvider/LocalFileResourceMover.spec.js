@@ -373,6 +373,49 @@ describe('LocalResourceMover', () => {
       expect(fetchedResources.erroredResources).toEqual([]);
     });
 
+    it('saves blobs to different files when their filenames are already used', async () => {
+      const testProject = makeTestProject(gd).project;
+      project = testProject;
+      const resourcesManager = testProject.getResourcesManager();
+      const resourceNames = ['Run2.png', 'Run3.png', 'Run4.png'];
+      resourceNames.forEach(resourceName => {
+        const newResource = new gd.ImageResource();
+        newResource.setName(resourceName);
+        newResource.setFile(blobUrl);
+        newResource.setMetadata('{"extension":".png"}');
+        resourcesManager.addResource(newResource);
+        newResource.delete();
+      });
+
+      // Files with the same names already exist on disk.
+      const existingFilePaths = resourceNames.map(resourceName =>
+        path.join('assets', resourceName)
+      );
+      mockFn(optionalRequire.mockFsExtra.ensureDir).mockResolvedValue({});
+      mockFn(optionalRequire.mockFsExtra.existsSync).mockImplementation(
+        filePath => existingFilePaths.includes(filePath)
+      );
+      mockFn(
+        optionalRequire.mockElectron.ipcRenderer.invoke
+      ).mockResolvedValue();
+      // $FlowFixMe[method-unbinding]
+      mockFn(axios.get).mockResolvedValue({
+        data: 'fake-array-buffer-content',
+      });
+
+      // $FlowFixMe[incompatible-type]
+      const options = makeMoveAllProjectResourcesOptions(project);
+      // $FlowFixMe[incompatible-type]
+      const fetchedResources = await moveUrlResourcesToLocalFiles(options);
+
+      expect(
+        resourceNames.map(resourceName =>
+          resourcesManager.getResource(resourceName).getFile()
+        )
+      ).toEqual(['assets/Run5.png', 'assets/Run6.png', 'assets/Run7.png']);
+      expect(fetchedResources.erroredResources).toEqual([]);
+    });
+
     it('reports errors in case of failure with blobs', async () => {
       project = makeTestProjectWitheBlobResourcesFailingToDownload();
 

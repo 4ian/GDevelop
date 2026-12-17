@@ -484,6 +484,8 @@ export default class SceneEditor extends React.Component<Props, State> {
               });
             } else if (parsedMessage.command === 'cut') {
               this.cutSelection();
+            } else if (parsedMessage.command === 'duplicate') {
+              this.duplicateSelection();
             }
           },
         }
@@ -593,27 +595,6 @@ export default class SceneEditor extends React.Component<Props, State> {
       this._onInstancesMoved(modifiedInstances);
     }
 
-    const newlySelectedInstances = changes.selectedInstances
-      .map(selectedInstanceData => {
-        const {
-          persistentUuid,
-          defaultWidth,
-          defaultHeight,
-          defaultDepth,
-        } = selectedInstanceData;
-        const instance = getInstanceInLayoutWithPersistentUuid(
-          this.props.initialInstances,
-          persistentUuid
-        );
-        if (instance) {
-          instance.setDefaultWidth(defaultWidth);
-          instance.setDefaultHeight(defaultHeight);
-          instance.setDefaultDepth(defaultDepth || 0);
-        }
-        return instance || null;
-      })
-      .filter(Boolean);
-
     const justRemovedInstances = changes.removedInstances
       .map(removedInstanceData => {
         const { persistentUuid } = removedInstanceData;
@@ -668,6 +649,41 @@ export default class SceneEditor extends React.Component<Props, State> {
     });
     if (justAddedInstances.length) {
       this._onInstancesAdded(justAddedInstances);
+    }
+
+    // After the added instances, as they can be selected.
+    const newlySelectedInstances = changes.selectedInstances
+      .map(selectedInstanceData => {
+        const {
+          persistentUuid,
+          defaultWidth,
+          defaultHeight,
+          defaultDepth,
+        } = selectedInstanceData;
+        const instance = getInstanceInLayoutWithPersistentUuid(
+          this.props.initialInstances,
+          persistentUuid
+        );
+        if (instance) {
+          if (instance.hasCustomSize()) {
+            if (instance.getCustomWidth() === 0) {
+              instance.setCustomWidth(defaultWidth);
+            }
+            if (instance.getCustomHeight() === 0) {
+              instance.setCustomHeight(defaultHeight);
+            }
+          }
+          instance.setDefaultWidth(defaultWidth);
+          instance.setDefaultHeight(defaultHeight);
+          instance.setDefaultDepth(defaultDepth || 0);
+        }
+        return instance || null;
+      })
+      .filter(Boolean);
+    // New default size might change the instance size to display in the
+    // property editor.
+    if (changes.selectedInstances.length > 0) {
+      this.forceUpdatePropertiesEditor();
     }
 
     if (!changes.isSendingBackSelectionForDefaultSize) {
@@ -1337,6 +1353,7 @@ export default class SceneEditor extends React.Component<Props, State> {
           this.editorDisplay.instancesHandlers.forceRemountInstancesRenderers();
         this.updateToolbar();
         this._sendHotReloadAllInstances();
+        this._sendSelectedInstances();
       }
     );
   };
@@ -1360,6 +1377,7 @@ export default class SceneEditor extends React.Component<Props, State> {
           this.editorDisplay.instancesHandlers.forceRemountInstancesRenderers();
         this.updateToolbar();
         this._sendHotReloadAllInstances();
+        this._sendSelectedInstances();
       }
     );
   };
@@ -3018,6 +3036,7 @@ export default class SceneEditor extends React.Component<Props, State> {
       multiSelect: true,
       layersLocks: null,
     });
+    this._sendSelectedInstances();
 
     // Immediately update the properties editor to ensure they keep no reference
     // to the deleted instances.

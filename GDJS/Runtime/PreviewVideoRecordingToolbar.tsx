@@ -36,6 +36,7 @@ namespace gdjs {
     return node;
   }
 
+  const countdownDurationInSeconds = 3;
   const maxRecordingDurationInMs = 5000;
   const minRecordingDurationInMs = 1000;
   const delayBeforeClosingInMs = 1500;
@@ -94,6 +95,7 @@ namespace gdjs {
       ...buttonStyle,
       backgroundColor: '#e53935',
       color: 'white',
+      minWidth: '96px',
     },
     secondaryButton: {
       ...buttonStyle,
@@ -111,7 +113,8 @@ namespace gdjs {
 
   type RecordingState =
     | { kind: 'ready' }
-    | { kind: 'recording'; startTime: number }
+    | { kind: 'countdown'; remainingSeconds: number }
+    | { kind: 'recording'; startTime: number; remainingSeconds: number }
     | { kind: 'review'; blob: Blob; videoUrl: string }
     | { kind: 'uploading' }
     | { kind: 'uploaded' }
@@ -141,9 +144,21 @@ namespace gdjs {
       this.render();
     }
 
+    _startCountdown(remainingSeconds: number) {
+      if (remainingSeconds === 0) {
+        this._startRecording();
+        return;
+      }
+      this._setState({ kind: 'countdown', remainingSeconds });
+      setTimeout(() => this._startCountdown(remainingSeconds - 1), 1000);
+    }
+
     _startRecording() {
       const previewVideoStream = gdjs.createPreviewVideoStream(this._game);
-      if (!previewVideoStream) return;
+      if (!previewVideoStream) {
+        this._setState({ kind: 'ready' });
+        return;
+      }
       const recorder = gdjs.createPreviewVideoRecorder(previewVideoStream);
       const chunks: Blob[] = [];
       recorder.ondataavailable = (event) => chunks.push(event.data);
@@ -162,15 +177,17 @@ namespace gdjs {
       recorder.start();
 
       const startTime = Date.now();
-      this._setState({ kind: 'recording', startTime });
-      // Refresh the elapsed time, and stop at the maximum duration.
+      let remainingSeconds = maxRecordingDurationInMs / 1000;
+      this._setState({ kind: 'recording', startTime, remainingSeconds });
+      // Refresh the remaining time, and stop at the maximum duration.
       this._recordingTimer = setInterval(() => {
-        if (Date.now() - startTime >= maxRecordingDurationInMs) {
+        remainingSeconds--;
+        if (remainingSeconds === 0) {
           this._stopRecording();
         } else {
-          this.render();
+          this._setState({ kind: 'recording', startTime, remainingSeconds });
         }
-      }, 250);
+      }, 1000);
     }
 
     _stopRecording() {
@@ -221,30 +238,40 @@ namespace gdjs {
           <div style={styles.buttons}>
             <button
               style={styles.recordButton}
-              onClick={() => this._startRecording()}
+              onClick={() => this._startCountdown(countdownDurationInSeconds)}
             >
               ● Record
             </button>
           </div>,
         ];
       }
-      if (state.kind === 'recording') {
-        const elapsedTimeInMs = Date.now() - state.startTime;
+      if (state.kind === 'countdown') {
         return [
-          <p style={styles.text}>
-            {`Recording... ${Math.floor(elapsedTimeInMs / 1000)}s / ${
-              maxRecordingDurationInMs / 1000
-            }s`}
-          </p>,
+          <p style={styles.text}>Get ready to play...</p>,
           <div style={styles.buttons}>
-            {elapsedTimeInMs >= minRecordingDurationInMs && (
-              <button
-                style={styles.recordButton}
-                onClick={() => this._stopRecording()}
-              >
-                ■ Stop
-              </button>
-            )}
+            <button style={{ ...styles.recordButton, cursor: 'default' }}>
+              {`${state.remainingSeconds}...`}
+            </button>
+          </div>,
+        ];
+      }
+      if (state.kind === 'recording') {
+        return [
+          <p style={styles.text}>Recording. Click to stop.</p>,
+          <div style={styles.buttons}>
+            <button
+              style={styles.recordButton}
+              onClick={() => {
+                // Wait for the minimum duration if clicked too early.
+                const elapsedTimeInMs = Date.now() - state.startTime;
+                setTimeout(
+                  () => this._stopRecording(),
+                  minRecordingDurationInMs - elapsedTimeInMs
+                );
+              }}
+            >
+              {`● ${state.remainingSeconds}s`}
+            </button>
           </div>,
         ];
       }

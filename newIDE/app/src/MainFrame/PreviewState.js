@@ -11,6 +11,7 @@ import {
   setLatestInGameEditorExtensionErrors,
 } from '../InGameEditorExtensionErrors';
 import { setInGameEditorRendererCreationFailed } from '../EmbeddedGame/InGameEditorAvailability';
+import { sendGameCrashed } from '../Utils/Analytics/EventSender';
 
 const MAX_IN_GAME_EDITOR_EXTENSION_ERRORS = 20;
 let nextInGameEditorExtensionErrorId = 1;
@@ -166,6 +167,22 @@ export const usePreviewDebuggerServerWatcher = (
               ];
             });
           } else if (parsedMessage.command === 'game.crashed') {
+            const { payload } = parsedMessage;
+            const exception = payload.exception || {};
+            // Like the crash reports, errors of JavaScript events are left
+            // out: they come from the code of the game.
+            if (!(exception.stack || '').includes('GDJSInlineCode')) {
+              sendGameCrashed({
+                place: !payload.isInGameEdition
+                  ? 'preview'
+                  : payload.gameState &&
+                    payload.gameState.inGameEditorMode === '2d-editor'
+                  ? 'in-game-editor-2d'
+                  : 'in-game-editor-3d',
+                message: String(exception.message || ''),
+              });
+            }
+
             // Only keep the first exception.
             if (parsedMessage.payload.isInGameEdition) {
               setEditorUncaughtError(

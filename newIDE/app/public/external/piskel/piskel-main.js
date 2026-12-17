@@ -5,6 +5,12 @@ import {
   setTitle,
 } from '../utils/parent-editor-interface.js';
 import { createExternalEditorHeader } from '../utils/external-editor-header.js';
+import {
+  getFrameOrigin,
+  keepFrameOrigins,
+  restartHistory,
+  setFrameOrigins,
+} from './piskel-frame-origins.js';
 
 // Repeatedly try to gain access to piskel's control element and its methods
 // When succeeded, stop trying.
@@ -26,24 +32,35 @@ editorFrameEl.src = 'piskel-editor/index.html';
 const saveToGDevelop = async externalEditorHeader => {
   const editorFrameEl = document.querySelector('#piskel-frame');
   const pskl = editorFrameEl.contentWindow.pskl;
-  const layer = pskl.app.piskelController.getLayerAt(0);
+  const layers = pskl.app.piskelController.getLayers();
   const { state } = externalEditorHeader;
 
   // Save the images to resource using data URLs to
   // send them back to GDevelop.
   const resources = [];
+  const usedResourceNames = new Set();
+  const usedLocalFilePaths = new Set();
   for (let i = 0; i < pskl.app.piskelController.getFrameCount(); i++) {
-    const frame = layer.getFrameAt(i);
-
-    // If a frame was made in piskel, `name` and `localFilePath` will be undefined.
+    // If a frame was made in piskel, it has no origin: `name` and `localFilePath` will be undefined.
+    const frameOrigin = getFrameOrigin(layers, i) || {};
     // If the user chose to create a new resource, they will also be undefined.
-    const name = state.isOverwritingExistingResource
-      ? frame.originalResourceName
+    const originalResourceName = state.isOverwritingExistingResource
+      ? frameOrigin.resourceName
       : undefined;
-    const localFilePath = state.isOverwritingExistingResource
-      ? frame.originalLocalFilePath
+    const originalLocalFilePath = state.isOverwritingExistingResource
+      ? frameOrigin.localFilePath
       : undefined;
-    const originalIndex = frame.originalIndex;
+    // A resource or a file shared by several frames is only overwritten by the first one.
+    const name = usedResourceNames.has(originalResourceName)
+      ? undefined
+      : originalResourceName;
+    const localFilePath =
+      !name || usedLocalFilePaths.has(originalLocalFilePath)
+        ? undefined
+        : originalLocalFilePath;
+    usedResourceNames.add(name);
+    usedLocalFilePaths.add(localFilePath);
+    const originalIndex = frameOrigin.index;
 
     const canvas = pskl.app.piskelController.renderFrameAt(i, true);
     const dataUrl = canvas.toDataURL('image/png');
@@ -128,67 +145,49 @@ const loadImagesIntoPiskel = async externalEditorInput => {
 
   const piskelController = pskl.app.piskelController;
   piskelController.setFPS(externalEditorInput.fps);
-  const imageData = [];
-  let maxWidth = -1;
-  let maxHeight = -1;
 
-  // Load all the images into a DOM `Image`.
-  await Promise.all(
-    externalEditorInput.resources.map(resource => {
-      return new Promise(resolve => {
-        let hasAlreadyLoadedOrErrored = false;
-
-        const image = new Image();
-        image.onload = () => {
-          if (hasAlreadyLoadedOrErrored) return;
-          hasAlreadyLoadedOrErrored = true;
-
-          imageData.push(image);
-          maxWidth = Math.max(image.width, maxWidth);
-          maxHeight = Math.max(image.height, maxHeight);
-          resolve();
-        };
-        image.onerror = event => {
-          if (hasAlreadyLoadedOrErrored) return;
-          hasAlreadyLoadedOrErrored = true;
-          console.error('Unable to load ', resource, event);
-          resolve();
-        };
-
-        try {
-          // `onload` (or `onerror`) will fire after `src` is set.
-          image.src = resource.dataUrl;
-        } catch (error) {
-          if (hasAlreadyLoadedOrErrored) return;
-          hasAlreadyLoadedOrErrored = true;
-
-          // Unable to load the image, ignore it.
-          console.error('Unable to load ', resource, error);
-          resolve();
-        }
-      });
-    })
-  );
+  // Load all the images into a DOM `Image` (`null` if it can't be loaded).
+  const loadedImages = (await Promise.all(
+    externalEditorInput.resources.map(
+      ({ name, localFilePath, dataUrl }, index) =>
+        new Promise(resolve => {
+          const image = new Image();
+          image.onload = () =>
+            resolve({
+              image,
+              origin: { resourceName: name, localFilePath, index },
+            });
+          image.onerror = event => {
+            console.error('Unable to load ', name, event);
+            resolve(null);
+          };
+          image.src = dataUrl;
+        })
+    )
+  )).filter(Boolean);
+  if (loadedImages.length === 0) {
+    createEmptyAnimation();
+    return;
+  }
+  const images = loadedImages.map(({ image }) => image);
 
   // Finally load the `Image` objects into Piskel.
   const piskelFile = pskl.service.ImportService.prototype.createPiskelFromImages_(
-    imageData,
+    images,
     externalEditorInput.name,
-    maxWidth,
-    maxHeight,
+    Math.max(...images.map(({ width }) => width)),
+    Math.max(...images.map(({ height }) => height)),
     false
   );
   piskelController.setPiskel(piskelFile, {});
 
-  // Add original path variable to imported frame objects, so we can overwrite them later when saving changes.
+  // Store the origin of the imported frames, so we can overwrite them later when saving changes.
   const layer = piskelController.getLayerAt(0);
-  for (let i = 0; i < piskelController.getFrameCount(); i++) {
-    const frame = layer.getFrameAt(i);
-    frame.originalLocalFilePath =
-      externalEditorInput.resources[i].localFilePath;
-    frame.originalResourceName = externalEditorInput.resources[i].name;
-    frame.originalIndex = i;
-  }
+  loadedImages.forEach(({ origin }, frameIndex) => {
+    layer.getFrameAt(frameIndex).origin = origin;
+  });
+
+  restartHistory(pskl);
 };
 
 // Load Layered Piskel document that was stored in GD as metadata
@@ -225,113 +224,68 @@ const loadPiskelDataFromGd = externalEditorInput => {
     piskel => {
       piskelController.setPiskel(piskel);
 
-      // Set piskel frames original data to their saved data counterpart - on all layers.
-      piskelController.getLayers().forEach(layer => {
-        layer.getFrames().forEach((frame, index) => {
-          frame.originalResourceName = savedResourceNames[index];
-
-          // Find the resource with this name, so that we can also restore the
-          // localFilePath which is used to track the file were to save changes.
-          const existingResource = externalEditorInput.resources.find(
-            resource => {
-              return resource.name === frame.originalResourceName;
-            }
-          );
-          if (existingResource && existingResource.localFilePath)
-            frame.originalLocalFilePath = existingResource.localFilePath;
-
-          frame.originalIndex = index;
-        });
+      // Find the resource of each saved frame. Their index can have changed in GDevelop, and
+      // the same resource can be used by several frames: match each of them separately.
+      const matchedIndexes = new Set();
+      const frameOrigins = savedResourceNames.map(resourceName => {
+        const index = externalEditorInput.resources.findIndex(
+          (resource, i) =>
+            resource.name === resourceName && !matchedIndexes.has(i)
+        );
+        if (index === -1) return undefined;
+        matchedIndexes.add(index);
+        const { localFilePath } = externalEditorInput.resources[index];
+        return { resourceName, localFilePath, index };
       });
-
-      // Compare the imported frames - so as to make the layered Piskel Document
-      // the same as the changes done in GDevelop without flattening any layers
-      let flattenedResourceNames = [];
-      externalEditorInput.resources.forEach((resource, frameIndex) => {
-        const resourceName = resource.name;
-        flattenedResourceNames.push(resourceName);
-
-        // Import any frames that were added in GDevelop (i.e: frames which can't be found
-        // in the saved resource names).
-        if (!savedResourceNames.includes(resourceName)) {
-          pskl.utils.BlobUtils.dataToBlob(
-            resource.dataUrl,
-            'image/png',
-            imageBlob => {
-              pskl.utils.FileUtils.readImageFile(imageBlob, image => {
-                // Navigate to the position of the new frame.
-                piskelController.setCurrentFrameIndex(
-                  piskelController.getFrameCount() - 1
-                );
-                piskelController.addFrameAtCurrentIndex();
-                piskelController.selectNextFrame();
-
-                // Import the missing image.
-                const currentFrameObj = piskelController.getCurrentFrame();
-                pskl.utils.FrameUtils.addImageToFrame(
-                  currentFrameObj,
-                  image,
-                  0,
-                  0
-                );
-                pskl.tools.transform.TransformUtils.center(currentFrameObj);
-
-                // Save the data used to track this image.
-                piskelController.getLayers().forEach(layer => {
-                  layer.moveFrame(
-                    piskelController.getCurrentFrameIndex(),
-                    frameIndex
-                  );
-                  const frame = layer.getFrameAt(frameIndex);
-                  frame.originalIndex = frameIndex;
-                  frame.originalResourceName = resource.name;
-                  frame.originalLocalFilePath = resource.localFilePath;
-                });
-              });
-            }
-          );
-        }
-      });
+      setFrameOrigins(piskelController.getLayers(), frameOrigins);
 
       // Remove any frames that were removed in GDevelop.
-      let framesToDelete = [];
-      piskelController
-        .getLayers()[0]
-        .getFrames()
-        .forEach(frame => {
-          // The frame was in metadata, but is not in GDevelop frames, if so remove it
-          if (
-            savedResourceNames.includes(frame.originalResourceName) &&
-            !flattenedResourceNames.includes(frame.originalResourceName)
-          ) {
-            framesToDelete.push(frame);
-          }
-        });
-      framesToDelete.forEach(frameToDelete => {
-        const layer = piskelController.getLayers()[0];
-        const removeFrameIndex = layer.getFrames().indexOf(frameToDelete);
-        if (removeFrameIndex !== -1) {
-          // Always keep the frame count at 1 or above by inserting an empty frame if we're reaching 0 - as Piskel does not support having no frames
-          if (piskelController.getFrameCount() === 1) {
-            piskelController.setCurrentFrameIndex(
-              piskelController.getFrameCount() - 1
-            );
-            piskelController.addFrameAtCurrentIndex();
-          }
-
-          piskelController.removeFrameAt(removeFrameIndex);
+      for (let i = frameOrigins.length - 1; i >= 0; i--) {
+        if (frameOrigins[i]) continue;
+        // Piskel does not support having no frames: insert an empty one.
+        if (piskelController.getFrameCount() === 1) {
+          piskelController.addFrameAt(1);
         }
+        piskelController.removeFrameAt(i);
+      }
+
+      // Put frames in the same order as they are in GDevelop.
+      const getFrameOrder = frame => (frame.origin ? frame.origin.index : -1);
+      const sortFrames = () =>
+        piskelController.getLayers().forEach(layer => {
+          layer.getFrames().sort((a, b) => getFrameOrder(a) - getFrameOrder(b));
+        });
+      sortFrames();
+
+      // Import any frames that were added in GDevelop.
+      externalEditorInput.resources.forEach((resource, index) => {
+        if (matchedIndexes.has(index)) return;
+        pskl.utils.BlobUtils.dataToBlob(
+          resource.dataUrl,
+          'image/png',
+          imageBlob => {
+            pskl.utils.FileUtils.readImageFile(imageBlob, image => {
+              const newIndex = piskelController.getFrameCount();
+              piskelController.addFrameAt(newIndex);
+              piskelController.setCurrentFrameIndex(newIndex);
+              const newFrame = piskelController.getCurrentFrame();
+              pskl.utils.FrameUtils.addImageToFrame(newFrame, image, 0, 0);
+              pskl.tools.transform.TransformUtils.center(newFrame);
+              piskelController.getLayers().forEach(layer => {
+                layer.getFrameAt(newIndex).origin = {
+                  resourceName: resource.name,
+                  localFilePath: resource.localFilePath,
+                  index,
+                };
+              });
+              sortFrames();
+              restartHistory(pskl);
+            });
+          }
+        );
       });
 
-      // Put frames in the same order as they were in GD
-      piskelController.getLayers().forEach(layer => {
-        layer.getFrames().sort((a, b) => {
-          return (
-            flattenedResourceNames.indexOf(a.originalResourceName) -
-            flattenedResourceNames.indexOf(b.originalResourceName)
-          );
-        });
-      });
+      restartHistory(pskl);
     },
     // If Piskel serializer fails to deserialize, revert to loading flattened images
     error => {
@@ -387,6 +341,8 @@ onMessageFromParentEditor('open-external-editor-input', externalEditorInput => {
   );
 
   setTitle('GDevelop Image Editor (Piskel) - ' + externalEditorInput.name);
+
+  keepFrameOrigins(pskl);
 
   // If there were no resources sent by GD, create an empty piskel document
   if (externalEditorInput.resources.length === 0) {

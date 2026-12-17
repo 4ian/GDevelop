@@ -822,6 +822,31 @@ namespace gdjs {
   > => {
     return Promise.all(asynchronouslyLoadingLibraryPromises);
   };
+
+  const hasCommonJsRequireAndProcessVersions = (): boolean =>
+    typeof require === 'function' &&
+    typeof require.resolve === 'function' &&
+    typeof process === 'object' &&
+    process !== null &&
+    typeof process.versions === 'object' &&
+    process.versions !== null;
+
+  /**
+   * Check whether a Node.js CommonJS `require` function is available (rather
+   * than a browser/worker AMD `require` such as RequireJS).
+   * @internal
+   */
+  export const hasNodeJsRequire = (): boolean =>
+    hasCommonJsRequireAndProcessVersions() && Boolean(process.versions.node);
+
+  /**
+   * Check whether the game is running inside an Electron process with Node.js
+   * integration enabled.
+   * @internal
+   */
+  export const hasElectronNodeIntegration = (): boolean =>
+    hasCommonJsRequireAndProcessVersions() &&
+    Boolean(process.versions.electron);
 }
 
 // Make sure console.warn and console.error are available.

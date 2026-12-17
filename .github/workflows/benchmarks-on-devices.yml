@@ -1,0 +1,167 @@
+# GitHub Action to run the benchmarks of complete games (the "Benchmark: …"
+# gameplay tests of the "benchmark-3d-house-horror" and "benchmark-2d-isometric"
+# examples) in Chrome on real Android devices of AWS Device Farm, compared to
+# the base branch (see `compare-benchmarks.js --device`).
+# Runs on master, and on the pull requests labeled "Benchmark on devices".
+# Needs the DEVICE_FARM_AWS_ACCESS_KEY_ID and DEVICE_FARM_AWS_ACCESS_KEY_SECRET
+# secrets (an AWS user allowed to use Device Farm only).
+
+name: Benchmarks on devices
+
+on:
+  pull_request:
+    types: [labeled, synchronize]
+    paths:
+      - "GDJS/**"
+      - "Extensions/**"
+  push:
+    branches:
+      - master
+    paths:
+      - "GDJS/**"
+      - "Extensions/**"
+  workflow_dispatch:
+
+concurrency:
+  group: benchmarks-on-devices-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BENCHMARK_GAMES: "benchmark-3d-house-horror benchmark-2d-isometric"
+
+jobs:
+  # Export the games with the latest GDevelop of master. Their events code and
+  # data are used as is; their game engine files are replaced by the versions
+  # being compared.
+  export-benchmark-games:
+    # Pull requests from forks have no access to the secrets.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (contains(github.event.pull_request.labels.*.name, 'Benchmark on devices') &&
+      (github.event.action != 'labeled' || github.event.label.name == 'Benchmark on devices') &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Download GDevelop
+        run: |
+          VERSION=$(curl -fsSL --retry 3 https://raw.githubusercontent.com/4ian/GDevelop/master/newIDE/electron-app/app/package.json | jq -r .version)
+          curl -fsSL --retry 3 -o gdevelop.zip "https://gdevelop-releases.s3.amazonaws.com/master/latest/gdevelop-$VERSION.zip"
+          unzip -q gdevelop.zip -d gdevelop
+          echo "GDEVELOP=$(find "$PWD/gdevelop" -type f -name gdevelop | head -n 1)" >> "$GITHUB_ENV"
+
+      - name: Download the games
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/GDevelopApp/GDevelop-examples.git
+          git -C GDevelop-examples sparse-checkout set $(printf 'examples/%s ' $BENCHMARK_GAMES)
+
+      # The export does not keep the gameplay tests: the project file is
+      # copied in it.
+      - name: Export the games
+        run: |
+          for GAME in $BENCHMARK_GAMES; do
+            GAME_PATH="$PWD/GDevelop-examples/examples/$GAME"
+            xvfb-run -a --server-args="-screen 0 1280x800x24" "$GDEVELOP" "$GAME_PATH/$GAME.json" --run-command EXPORT_HTML5_EXTERNAL --no-sandbox --disable-update-check
+            test -f "$GAME_PATH/build/index.html"
+            cp "$GAME_PATH/$GAME.json" "$GAME_PATH/build/gdjs-benchmarks-project.json"
+            mkdir -p benchmark-games
+            mv "$GAME_PATH/build" "benchmark-games/$GAME"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-games
+          path: benchmark-games
+          retention-days: 1
+
+  compare-benchmarks-on-device:
+    needs: export-benchmark-games
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # To comment the results on the pull request.
+      pull-requests: write
+    strategy:
+      fail-fast: false
+      # Above `max-cpu-check-ms` (about twice the usual time), the device is
+      # throttled: another device is used (see `device-farm.js`).
+      # TestingBot ("TestingBot:Pixel 10@16.0") and BrowserStack devices can
+      # also be used, with their own secrets (see `device-benchmarks.js`).
+      matrix:
+        include:
+          - device: "DeviceFarm:Google Pixel 10@16"
+            max-cpu-check-ms: 60
+          - device: "DeviceFarm:Samsung Galaxy A55@14"
+            max-cpu-check-ms: 160
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.DEVICE_FARM_AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.DEVICE_FARM_AWS_ACCESS_KEY_SECRET }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The base version is built from the history.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: "npm"
+          cache-dependency-path: |
+            GDJS/package-lock.json
+            GDJS/tests/package-lock.json
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: benchmark-games
+          path: benchmark-games
+
+      - name: Install GDJS dependencies
+        run: npm ci
+        working-directory: GDJS
+
+      - name: Install GDJS tests dependencies
+        run: npm ci
+        working-directory: GDJS/tests
+
+      - name: Compare the benchmarks with the base version on the device
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ]; then
+            echo "::notice::The Device Farm secrets are not set: the benchmarks are not run on devices."
+            exit 0
+          fi
+          npm run benchmark:compare -- --device="$DEVICE" --max-cpu-check-ms="$MAX_CPU_CHECK_MS" $(printf -- '--game=../../benchmark-games/%s ' $BENCHMARK_GAMES) --base-ref="$BASE_REF" --markdown=benchmark-results.md --json=benchmark-results.json
+          cat benchmark-results.md >> "$GITHUB_STEP_SUMMARY"
+        working-directory: GDJS/tests
+        env:
+          DEVICE: ${{ matrix.device }}
+          MAX_CPU_CHECK_MS: ${{ matrix.max-cpu-check-ms }}
+          BASE_REF: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD^' }}
+
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('GDJS/tests/benchmark-results.json') != ''
+        with:
+          name: benchmark-results-${{ strategy.job-index }}-${{ github.sha }}
+          path: GDJS/tests/benchmark-results.json
+          retention-days: 90
+
+      - name: Comment the results on the pull request
+        if: github.event_name == 'pull_request' && hashFiles('GDJS/tests/benchmark-results.md') != ''
+        # Don't fail the build if commenting is not possible.
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST_NUMBER: ${{ github.event.pull_request.number }}
+          MARKER: "<!-- benchmark-results-${{ matrix.device }} -->"
+        working-directory: GDJS/tests
+        # Update the previous comment of this device rather than adding a new
+        # one at each push.
+        run: |
+          COMMENT_ID=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PULL_REQUEST_NUMBER/comments" --paginate --jq '.[] | select(.body | startswith(env.MARKER)) | .id' | head -n 1)
+          if [ -n "$COMMENT_ID" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID" -F body=@benchmark-results.md
+          else
+            gh pr comment "$PULL_REQUEST_NUMBER" --body-file benchmark-results.md
+          fi

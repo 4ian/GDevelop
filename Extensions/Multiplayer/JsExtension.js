@@ -356,7 +356,7 @@ module.exports = {
         'CancelLobbyJoin',
         _('Cancel lobby join'),
         _(
-          'Cancel a lobby join still in progress (quick join or join with a lobby ID): leave the lobby being joined and hide the loader, so that the player can try again. Does nothing once the lobby game has started.'
+          'Cancel a lobby join still in progress (quick join or join with a lobby ID): leave the lobby being joined and hide the loader, so that the player can try again. Does nothing if no join is in progress, or once the lobby game has started.'
         ),
         _('Cancel the lobby join in progress'),
         _('Lobbies'),

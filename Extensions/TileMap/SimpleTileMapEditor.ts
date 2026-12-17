@@ -6,6 +6,13 @@ namespace gdjs {
     tilesRestorer: gdjs.SimpleTileMapEditor.TilesRestorer;
     private currentTool: gdjs.SimpleTileMapEditor.SimpleTileMapEditorTool | null =
       null;
+    /**
+     * The tool used on an object destroyed by a reload of the scene, to use it
+     * again on the object of the same instance, created by the reload.
+     */
+    private toolOfDestroyedObject: gdjs.SimpleTileMapEditor.SimpleTileMapEditorTool | null =
+      null;
+    private persistentUuidOfDestroyedObject: string | null = null;
     private freeHandTool: gdjs.SimpleTileMapEditor.FreeHandTool;
     private rectangleTool: gdjs.SimpleTileMapEditor.RectangleTool;
     private floodFillTool: gdjs.SimpleTileMapEditor.FloodFillTool;
@@ -21,6 +28,8 @@ namespace gdjs {
 
     cursor: gdjs.InGameEditor.ThreeSquare;
     isCursorVisible: boolean = false;
+    private emptyTileMapPlaceholders =
+      new gdjs.SimpleTileMapEditor.EmptyTileMapPlaceholders();
 
     constructor(inGameEditor: gdjs.InGameEditor) {
       this.inGameEditor = inGameEditor;
@@ -46,6 +55,10 @@ namespace gdjs {
     }
 
     update(editor: InGameEditor): void {
+      this.emptyTileMapPlaceholders.update(
+        editor,
+        this.currentTool ? this.object : null
+      );
       const selectedObjects = editor.getSelectedObjects();
       const object =
         selectedObjects.length === 1 &&
@@ -56,9 +69,17 @@ namespace gdjs {
         return;
       }
       if (object !== this.object) {
+        const isObjectOfDestroyedInstance =
+          !this.object &&
+          object.persistentUuid !== null &&
+          object.persistentUuid === this.persistentUuidOfDestroyedObject;
+        const toolToKeep = isObjectOfDestroyedInstance
+          ? this.currentTool || this.toolOfDestroyedObject
+          : null;
         this.switchToNoTool();
+        this.setObject(object);
+        this.switchTool(toolToKeep);
       }
-      this.object = object;
 
       const inputManager = editor.getRuntimeGame().getInputManager();
       if (
@@ -86,6 +107,34 @@ namespace gdjs {
       editor.captureInputsForCustomEditor();
       this.currentTool.update(this);
     }
+
+    private setObject(object: gdjs.SimpleTileMapRuntimeObject | null): void {
+      if (this.object) {
+        this.object.unregisterDestroyCallback(this.onObjectDestroyed);
+      }
+      this.object = object;
+      this.toolOfDestroyedObject = null;
+      this.persistentUuidOfDestroyedObject = null;
+      if (object) {
+        object.registerDestroyCallback(this.onObjectDestroyed);
+      }
+    }
+
+    /**
+     * Forget the object before stopping the tool, so that the tool doesn't
+     * change it: it's being deleted, or its scene unloaded, and its renderer
+     * will be destroyed.
+     */
+    private onObjectDestroyed = (): void => {
+      const destroyedObject = this.object;
+      const tool = this.currentTool;
+      this.setObject(null);
+      this.switchToNoTool();
+      this.toolOfDestroyedObject = tool;
+      this.persistentUuidOfDestroyedObject = destroyedObject
+        ? destroyedObject.persistentUuid
+        : null;
+    };
 
     switchToNoTool(): void {
       this.switchTool(null);
@@ -302,6 +351,153 @@ namespace gdjs {
 
   /** @internal */
   export namespace SimpleTileMapEditor {
+    const placeholderWidth = 200;
+    const placeholderHeight = 120;
+    const placeholderCanvasScale = 2;
+
+    const drawPlaceholder = (text: string): HTMLCanvasElement => {
+      const canvas = document.createElement('canvas');
+      canvas.width = placeholderWidth * placeholderCanvasScale;
+      canvas.height = placeholderHeight * placeholderCanvasScale;
+      const context = canvas.getContext('2d');
+      if (!context) return canvas;
+      context.scale(placeholderCanvasScale, placeholderCanvasScale);
+
+      // A tile map icon, at the center of the tile map (where its selection
+      // handles are), and the text below.
+      const tileSize = 10;
+      const iconX = (placeholderWidth - 3 * tileSize) / 2;
+      const iconY = (placeholderHeight - 3 * tileSize) / 2;
+      for (let y = 0; y < 3; y++) {
+        for (let x = 0; x < 3; x++) {
+          context.fillStyle = (x + y) % 2 === 0 ? '#24328a' : '#2c7ea1';
+          context.fillRect(
+            iconX + x * tileSize,
+            iconY + y * tileSize,
+            tileSize,
+            tileSize
+          );
+        }
+      }
+
+      context.font = '600 16px sans-serif';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.lineJoin = 'round';
+      context.lineWidth = 4;
+      context.strokeStyle = '#ffffff';
+      context.fillStyle = '#1d1d26';
+      text.split('\n').forEach((line, index) => {
+        const y = 92 + index * 20;
+        context.strokeText(line, placeholderWidth / 2, y);
+        context.fillText(line, placeholderWidth / 2, y);
+      });
+      return canvas;
+    };
+
+    /**
+     * Show where the empty tile maps are, and how to start painting them:
+     * they have no tile to be seen or clicked.
+     *
+     * The placeholders are linked to their object, so that clicking them
+     * selects it.
+     */
+    export class EmptyTileMapPlaceholders {
+      private placeholders = new Map<
+        gdjs.SimpleTileMapRuntimeObject,
+        THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
+      >();
+      private textures = new Map<string, THREE.CanvasTexture>();
+      private geometry = new THREE.PlaneGeometry(1, 1);
+
+      /**
+       * @param objectBeingPainted The object for which a tool is used: it
+       * doesn't need a placeholder.
+       */
+      update(
+        editor: gdjs.InGameEditor,
+        objectBeingPainted: gdjs.SimpleTileMapRuntimeObject | null
+      ): void {
+        const editedInstanceContainer = editor.getEditedInstanceContainer();
+        const topVisibleLayer = editor.getTopVisibleLayer();
+        const threeGroup = topVisibleLayer
+          ? topVisibleLayer.getRenderer().getThreeGroup()
+          : null;
+        const selectedObjects = editor.getSelectedObjects();
+
+        const objectsWithPlaceholder = new Set<gdjs.RuntimeObject>();
+        if (editedInstanceContainer && threeGroup) {
+          for (const object of editedInstanceContainer.getAdhocListOfAllInstances()) {
+            if (
+              !(object instanceof gdjs.SimpleTileMapRuntimeObject) ||
+              object === objectBeingPainted ||
+              !editedInstanceContainer.getLayer(object.getLayer()).isVisible()
+            ) {
+              continue;
+            }
+            const tileMap = object.getTileMap();
+            if (tileMap && !tileMap.isEmpty()) continue;
+
+            const text = !object._atlasImage
+              ? 'Set up an atlas image\nin the tile map object'
+              : selectedObjects.includes(object)
+                ? 'Choose a tile in the\nTilemap painter'
+                : 'Select this instance\nto start painting';
+            const placeholder = this.getOrCreatePlaceholder(object);
+            placeholder.material.map = this.getOrCreateTexture(text);
+            if (placeholder.parent !== threeGroup) threeGroup.add(placeholder);
+            placeholder.position.set(
+              object.getCenterXInScene(),
+              object.getCenterYInScene(),
+              0
+            );
+            objectsWithPlaceholder.add(object);
+          }
+        }
+
+        for (const [object, placeholder] of this.placeholders) {
+          if (objectsWithPlaceholder.has(object)) continue;
+          placeholder.removeFromParent();
+          placeholder.material.dispose();
+          this.placeholders.delete(object);
+        }
+      }
+
+      private getOrCreatePlaceholder(
+        object: gdjs.SimpleTileMapRuntimeObject
+      ): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
+        const existingPlaceholder = this.placeholders.get(object);
+        if (existingPlaceholder) return existingPlaceholder;
+
+        const placeholder = new THREE.Mesh(
+          this.geometry,
+          new THREE.MeshBasicMaterial({
+            transparent: true,
+            depthTest: false,
+            toneMapped: false,
+          })
+        );
+        // The scene Y axis goes down.
+        placeholder.scale.set(placeholderWidth, -placeholderHeight, 1);
+        placeholder.renderOrder = Number.MAX_SAFE_INTEGER;
+        // Clicking the placeholder selects its object.
+        // @ts-ignore - the editor finds the object of a Three.js object this way.
+        placeholder.gdjsRuntimeObject = object;
+        this.placeholders.set(object, placeholder);
+        return placeholder;
+      }
+
+      private getOrCreateTexture(text: string): THREE.CanvasTexture {
+        const existingTexture = this.textures.get(text);
+        if (existingTexture) return existingTexture;
+
+        const texture = new THREE.CanvasTexture(drawPlaceholder(text));
+        texture.colorSpace = THREE.SRGBColorSpace;
+        this.textures.set(text, texture);
+        return texture;
+      }
+    }
+
     export interface SimpleTileMapEditorTool {
       onStartBeingUsed(): void;
       update(tileMapEditor: SimpleTileMapEditor): void;

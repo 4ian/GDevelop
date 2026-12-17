@@ -146,10 +146,9 @@ namespace gdjs {
     gdevelopResourceToken?: string;
 
     /**
-     * Check if, in some exceptional cases, we allow authentication
-     * to be done through a iframe.
-     * This is usually discouraged as the user can't verify that the authentication
-     * window is a genuine one. It's only to be used in trusted contexts.
+     * True if the preview runs in the GDevelop mobile app: the editor then opens
+     * the player authentication window for the game.
+     * The name dates from when this was done with an iframe inside the game.
      */
     allowAuthenticationUsingIframeForPreview?: boolean;
 

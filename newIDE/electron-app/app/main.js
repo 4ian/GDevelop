@@ -11,6 +11,7 @@ const isDev = require('electron-is-dev');
 const ipcMain = electron.ipcMain;
 const autoUpdater = require('electron-updater').autoUpdater;
 const log = require('electron-log');
+const axios = require('axios');
 const { uploadLocalFile } = require('./LocalFileUploader');
 const { serveFolder, stopServer, stopAllServers } = require('./ServeFolder');
 const {
@@ -686,28 +687,47 @@ app.on('ready', async function() {
   });
 
   // LocalFileUploader events:
-  ipcMain.on('local-file-upload', (event, localFilePath, uploadOptions) => {
-    log.info(
-      'Received event local-file-upload with localFilePath=',
-      localFilePath
-    );
+  const uploadCancelSources = new Map();
+  ipcMain.on(
+    'local-file-upload',
+    (event, localFilePath, uploadOptions, uploadId) => {
+      log.info(
+        'Received event local-file-upload with localFilePath=',
+        localFilePath
+      );
 
-    uploadLocalFile(
-      localFilePath,
-      uploadOptions,
-      throttle((current, max) => {
-        event.sender.send('local-file-upload-progress', current, max);
-      }, 300)
-    ).then(
-      () => {
-        log.info('Local file upload successfully done');
-        event.sender.send('local-file-upload-done', null);
-      },
-      uploadError => {
-        log.error('Local file upload errored', uploadError);
-        event.sender.send('local-file-upload-done', uploadError);
-      }
-    );
+      const cancelSource = axios.CancelToken.source();
+      uploadCancelSources.set(uploadId, cancelSource);
+
+      uploadLocalFile(
+        localFilePath,
+        uploadOptions,
+        throttle((current, max) => {
+          event.sender.send(
+            'local-file-upload-progress',
+            uploadId,
+            current,
+            max
+          );
+        }, 300),
+        cancelSource.token
+      ).then(
+        () => {
+          log.info('Local file upload successfully done');
+          uploadCancelSources.delete(uploadId);
+          event.sender.send('local-file-upload-done', uploadId, null);
+        },
+        uploadError => {
+          log.error('Local file upload errored', uploadError);
+          uploadCancelSources.delete(uploadId);
+          event.sender.send('local-file-upload-done', uploadId, uploadError);
+        }
+      );
+    }
+  );
+  ipcMain.on('local-file-upload-cancel', (event, uploadId) => {
+    const cancelSource = uploadCancelSources.get(uploadId);
+    if (cancelSource) cancelSource.cancel('Upload cancelled');
   });
 
   // Titlebar handling:

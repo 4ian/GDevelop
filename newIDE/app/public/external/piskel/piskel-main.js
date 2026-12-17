@@ -246,14 +246,18 @@ const loadPiskelDataFromGd = externalEditorInput => {
 
       // Set the origin of the frames from their saved resource name - on all layers.
       piskelController.getLayers().forEach(layer => {
+        // The same resource can be used by several frames: match each of them separately.
+        const matchedIndexes = new Set();
         layer.getFrames().forEach((frame, index) => {
           const resourceName = savedResourceNames[index];
 
           // Find the resource with this name, to also restore the localFilePath (the file
           // where to save changes) and the index, which can have changed in GDevelop.
           const resourceIndex = externalEditorInput.resources.findIndex(
-            resource => resource.name === resourceName
+            (resource, i) =>
+              resource.name === resourceName && !matchedIndexes.has(i)
           );
+          matchedIndexes.add(resourceIndex);
           const existingResource = externalEditorInput.resources[resourceIndex];
           frame.origin = {
             resourceName,

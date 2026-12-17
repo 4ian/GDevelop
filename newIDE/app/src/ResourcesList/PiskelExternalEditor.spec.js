@@ -459,6 +459,41 @@ describe('Piskel external editor', () => {
       expect(summarize(piskel.save())).toEqual(expectedOutput);
     });
 
+    describe('when an image is used by several frames', () => {
+      const shared = makeResource('shared.png', RED);
+      // Saved by a previous version of GDevelop, where a name could be repeated.
+      const reopenWithSharedImage = async (resources: Array<any>) => {
+        const piskel = await openPiskel({ resources: [red, green, blue] });
+        piskel.controller.createLayer('Layer 2');
+        const { externalEditorData } = piskel.save();
+        return openPiskel({
+          resources,
+          externalEditorData: {
+            ...externalEditorData,
+            resourceNames: ['shared.png', 'shared.png', 'blue.png'],
+          },
+        });
+      };
+
+      it('keeps a different index for each frame', async () => {
+        const piskel = await reopenWithSharedImage([shared, shared, blue]);
+        expect(summarize(piskel.save())).toEqual([
+          'red -> shared.png (assets/shared.png), index 0',
+          'green -> new resource, index 1',
+          blueOverwritten,
+        ]);
+      });
+
+      it('uses the index of the frames in GDevelop when they were moved', async () => {
+        const piskel = await reopenWithSharedImage([shared, blue, shared]);
+        expect(summarize(piskel.save()).sort()).toEqual([
+          'blue -> blue.png (assets/blue.png), index 1',
+          'green -> new resource, index 2',
+          'red -> shared.png (assets/shared.png), index 0',
+        ]);
+      });
+    });
+
     it('overwrites the new resource when all the frames were replaced', async () => {
       const piskel = await reopenLayeredImages([white]);
       expect(summarize(piskel.save())).toContain(

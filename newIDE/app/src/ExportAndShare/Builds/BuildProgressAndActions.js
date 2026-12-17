@@ -29,6 +29,7 @@ import RaisedButtonWithSplitMenu from '../../UI/RaisedButtonWithSplitMenu';
 import ShareExternal from '../../UI/CustomSvgIcons/ShareExternal';
 import { Accordion, AccordionHeader, AccordionBody } from '../../UI/Accordion';
 import { buildDetectedErrorsConfig } from './BuildDetectedErrors';
+import { maxTimeBeforeIgnoring } from './BuildsWatcher';
 import AlertMessage from '../../UI/AlertMessage';
 
 const buildTypesConfig = {
@@ -131,10 +132,8 @@ const BuildProgressAndActions = ({
   );
   const estimatedRemainingTime = estimatedTime - secondsSinceLastUpdate;
   const isStillWithinEstimatedTime = estimatedRemainingTime > 0;
-  const hasJustOverrun =
-    !isStillWithinEstimatedTime && estimatedRemainingTime >= -estimatedTime;
-  const hasTimedOut =
-    !isStillWithinEstimatedTime && estimatedRemainingTime < -estimatedTime;
+  const hasTimedOut = secondsSinceLastUpdate * 1000 > maxTimeBeforeIgnoring;
+  const hasJustOverrun = !isStillWithinEstimatedTime && !hasTimedOut;
   const onDownload = (key: BuildArtifactKeyName) => {
     const url = getBuildArtifactUrl(build, key);
     if (url) Window.openExternalURL(url);

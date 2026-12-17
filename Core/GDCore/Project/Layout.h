@@ -12,7 +12,6 @@
 
 #include "GDCore/Events/EventsList.h"
 #include "GDCore/IDE/Dialogs/LayoutEditorCanvas/EditorSettings.h"
-#include "GDCore/Project/BehaviorsSharedData.h"
 #include "GDCore/Project/InitialInstancesContainer.h"
 #include "GDCore/Project/Layer.h"
 #include "GDCore/Project/LayersContainer.h"
@@ -260,44 +259,6 @@ class GD_CORE_API Layout {
   ///@}
 
   /**
-   * This ensures that the scene had an instance of shared data for
-   * every behavior of every object that can be used on the scene
-   * (i.e. the objects of the scene and the global objects)
-   *
-   * Must be called when a behavior have been added/deleted
-   * or when a scene have been added to a project.
-   */
-  void UpdateBehaviorsSharedData(gd::Project& project);
-
-  /**
-   * \brief Get the names of all shared data stored for behaviors
-   */
-  std::vector<gd::String> GetAllBehaviorSharedDataNames() const;
-
-  /**
-   * \brief Check if shared data are stored for a behavior
-   */
-  bool HasBehaviorSharedData(const gd::String& behaviorName);
-
-  /**
-   * \brief Get the shared data stored for a behavior
-   */
-  const gd::BehaviorsSharedData& GetBehaviorSharedData(
-      const gd::String& behaviorName) const;
-
-  /**
-   * \brief Get the shared data stored for a behavior
-   */
-  gd::BehaviorsSharedData& GetBehaviorSharedData(
-      const gd::String& behaviorName);
-
-  /**
-   * \brief Get a map of all shared data stored for behaviors
-   */
-  const std::map<gd::String, std::unique_ptr<gd::BehaviorsSharedData>>&
-  GetAllBehaviorSharedData() const;
-
-  /**
    * Return the settings associated to the layout.
    * \see gd::EditorSettings
    */
@@ -422,8 +383,6 @@ class GD_CORE_API Layout {
   gd::ObjectsContainer objectsContainer;
   gd::InitialInstancesContainer initialInstances;  ///< Initial instances
   gd::LayersContainer layers;
-  std::map<gd::String, std::unique_ptr<gd::BehaviorsSharedData>>
-      behaviorsSharedData;   ///< Initial shared datas of behaviors
   bool stopSoundsOnStartup = true;  ///< True to make the scene stop all sounds at
                                     ///< startup.
   gd::String
@@ -434,10 +393,6 @@ class GD_CORE_API Layout {
   bool disableInputWhenNotFocused = true;  /// If set to true, the input must be
                                            /// disabled when the window do not have the
                                            /// focus.
-  static gd::BehaviorsSharedData
-      badBehaviorSharedData;  ///< Null object, returned when
-                              ///< GetBehaviorSharedData can not find the
-                              ///< specified behavior shared data.
 
   EventsList events;  ///< Scene events
   gd::EditorSettings editorSettings;
@@ -448,11 +403,6 @@ class GD_CORE_API Layout {
    * Don't forget to update me if members were changed!
    */
   void Init(const gd::Layout& other);
-
-  std::unique_ptr<gd::BehaviorsSharedData> CreateBehaviorsSharedData(
-      gd::Project& project,
-      const gd::String& name,
-      const gd::String& behaviorsType);
 };
 
 /**

@@ -277,8 +277,8 @@ describe('libGD.js - GDJS project serialization tests', function () {
       'FakeBehaviorWithSharedData::DummyBehaviorWithSharedData',
       'DummyBehaviorWithSharedData'
     );
-    layout.updateBehaviorsSharedData(project);
-    const sharedData = layout.getBehaviorSharedData(
+    layout.getObjects().updateBehaviorsSharedData(project);
+    const sharedData = layout.getObjects().getBehaviorSharedData(
       'DummyBehaviorWithSharedData'
     );
 
@@ -292,7 +292,7 @@ describe('libGD.js - GDJS project serialization tests', function () {
     const checkConfiguration = (project) => {
       const layout = project.getLayout('Scene');
       const object = layout.getObjects().getObject('MyObject');
-      const sharedData = layout.getBehaviorSharedData(
+      const sharedData = layout.getObjects().getBehaviorSharedData(
         'DummyBehaviorWithSharedData'
       );
       expect(
@@ -312,8 +312,8 @@ describe('libGD.js - GDJS project serialization tests', function () {
         'FakeBehaviorWithSharedData::DummyBehaviorWithSharedData',
         'DummyBehaviorWithSharedData'
       );
-      layout.updateBehaviorsSharedData(project);
-      const sharedData = layout.getBehaviorSharedData(
+      layout.getObjects().updateBehaviorsSharedData(project);
+      const sharedData = layout.getObjects().getBehaviorSharedData(
         'DummyBehaviorWithSharedData'
       );
       sharedData.updateProperty('MySharedProperty', '123');

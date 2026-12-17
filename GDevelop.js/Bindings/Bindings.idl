@@ -535,6 +535,11 @@ interface ObjectsContainer {
     [Value] VectorObjectFolderOrObject GetAllObjectFolderOrObjects();
     [Ref] ObjectGroupsContainer GetObjectGroups();
 
+    void UpdateBehaviorsSharedData([Ref] Project project);
+    [Value] VectorString GetAllBehaviorSharedDataNames();
+    boolean HasBehaviorSharedData([Const] DOMString behaviorName);
+    [Ref] BehaviorsSharedData GetBehaviorSharedData([Const] DOMString behaviorName);
+
     [Const, Value] DOMString FREE_GetTypeOfBehavior(
         [Const, Ref] ObjectsContainer layout,
         [Const] DOMString name,
@@ -1155,11 +1160,6 @@ interface Layout {
     [Ref] ObjectsContainer GetObjects();
     [Ref] EventsList GetEvents();
     [Ref] LayersContainer GetLayers();
-
-    void UpdateBehaviorsSharedData([Ref] Project project);
-    [Value] VectorString GetAllBehaviorSharedDataNames();
-    boolean HasBehaviorSharedData([Const] DOMString behaviorName);
-    [Ref] BehaviorsSharedData GetBehaviorSharedData([Const] DOMString behaviorName);
 
     // Deprecated (use GetLayers instead):
     void InsertNewLayer([Const] DOMString name, unsigned long position);

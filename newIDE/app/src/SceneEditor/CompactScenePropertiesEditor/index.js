@@ -94,9 +94,10 @@ export const CompactScenePropertiesEditor = ({
   const variablesListRef = React.useRef<?VariablesListInterface>(null);
 
   const allVisibleBehaviors = scene
+    .getObjects()
     .getAllBehaviorSharedDataNames()
     .toJSArray()
-    .map(behaviorName => scene.getBehaviorSharedData(behaviorName))
+    .map(behaviorName => scene.getObjects().getBehaviorSharedData(behaviorName))
     .filter(
       behaviorSharedData =>
         behaviorSharedData

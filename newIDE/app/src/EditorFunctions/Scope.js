@@ -708,7 +708,7 @@ export const updateBehaviorsSharedDataInScope = (
   resolvedScope: ResolvedScope
 ) => {
   const { layout } = resolvedScope;
-  if (layout) layout.updateBehaviorsSharedData(project);
+  if (layout) layout.getObjects().updateBehaviorsSharedData(project);
   else gd.WholeProjectRefactorer.updateBehaviorsSharedData(project);
 };
 

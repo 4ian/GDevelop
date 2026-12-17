@@ -93,7 +93,7 @@ export const sceneFoldersKind: ProjectItemFoldersKind = {
     );
     // Unserialization has overwritten the name.
     newLayout.setName(name);
-    newLayout.updateBehaviorsSharedData(project);
+    newLayout.getObjects().updateBehaviorsSharedData(project);
     return newLayout;
   },
   legacyClipboard: { kind: 'Layout', itemProperty: 'layout' },
@@ -347,7 +347,7 @@ export class SceneTreeViewItemContent implements TreeViewItemContent {
     );
     // Unserialization has overwritten the name.
     newScene.setName(newName);
-    newScene.updateBehaviorsSharedData(project);
+    newScene.getObjects().updateBehaviorsSharedData(project);
 
     this.inFolder.onFolderStructureModified();
     this.props.editName(getSceneTreeViewItemId(newScene));

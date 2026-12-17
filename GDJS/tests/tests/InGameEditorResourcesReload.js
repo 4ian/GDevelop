@@ -236,4 +236,36 @@ describe('gdjs.InGameEditor while resources are reloaded', function () {
       inGameEditor.getSelectedObjects().map((object) => object.getName())
     ).to.eql(['Sprite']);
   });
+
+  it('shows a loading indicator, instead of the loading screen, while assets are loaded', async () => {
+    runtimeGame = new gdjs.RuntimeGame(
+      gdjs.createProjectData({ layouts: [createSceneData()], resources }),
+      { initialRuntimeGameStatus: runtimeGameStatus }
+    );
+    const game = runtimeGame;
+    const imageManager = game.getImageManager();
+    const loadImage = imageManager.loadResource.bind(imageManager);
+    /** @type {() => void} */
+    let finishLoadingImage = () => {};
+    imageManager.loadResource = async (resourceName) => {
+      await new Promise((resolve) => {
+        finishLoadingImage = () => resolve(undefined);
+      });
+      await loadImage(resourceName);
+    };
+    gameContainer = document.createElement('div');
+    document.body.appendChild(gameContainer);
+    game.getRenderer().createStandardCanvas(gameContainer);
+    const container = gameContainer;
+    const isLoadingIndicatorShown = () =>
+      !!container.querySelector('.InGameEditor-LoadingIndicator');
+
+    const loading = game.loadFirstAssetsAndStartBackgroundLoading('Scene');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(isLoadingIndicatorShown()).to.be(true);
+
+    finishLoadingImage();
+    await loading;
+    expect(isLoadingIndicatorShown()).to.be(false);
+  });
 });

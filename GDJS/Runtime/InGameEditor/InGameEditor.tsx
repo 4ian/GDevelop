@@ -9512,6 +9512,70 @@ namespace gdjs {
   }
 
   export namespace InGameEditor {
+    /**
+     * Shown by the editor instead of the game loading screen, so that the last
+     * rendered frame stays visible while assets are loaded.
+     */
+    export class LoadingIndicator {
+      private _element: HTMLDivElement | null = null;
+      private _arc: SVGCircleElement | null = null;
+
+      constructor(runtimeGameRenderer: gdjs.RuntimeGameRenderer) {
+        const parent = runtimeGameRenderer.getDomElementContainer();
+        if (!parent) return;
+        const element = document.createElement('div');
+        element.className = 'InGameEditor-LoadingIndicator';
+        element.style.cssText = [
+          'position: fixed',
+          'top: calc(var(--in-game-editor-visible-area-top, 0%) + 15px)',
+          'right: calc(var(--in-game-editor-visible-area-right, 0%) + 15px)',
+          'width: 32px',
+          'height: 32px',
+          'pointer-events: none',
+        ].join(';');
+        element.innerHTML = `<svg viewBox="0 0 32 32" width="32" height="32">
+          <circle cx="16" cy="16" r="16" fill="rgba(0, 0, 0, 0.5)" />
+          <circle cx="16" cy="16" r="10" fill="none" stroke="rgba(255, 255, 255, 0.25)" stroke-width="3" />
+          <circle cx="16" cy="16" r="10" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" pathLength="100" />
+        </svg>`;
+        this._arc = element.querySelectorAll('circle')[2];
+        this.setPercent(0);
+        // Quick loadings show nothing.
+        element.animate([{ opacity: 0 }, { opacity: 1 }], {
+          duration: 200,
+          delay: 300,
+          fill: 'both',
+        });
+        // The arc turns to show that loading goes on, even on a big file.
+        element
+          .querySelector('svg')!
+          .animate(
+            [{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
+            { duration: 1000, iterations: Infinity }
+          );
+        parent.appendChild(element);
+        this._element = element;
+      }
+
+      setPercent(percent: float): void {
+        if (!this._arc) return;
+        // The arc is never empty, to stay visible at 0%.
+        const length = 10 + 0.9 * percent;
+        this._arc.setAttribute('stroke-dasharray', `${length} 100`);
+      }
+
+      renderIfNeeded(): boolean {
+        // Nothing is rendered in the game canvas.
+        return false;
+      }
+
+      unload(): Promise<void> {
+        if (this._element) this._element.remove();
+        this._element = null;
+        return Promise.resolve();
+      }
+    }
+
     export class ThreeSquare extends THREE.Object3D {
       private contourLine: THREE.LineSegments<
         THREE.BufferGeometry,

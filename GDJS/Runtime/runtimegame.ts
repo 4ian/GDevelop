@@ -221,7 +221,10 @@ namespace gdjs {
      * Game loop management (see startGameLoop method)
      */
     _renderer: RuntimeGameRenderer;
-    _displayedLoadingScreen: gdjs.LoadingScreenRenderer | null = null;
+    _displayedLoadingScreen: Pick<
+      gdjs.LoadingScreenRenderer,
+      'setPercent' | 'renderIfNeeded' | 'unload'
+    > | null = null;
     _sessionId: string | null;
     _playerId: string | null;
     _watermark: watermark.RuntimeWatermark;
@@ -1229,13 +1232,15 @@ namespace gdjs {
       // the assets are loaded.
       const wasPaused = this._paused;
       this.pause(true);
-      const loadingScreen = new gdjs.LoadingScreenRenderer(
-        this.getRenderer(),
-        this._resourcesLoader.getImageManager(),
-        this._data.properties.loadingScreen,
-        this._data.properties.watermark.showWatermark,
-        isFirstScene
-      );
+      const loadingScreen = this._isInGameEdition
+        ? new gdjs.InGameEditor.LoadingIndicator(this.getRenderer())
+        : new gdjs.LoadingScreenRenderer(
+            this.getRenderer(),
+            this._resourcesLoader.getImageManager(),
+            this._data.properties.loadingScreen,
+            this._data.properties.watermark.showWatermark,
+            isFirstScene
+          );
       this._displayedLoadingScreen = loadingScreen;
 
       const onProgress = async (count: integer, total: integer) => {

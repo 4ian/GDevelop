@@ -40,15 +40,14 @@ const saveToGDevelop = async externalEditorHeader => {
   const usedResourceNames = new Set();
   const usedLocalFilePaths = new Set();
   for (let i = 0; i < pskl.app.piskelController.getFrameCount(); i++) {
-    const frameOrigin = getFrameOrigin(layers, i);
-
-    // If a frame was made in piskel, `name` and `localFilePath` will be undefined.
+    // If a frame was made in piskel, it has no origin: `name` and `localFilePath` will be undefined.
+    const frameOrigin = getFrameOrigin(layers, i) || {};
     // If the user chose to create a new resource, they will also be undefined.
     const originalResourceName = state.isOverwritingExistingResource
-      ? frameOrigin.originalResourceName
+      ? frameOrigin.resourceName
       : undefined;
     const originalLocalFilePath = state.isOverwritingExistingResource
-      ? frameOrigin.originalLocalFilePath
+      ? frameOrigin.localFilePath
       : undefined;
     // A resource or a file shared by several frames is only overwritten by the first one.
     const name = usedResourceNames.has(originalResourceName)
@@ -60,7 +59,7 @@ const saveToGDevelop = async externalEditorHeader => {
         : originalLocalFilePath;
     usedResourceNames.add(name);
     usedLocalFilePaths.add(localFilePath);
-    const originalIndex = frameOrigin.originalIndex;
+    const originalIndex = frameOrigin.index;
 
     const canvas = pskl.app.piskelController.renderFrameAt(i, true);
     const dataUrl = canvas.toDataURL('image/png');
@@ -197,14 +196,15 @@ const loadImagesIntoPiskel = async externalEditorInput => {
   );
   piskelController.setPiskel(piskelFile, {});
 
-  // Add original path variable to imported frame objects, so we can overwrite them later when saving changes.
+  // Store the origin of the imported frames, so we can overwrite them later when saving changes.
   const layer = piskelController.getLayerAt(0);
   for (let i = 0; i < piskelController.getFrameCount(); i++) {
-    const frame = layer.getFrameAt(i);
-    frame.originalLocalFilePath =
-      externalEditorInput.resources[i].localFilePath;
-    frame.originalResourceName = externalEditorInput.resources[i].name;
-    frame.originalIndex = i;
+    const { name, localFilePath } = externalEditorInput.resources[i];
+    layer.getFrameAt(i).origin = {
+      resourceName: name,
+      localFilePath,
+      index: i,
+    };
   }
 
   restartHistory(pskl);
@@ -244,22 +244,24 @@ const loadPiskelDataFromGd = externalEditorInput => {
     piskel => {
       piskelController.setPiskel(piskel);
 
-      // Set piskel frames original data to their saved data counterpart - on all layers.
+      // Set the origin of the frames from their saved resource name - on all layers.
       piskelController.getLayers().forEach(layer => {
         layer.getFrames().forEach((frame, index) => {
-          frame.originalResourceName = savedResourceNames[index];
+          const resourceName = savedResourceNames[index];
 
-          // Find the resource with this name, so that we can also restore the
-          // localFilePath which is used to track the file were to save changes.
-          const existingResource = externalEditorInput.resources.find(
-            resource => {
-              return resource.name === frame.originalResourceName;
-            }
+          // Find the resource with this name, to also restore the localFilePath (the file
+          // where to save changes) and the index, which can have changed in GDevelop.
+          const resourceIndex = externalEditorInput.resources.findIndex(
+            resource => resource.name === resourceName
           );
-          if (existingResource && existingResource.localFilePath)
-            frame.originalLocalFilePath = existingResource.localFilePath;
-
-          frame.originalIndex = index;
+          const existingResource = externalEditorInput.resources[resourceIndex];
+          frame.origin = {
+            resourceName,
+            localFilePath: existingResource
+              ? existingResource.localFilePath
+              : undefined,
+            index: existingResource ? resourceIndex : undefined,
+          };
         });
       });
 
@@ -301,10 +303,11 @@ const loadPiskelDataFromGd = externalEditorInput => {
                     piskelController.getCurrentFrameIndex(),
                     frameIndex
                   );
-                  const frame = layer.getFrameAt(frameIndex);
-                  frame.originalIndex = frameIndex;
-                  frame.originalResourceName = resource.name;
-                  frame.originalLocalFilePath = resource.localFilePath;
+                  layer.getFrameAt(frameIndex).origin = {
+                    resourceName: resource.name,
+                    localFilePath: resource.localFilePath,
+                    index: frameIndex,
+                  };
                 });
 
                 restartHistory(pskl);
@@ -322,8 +325,8 @@ const loadPiskelDataFromGd = externalEditorInput => {
         .forEach(frame => {
           // The frame was in metadata, but is not in GDevelop frames, if so remove it
           if (
-            savedResourceNames.includes(frame.originalResourceName) &&
-            !flattenedResourceNames.includes(frame.originalResourceName)
+            savedResourceNames.includes(frame.origin.resourceName) &&
+            !flattenedResourceNames.includes(frame.origin.resourceName)
           ) {
             framesToDelete.push(frame);
           }
@@ -345,13 +348,13 @@ const loadPiskelDataFromGd = externalEditorInput => {
       });
 
       // Put frames in the same order as they were in GD
+      // (the empty frame inserted if all of them were removed has no origin).
+      const getFrameOrder = frame =>
+        frame.origin
+          ? flattenedResourceNames.indexOf(frame.origin.resourceName)
+          : -1;
       piskelController.getLayers().forEach(layer => {
-        layer.getFrames().sort((a, b) => {
-          return (
-            flattenedResourceNames.indexOf(a.originalResourceName) -
-            flattenedResourceNames.indexOf(b.originalResourceName)
-          );
-        });
+        layer.getFrames().sort((a, b) => getFrameOrder(a) - getFrameOrder(b));
       });
 
       restartHistory(pskl);

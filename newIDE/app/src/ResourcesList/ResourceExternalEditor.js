@@ -8,6 +8,7 @@ import {
 import { type MessageDescriptor } from '../Utils/i18n/MessageDescriptor.flow';
 import { type StorageProvider } from '../ProjectsStorage';
 import newNameGenerator from '../Utils/NewNameGenerator';
+import { removeExtensionFromFileName } from '../Utils/Filename';
 import {
   applyResourceDefaults,
   updateResourceJsonMetadata,
@@ -118,22 +119,6 @@ export type ResourceWithTemporaryBlobUrl = {|
 |};
 
 /**
- * Remove the extension from the end of a name, even if it's repeated ("Image.png.png").
- * External editors are opened with the name of the edited resource, which usually
- * already ends with the extension.
- */
-const removeTrailingExtension = (name: string, extension: string): string => {
-  if (!extension) return name;
-
-  const lowerCaseExtension = extension.toLowerCase();
-  let nameWithoutExtension = name;
-  while (nameWithoutExtension.toLowerCase().endsWith(lowerCaseExtension)) {
-    nameWithoutExtension = nameWithoutExtension.slice(0, -extension.length);
-  }
-  return nameWithoutExtension;
-};
-
-/**
  * Store the given resources, sent by an external editors, into the resources
  * of the game (existing or new ones), with blob URLs - which should then be uploaded/stored
  * locally.
@@ -162,10 +147,14 @@ export const saveBlobUrlsFromExternalEditorBase64Resources = async ({
         // about which extension (for a new file) or filename to use (to overwrite existing file).
         // Name the resource like its file, as for resources added from files.
         const nameExtension = extension || '';
-        const baseName = removeTrailingExtension(
-          baseNameForNewResources,
-          nameExtension
-        );
+        // The base name can already have an extension, notably when it's the name of the edited resource.
+        const hasExtension =
+          resourcesManager.hasResource(baseNameForNewResources) ||
+          (!!extension &&
+            baseNameForNewResources.toLowerCase().endsWith(extension));
+        const baseName = hasExtension
+          ? removeExtensionFromFileName(baseNameForNewResources)
+          : baseNameForNewResources;
         const name =
           newNameGenerator(baseName || 'Untitled', name =>
             resourcesManager.hasResource(name + nameExtension)

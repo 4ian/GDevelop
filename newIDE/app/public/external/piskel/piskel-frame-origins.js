@@ -1,52 +1,36 @@
 /**
- * The "origin" of a frame is the GDevelop resource it was loaded from, stored on
- * the Piskel frame itself. It's used when saving, to overwrite the original resource
- * instead of creating a new one.
+ * The "origin" of a frame is the GDevelop resource it was loaded from:
+ * `{ resourceName, localFilePath, index }`, stored on the Piskel frame itself.
+ * It's used when saving, to overwrite the resource instead of creating a new one.
  *
  * Piskel is not aware of it, and replaces frames by new ones in various operations (resize,
  * crop, undo/redo, merge of layers...). The functions of this file make sure that the
  * origin is not lost, as this would duplicate the resource and its file.
  */
 
-const copyFrameOrigin = (sourceFrame, targetFrame) => {
-  targetFrame.originalResourceName = sourceFrame.originalResourceName;
-  targetFrame.originalLocalFilePath = sourceFrame.originalLocalFilePath;
-  targetFrame.originalIndex = sourceFrame.originalIndex;
-};
-
-const hasFrameOrigin = frame => !!frame && frame.originalIndex !== undefined;
-
 /**
- * Get the origin of the frame at the given index. Layers can be added, moved or removed
- * so the origin can be stored in any of them.
- * Properties are undefined if the frame was created in Piskel.
+ * Get the origin of the frame at the given index (undefined if it was created in Piskel).
+ * Layers can be added, moved or removed so the origin can be stored in any of them.
  */
 export const getFrameOrigin = (layers, frameIndex) => {
-  const origin = {};
   const frameWithOrigin = layers
     .map(layer => layer.getFrameAt(frameIndex))
-    .find(hasFrameOrigin);
-  if (frameWithOrigin) copyFrameOrigin(frameWithOrigin, origin);
-  return origin;
-};
-
-/**
- * Give their origin to the frames which don't have any, on all the layers.
- */
-const restoreFrameOrigins = (layers, frameOrigins) => {
-  layers.forEach(layer => {
-    layer.getFrames().forEach((frame, frameIndex) => {
-      const frameOrigin = frameOrigins[frameIndex];
-      if (frameOrigin && !hasFrameOrigin(frame))
-        copyFrameOrigin(frameOrigin, frame);
-    });
-  });
+    .find(frame => frame && frame.origin);
+  return frameWithOrigin ? frameWithOrigin.origin : undefined;
 };
 
 const getFrameOrigins = layers =>
   layers[0]
     .getFrames()
     .map((frame, frameIndex) => getFrameOrigin(layers, frameIndex));
+
+const setFrameOrigins = (layers, frameOrigins) => {
+  layers.forEach(layer => {
+    layer.getFrames().forEach((frame, frameIndex) => {
+      frame.origin = frameOrigins[frameIndex];
+    });
+  });
+};
 
 /**
  * Patch Piskel so that frames keep their origin whatever the operation done by the user.
@@ -57,7 +41,7 @@ export const keepFrameOrigins = pskl => {
   const resizeFrame = ResizeUtils.resizeFrame;
   ResizeUtils.resizeFrame = (frame, options) => {
     const resizedFrame = resizeFrame(frame, options);
-    copyFrameOrigin(frame, resizedFrame);
+    resizedFrame.origin = frame.origin;
     return resizedFrame;
   };
 
@@ -68,7 +52,7 @@ export const keepFrameOrigins = pskl => {
   piskelController.removeLayerAt = function(index) {
     const frameOrigins = getFrameOrigins(this.getLayers());
     removeLayerAt.call(this, index);
-    restoreFrameOrigins(this.getLayers(), frameOrigins);
+    setFrameOrigins(this.getLayers(), frameOrigins);
   };
 
   // Undo and redo: they load a serialized Piskel document, then replay the next actions.
@@ -86,7 +70,7 @@ export const keepFrameOrigins = pskl => {
   const onPiskelLoaded = historyService.onPiskelLoaded_;
   historyService.onPiskelLoaded_ = function(index, snapshotIndex, piskel) {
     const { frameOrigins } = this.stateQueue[snapshotIndex];
-    if (frameOrigins) restoreFrameOrigins(piskel.getLayers(), frameOrigins);
+    if (frameOrigins) setFrameOrigins(piskel.getLayers(), frameOrigins);
     onPiskelLoaded.call(this, index, snapshotIndex, piskel);
   };
 };

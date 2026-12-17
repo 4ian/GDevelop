@@ -8,6 +8,7 @@ import {
 import { type MessageDescriptor } from '../Utils/i18n/MessageDescriptor.flow';
 import { type StorageProvider } from '../ProjectsStorage';
 import newNameGenerator from '../Utils/NewNameGenerator';
+import { removeExtensionFromFileName } from '../Utils/Filename';
 import {
   applyResourceDefaults,
   updateResourceJsonMetadata,
@@ -146,12 +147,17 @@ export const saveBlobUrlsFromExternalEditorBase64Resources = async ({
         // about which extension (for a new file) or filename to use (to overwrite existing file).
         // Name the resource like its file, as for resources added from files.
         const nameExtension = extension || '';
+        // The base name can already have an extension, notably when it's the name of the edited resource.
+        const hasExtension =
+          resourcesManager.hasResource(baseNameForNewResources) ||
+          (!!extension &&
+            baseNameForNewResources.toLowerCase().endsWith(extension));
+        const baseName = hasExtension
+          ? removeExtensionFromFileName(baseNameForNewResources)
+          : baseNameForNewResources;
         const name =
-          newNameGenerator(
-            baseNameForNewResources.length === 0
-              ? 'Untitled'
-              : baseNameForNewResources,
-            name => resourcesManager.hasResource(name + nameExtension)
+          newNameGenerator(baseName || 'Untitled', name =>
+            resourcesManager.hasResource(name + nameExtension)
           ) + nameExtension;
         console.info('Creating new resource ' + name + '...');
 

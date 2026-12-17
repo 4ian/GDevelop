@@ -1,6 +1,6 @@
 // @flow
 
-import { sanitizeFilename } from './Filename';
+import { removeExtensionFromFileName, sanitizeFilename } from './Filename';
 
 describe('Filename', () => {
   describe('sanitizeFilename', () => {
@@ -16,6 +16,15 @@ describe('Filename', () => {
       );
       expect(sanitizeFilename('..')).toBe('_');
       expect(sanitizeFilename('.')).toBe('_');
+    });
+  });
+
+  describe('removeExtensionFromFileName', () => {
+    test('remove only the last extension', () => {
+      expect(removeExtensionFromFileName('test.png')).toBe('test');
+      expect(removeExtensionFromFileName('test.1.png')).toBe('test.1');
+      expect(removeExtensionFromFileName('test')).toBe('test');
+      expect(removeExtensionFromFileName('')).toBe('');
     });
   });
 });

@@ -309,7 +309,7 @@ declare interface InstanceContainerData {
   objects: ObjectData[];
   objectsGroups: ObjectGroupData[];
   layers: LayerData[];
-  behaviorsSharedData?: BehaviorSharedData[];
+  behaviorsSharedData: BehaviorSharedData[];
 }
 
 declare interface LayoutData extends InstanceContainerData {

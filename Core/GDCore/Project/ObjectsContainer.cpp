@@ -154,28 +154,26 @@ void ObjectsContainer::UnserializeBehaviorSharedDataFrom(
 
 void ObjectsContainer::SerializeBehaviorSharedDataTo(
     SerializerElement &element) const {
-  if (!behaviorsSharedData.empty()) {
-    SerializerElement &behaviorDatasElement =
-        element.AddChild("behaviorsSharedData");
-    behaviorDatasElement.ConsiderAsArrayOf("behaviorSharedData");
-    for (const auto &it : behaviorsSharedData) {
-      const gd::BehaviorsSharedData &sharedData = *it.second;
-      SerializerElement &dataElement =
-          behaviorDatasElement.AddChild("behaviorSharedData");
+  SerializerElement &behaviorDatasElement =
+      element.AddChild("behaviorsSharedData");
+  behaviorDatasElement.ConsiderAsArrayOf("behaviorSharedData");
+  for (const auto &it : behaviorsSharedData) {
+    const gd::BehaviorsSharedData &sharedData = *it.second;
+    SerializerElement &dataElement =
+        behaviorDatasElement.AddChild("behaviorSharedData");
 
-      sharedData.SerializeTo(dataElement);
-      dataElement.RemoveChild("type"); // The content can contain type or name
-                                       // properties, remove them.
-      dataElement.RemoveChild("name");
-      dataElement.SetAttribute("type", sharedData.GetTypeName());
-      dataElement.SetAttribute("name", sharedData.GetName());
+    sharedData.SerializeTo(dataElement);
+    dataElement.RemoveChild("type"); // The content can contain type or name
+                                     // properties, remove them.
+    dataElement.RemoveChild("name");
+    dataElement.SetAttribute("type", sharedData.GetTypeName());
+    dataElement.SetAttribute("name", sharedData.GetName());
 
-      // Compatibility with projects saved with the removed Quick Customization:
-      // the content can contain its former visibilities, remove them.
-      dataElement.RemoveChild("propertiesQuickCustomizationVisibilities");
-      dataElement.RemoveAttribute("quickCustomizationVisibility");
-      // end of compatibility code
-    }
+    // Compatibility with projects saved with the removed Quick Customization:
+    // the content can contain its former visibilities, remove them.
+    dataElement.RemoveChild("propertiesQuickCustomizationVisibilities");
+    dataElement.RemoveAttribute("quickCustomizationVisibility");
+    // end of compatibility code
   }
 }
 

@@ -404,4 +404,94 @@ describe('gdjs.InGameEditor selection', function () {
         .map((object) => object.getName())
     ).to.eql(['Sprite']);
   });
+
+  describe('with fingers', () => {
+    /** @type {any} */
+    let clock = null;
+
+    beforeEach(() => {
+      clock = sinon.useFakeTimers({ toFake: ['Date'] });
+    });
+
+    afterEach(() => {
+      clock.restore();
+      clock = null;
+    });
+
+    it('unselects the objects with a tap on an empty space', async () => {
+      const inGameEditor = await createInGameEditor(
+        [createInstanceDataAtCenter('Sprite')],
+        { editorMode: '2d-editor' }
+      );
+      clickAtCenter(inGameEditor);
+      const inputManager = inGameEditor.getRuntimeGame().getInputManager();
+
+      inputManager.onTouchStart(0, 20, 20);
+      runFrame(inGameEditor);
+      runFrame(inGameEditor);
+      inputManager.onTouchEnd(0);
+      runFrame(inGameEditor);
+
+      expect(getSelectedObjectNames(inGameEditor)).to.eql([]);
+    });
+
+    it('keeps the selection after moving the view with 2 fingers', async () => {
+      const inGameEditor = await createInGameEditor(
+        [createInstanceDataAtCenter('Sprite')],
+        { editorMode: '2d-editor' }
+      );
+      clickAtCenter(inGameEditor);
+      const inputManager = inGameEditor.getRuntimeGame().getInputManager();
+
+      inputManager.onMouseMove(20, 20);
+      runFrame(inGameEditor);
+
+      // Fingers spreading then coming back where they started.
+      inputManager.onTouchStart(0, 120, 20);
+      inputManager.onTouchStart(1, 20, 20);
+      runFrame(inGameEditor);
+      inputManager.onTouchMove(0, 140, 20);
+      inputManager.onTouchMove(1, 0, 20);
+      runFrame(inGameEditor);
+      inputManager.onTouchMove(0, 120, 20);
+      inputManager.onTouchMove(1, 20, 20);
+      runFrame(inGameEditor);
+      inputManager.onTouchEnd(1);
+      runFrame(inGameEditor);
+      inputManager.onTouchEnd(0);
+      runFrame(inGameEditor);
+      runFrame(inGameEditor);
+
+      expect(getSelectedObjectNames(inGameEditor)).to.eql(['Sprite']);
+    });
+
+    it('stops moving the dragged object when a 2nd finger moves the view', async () => {
+      const inGameEditor = await createInGameEditor(
+        [createInstanceDataAtCenter('Sprite')],
+        { editorMode: '2d-editor' }
+      );
+      const runtimeGame = inGameEditor.getRuntimeGame();
+      const inputManager = runtimeGame.getInputManager();
+      const centerX = runtimeGame.getGameResolutionWidth() / 2;
+      const centerY = runtimeGame.getGameResolutionHeight() / 2;
+
+      inputManager.onTouchStart(0, centerX, centerY);
+      runFrame(inGameEditor);
+      clock.tick(200);
+      inputManager.onTouchMove(0, centerX + 100, centerY);
+      runFrame(inGameEditor);
+      const draggedSpriteX = getSpriteX(inGameEditor);
+      inputManager.onTouchStart(1, centerX - 200, centerY);
+      runFrame(inGameEditor);
+      inputManager.onTouchMove(0, centerX + 120, centerY);
+      inputManager.onTouchMove(1, centerX - 180, centerY);
+      runFrame(inGameEditor);
+      inputManager.onTouchEnd(1);
+      inputManager.onTouchEnd(0);
+      runFrame(inGameEditor);
+
+      expect(draggedSpriteX).to.be.greaterThan(350);
+      expect(getSpriteX(inGameEditor)).to.be(draggedSpriteX);
+    });
+  });
 });

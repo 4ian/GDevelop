@@ -328,6 +328,12 @@ namespace gdjs {
           newRuntimeGameStatus.isInGameEdition
         ) {
           if (shouldReloadResources) {
+            // The editor goes on running while the resources are loaded again:
+            // its scene can't use the unloaded textures meanwhile.
+            const inGameEditor = this._runtimeGame.getInGameEditor();
+            if (inGameEditor) {
+              inGameEditor.unloadCurrentScene();
+            }
             // Unloading all resources will force them to be loaded again,
             // which is sufficient for ensuring they are up-to-date as
             // resources will be loaded with a 'cache bursting' parameter.

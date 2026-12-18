@@ -97,6 +97,7 @@ import { addSerializedInstances } from '../InstancesEditor/InstancesAdder';
 import { type EditorViewPosition2D } from '../InstancesEditor';
 import {
   changeViewPosition,
+  getEmbeddedGameFrameRect,
   setCameraState,
 } from '../EmbeddedGame/EmbeddedGameFrame';
 import Rectangle from '../Utils/Rectangle';
@@ -463,9 +464,13 @@ export default class SceneEditor extends React.Component<Props, State> {
             } else if (parsedMessage.command === 'openContextMenu') {
               this._lastEmbeddedGameContextMenuScenePosition =
                 parsedMessage.payload.cursorScenePosition || null;
+              // The cursor position is relative to the game frame.
+              const gameFrameRect = getEmbeddedGameFrameRect();
               this._onContextMenu(
-                parsedMessage.payload.cursorX,
-                parsedMessage.payload.cursorY
+                parsedMessage.payload.cursorX +
+                  (gameFrameRect ? gameFrameRect.left : 0),
+                parsedMessage.payload.cursorY +
+                  (gameFrameRect ? gameFrameRect.top : 0)
               );
             } else if (parsedMessage.command === 'undo') {
               if (canUndo(this.state.history)) {

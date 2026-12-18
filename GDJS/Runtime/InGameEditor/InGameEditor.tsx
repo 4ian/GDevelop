@@ -9255,7 +9255,10 @@ namespace gdjs {
               editor._selection.clear();
               editor._selection.add(objectUnderCursor);
             }
-            isAreaHovered = true;
+            // An object left out of the selection (Shift is pressed) can't be used to drag it.
+            isAreaHovered = editor
+              .getSelectedObjects()
+              .includes(objectUnderCursor);
           }
         }
       }

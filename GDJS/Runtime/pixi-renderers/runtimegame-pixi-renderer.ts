@@ -938,6 +938,19 @@ namespace gdjs {
         );
         return false;
       };
+      if (this._game.isInGameEdition()) {
+        // A drag can end outside of the canvas, over the editor.
+        window.addEventListener('mouseup', (e) => {
+          const button = convertHtmlMouseButtonToInputManagerMouseButton(
+            e.button
+          );
+          // Only end a press started on the canvas: a click on a button over
+          // it (like the toolbar) is not a click in the scene.
+          if (e.target !== canvas && manager.isMouseButtonPressed(button)) {
+            manager.onMouseButtonReleased(button);
+          }
+        });
+      }
       canvas.onmouseleave = function (e) {
         manager.onMouseLeave();
       };

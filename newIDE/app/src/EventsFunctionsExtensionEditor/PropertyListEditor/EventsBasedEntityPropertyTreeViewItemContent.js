@@ -22,6 +22,10 @@ import { type HTMLDataset } from '../../Utils/HTMLDataset';
 import VisibilityOffIcon from '../../UI/CustomSvgIcons/VisibilityOff';
 import { ProjectScopedContainersAccessor } from '../../InstructionOrExpression/EventsScope';
 import { buildMoveToMenu } from './EventsBasedEntityPropertyFolderTreeViewItemContent';
+import {
+  type Thumbnail,
+  makeThumbnailFromUrl,
+} from '../../ObjectsRendering/Thumbnail';
 
 const gd: libGDevelop = global.gd;
 
@@ -263,19 +267,19 @@ export class EventsBasedEntityPropertyTreeViewItemContent
     };
   }
 
-  getThumbnail(): ?string {
+  getThumbnail(): ?Thumbnail {
     switch (this.property.getProperty().getType()) {
       case 'Number':
       case 'NumberWithChoices':
-        return 'res/functions/number_black.svg';
+        return makeThumbnailFromUrl('res/functions/number_black.svg');
       case 'Boolean':
-        return 'res/functions/boolean_black.svg';
+        return makeThumbnailFromUrl('res/functions/boolean_black.svg');
       case 'Behavior':
-        return 'res/functions/behavior_black.svg';
+        return makeThumbnailFromUrl('res/functions/behavior_black.svg');
       case 'Resource':
-        return 'res/functions/resource_black.svg';
+        return makeThumbnailFromUrl('res/functions/resource_black.svg');
       default:
-        return 'res/functions/string_black.svg';
+        return makeThumbnailFromUrl('res/functions/string_black.svg');
     }
   }
 

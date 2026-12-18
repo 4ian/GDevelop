@@ -46,6 +46,8 @@ export const fetchRelativeResourcesToFullUrls = async ({
   let fetchedResourcesCount = 0;
   const resourcesToFetch = allResourceNames.filter(resourceName => {
     const resource = resourcesManager.getResource(resourceName);
+    // A resource without file (like a spritesheet defined by a grid) has nothing to fetch.
+    if (!resource.useFile()) return false;
     const isResourceAnUrl = isURL(resource.getFile());
 
     // We fetch all resources that are not URLs.

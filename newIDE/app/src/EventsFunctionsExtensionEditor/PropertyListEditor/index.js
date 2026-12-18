@@ -58,6 +58,10 @@ import {
 } from './EnumeratePropertyFolderOrProperty';
 import Clipboard from '../../Utils/Clipboard';
 import { serializeToJSObject } from '../../Utils/Serializer';
+import {
+  type Thumbnail,
+  makeThumbnailFromUrl,
+} from '../../ObjectsRendering/Thumbnail';
 
 const configurationItemId = 'events-based-entity-configuration';
 export const propertiesRootFolderId = 'properties';
@@ -96,7 +100,7 @@ export interface TreeViewItemContent {
   getId(): string;
   getHtmlId(index: number): ?string;
   getDataSet(): ?HTMLDataset;
-  getThumbnail(): ?string;
+  getThumbnail(): ?Thumbnail;
   onClick(): void;
   buildMenuTemplate(i18n: I18nType, index: number): Array<MenuItemTemplate>;
   getRightButton(i18n: I18nType): ?MenuButton;
@@ -292,7 +296,7 @@ class LabelTreeViewItemContent implements TreeViewItemContent {
     return null;
   }
 
-  getThumbnail(): ?string {
+  getThumbnail(): ?Thumbnail {
     return null;
   }
 
@@ -386,8 +390,8 @@ class ActionTreeViewItemContent implements TreeViewItemContent {
     return null;
   }
 
-  getThumbnail(): ?string {
-    return this.thumbnail;
+  getThumbnail(): ?Thumbnail {
+    return this.thumbnail ? makeThumbnailFromUrl(this.thumbnail) : null;
   }
 
   onClick(): void {

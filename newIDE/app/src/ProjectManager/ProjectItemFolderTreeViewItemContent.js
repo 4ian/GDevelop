@@ -13,6 +13,10 @@ import {
 } from './ProjectItemFolders';
 import { ProjectItemInFolder } from './ProjectItemInFolder';
 import { removeFolderAndSubFolders } from '../Utils/Folders';
+import {
+  type Thumbnail,
+  makeThumbnailFromUrl,
+} from '../ObjectsRendering/Thumbnail';
 
 export type ProjectItemFolderTreeViewItemProps = {|
   ...TreeItemProps,
@@ -98,8 +102,8 @@ export class ProjectItemFolderTreeViewItemContent
     return this.folder;
   }
 
-  getThumbnail(): ?string {
-    return 'FOLDER';
+  getThumbnail(): ?Thumbnail {
+    return makeThumbnailFromUrl('FOLDER');
   }
 
   onClick(): void {}

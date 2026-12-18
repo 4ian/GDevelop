@@ -98,6 +98,7 @@ const TreeViewRow = <Item: ItemBaseAttributes>(
     getItemHtmlId,
     forceDefaultDraggingPreview,
     shouldSelectUponContextMenuOpening,
+    project,
   } = data;
   const node = flattenedData[index];
   // Slightly reduce the indentation on mobile, as horizontal space is scarce.
@@ -373,7 +374,12 @@ const TreeViewRow = <Item: ItemBaseAttributes>(
                   </IconButton>
                   {node.thumbnailSrc && node.thumbnailSrc !== 'FOLDER' ? (
                     <div className={classes.thumbnail}>
-                      <ListIcon iconSize={20} src={node.thumbnailSrc} />
+                      <ListIcon
+                        iconSize={20}
+                        src={node.thumbnailSrc}
+                        thumbnail={node.thumbnail}
+                        project={project}
+                      />
                     </div>
                   ) : (
                     !node.item.isRoot && (
@@ -381,9 +387,14 @@ const TreeViewRow = <Item: ItemBaseAttributes>(
                     )
                   )}
                 </>
-              ) : node.thumbnailSrc ? (
+              ) : node.thumbnail || node.thumbnailSrc ? (
                 <div className={classes.thumbnail}>
-                  <ListIcon iconSize={20} src={node.thumbnailSrc} />
+                  <ListIcon
+                    iconSize={20}
+                    src={node.thumbnailSrc || ''}
+                    thumbnail={node.thumbnail}
+                    project={project}
+                  />
                 </div>
               ) : null}
               {renamedItemId === node.id &&

@@ -123,10 +123,10 @@ export const getResourceFilePathStatus = (
   if (!project.getResourcesManager().hasResource(resourceName)) return '';
   if (!fs) return '';
 
-  const resourcePath = project
-    .getResourcesManager()
-    .getResource(resourceName)
-    .getFile();
+  const resource = project.getResourcesManager().getResource(resourceName);
+  // A resource without file (like a spritesheet defined by a grid) has nothing to check.
+  if (!resource.useFile()) return '';
+  const resourcePath = resource.getFile();
   if (isURL(resourcePath)) {
     // This is a URL resource: don't do any check.
     return '';

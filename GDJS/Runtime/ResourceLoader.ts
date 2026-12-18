@@ -29,6 +29,13 @@ namespace gdjs {
     );
   };
 
+  /**
+   * A spritesheet can be a grid slicing an image, stored in its metadata:
+   * it has no file.
+   */
+  const canResourceHaveNoFile = (resourceData: ResourceData): boolean =>
+    resourceData.kind === 'spritesheet' && !!resourceData.metadata;
+
   const isUrlWithScheme = (urlOrFilename: string): boolean =>
     /^(https?|ftp|file|data|blob):/i.test(urlOrFilename);
 
@@ -169,6 +176,7 @@ namespace gdjs {
     private _bitmapFontManager: BitmapFontManager;
     private _spineAtlasManager: SpineAtlasManager | null = null;
     private _spineManager: SpineManager | null = null;
+    private _spritesheetManager: PixiSpritesheetManager;
     private _svgManager: InternalInGameEditorOnlySvgManager;
 
     private privateResourceManager = new PrivateResourceManager(this);
@@ -221,6 +229,10 @@ namespace gdjs {
         this._imageManager
       );
       this._model3DManager = new gdjs.Model3DManager(this);
+      this._spritesheetManager = new gdjs.PixiSpritesheetManager(
+        this,
+        this._imageManager
+      );
       this._svgManager = new InternalInGameEditorOnlySvgManager();
 
       const resourceManagers: Array<ResourceManager> = [
@@ -230,6 +242,7 @@ namespace gdjs {
         this._jsonManager,
         this._bitmapFontManager,
         this._model3DManager,
+        this._spritesheetManager,
         this._svgManager,
       ];
       this._resourceManagersMap = new Map<ResourceKind, ResourceManager>();
@@ -293,7 +306,7 @@ namespace gdjs {
 
       this.privateResourceManager._resources.clear();
       for (const resourceData of resourceDataArray) {
-        if (!resourceData.file) {
+        if (!resourceData.file && !canResourceHaveNoFile(resourceData)) {
           // Empty string or missing `file` field: not a valid resource, let's entirely ignore it.
           // Otherwise, this can confuse some loaders that will consider an empty string different
           // than a file that happen not to fail to load.
@@ -773,6 +786,15 @@ namespace gdjs {
           this._resourceManagersMap.set(resourceKind, this._spineManager);
         }
       }
+    }
+
+    /**
+     * Get the Spritesheet manager of the game, used to load spritesheet JSON
+     * data and access individual frame textures.
+     * @return The Spritesheet manager for the game
+     */
+    getSpritesheetManager(): gdjs.PixiSpritesheetManager {
+      return this._spritesheetManager;
     }
 
     injectMockResourceManagerForTesting(

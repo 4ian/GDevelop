@@ -4,6 +4,7 @@ import { Trans } from '@lingui/macro';
 import IconButton from '../../UI/IconButton';
 import Measure from 'react-measure';
 import * as React from 'react';
+import ReactDOM from 'react-dom';
 import MiniToolbar from '../../UI/MiniToolbar';
 import ZoomIn from '../../UI/CustomSvgIcons/ZoomIn';
 import ZoomOut from '../../UI/CustomSvgIcons/ZoomOut';
@@ -71,11 +72,27 @@ const styles = {
   spriteThumbnailImage: {},
   sliderContainer: {
     maxWidth: 150,
+    // Keep the slider usable when the toolbar has other content.
+    minWidth: 100,
     width: '100%',
     display: 'flex',
     padding: '0 10px',
   },
 };
+
+/**
+ * Spritesheet frame data for displaying a specific frame from a spritesheet.
+ */
+export type SpritesheetFrameForPreview = {|
+  /** X position of the frame in the spritesheet */
+  x: number,
+  /** Y position of the frame in the spritesheet */
+  y: number,
+  /** Width of the frame */
+  width: number,
+  /** Height of the frame */
+  height: number,
+|};
 
 type Props = {|
   resourceName: string,
@@ -99,7 +116,35 @@ type Props = {|
   isImagePrivate?: boolean,
   onImageLoaded?: () => void,
   hideLoader?: boolean,
+  /**
+   * If provided, only the specified frame region of the image will be displayed.
+   * Used for spritesheet support - the image is clipped to show only this frame.
+   */
+  spritesheetFrame?: ?SpritesheetFrameForPreview,
+  /** If set, the zoom controls are displayed in this element (like a toolbar of the parent). */
+  zoomToolbarContainer?: ?HTMLElement,
 |};
+
+/**
+ * The zoom controls of the preview, disabled: displayed in place of the real
+ * ones while there is no image yet, so that the layout does not change.
+ */
+export const DisabledZoomToolbar = (): React.Node => (
+  <MiniToolbar noPadding>
+    <IconButton disabled>
+      <ZoomOut />
+    </IconButton>
+    <div style={styles.sliderContainer}>
+      <Slider min={0} max={1} step={null} value={0.5} onChange={() => {}} />
+    </div>
+    <IconButton disabled>
+      <ZoomIn />
+    </IconButton>
+    <IconButton disabled>
+      <Maximize />
+    </IconButton>
+  </MiniToolbar>
+);
 
 export const isProjectImageResourceSmooth = (
   project: gdProject,
@@ -135,10 +180,18 @@ const ImagePreview = ({
   isImagePrivate,
   onImageLoaded,
   hideLoader,
+  spritesheetFrame,
+  zoomToolbarContainer,
 }: Props): React.Node => {
   const [errored, setErrored] = React.useState<boolean>(false);
   const [imageWidth, setImageWidth] = React.useState<?number>(null);
   const [imageHeight, setImageHeight] = React.useState<?number>(null);
+  // Size of the whole image file: it differs from the displayed size
+  // when only a frame of a spritesheet is displayed.
+  const [naturalImageSize, setNaturalImageSize] = React.useState<?{|
+    width: number,
+    height: number,
+  |}>(null);
   const [containerWidth, setContainerWidth] = React.useState<?number>(null);
   const [containerHeight, setContainerHeight] = React.useState<?number>(null);
   const [zoomState, setZoomState] = React.useState<ZoomState>({
@@ -410,18 +463,57 @@ const ImagePreview = ({
     (e: any) => {
       const imgElement = e.target;
 
-      const newImageWidth = imgElement
+      // For spritesheet frames, use the frame dimensions instead of full image
+      const naturalWidth = imgElement
         ? imgElement.naturalWidth || imgElement.clientWidth
         : 0;
-      const newImageHeight = imgElement
+      const naturalHeight = imgElement
         ? imgElement.naturalHeight || imgElement.clientHeight
         : 0;
+      setNaturalImageSize({ width: naturalWidth, height: naturalHeight });
+      let newImageWidth, newImageHeight;
+      if (spritesheetFrame) {
+        newImageWidth = spritesheetFrame.width;
+        newImageHeight = spritesheetFrame.height;
+      } else {
+        newImageWidth = naturalWidth;
+        newImageHeight = naturalHeight;
+      }
       setImageHeight(newImageHeight);
       setImageWidth(newImageWidth);
       if (onImageSize) onImageSize([newImageWidth, newImageHeight]);
       if (onImageLoaded) onImageLoaded();
     },
-    [onImageLoaded, onImageSize]
+    [onImageLoaded, onImageSize, spritesheetFrame]
+  );
+
+  // Switching to another frame of the same spritesheet does not reload the
+  // image, so the displayed size must be updated here.
+  const spritesheetFrameWidth = spritesheetFrame
+    ? spritesheetFrame.width
+    : null;
+  const spritesheetFrameHeight = spritesheetFrame
+    ? spritesheetFrame.height
+    : null;
+  React.useEffect(
+    () => {
+      if (
+        spritesheetFrameWidth === null ||
+        spritesheetFrameHeight === null ||
+        !naturalImageSize
+      )
+        return;
+      setImageWidth(spritesheetFrameWidth);
+      setImageHeight(spritesheetFrameHeight);
+      if (onImageSize)
+        onImageSize([spritesheetFrameWidth, spritesheetFrameHeight]);
+    },
+    [
+      spritesheetFrameWidth,
+      spritesheetFrameHeight,
+      naturalImageSize,
+      onImageSize,
+    ]
   );
 
   const onTouchEnd = React.useCallback((event: TouchEvent) => {
@@ -520,6 +612,10 @@ const ImagePreview = ({
     width: zoomedImageWidth,
     height: zoomedImageHeight,
     display: 'flex',
+    // A spritesheet frame is displayed by clipping the whole image.
+    ...(spritesheetFrame
+      ? { position: 'relative', overflow: 'hidden' }
+      : undefined),
   };
 
   const imageStyle = {
@@ -529,6 +625,17 @@ const ImagePreview = ({
     visibility,
     ...(!isImageResourceSmooth ? styles.previewImagePixelated : undefined),
     cursor: forcedCursor,
+    ...(spritesheetFrame && naturalImageSize
+      ? {
+          position: 'absolute',
+          left: -spritesheetFrame.x * imageZoomFactor,
+          top: -spritesheetFrame.y * imageZoomFactor,
+          width: naturalImageSize.width * imageZoomFactor,
+          height: naturalImageSize.height * imageZoomFactor,
+          maxWidth: 'none',
+          maxHeight: 'none',
+        }
+      : undefined),
   };
 
   const overlayStyle = {
@@ -539,6 +646,42 @@ const ImagePreview = ({
     height: '100%',
     visibility,
   };
+
+  const renderZoomToolbar = () => (
+    <MiniToolbar noPadding>
+      <IconButton
+        onClick={() => zoomAroundPointBy(zoomOutFactor, containerCenter)}
+        tooltip={t`Zoom out (you can also use Ctrl + Mouse wheel)`}
+      >
+        <ZoomOut />
+      </IconButton>
+      <div style={styles.sliderContainer}>
+        <Slider
+          min={Math.log2(getZoomFactorToFitImage() * imagePreviewMinZoom)}
+          max={Math.log2(getZoomFactorToFitImage() * imagePreviewMaxZoom)}
+          step={1 / 16}
+          value={Math.log2(imageZoomFactor)}
+          onChange={value => {
+            zoomAroundPointTo(Math.pow(2, value), containerCenter);
+          }}
+        />
+      </div>
+      <IconButton
+        onClick={() => zoomAroundPointBy(zoomInFactor, containerCenter)}
+        tooltip={t`Zoom in (you can also use Ctrl + Mouse wheel)`}
+      >
+        <ZoomIn />
+      </IconButton>
+      <IconButton
+        onClick={() => {
+          adaptZoomFactorToImage();
+        }}
+        tooltip={t`Fit content to window`}
+      >
+        <Maximize />
+      </IconButton>
+    </MiniToolbar>
+  );
 
   return (
     <Measure
@@ -551,49 +694,13 @@ const ImagePreview = ({
       {({ measureRef }) => {
         return (
           <div style={styles.container}>
-            {!deactivateControls && (
-              <MiniToolbar noPadding>
-                <IconButton
-                  onClick={() =>
-                    zoomAroundPointBy(zoomOutFactor, containerCenter)
-                  }
-                  tooltip={t`Zoom out (you can also use Ctrl + Mouse wheel)`}
-                >
-                  <ZoomOut />
-                </IconButton>
-                <div style={styles.sliderContainer}>
-                  <Slider
-                    min={Math.log2(
-                      getZoomFactorToFitImage() * imagePreviewMinZoom
-                    )}
-                    max={Math.log2(
-                      getZoomFactorToFitImage() * imagePreviewMaxZoom
-                    )}
-                    step={1 / 16}
-                    value={Math.log2(imageZoomFactor)}
-                    onChange={value => {
-                      zoomAroundPointTo(Math.pow(2, value), containerCenter);
-                    }}
-                  />
-                </div>
-                <IconButton
-                  onClick={() =>
-                    zoomAroundPointBy(zoomInFactor, containerCenter)
-                  }
-                  tooltip={t`Zoom in (you can also use Ctrl + Mouse wheel)`}
-                >
-                  <ZoomIn />
-                </IconButton>
-                <IconButton
-                  onClick={() => {
-                    adaptZoomFactorToImage();
-                  }}
-                  tooltip={t`Fit content to window`}
-                >
-                  <Maximize />
-                </IconButton>
-              </MiniToolbar>
-            )}
+            {!deactivateControls &&
+              (zoomToolbarContainer
+                ? ReactDOM.createPortal(
+                    renderZoomToolbar(),
+                    zoomToolbarContainer
+                  )
+                : renderZoomToolbar())}
             <div
               style={{
                 ...styles.contentContainer,

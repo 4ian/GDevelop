@@ -25,6 +25,10 @@ import { type HTMLDataset } from '../../Utils/HTMLDataset';
 import { removeFolderAndSubFolders } from '../../Utils/Folders';
 import { serializeToJSObject } from '../../Utils/Serializer';
 import { type MenuItemTemplate } from '../../UI/Menu/Menu.flow';
+import {
+  type Thumbnail,
+  makeThumbnailFromUrl,
+} from '../../ObjectsRendering/Thumbnail';
 
 export const expandAllSubfolders = (
   propertyFolder: gdPropertyFolderOrProperty,
@@ -210,8 +214,8 @@ export class EventsBasedEntityPropertyFolderTreeViewItemContent
     };
   }
 
-  getThumbnail(): ?string {
-    return 'FOLDER';
+  getThumbnail(): ?Thumbnail {
+    return makeThumbnailFromUrl('FOLDER');
   }
 
   onClick(): void {}

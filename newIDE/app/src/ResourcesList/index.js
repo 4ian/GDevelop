@@ -12,6 +12,10 @@ import Folder from '../UI/CustomSvgIcons/Folder';
 import InstancesList from '../UI/CustomSvgIcons/InstancesList';
 import KeyboardShortcuts from '../UI/KeyboardShortcuts';
 import TreeView, { type TreeViewInterface } from '../UI/TreeView';
+import {
+  type Thumbnail,
+  makeThumbnailFromUrl,
+} from '../ObjectsRendering/Thumbnail';
 import PreferencesContext from '../MainFrame/Preferences/PreferencesContext';
 import { filterResourcesList } from './EnumerateResources';
 import {
@@ -110,6 +114,7 @@ export const getDefaultResourceThumbnail = (resource: gdResource): string => {
     case 'tilemap':
     case 'tileset':
     case 'spine':
+    case 'spritesheet':
       return 'res/actions/fichier24.png';
     case 'video':
       return 'JsPlatform/Extensions/videoicon24.png';
@@ -482,9 +487,9 @@ const ResourcesList: React.ComponentType<{
       );
 
       const getTreeItemThumbnail = React.useCallback(
-        (item: ResourceTreeViewItem): ?string => {
-          if (item.kind === 'folder') return 'FOLDER';
-          return getResourceThumbnail(item.resource);
+        (item: ResourceTreeViewItem): ?Thumbnail => {
+          if (item.kind === 'folder') return makeThumbnailFromUrl('FOLDER');
+          return makeThumbnailFromUrl(getResourceThumbnail(item.resource));
         },
         [getResourceThumbnail]
       );

@@ -37,5 +37,8 @@ describe('FileToCloudProjectResourceUploader', () => {
     expect(getInputAcceptedMimesAndExtensions('spine')).toMatchInlineSnapshot(
       `"file"`
     );
+    expect(
+      getInputAcceptedMimesAndExtensions('spritesheet')
+    ).toMatchInlineSnapshot(`"application/json,.json"`);
   });
 });

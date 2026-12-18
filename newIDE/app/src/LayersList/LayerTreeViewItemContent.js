@@ -15,6 +15,7 @@ import VisibilityOffIcon from '../UI/CustomSvgIcons/VisibilityOff';
 import LockIcon from '../UI/CustomSvgIcons/Lock';
 import LockOpenIcon from '../UI/CustomSvgIcons/LockOpen';
 import Radio from '@material-ui/core/Radio';
+import { type Thumbnail } from '../ObjectsRendering/Thumbnail';
 
 const styles = {
   tooltip: { marginRight: 5, verticalAlign: 'bottom' },
@@ -84,7 +85,7 @@ export class LayerTreeViewItemContent implements TreeViewItemContent {
     };
   }
 
-  getThumbnail(): ?string {
+  getThumbnail(): ?Thumbnail {
     return null;
   }
 

@@ -13,6 +13,10 @@ import {
 } from '../Utils/Serializer';
 import { type HTMLDataset } from '../Utils/HTMLDataset';
 import {
+  makeThumbnailFromUrl,
+  type Thumbnail,
+} from '../ObjectsRendering/Thumbnail';
+import {
   type TreeViewItemContent,
   type TreeItemProps,
   extensionFunctionsRootFolderId,
@@ -287,11 +291,13 @@ export class EventsFunctionTreeViewItemContent implements TreeViewItemContent {
     return `function-item-${index}`;
   }
 
-  getThumbnail(): ?string {
+  getThumbnail(): ?Thumbnail {
     const eventsFunction = this.functionFolderOrFunction.getFunction();
-    return getFunctionIconUrl(
-      eventsFunction.getFunctionType(),
-      eventsFunction.getName()
+    return makeThumbnailFromUrl(
+      getFunctionIconUrl(
+        eventsFunction.getFunctionType(),
+        eventsFunction.getName()
+      )
     );
   }
 

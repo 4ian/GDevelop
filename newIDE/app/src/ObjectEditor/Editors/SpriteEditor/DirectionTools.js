@@ -7,12 +7,10 @@ import Timer from '@material-ui/icons/Timer';
 import TextButton from '../../../UI/TextButton';
 import InlineCheckbox from '../../../UI/InlineCheckbox';
 import SemiControlledTextField from '../../../UI/SemiControlledTextField';
-import Dialog, { DialogPrimaryButton } from '../../../UI/Dialog';
-import AnimationPreview from './AnimationPreview';
+import DirectionPreviewDialog from './DirectionPreviewDialog';
 import ResourcesLoader from '../../../ResourcesLoader';
 import { type ResourceExternalEditor } from '../../../ResourcesList/ResourceExternalEditor';
 import { useResponsiveWindowSize } from '../../../UI/Responsive/ResponsiveWindowMeasurer';
-import { isProjectImageResourceSmooth } from '../../../ResourcesList/ResourcePreview/ImagePreview';
 import useForceUpdate from '../../../Utils/UseForceUpdate';
 import { LineStackLayout, ResponsiveLineStackLayout } from '../../../UI/Layout';
 import Tooltip from '@material-ui/core/Tooltip';
@@ -49,6 +47,8 @@ type Props = {|
   project: gdProject,
   resourceExternalEditors: Array<ResourceExternalEditor>,
   onEditWith: (i18n: I18nType, ResourceExternalEditor) => Promise<void>,
+  /** If set, a button lets the user choose the frames from a sprite sheet. */
+  onEditFromSheet?: () => void,
   onDirectionUpdated?: () => void,
 |};
 
@@ -59,6 +59,7 @@ const DirectionTools = ({
   project,
   resourceExternalEditors,
   onEditWith,
+  onEditFromSheet,
   onDirectionUpdated,
 }: Props): React.Node => {
   const forceUpdate = useForceUpdate();
@@ -135,6 +136,14 @@ const DirectionTools = ({
                   }
                 />
               )}
+              {onEditFromSheet && (
+                <TextButton
+                  id="edit-animation-from-sheet"
+                  label={<Trans>Edit from sheet</Trans>}
+                  icon={<Edit />}
+                  onClick={onEditFromSheet}
+                />
+              )}
               <TextButton
                 label={<Trans>Preview</Trans>}
                 icon={<Play />}
@@ -186,37 +195,17 @@ const DirectionTools = ({
             </LineStackLayout>
           </ResponsiveLineStackLayout>
           {previewOpen && (
-            <Dialog
-              title={<Trans>Preview {animationName}</Trans>}
-              actions={[
-                <DialogPrimaryButton
-                  label={<Trans>Ok</Trans>}
-                  primary
-                  onClick={() => openPreview(false)}
-                  key="ok"
-                />,
-              ]}
-              onRequestClose={() => openPreview(false)}
-              onApply={() => openPreview(false)}
-              open={previewOpen}
-              fullHeight
-              flexBody
-            >
-              <AnimationPreview
-                animationName={animationName}
-                resourceNames={direction.getSpriteNames().toJSArray()}
-                getImageResourceSource={(name: string) =>
-                  resourcesLoader.getResourceFullUrl(project, name, {})
-                }
-                isImageResourceSmooth={(name: string) =>
-                  isProjectImageResourceSmooth(project, name)
-                }
-                timeBetweenFrames={currentTimeBetweenFrames}
-                onChangeTimeBetweenFrames={saveTimeBetweenFrames}
-                isLooping={direction.isLooping()}
-                hideAnimationLoader // No need to show a loader in the Direction Tools.
-              />
-            </Dialog>
+            <DirectionPreviewDialog
+              animationName={animationName}
+              direction={direction}
+              resourcesLoader={resourcesLoader}
+              project={project}
+              onDirectionUpdated={() => {
+                if (onDirectionUpdated) onDirectionUpdated();
+                forceUpdate();
+              }}
+              onClose={() => openPreview(false)}
+            />
           )}
         </>
       )}

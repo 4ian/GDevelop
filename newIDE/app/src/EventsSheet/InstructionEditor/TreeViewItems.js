@@ -5,6 +5,10 @@ import { mapFor } from '../../Utils/MapFor';
 import getObjectByName from '../../Utils/GetObjectByName';
 import { exceptionallyGuardAgainstDeadObject } from '../../Utils/IsNullPtr';
 import { type EnumeratedInstructionMetadata } from '../../InstructionOrExpression/EnumeratedInstructionOrExpressionMetadata';
+import {
+  makeThumbnailFromUrl,
+  type Thumbnail,
+} from '../../ObjectsRendering/Thumbnail';
 
 export interface TreeViewItemContent {
   applySearch: boolean;
@@ -13,7 +17,7 @@ export interface TreeViewItemContent {
   getId(): string;
   getHtmlId(index: number): ?string;
   getDataSet(): ?HTMLDataset;
-  getThumbnail(): ?string;
+  getThumbnail(): ?Thumbnail;
 }
 
 export interface TreeViewItem {
@@ -21,14 +25,14 @@ export interface TreeViewItem {
   +content: TreeViewItemContent;
   openIfSearchMatches?: boolean;
   openWithSingleClick?: boolean;
-  getChildren(searchText: string): ?Array<TreeViewItem>;
+  getChildren(searchText?: string): ?Array<TreeViewItem>;
 }
 
 export type ObjectTreeViewItemProps = {|
   getThumbnail: (
     project: gdProject,
     objectConfiguration: gdObjectConfiguration
-  ) => string,
+  ) => Thumbnail,
   project: gdProject,
 |};
 
@@ -124,8 +128,8 @@ export class ObjectGroupTreeViewItemContent implements TreeViewItemContent {
     };
   }
 
-  getThumbnail(): ?string {
-    return 'res/ribbon_default/objectsgroups64.png';
+  getThumbnail(): ?Thumbnail {
+    return makeThumbnailFromUrl('res/ribbon_default/objectsgroups64.png');
   }
 }
 
@@ -171,7 +175,7 @@ export class ObjectGroupObjectTreeViewItemContent
     };
   }
 
-  getThumbnail(): ?string {
+  getThumbnail(): ?Thumbnail {
     return this.props.getThumbnail(
       this.props.project,
       this.object.getConfiguration()
@@ -212,7 +216,7 @@ export class GroupTreeViewItem implements TreeViewItem {
     this.objectTreeViewItemProps = objectTreeViewItemProps;
   }
 
-  getChildren(searchText: string): ?Array<TreeViewItem> {
+  getChildren(searchText?: string): ?Array<TreeViewItem> {
     if (!searchText) return null;
     const allObjectNames = this.group.getAllObjectsNames();
     // $FlowFixMe[incompatible-type]
@@ -279,7 +283,7 @@ export class MoreResultsTreeViewItemContent implements TreeViewItemContent {
   getDataSet(): any {
     return {};
   }
-  getThumbnail(): any {
+  getThumbnail(): ?Thumbnail {
     return null;
   }
 }
@@ -320,8 +324,9 @@ export class InstructionTreeViewItemContent implements TreeViewItemContent {
         : undefined,
     };
   }
-  getThumbnail(): any {
-    return this.instructionMetadata.iconFilename;
+  getThumbnail(): ?Thumbnail {
+    const src = this.instructionMetadata.iconFilename;
+    return src ? makeThumbnailFromUrl(src) : null;
   }
 }
 
@@ -355,7 +360,7 @@ export class LabelTreeViewItemContent implements TreeViewItemContent {
     return {};
   }
 
-  getThumbnail(): ?string {
+  getThumbnail(): ?Thumbnail {
     return null;
   }
 
@@ -471,7 +476,7 @@ export class ObjectTreeViewItemContent implements TreeViewItemContent {
     };
   }
 
-  getThumbnail(): ?string {
+  getThumbnail(): ?Thumbnail {
     const object = this._getAliveObject();
     if (!object) return null;
     return this.props.getThumbnail(
@@ -517,7 +522,7 @@ export class ObjectFolderTreeViewItemContent implements TreeViewItemContent {
     return { folderName: this.objectFolder.getFolderName() };
   }
 
-  getThumbnail(): ?string {
-    return 'FOLDER';
+  getThumbnail(): ?Thumbnail {
+    return makeThumbnailFromUrl('FOLDER');
   }
 }

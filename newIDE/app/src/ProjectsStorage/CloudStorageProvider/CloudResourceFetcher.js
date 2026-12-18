@@ -59,6 +59,8 @@ export const moveUrlResourcesToCloudFilesIfPrivate = async ({
       .map(
         (resourceName: string): ?ResourceToFetchAndUpload => {
           const resource = resourcesManager.getResource(resourceName);
+          // A resource without file (like a spritesheet defined by a grid) has nothing to move.
+          if (!resource.useFile()) return null;
           const resourceFile = resource.getFile();
 
           if (isURL(resourceFile)) {

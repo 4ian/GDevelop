@@ -30,6 +30,10 @@ import {
   getOrCreateChildFolder,
   removeFolderAndSubFolders,
 } from '../Utils/Folders';
+import {
+  type Thumbnail,
+  makeThumbnailFromUrl,
+} from '../ObjectsRendering/Thumbnail';
 
 const gd: libGDevelop = global.gd;
 
@@ -335,8 +339,8 @@ export class EventsFunctionFolderTreeViewItemContent
     };
   }
 
-  getThumbnail(): ?string {
-    return 'FOLDER';
+  getThumbnail(): ?Thumbnail {
+    return makeThumbnailFromUrl('FOLDER');
   }
 
   onSelect(): void {}

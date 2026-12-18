@@ -11,6 +11,13 @@ import { loadFontFace } from '../Utils/FontFaceLoader';
 import { checkIfCredentialsRequired } from '../Utils/CrossOrigin';
 import { dracoDecoderPath } from '../Utils/DracoDecoder';
 import { type ResourceKind } from '../ResourcesList/ResourceSource';
+import {
+  type PixiSpritesheetData,
+  makePixiSpritesheetDataFromGrid,
+  normalizeSpritesheetJsonData,
+  readSpritesheetGrid,
+  spritesheetGridImageKey,
+} from '../ObjectEditor/Editors/Spritesheet/SpritesheetData';
 const gd: libGDevelop = global.gd;
 
 type SpineTextureAtlasOrLoadingError = {|
@@ -46,6 +53,18 @@ export type SpineDataOrLoadingError = {|
     | 'invalid-atlas-resource'
     | 'missing-texture-resources'
     | 'atlas-resource-loading-error',
+|};
+
+export type SpritesheetOrLoadingError = {|
+  spritesheet: ?PIXI.Spritesheet,
+  loadingError: ?Error,
+  loadingErrorReason:
+    | null
+    | 'invalid-spritesheet-resource'
+    | 'spritesheet-json-loading-error'
+    | 'missing-spritesheet-image-field'
+    | 'invalid-spritesheet-image-resource'
+    | 'spritesheet-pixi-loading-error',
 |};
 
 type ResourcePromise<T> = { [resourceName: string]: Promise<T> };
@@ -152,6 +171,7 @@ let loadedOrLoadingThreeMaterials: ResourcePromise<THREE.Material> = {};
 let loadedOrLoading3DModelPromises: ResourcePromise<THREE.THREE_ADDONS.GLTF> = {};
 let spineAtlasPromises: ResourcePromise<SpineTextureAtlasOrLoadingError> = {};
 let spineDataPromises: ResourcePromise<SpineDataOrLoadingError> = {};
+let spritesheetPromises: ResourcePromise<SpritesheetOrLoadingError> = {};
 
 /** Promise to serialize reloads of resources, to avoid race conditions. */
 let ongoingResourceReloads: Promise<void> | null = null;
@@ -612,6 +632,7 @@ export default class PixiResourcesLoader {
 
       // Also reload any resource embedding this resource:
       await this._reloadEmbedderResources(project, resourceName, 'atlas');
+      await this._reloadEmbedderResources(project, resourceName, 'spritesheet');
     }
 
     await PixiResourcesLoader.loadTextures(project, [resourceName]);
@@ -660,6 +681,9 @@ export default class PixiResourcesLoader {
       // So every time we unload spine resources, we need to call it to clean the resolver cache
       // and pick up fresh data next time we call `getSpineData`.
       PIXI.Assets.resolver.prefer();
+    }
+    if (spritesheetPromises[resourceName]) {
+      delete spritesheetPromises[resourceName];
     }
 
     const matchingMaterialCacheKeys = Object.keys(
@@ -1283,6 +1307,161 @@ export default class PixiResourcesLoader {
         }
       );
     }));
+  }
+
+  static async getSpritesheet(
+    project: gdProject,
+    spritesheetName: string
+  ): Promise<SpritesheetOrLoadingError> {
+    const promise = spritesheetPromises[spritesheetName];
+    if (promise) return promise;
+
+    return (spritesheetPromises[spritesheetName] = (async () => {
+      const resourceManager = project.getResourcesManager();
+      if (!spritesheetName || !resourceManager.hasResource(spritesheetName)) {
+        return {
+          spritesheet: null,
+          loadingError: null,
+          loadingErrorReason: 'invalid-spritesheet-resource',
+        };
+      }
+
+      const resource = resourceManager.getResource(spritesheetName);
+      if (resource.getKind() !== 'spritesheet') {
+        return {
+          spritesheet: null,
+          loadingError: null,
+          loadingErrorReason: 'invalid-spritesheet-resource',
+        };
+      }
+
+      let spritesheetJsonData: ?PixiSpritesheetData = null;
+      // A grid slicing an image is stored in the resource metadata, without file.
+      const spritesheetGrid = readSpritesheetGrid(resource);
+      if (spritesheetGrid) {
+        spritesheetJsonData = makePixiSpritesheetDataFromGrid(
+          spritesheetGrid,
+          spritesheetGridImageKey
+        );
+      } else {
+        const fullUrl = ResourcesLoader.getResourceFullUrl(
+          project,
+          resource.getName(),
+          {
+            isResourceForPixi: true,
+          }
+        );
+
+        spritesheetJsonData = normalizeSpritesheetJsonData(
+          await axios
+            .get(fullUrl, {
+              withCredentials: checkIfCredentialsRequired(fullUrl),
+            })
+            .then(response => response.data, error => null)
+        );
+      }
+      if (!spritesheetJsonData) {
+        return {
+          spritesheet: null,
+          loadingError: null,
+          loadingErrorReason: 'spritesheet-json-loading-error',
+        };
+      }
+
+      const imageField =
+        spritesheetJsonData.meta && spritesheetJsonData.meta.image;
+      const embeddedResourcesMapping = readEmbeddedResourcesMapping(resource);
+      const spritesheetImageName =
+        embeddedResourcesMapping && imageField
+          ? embeddedResourcesMapping[imageField]
+          : null;
+      if (typeof spritesheetImageName !== 'string') {
+        return {
+          spritesheet: null,
+          loadingError: null,
+          loadingErrorReason: 'missing-spritesheet-image-field',
+        };
+      }
+
+      if (
+        spritesheetImageName.length === 0 ||
+        !resourceManager.hasResource(spritesheetImageName)
+      ) {
+        return {
+          spritesheet: null,
+          loadingError: null,
+          loadingErrorReason: 'invalid-spritesheet-image-resource',
+        };
+      }
+
+      const spritesheetImageResource = resourceManager.getResource(
+        spritesheetImageName
+      );
+      if (spritesheetImageResource.getKind() !== 'image') {
+        return {
+          spritesheet: null,
+          loadingError: null,
+          loadingErrorReason: 'invalid-spritesheet-image-resource',
+        };
+      }
+
+      const spritesheetTexture = this.getPIXITexture(
+        project,
+        spritesheetImageName
+      );
+      if (!spritesheetTexture) {
+        return {
+          spritesheet: null,
+          loadingError: null,
+          loadingErrorReason: 'invalid-spritesheet-image-resource',
+        };
+      }
+
+      try {
+        // Wait for the image so that the frames are checked against its real size.
+        const { baseTexture } = spritesheetTexture;
+        if (!baseTexture.valid) {
+          await new Promise((resolve, reject) => {
+            baseTexture.once('loaded', resolve);
+            baseTexture.once('error', reject);
+          });
+        }
+        const spritesheet = new PIXI.Spritesheet(
+          baseTexture,
+          // $FlowFixMe[incompatible-type] - Pixi types are stricter than the JSON formats accepted.
+          spritesheetJsonData
+        );
+        await spritesheet.parse();
+
+        return {
+          spritesheet,
+          loadingError: null,
+          loadingErrorReason: null,
+        };
+      } catch (error) {
+        return {
+          spritesheet: null,
+          loadingError: error,
+          loadingErrorReason: 'spritesheet-pixi-loading-error',
+        };
+      }
+    })());
+  }
+
+  static async getSpritesheetFramePIXITexture(
+    project: gdProject,
+    spritesheetName: string,
+    frameName: string
+  ): Promise<PIXI.Texture> {
+    const spritesheetOrLoadingError = await this.getSpritesheet(
+      project,
+      spritesheetName
+    );
+    const spritesheet = spritesheetOrLoadingError.spritesheet;
+    if (!spritesheet) {
+      return invalidTexture;
+    }
+    return spritesheet.textures[frameName] || invalidTexture;
   }
 
   /**

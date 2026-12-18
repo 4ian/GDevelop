@@ -15,6 +15,10 @@ import {
   externalEventsRootFolderId,
 } from '.';
 import { type HTMLDataset } from '../Utils/HTMLDataset';
+import {
+  makeThumbnailFromUrl,
+  type Thumbnail,
+} from '../ObjectsRendering/Thumbnail';
 
 export type ExternalEventsTreeViewItemCallbacks = {|
   // Resolves to true once removed (after the user confirmed).
@@ -130,8 +134,8 @@ export class ExternalEventsTreeViewItemContent implements TreeViewItemContent {
     };
   }
 
-  getThumbnail(): ?string {
-    return 'res/icons_default/external_events_black.svg';
+  getThumbnail(): ?Thumbnail {
+    return makeThumbnailFromUrl('res/icons_default/external_events_black.svg');
   }
 
   onClick(): void {

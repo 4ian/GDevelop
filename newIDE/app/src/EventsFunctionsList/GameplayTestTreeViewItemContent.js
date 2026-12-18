@@ -19,6 +19,7 @@ import { type HTMLDataset } from '../Utils/HTMLDataset';
 import { type MenuButton } from '../UI/TreeView';
 import IconButton from '../UI/IconButton';
 import PlayIcon from '../UI/CustomSvgIcons/Preview';
+import { type Thumbnail } from '../ObjectsRendering/Thumbnail';
 
 // The Project Manager still reads this legacy clipboard kind, so tests can be
 // copied from an extension to the project (but not the other way around).
@@ -72,7 +73,7 @@ export class GameplayTestTreeViewItemContent implements TreeViewItemContent {
     return `gameplay-test-item-${index}`;
   }
 
-  getThumbnail(): ?string {
+  getThumbnail(): ?Thumbnail {
     return null;
   }
 

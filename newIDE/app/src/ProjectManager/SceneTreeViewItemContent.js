@@ -22,6 +22,10 @@ import {
   type ProjectItemFolderOrItem,
   moveNewItemToFolder,
 } from './ProjectItemFolders';
+import {
+  makeThumbnailFromUrl,
+  type Thumbnail,
+} from '../ObjectsRendering/Thumbnail';
 
 const styles = {
   tooltip: { marginRight: 5, verticalAlign: 'bottom' },
@@ -156,8 +160,8 @@ export class SceneTreeViewItemContent implements TreeViewItemContent {
     };
   }
 
-  getThumbnail(): ?string {
-    return 'res/icons_default/scene_black.svg';
+  getThumbnail(): ?Thumbnail {
+    return makeThumbnailFromUrl('res/icons_default/scene_black.svg');
   }
 
   onClick(): void {

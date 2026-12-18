@@ -70,6 +70,7 @@ const resourceKindToInputAcceptedMimes = {
     // with application/json. Validation happens post-picking (json and skel).
   ],
   javascript: ['text/javascript'],
+  spritesheet: ['application/json'],
 };
 
 const getAcceptedExtensions = (

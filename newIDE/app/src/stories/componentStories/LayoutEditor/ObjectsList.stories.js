@@ -12,6 +12,7 @@ import paperDecorator from '../../PaperDecorator';
 import alertDecorator from '../../AlertDecorator';
 import ObjectsList from '../../../ObjectsList';
 import DragAndDropContextProvider from '../../../UI/DragAndDrop/DragAndDropContextProvider';
+import { makeThumbnailFromUrl } from '../../../ObjectsRendering/Thumbnail';
 import SerializedObjectDisplay from '../../SerializedObjectDisplay';
 import fakeResourceManagementProps from '../../FakeResourceManagement';
 import { AssetStoreStateProvider } from '../../../AssetStore/AssetStoreContext';
@@ -54,7 +55,7 @@ const AssetStoreProviders = ({ children }: {| children: React.Node |}) => (
 // Shared props used by all stories. Must be built at render time (not at
 // module load): `testProject` is only usable once GDevelop.js is initialized.
 const getSharedProps = () => ({
-  getThumbnail: () => 'res/unknown32.png',
+  getThumbnail: () => makeThumbnailFromUrl('res/unknown32.png'),
   project: testProject.project,
   layout: testProject.testLayout,
   eventsFunctionsExtension: null,

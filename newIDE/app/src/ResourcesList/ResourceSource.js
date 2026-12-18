@@ -32,6 +32,7 @@ export type ResourceKind =
   | 'model3D'
   | 'atlas'
   | 'spine'
+  | 'spritesheet'
   | 'javascript';
 
 export const resourcesKindSupportedByResourceStore = ['audio', 'font'];
@@ -105,6 +106,14 @@ export const allResourceKindsAndMetadata = [
     fileExtensions: ['json', 'skel'],
     createNewResource: (): gdSpineResource => {
       return new gd.SpineResource();
+    },
+  },
+  {
+    kind: 'spritesheet',
+    displayName: (t`Spritesheet`: any),
+    fileExtensions: ['json'],
+    createNewResource: (): gdSpritesheetResource => {
+      return new gd.SpritesheetResource();
     },
   },
   {

@@ -18,6 +18,11 @@ import {
 } from './LegacyCustomObjectLayoutingModel';
 import * as PIXI from 'pixi.js-legacy';
 import * as THREE from 'three';
+import {
+  type Thumbnail,
+  getThumbnailFromSprite,
+  makeThumbnailFromUrl,
+} from '../Thumbnail';
 
 const gd: libGDevelop = global.gd;
 
@@ -213,13 +218,13 @@ export default class LegacyRenderedCustomObjectInstance
   }
 
   /**
-   * Return a URL for thumbnail of the specified object.
+   * Return a Thumbnail for the specified object.
    */
   static getThumbnail(
     project: gdProject,
     resourcesLoader: Class<ResourcesLoader>,
     objectConfiguration: gdObjectConfiguration
-  ): any {
+  ): Thumbnail {
     const customObjectConfiguration = gd.asCustomObjectConfiguration(
       objectConfiguration
     );
@@ -230,7 +235,7 @@ export default class LegacyRenderedCustomObjectInstance
       ? project.getEventsBasedObject(customObjectConfiguration.getType())
       : null;
     if (!eventBasedObject) {
-      return 'res/unknown32.png';
+      return makeThumbnailFromUrl('res/unknown32.png');
     }
     if (eventBasedObject.isAnimatable()) {
       const animations = customObjectConfiguration.getAnimations();
@@ -243,14 +248,13 @@ export default class LegacyRenderedCustomObjectInstance
           .getDirection(0)
           .getSpritesCount() > 0
       ) {
-        const imageName = animations
+        const sprite = animations
           .getAnimation(0)
           .getDirection(0)
-          .getSprite(0)
-          .getImageName();
-        return resourcesLoader.getResourceFullUrl(project, imageName, {});
+          .getSprite(0);
+        return getThumbnailFromSprite(sprite, resourcesLoader, project);
       }
-      return 'res/unknown32.png';
+      return makeThumbnailFromUrl('res/unknown32.png');
     }
     const childObjects = eventBasedObject.getObjects();
     for (let i = 0; i < childObjects.getObjectsCount(); i++) {
@@ -272,7 +276,7 @@ export default class LegacyRenderedCustomObjectInstance
         if (thumbnail) return thumbnail;
       }
     }
-    return 'res/unknown32.png';
+    return makeThumbnailFromUrl('res/unknown32.png');
   }
 
   _updatePixiObjectsZOrder() {

@@ -5,6 +5,14 @@ import * as React from 'react';
 import { mapFor } from '../../../Utils/MapFor';
 import DirectionTools from './DirectionTools';
 import ImageThumbnail from '../../../ResourcesList/ResourceThumbnail/ImageThumbnail';
+import SpriteThumbnail from '../../../ResourcesList/ResourceThumbnail/SpriteThumbnail';
+import { type SpritesheetSelectionResult } from '../Spritesheet/SpritesheetFramesSelectorDialog';
+import { type SpritesheetSlicerResult } from '../Spritesheet/SpritesheetSlicerDialog';
+import {
+  type SpritesheetAnimation,
+  getDirectionGridSource,
+} from '../Spritesheet/SpritesheetData';
+import { useSpritesheetImport } from '../Spritesheet/UseSpritesheetImport';
 import {
   copySpritePoints,
   copySpritePolygons,
@@ -26,6 +34,7 @@ import {
 } from '../../../ResourcesList/ResourceSource';
 import { applyResourceDefaults } from '../../../ResourcesList/ResourceUtils';
 import RaisedButtonWithSplitMenu from '../../../UI/RaisedButtonWithSplitMenu';
+import RaisedButton from '../../../UI/RaisedButton';
 import useForceUpdate from '../../../Utils/UseForceUpdate';
 import {
   ColumnStackLayout,
@@ -57,6 +66,8 @@ const styles = {
     overflowX: 'auto',
     overflowY: 'hidden',
     flex: 1,
+    // Let the list scroll instead of pushing the buttons next to it out of view.
+    minWidth: 0,
   },
   spriteAndIndicator: {
     display: 'flex',
@@ -215,6 +226,57 @@ export const addAnimationFrame = (
   sprite.delete();
 };
 
+export const addAnimationFrameFromSpritesheetFrame = (
+  animations: gdSpriteAnimationList,
+  direction: gdDirection,
+  spritesheetResourceName: string,
+  spritesheetFrameName: string,
+  onSpriteAdded: (sprite: gdSprite) => void
+) => {
+  const sprite = new gd.Sprite();
+  sprite.setSpritesheetResourceName(spritesheetResourceName);
+  sprite.setSpritesheetFrameName(spritesheetFrameName);
+
+  applyPointsAndMasksToSpriteIfNecessary(animations, direction, sprite);
+
+  onSpriteAdded(sprite); // Call the callback before `addSprite`, as `addSprite` will store a copy of it.
+  direction.addSprite(sprite);
+  sprite.delete();
+};
+
+/**
+ * Make the direction display these frames of a spritesheet, in this order.
+ * The existing sprites are reused (keeping their points and collision masks),
+ * the missing ones are added and the extra ones removed.
+ */
+export const replaceDirectionSpritesheetFrames = (
+  animations: gdSpriteAnimationList,
+  direction: gdDirection,
+  spritesheetResourceName: string,
+  frameNames: Array<string>,
+  onSpriteAdded: (sprite: gdSprite) => void
+) => {
+  frameNames.forEach((frameName, index) => {
+    if (index < direction.getSpritesCount()) {
+      const sprite = direction.getSprite(index);
+      sprite.setImageName('');
+      sprite.setSpritesheetResourceName(spritesheetResourceName);
+      sprite.setSpritesheetFrameName(frameName);
+    } else {
+      addAnimationFrameFromSpritesheetFrame(
+        animations,
+        direction,
+        spritesheetResourceName,
+        frameName,
+        onSpriteAdded
+      );
+    }
+  });
+  while (direction.getSpritesCount() > frameNames.length) {
+    direction.removeSprite(direction.getSpritesCount() - 1);
+  }
+};
+
 type Props = {|
   animations: gdSpriteAnimationList,
   // The direction is designated by its indexes rather than passed as a
@@ -237,9 +299,25 @@ type Props = {|
   onSpriteUpdated?: () => void,
   onFirstSpriteUpdated?: () => void,
   addAnimations: (resourcesByAnimation: Map<string, Array<gdResource>>) => void,
+  addSpritesheetAnimations: (
+    spritesheetResourceName: string,
+    spritesheetAnimations: Array<SpritesheetAnimation>
+  ) => void,
+  addSpritesheetFramesToAnimation: (
+    spritesheetResourceName: string,
+    animationIndex: number,
+    frameNames: Array<string>,
+    timeBetweenFrames: ?number,
+    shouldReplaceFrames: boolean
+  ) => void,
   onChangeName: (newAnimationName: string) => void, // Used by piskel to set the name, if there is no name
   objectName: string, // This is used for the default name of images created with Piskel.
   animationName: string, // This is used for the default name of images created with Piskel.
+  /** Hide the tools adding sprites (in the spritesheet dialog, where frames are added from the sheet). */
+  hideSpriteAdditionTools?: boolean,
+  /** In the spritesheet dialog: add the frames selected in the sheet to this animation. */
+  onAddSelectedSheetFrames?: () => void,
+  selectedSheetFramesCount?: number,
 |};
 
 const SpritesList = ({
@@ -256,9 +334,14 @@ const SpritesList = ({
   onSpriteUpdated,
   onFirstSpriteUpdated,
   addAnimations,
+  addSpritesheetAnimations,
+  addSpritesheetFramesToAnimation,
   onChangeName,
   objectName,
   animationName,
+  hideSpriteAdditionTools,
+  onAddSelectedSheetFrames,
+  selectedSheetFramesCount,
 }: Props): React.Node => {
   // The selected sprites, as their indexes in the direction. It's kept in a
   // ref, so that it can be read and updated synchronously when a context menu
@@ -488,6 +571,134 @@ const SpritesList = ({
     ]
   );
 
+  const addSpritesheetFrames = React.useCallback(
+    (
+      spritesheetResourceName: string,
+      frameNames: Array<string>,
+      {
+        animationNameIfUnnamed,
+        timeBetweenFrames,
+        shouldReplaceFrames,
+      }: {|
+        animationNameIfUnnamed: ?string,
+        timeBetweenFrames: ?number,
+        shouldReplaceFrames?: boolean,
+      |}
+    ) => {
+      const direction = getDirection();
+      if (!direction || !frameNames.length) return;
+      const directionSpritesCountBeforeAdding = direction.getSpritesCount();
+
+      if (shouldReplaceFrames) {
+        replaceDirectionSpritesheetFrames(
+          animations,
+          direction,
+          spritesheetResourceName,
+          frameNames,
+          onSpriteAdded
+        );
+      } else {
+        for (const frameName of frameNames) {
+          addAnimationFrameFromSpritesheetFrame(
+            animations,
+            direction,
+            spritesheetResourceName,
+            frameName,
+            onSpriteAdded
+          );
+        }
+      }
+      if (timeBetweenFrames) direction.setTimeBetweenFrames(timeBetweenFrames);
+      if (directionSpritesCountBeforeAdding === 0) {
+        // Frames of a spritesheet are almost always a looping animation.
+        direction.setLoop(true);
+        if (!animationName && animationNameIfUnnamed)
+          onChangeName(animationNameIfUnnamed);
+      }
+
+      forceUpdate();
+      if (onSpriteUpdated) onSpriteUpdated();
+      if (directionSpritesCountBeforeAdding === 0 && onFirstSpriteUpdated) {
+        onFirstSpriteUpdated();
+      }
+      // The spritesheet may not be loaded yet by the game running the
+      // real-time editors: they must load the resources used by the object.
+      resourceManagementProps.onResourceUsageChanged();
+    },
+    [
+      getDirection,
+      animations,
+      onSpriteAdded,
+      animationName,
+      onChangeName,
+      forceUpdate,
+      onSpriteUpdated,
+      onFirstSpriteUpdated,
+      resourceManagementProps,
+    ]
+  );
+
+  const onSpritesheetSlicingApplied = React.useCallback(
+    (
+      spritesheetResourceName: string,
+      {
+        frameNames,
+        animationIndex: targetAnimationIndex,
+        shouldReplaceFrames,
+      }: SpritesheetSlicerResult
+    ) => {
+      if (targetAnimationIndex !== animationIndex) {
+        addSpritesheetFramesToAnimation(
+          spritesheetResourceName,
+          targetAnimationIndex,
+          frameNames,
+          null,
+          shouldReplaceFrames
+        );
+      } else {
+        addSpritesheetFrames(spritesheetResourceName, frameNames, {
+          animationNameIfUnnamed: null,
+          timeBetweenFrames: null,
+          shouldReplaceFrames,
+        });
+      }
+    },
+    [addSpritesheetFrames, addSpritesheetFramesToAnimation, animationIndex]
+  );
+
+  const onSpritesheetFramesSelected = React.useCallback(
+    (
+      spritesheetResourceName: string,
+      { frameNames, animation }: SpritesheetSelectionResult
+    ) => {
+      const direction = getDirection();
+      const isDirectionEmpty = !!direction && direction.getSpritesCount() === 0;
+      addSpritesheetFrames(spritesheetResourceName, frameNames, {
+        // A whole animation of the spritesheet was chosen: use its settings.
+        animationNameIfUnnamed: animation ? animation.name : null,
+        timeBetweenFrames:
+          animation && isDirectionEmpty ? animation.timeBetweenFrames : null,
+      });
+    },
+    [getDirection, addSpritesheetFrames]
+  );
+
+  const {
+    getResourceSources,
+    openSpritesheetSlicer,
+    openSpritesheetSlicerToEditFrames,
+    openSpritesheetFileFramesSelector,
+    renderSpritesheetDialogs,
+  } = useSpritesheetImport({
+    project,
+    resourceManagementProps,
+    animations,
+    currentAnimationIndex: animationIndex,
+    onSlicingApplied: onSpritesheetSlicingApplied,
+    onFramesSelected: onSpritesheetFramesSelected,
+    onImportAllAnimations: addSpritesheetAnimations,
+  });
+
   const deleteSprites = React.useCallback(
     async () => {
       const direction = getDirection();
@@ -666,17 +877,31 @@ const SpritesList = ({
 
   return (
     <ColumnStackLayout noMargin>
-      <DirectionTools
-        animationName={animationName}
-        direction={direction}
-        resourcesLoader={resourcesLoader}
-        project={project}
-        resourceExternalEditors={
-          resourceManagementProps.resourceExternalEditors
-        }
-        onEditWith={editDirectionWith}
-        onDirectionUpdated={onSpriteUpdated}
-      />
+      {!hideSpriteAdditionTools && (
+        <DirectionTools
+          animationName={animationName}
+          direction={direction}
+          resourcesLoader={resourcesLoader}
+          project={project}
+          resourceExternalEditors={
+            resourceManagementProps.resourceExternalEditors
+          }
+          onEditWith={editDirectionWith}
+          onEditFromSheet={() => {
+            const directionToEdit = getDirection();
+            const gridSource = directionToEdit
+              ? getDirectionGridSource(project, directionToEdit)
+              : null;
+            if (gridSource) {
+              openSpritesheetSlicerToEditFrames(gridSource);
+            } else {
+              // The frames don't come from a sheet: choose one to add frames.
+              openSpritesheetSlicer();
+            }
+          }}
+          onDirectionUpdated={onSpriteUpdated}
+        />
+      )}
       <ResponsiveLineStackLayout noMargin expand alignItems="center">
         <div style={styles.spritesList} ref={spritesListRef}>
           {mapFor(0, spritesCount, i => {
@@ -686,7 +911,15 @@ const SpritesList = ({
             // this component is re-rendered. The `gdSprite` would then be a
             // dangling wrapper: calling any of its methods would crash the
             // editor - so closures must only capture primitives.
-            const imageName = direction.getSprite(i).getImageName();
+            const sprite = direction.getSprite(i);
+            const imageName = sprite.getImageName();
+            const usesSpritesheetFrame = sprite.usesSpritesheetFrame();
+            const spritesheetResourceName = usesSpritesheetFrame
+              ? sprite.getSpritesheetResourceName()
+              : '';
+            const spritesheetFrameName = usesSpritesheetFrame
+              ? sprite.getSpritesheetFrameName()
+              : '';
             return (
               <DragSourceAndDropTarget
                 key={i}
@@ -695,12 +928,16 @@ const SpritesList = ({
                   startAutoScroll();
                   return {
                     directionPtr: direction.ptr,
-                    name: imageName,
-                    thumbnail: resourcesLoader.getResourceFullUrl(
-                      project,
-                      imageName,
-                      {}
-                    ),
+                    name: usesSpritesheetFrame
+                      ? `${spritesheetResourceName} - ${spritesheetFrameName}`
+                      : imageName,
+                    thumbnail: usesSpritesheetFrame
+                      ? undefined
+                      : resourcesLoader.getResourceFullUrl(
+                          project,
+                          imageName,
+                          {}
+                        ),
                   };
                 }}
                 endDrag={stopAutoScroll}
@@ -729,7 +966,7 @@ const SpritesList = ({
                           }
                         >
                           {isReadyToDrag && <HoldForMenuProgress />}
-                          <ImageThumbnail
+                          <SpriteThumbnail
                             longTouchDelay={LONG_PRESS_DELAY_ON_HELD_ITEM}
                             selectable
                             selected={selectedSpriteIndexes.current.has(i)}
@@ -739,7 +976,9 @@ const SpritesList = ({
                             onContextMenu={(x, y) =>
                               openSpriteContextMenu(x, y, i)
                             }
-                            resourceName={imageName}
+                            imageResourceName={imageName}
+                            spritesheetResourceName={spritesheetResourceName}
+                            spritesheetFrameName={spritesheetFrameName}
                             resourcesLoader={resourcesLoader}
                             project={project}
                             style={i === 0 ? {} : styles.thumbnailExtraStyle}
@@ -831,33 +1070,69 @@ const SpritesList = ({
             ];
           }}
         />
-        <Column noMargin>
-          <RaisedButtonWithSplitMenu
-            onClick={() => {
-              onAddSprite(resourceSources[0]);
-            }}
-            // The event-based object editor gives an empty list.
-            disabled={resourceSources.length === 0}
-            label={<Trans>Add a sprite</Trans>}
-            icon={<Add />}
-            primary
-            buildMenuTemplate={(i18n: I18nType) => {
-              const storageProvider = resourceManagementProps.getStorageProvider();
-              return resourceManagementProps.resourceSources
-                .filter(source => source.kind === 'image')
-                .filter(
-                  ({ onlyForStorageProvider }) =>
-                    !onlyForStorageProvider ||
-                    onlyForStorageProvider === storageProvider.internalName
-                )
-                .map(source => ({
-                  label: i18n._(source.displayName),
-                  click: () => onAddSprite(source),
-                }));
-            }}
-          />
-        </Column>
+        {!hideSpriteAdditionTools && (
+          <Column noMargin>
+            <RaisedButtonWithSplitMenu
+              onClick={() => {
+                onAddSprite(resourceSources[0]);
+              }}
+              // The event-based object editor gives an empty list.
+              disabled={resourceSources.length === 0}
+              label={<Trans>Add a sprite</Trans>}
+              icon={<Add />}
+              primary
+              buildMenuTemplate={(i18n: I18nType) => {
+                const storageProvider = resourceManagementProps.getStorageProvider();
+                const spritesheetResourceSources = getResourceSources(
+                  'spritesheet'
+                );
+                return [
+                  {
+                    label: i18n._(t`Import images from a sheet`),
+                    click: () => openSpritesheetSlicer(),
+                    enabled: resourceSources.length > 0,
+                  },
+                  { type: 'separator' },
+                  ...resourceManagementProps.resourceSources
+                    .filter(source => source.kind === 'image')
+                    .filter(
+                      ({ onlyForStorageProvider }) =>
+                        !onlyForStorageProvider ||
+                        onlyForStorageProvider === storageProvider.internalName
+                    )
+                    .map(source => ({
+                      label: i18n._(source.displayName),
+                      click: () => onAddSprite(source),
+                    })),
+                  { type: 'separator' },
+                  {
+                    label: i18n._(
+                      t`Add frames from a spritesheet file (TexturePacker, Aseprite)...`
+                    ),
+                    click: () =>
+                      openSpritesheetFileFramesSelector(
+                        spritesheetResourceSources[0]
+                      ),
+                    enabled: spritesheetResourceSources.length > 0,
+                  },
+                ];
+              }}
+            />
+          </Column>
+        )}
+        {onAddSelectedSheetFrames && (
+          <Column noMargin>
+            <RaisedButton
+              primary
+              icon={<Add />}
+              label={<Trans>Add selection</Trans>}
+              disabled={!selectedSheetFramesCount}
+              onClick={onAddSelectedSheetFrames}
+            />
+          </Column>
+        )}
       </ResponsiveLineStackLayout>
+      {renderSpritesheetDialogs()}
     </ColumnStackLayout>
   );
 };

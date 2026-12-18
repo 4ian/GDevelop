@@ -28,6 +28,7 @@ import type { ObjectWithContext } from '../ObjectsList/EnumerateObjects';
 import { type HTMLDataset } from '../Utils/HTMLDataset';
 import { isVariantEditable } from '../ObjectEditor/Editors/CustomObjectPropertiesEditor';
 import { exceptionallyGuardAgainstDeadObject } from '../Utils/IsNullPtr';
+import { type Thumbnail } from '../ObjectsRendering/Thumbnail';
 
 const gd: libGDevelop = global.gd;
 
@@ -65,7 +66,7 @@ export type ObjectTreeViewItemCallbacks = {|
   getThumbnail: (
     project: gdProject,
     objectConfiguration: gdObjectConfiguration
-  ) => string,
+  ) => Thumbnail,
 |};
 
 export type ObjectTreeViewItemProps = {|
@@ -284,7 +285,7 @@ export class ObjectTreeViewItemContent implements TreeViewItemContent {
     };
   }
 
-  getThumbnail(): ?string {
+  getThumbnail(): ?Thumbnail {
     const object = this._getAliveObject();
     if (!object) return null;
     return this.props.getThumbnail(

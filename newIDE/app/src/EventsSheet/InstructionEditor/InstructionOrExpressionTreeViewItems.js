@@ -3,6 +3,10 @@ import * as React from 'react';
 import { type HTMLDataset } from '../../Utils/HTMLDataset';
 import { type EnumeratedInstructionMetadata } from '../../InstructionOrExpression/EnumeratedInstructionOrExpressionMetadata';
 import { type InstructionOrExpressionTreeNode } from '../../InstructionOrExpression/CreateTree';
+import {
+  makeThumbnailFromUrl,
+  type Thumbnail,
+} from '../../ObjectsRendering/Thumbnail';
 
 export const getInstructionGroupId = (
   groupName: string,
@@ -16,7 +20,7 @@ export interface TreeViewItemContent {
   getId(): string;
   getHtmlId(index: number): ?string;
   getDataSet(): ?HTMLDataset;
-  getThumbnail(): ?string;
+  getThumbnail(): ?Thumbnail;
 }
 
 export interface TreeViewItem {
@@ -162,10 +166,11 @@ export class InstructionGroupTreeViewItemContent
       group: this.name,
     };
   }
-  getThumbnail(): any {
-    return !this.props.parentId
+  getThumbnail(): ?Thumbnail {
+    const src = !this.props.parentId
       ? 'NONE'
       : this.props.getGroupIconSrc(this.name) || this.props.parentGroupIconSrc;
+    return src ? makeThumbnailFromUrl(src) : null;
   }
 }
 
@@ -205,8 +210,9 @@ export class InstructionTreeViewItemContent implements TreeViewItemContent {
         : undefined,
     };
   }
-  getThumbnail(): any {
-    return this.instructionMetadata.iconFilename;
+  getThumbnail(): ?Thumbnail {
+    const src = this.instructionMetadata.iconFilename;
+    return src ? makeThumbnailFromUrl(src) : null;
   }
 }
 
@@ -236,7 +242,7 @@ export class MoreResultsTreeViewItemContent implements TreeViewItemContent {
   getDataSet(): any {
     return {};
   }
-  getThumbnail(): any {
-    return 'res/share-external_black.svg';
+  getThumbnail(): ?Thumbnail {
+    return makeThumbnailFromUrl('res/share-external_black.svg');
   }
 }

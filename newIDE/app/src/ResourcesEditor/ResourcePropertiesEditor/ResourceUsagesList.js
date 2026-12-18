@@ -133,6 +133,27 @@ const UsageListItem = ({
     />
   );
 
+const ObjectUsageIcon = ({
+  project,
+  object,
+}: {|
+  project: gdProject,
+  object: gdObject,
+|}): React.Node => {
+  const thumbnail = ObjectsRenderingService.getThumbnail(
+    project,
+    object.getConfiguration()
+  );
+  return (
+    <ListIcon
+      iconSize={24}
+      src={thumbnail.thumbnailSrc}
+      thumbnail={thumbnail}
+      project={project}
+    />
+  );
+};
+
 const getObjectUsageKey = (usage: ResourceObjectUsage): string => {
   if (usage.kind === 'global') {
     return `global:${usage.objectName}`;
@@ -420,15 +441,7 @@ const ResourceUsages = ({
             key={getObjectUsageKey(usage)}
             primaryText={usage.objectName}
             secondaryText={renderObjectUsageSecondaryText(usage)}
-            icon={
-              <ListIcon
-                iconSize={24}
-                src={ObjectsRenderingService.getThumbnail(
-                  project,
-                  usage.object.getConfiguration()
-                )}
-              />
-            }
+            icon={<ObjectUsageIcon project={project} object={usage.object} />}
             onOpen={getOpenObjectUsageHandler(usage)}
           />
         ))}

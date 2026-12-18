@@ -17,6 +17,7 @@ import {
 import { type HTMLDataset } from '../Utils/HTMLDataset';
 import IconButton from '../UI/IconButton';
 import PlayIcon from '../UI/CustomSvgIcons/Preview';
+import { type Thumbnail } from '../ObjectsRendering/Thumbnail';
 
 export type GameplayTestTreeViewItemCallbacks = {|
   // Resolves to true once removed (after the user confirmed).
@@ -125,7 +126,7 @@ export class GameplayTestTreeViewItemContent implements TreeViewItemContent {
     };
   }
 
-  getThumbnail(): ?string {
+  getThumbnail(): ?Thumbnail {
     return null;
   }
 

@@ -3,6 +3,11 @@ import RenderedInstance from './RenderedInstance';
 import PixiResourcesLoader from '../../ObjectsRendering/PixiResourcesLoader';
 import ResourcesLoader from '../../ResourcesLoader';
 import * as PIXI from 'pixi.js-legacy';
+import {
+  type Thumbnail,
+  getThumbnailFromSprite,
+  makeThumbnailFromUrl,
+} from '../Thumbnail';
 const gd: libGDevelop = global.gd;
 
 /**
@@ -18,6 +23,9 @@ export default class RenderedSpriteInstance extends RenderedInstance {
   _sprite: ?gdSprite = null;
   _shouldNotRotate: boolean = false;
   _preScale = 1;
+
+  _currentSpritesheetResourceName: string = '';
+  _currentSpritesheetFrameName: string = '';
 
   constructor(
     project: gdProject,
@@ -60,13 +68,13 @@ export default class RenderedSpriteInstance extends RenderedInstance {
   }
 
   /**
-   * Return a URL for thumbnail of the specified object.
+   * Return a Thumbnail for the specified object.
    */
   static getThumbnail(
     project: gdProject,
     resourcesLoader: Class<ResourcesLoader>,
     objectConfiguration: gdObjectConfiguration
-  ): string {
+  ): Thumbnail {
     const spriteConfiguration = gd.asSpriteConfiguration(objectConfiguration);
     const animations = spriteConfiguration.getAnimations();
 
@@ -78,15 +86,14 @@ export default class RenderedSpriteInstance extends RenderedInstance {
         .getDirection(0)
         .getSpritesCount() > 0
     ) {
-      const imageName = animations
+      const sprite = animations
         .getAnimation(0)
         .getDirection(0)
-        .getSprite(0)
-        .getImageName();
-      return resourcesLoader.getResourceFullUrl(project, imageName, {});
+        .getSprite(0);
+      return getThumbnailFromSprite(sprite, resourcesLoader, project);
     }
 
-    return 'res/unknown32.png';
+    return makeThumbnailFromUrl('res/unknown32.png');
   }
 
   updatePIXISprite(): void {
@@ -95,20 +102,20 @@ export default class RenderedSpriteInstance extends RenderedInstance {
     if (!this._pixiObject) {
       return;
     }
-    const objectTextureFrame = this._pixiObject.texture.frame;
+    const objectTexture = this._pixiObject.texture;
     // In case the texture is not loaded yet, we don't want to crash.
-    if (!objectTextureFrame) return;
+    if (!objectTexture || !objectTexture.orig) return;
 
-    this._pixiObject.anchor.x = this._centerX / objectTextureFrame.width;
-    this._pixiObject.anchor.y = this._centerY / objectTextureFrame.height;
+    this._pixiObject.anchor.x = this._centerX / objectTexture.orig.width;
+    this._pixiObject.anchor.y = this._centerY / objectTexture.orig.height;
     this._pixiObject.rotation = this._shouldNotRotate
       ? 0
       : RenderedInstance.toRad(this._instance.getAngle());
     if (this._instance.hasCustomSize()) {
       this._pixiObject.scale.x =
-        this.getCustomWidth() / objectTextureFrame.width;
+        this.getCustomWidth() / objectTexture.orig.width;
       this._pixiObject.scale.y =
-        this.getCustomHeight() / objectTextureFrame.height;
+        this.getCustomHeight() / objectTexture.orig.height;
     } else {
       this._pixiObject.scale.x = this._preScale;
       this._pixiObject.scale.y = this._preScale;
@@ -192,28 +199,67 @@ export default class RenderedSpriteInstance extends RenderedInstance {
       return;
     }
 
-    const texture = this._pixiResourcesLoader.getPIXITexture(
-      this._project,
-      sprite.getImageName()
-    );
-    this._pixiObject.texture = texture;
+    if (sprite.usesSpritesheetFrame()) {
+      // Read the names now: the sprite may be deleted while the spritesheet loads.
+      const spritesheetResourceName = sprite.getSpritesheetResourceName();
+      const spritesheetFrameName = sprite.getSpritesheetFrameName();
+      if (
+        this._currentSpritesheetResourceName !== spritesheetResourceName ||
+        this._currentSpritesheetFrameName !== spritesheetFrameName
+      ) {
+        this._currentSpritesheetResourceName = spritesheetResourceName;
+        this._currentSpritesheetFrameName = spritesheetFrameName;
+        (async () => {
+          const texture = await this._pixiResourcesLoader.getSpritesheetFramePIXITexture(
+            this._project,
+            spritesheetResourceName,
+            spritesheetFrameName
+          );
+          if (this._wasDestroyed) return;
+          // Another frame may have been requested while this one was loading.
+          if (
+            this._currentSpritesheetResourceName !== spritesheetResourceName ||
+            this._currentSpritesheetFrameName !== spritesheetFrameName
+          ) {
+            return;
+          }
 
-    if (!texture.baseTexture || !texture.baseTexture.valid) {
-      // Post pone texture update if texture is not loaded.
-      texture.once('update', () => {
-        if (this._wasDestroyed) return;
-        this.updatePIXITextureAndSprite();
-      });
-      return;
+          this._pixiObject.texture = texture;
+          this.updatePIXITextureAndSprite();
+        })();
+        return;
+      }
+    } else {
+      this._currentSpritesheetResourceName = '';
+      this._currentSpritesheetFrameName = '';
+      const texture = this._pixiResourcesLoader.getPIXITexture(
+        this._project,
+        sprite.getImageName()
+      );
+      this._pixiObject.texture = texture;
+
+      if (!texture.baseTexture || !texture.baseTexture.valid) {
+        // Post pone texture update if texture is not loaded.
+        texture.once('update', () => {
+          if (this._wasDestroyed) return;
+          this.updatePIXITextureAndSprite();
+        });
+        return;
+      }
     }
 
     const origin = sprite.getOrigin();
     this._originX = origin.getX();
     this._originY = origin.getY();
 
+    const texture = this._pixiObject.texture;
+    if (!texture.baseTexture || !texture.baseTexture.valid) {
+      return; // Should never happen.
+    }
+
     if (sprite.isDefaultCenterPoint()) {
-      this._centerX = texture.width / 2;
-      this._centerY = texture.height / 2;
+      this._centerX = texture.orig.width / 2;
+      this._centerY = texture.orig.height / 2;
     } else {
       const center = sprite.getCenter();
       this._centerX = center.getX();
@@ -257,19 +303,19 @@ export default class RenderedSpriteInstance extends RenderedInstance {
   }
 
   getDefaultWidth(): number {
-    const objectTextureFrame = this._pixiObject.texture.frame;
+    const objectTextureFrame = this._pixiObject.texture;
     // In case the texture is not loaded yet, we don't want to crash.
-    if (!objectTextureFrame) return 32;
+    if (!objectTextureFrame || !objectTextureFrame.orig) return 32;
 
-    return Math.abs(objectTextureFrame.width) * this._preScale;
+    return Math.abs(objectTextureFrame.orig.width) * this._preScale;
   }
 
   getDefaultHeight(): number {
-    const objectTextureFrame = this._pixiObject.texture.frame;
+    const objectTextureFrame = this._pixiObject.texture;
     // In case the texture is not loaded yet, we don't want to crash.
-    if (!objectTextureFrame) return 32;
+    if (!objectTextureFrame || !objectTextureFrame.orig) return 32;
 
-    return Math.abs(objectTextureFrame.height) * this._preScale;
+    return Math.abs(objectTextureFrame.orig.height) * this._preScale;
   }
 
   getCenterX(): number {

@@ -6,6 +6,8 @@ import { type I18n as I18nType } from '@lingui/core';
 import * as React from 'react';
 import SpritesList, {
   addAnimationFrame,
+  addAnimationFrameFromSpritesheetFrame,
+  replaceDirectionSpritesheetFrames,
   applyPointsAndMasksToSpriteIfNecessary,
 } from './SpritesList';
 import IconButton from '../../../UI/IconButton';
@@ -18,6 +20,9 @@ import { useForceRecompute } from '../../../Utils/UseForceUpdate';
 import { EmptyPlaceholder } from '../../../UI/EmptyPlaceholder';
 import { useResponsiveWindowSize } from '../../../UI/Responsive/ResponsiveWindowMeasurer';
 import Trash from '../../../UI/CustomSvgIcons/Trash';
+import Play from '../../../UI/CustomSvgIcons/Play';
+import Repeat from '@material-ui/icons/Repeat';
+import DirectionPreviewDialog from './DirectionPreviewDialog';
 import { makeDragSourceAndDropTarget } from '../../../UI/DragAndDrop/DragSourceAndDropTarget';
 import { useAutoScrollDuringDrag } from '../../../UI/DragAndDrop/UseAutoScrollDuringDrag';
 import { DragHandleIcon } from '../../../UI/DragHandle';
@@ -51,6 +56,12 @@ import ElementWithMenu from '../../../UI/Menu/ElementWithMenu';
 import MountOnFirstVisible from '../../../UI/MountOnFirstVisible';
 import { renameObjectAnimationReferences } from '../../../Utils/ObjectAnimationsRefactoring';
 import { removeExtensionFromFileName } from '../../../Utils/Filename';
+import { type SpritesheetAnimation } from '../Spritesheet/SpritesheetData';
+import { useSpritesheetImport } from '../Spritesheet/UseSpritesheetImport';
+import {
+  SpritesheetAnimationListContext,
+  type SpritesheetAnimationListContextValue,
+} from '../Spritesheet/SpritesheetAnimationListContext';
 
 const gd: libGDevelop = global.gd;
 
@@ -113,8 +124,21 @@ type AnimationItemRowProps = {|
   ) => void,
   onSpriteAdded: (sprite: gdSprite) => void,
   addAnimations: (resourcesByAnimation: Map<string, Array<gdResource>>) => void,
+  addSpritesheetAnimations: (
+    spritesheetResourceName: string,
+    spritesheetAnimations: Array<SpritesheetAnimation>
+  ) => void,
+  addSpritesheetFramesToAnimation: (
+    spritesheetResourceName: string,
+    animationIndex: number,
+    frameNames: Array<string>,
+    timeBetweenFrames: ?number,
+    shouldReplaceFrames: boolean
+  ) => void,
   onObjectUpdated?: () => void,
   adaptCollisionMaskIfNeeded: () => void,
+  selectedSheetFramesCount: number,
+  onAddSelectedSheetFrames: ?(animationIndex: number) => void,
 |};
 
 const AnimationItemRow = React.memo<AnimationItemRowProps>(
@@ -141,10 +165,39 @@ const AnimationItemRow = React.memo<AnimationItemRowProps>(
     replaceDirection,
     onSpriteAdded,
     addAnimations,
+    addSpritesheetAnimations,
+    addSpritesheetFramesToAnimation,
     onObjectUpdated,
     adaptCollisionMaskIfNeeded,
+    selectedSheetFramesCount,
+    onAddSelectedSheetFrames,
   }: AnimationItemRowProps) => {
     const gdevelopTheme = React.useContext(GDevelopThemeContext);
+    const [isPreviewOpen, setIsPreviewOpen] = React.useState(false);
+    // Resolved at each render: the C++ direction can be reallocated.
+    const getFirstDirection = (): ?gdDirection =>
+      animationIndex < animations.getAnimationsCount() &&
+      animations.getAnimation(animationIndex).getDirectionsCount()
+        ? animations.getAnimation(animationIndex).getDirection(0)
+        : null;
+    const getFirstDirectionSpritesCount = () => {
+      const direction = getFirstDirection();
+      return direction ? direction.getSpritesCount() : 0;
+    };
+    const previewedDirection = isPreviewOpen ? getFirstDirection() : null;
+    // The row is memoized: re-render it when the loop is toggled.
+    const [, setLoopToggleCount] = React.useState(0);
+    const isFirstDirectionLooping = () => {
+      const direction = getFirstDirection();
+      return !!direction && direction.isLooping();
+    };
+    const toggleFirstDirectionLoop = () => {
+      const direction = getFirstDirection();
+      if (!direction) return;
+      direction.setLoop(!direction.isLooping());
+      setLoopToggleCount(count => count + 1);
+      if (onObjectUpdated) onObjectUpdated();
+    };
 
     return (
       <I18n>
@@ -205,6 +258,39 @@ const AnimationItemRow = React.memo<AnimationItemRowProps>(
                           }
                           fullWidth
                         />
+                        {onAddSelectedSheetFrames && (
+                          <IconButton
+                            size="small"
+                            tooltip={t`Loop`}
+                            selected={isFirstDirectionLooping()}
+                            disabled={!getFirstDirection()}
+                            onClick={toggleFirstDirectionLoop}
+                          >
+                            <Repeat />
+                          </IconButton>
+                        )}
+                        {onAddSelectedSheetFrames && (
+                          // In the spritesheet dialog, the direction tools (and
+                          // their preview) are hidden: preview from here.
+                          <IconButton
+                            size="small"
+                            tooltip={t`Preview`}
+                            disabled={!getFirstDirectionSpritesCount()}
+                            onClick={() => setIsPreviewOpen(true)}
+                          >
+                            <Play />
+                          </IconButton>
+                        )}
+                        {isPreviewOpen && previewedDirection && (
+                          <DirectionPreviewDialog
+                            animationName={animationName}
+                            direction={previewedDirection}
+                            resourcesLoader={ResourcesLoader}
+                            project={project}
+                            onDirectionUpdated={onObjectUpdated}
+                            onClose={() => setIsPreviewOpen(false)}
+                          />
+                        )}
                         <IconButton
                           size="small"
                           onClick={() => removeAnimation(animationIndex, i18n)}
@@ -293,6 +379,25 @@ const AnimationItemRow = React.memo<AnimationItemRowProps>(
                               }
                               onSpriteAdded={onSpriteAdded}
                               addAnimations={addAnimations}
+                              addSpritesheetAnimations={
+                                addSpritesheetAnimations
+                              }
+                              addSpritesheetFramesToAnimation={
+                                addSpritesheetFramesToAnimation
+                              }
+                              // In the spritesheet dialog, frames are added from the sheet.
+                              hideSpriteAdditionTools={
+                                !!onAddSelectedSheetFrames
+                              }
+                              selectedSheetFramesCount={
+                                selectedSheetFramesCount
+                              }
+                              onAddSelectedSheetFrames={
+                                onAddSelectedSheetFrames
+                                  ? () =>
+                                      onAddSelectedSheetFrames(animationIndex)
+                                  : undefined
+                              }
                             />
                           )}
                         </MountOnFirstVisible>
@@ -345,6 +450,9 @@ type AnimationListProps = {|
   isAnimationListLocked?: boolean,
   scrollView: { current: ?ScrollViewInterface },
   onCreateMatchingSpriteCollisionMask: () => Promise<void>,
+  /** In the spritesheet dialog: the frames selected in the sheet, to add to an animation. */
+  selectedSheetFramesCount?: number,
+  onAddSelectedSheetFrames?: (animationIndex: number) => void,
 |};
 
 const AnimationList: React.ComponentType<{
@@ -366,6 +474,8 @@ const AnimationList: React.ComponentType<{
       isAnimationListLocked = false,
       scrollView,
       onCreateMatchingSpriteCollisionMask,
+      selectedSheetFramesCount,
+      onAddSelectedSheetFrames,
     },
     ref
   ) => {
@@ -508,6 +618,53 @@ const AnimationList: React.ComponentType<{
         onSizeUpdated,
         onSpriteAdded,
         animations,
+      ]
+    );
+
+    const addSpritesheetAnimations = React.useCallback(
+      (
+        spritesheetResourceName: string,
+        spritesheetAnimations: Array<SpritesheetAnimation>
+      ) => {
+        setNameErrors({});
+
+        for (const spritesheetAnimation of spritesheetAnimations) {
+          const animation = new gd.Animation();
+          animation.setName(spritesheetAnimation.name);
+          animation.setDirectionsCount(1);
+          const direction = animation.getDirection(0);
+          direction.setLoop(true);
+          if (spritesheetAnimation.timeBetweenFrames) {
+            direction.setTimeBetweenFrames(
+              spritesheetAnimation.timeBetweenFrames
+            );
+          }
+          for (const frameName of spritesheetAnimation.frameNames) {
+            addAnimationFrameFromSpritesheetFrame(
+              animations,
+              direction,
+              spritesheetResourceName,
+              frameName,
+              onSpriteAdded
+            );
+          }
+          animations.addAnimation(animation);
+          animation.delete();
+        }
+        notifyAnimationsChanged();
+        onSizeUpdated();
+        if (onObjectUpdated) onObjectUpdated();
+        // The spritesheet may not be loaded yet by the game running the
+        // real-time editors: they must load the resources used by the object.
+        resourceManagementProps.onResourceUsageChanged();
+      },
+      [
+        notifyAnimationsChanged,
+        onObjectUpdated,
+        onSizeUpdated,
+        onSpriteAdded,
+        animations,
+        resourceManagementProps,
       ]
     );
 
@@ -692,6 +849,97 @@ const AnimationList: React.ComponentType<{
       },
       [onCreateMatchingSpriteCollisionMask, animations]
     );
+
+    const addSpritesheetFramesToAnimation = React.useCallback(
+      (
+        spritesheetResourceName: string,
+        animationIndex: number,
+        frameNames: Array<string>,
+        timeBetweenFrames: ?number,
+        shouldReplaceFrames: boolean
+      ) => {
+        if (animationIndex >= animations.getAnimationsCount()) return;
+        const animation = animations.getAnimation(animationIndex);
+        if (!animation.getDirectionsCount()) animation.setDirectionsCount(1);
+        const direction = animation.getDirection(0);
+        const wasDirectionEmpty = direction.getSpritesCount() === 0;
+        if (shouldReplaceFrames) {
+          replaceDirectionSpritesheetFrames(
+            animations,
+            direction,
+            spritesheetResourceName,
+            frameNames,
+            onSpriteAdded
+          );
+        } else {
+          for (const frameName of frameNames) {
+            addAnimationFrameFromSpritesheetFrame(
+              animations,
+              direction,
+              spritesheetResourceName,
+              frameName,
+              onSpriteAdded
+            );
+          }
+        }
+        if (timeBetweenFrames)
+          direction.setTimeBetweenFrames(timeBetweenFrames);
+        // Frames of a spritesheet are almost always a looping animation.
+        if (wasDirectionEmpty) direction.setLoop(true);
+
+        notifyAnimationsChanged();
+        onSizeUpdated();
+        if (animationIndex === 0 && wasDirectionEmpty) {
+          adaptCollisionMaskIfNeeded();
+        }
+        if (onObjectUpdated) onObjectUpdated();
+        // The spritesheet may not be loaded yet by the game running the
+        // real-time editors: they must load the resources used by the object.
+        resourceManagementProps.onResourceUsageChanged();
+      },
+      [
+        animations,
+        onSpriteAdded,
+        notifyAnimationsChanged,
+        onSizeUpdated,
+        adaptCollisionMaskIfNeeded,
+        onObjectUpdated,
+        resourceManagementProps,
+      ]
+    );
+
+    const {
+      getResourceSources: getSpritesheetImportResourceSources,
+      openSpritesheetSlicer,
+      openSpritesheetFileFramesSelector,
+      renderSpritesheetDialogs,
+    } = useSpritesheetImport({
+      project,
+      resourceManagementProps,
+      animations,
+      currentAnimationIndex: 0,
+      onSlicingApplied: (
+        spritesheetResourceName,
+        { frameNames, animationIndex, shouldReplaceFrames }
+      ) => {
+        addSpritesheetFramesToAnimation(
+          spritesheetResourceName,
+          animationIndex,
+          frameNames,
+          null,
+          shouldReplaceFrames
+        );
+      },
+      onFramesSelected: (spritesheetResourceName, { frameNames, animation }) =>
+        addSpritesheetAnimations(spritesheetResourceName, [
+          {
+            name: animation ? animation.name : '',
+            frameNames,
+            timeBetweenFrames: animation ? animation.timeBetweenFrames : null,
+          },
+        ]),
+      onImportAllAnimations: addSpritesheetAnimations,
+    });
 
     const importImages = React.useCallback(
       async (initialResourceSource: ResourceSource) => {
@@ -932,96 +1180,184 @@ const AnimationList: React.ComponentType<{
       ({ kind }) => kind === 'image'
     );
 
+    const spritesheetAnimationListContextValue: SpritesheetAnimationListContextValue = React.useMemo(
+      () => ({
+        renderAnimationList: ({
+          animationListRef,
+          scrollView: dialogScrollView,
+          selectedFramesCount,
+          onAddSelectedFrames,
+        }) => (
+          <AnimationList
+            // $FlowFixMe[incompatible-type] - Only addAnimation is used.
+            ref={animationListRef}
+            animations={animations}
+            project={project}
+            layout={layout}
+            eventsFunctionsExtension={eventsFunctionsExtension}
+            eventsBasedObject={eventsBasedObject}
+            object={object}
+            objectName={objectName}
+            resourceManagementProps={resourceManagementProps}
+            onSizeUpdated={onSizeUpdated}
+            onObjectUpdated={onObjectUpdated}
+            scrollView={dialogScrollView}
+            onCreateMatchingSpriteCollisionMask={
+              onCreateMatchingSpriteCollisionMask
+            }
+            selectedSheetFramesCount={selectedFramesCount}
+            onAddSelectedSheetFrames={onAddSelectedFrames}
+          />
+        ),
+        onAnimationsChanged: notifyAnimationsChanged,
+      }),
+      [
+        animations,
+        project,
+        layout,
+        eventsFunctionsExtension,
+        eventsBasedObject,
+        object,
+        objectName,
+        resourceManagementProps,
+        onSizeUpdated,
+        onObjectUpdated,
+        onCreateMatchingSpriteCollisionMask,
+        notifyAnimationsChanged,
+      ]
+    );
+
     return (
-      <I18n>
-        {({ i18n }) => (
-          <>
-            {animationsCount === 0 &&
-            // The event-based object editor gives an empty list.
-            imageResourceExternalEditors.length > 0 ? (
-              <Column noMargin expand justifyContent="center">
-                <EmptyPlaceholder
-                  title={<Trans>Add your first animation</Trans>}
-                  description={
-                    <Trans>Animations are a sequence of images.</Trans>
-                  }
-                  actionLabel={<Trans>Import images</Trans>}
-                  secondaryActionLabel={i18n._(
-                    isMobile
-                      ? t`Draw`
-                      : imageResourceExternalEditors[0].createDisplayName
-                  )}
-                  secondaryActionIcon={<Edit />}
-                  helpPagePath="/objects/sprite"
-                  tutorialId="intermediate-changing-animations"
-                  onAction={() => {
-                    importImages(resourceSources[0]);
-                  }}
-                  actionBuildSplitMenuTemplate={
-                    resourceSources.length < 2
-                      ? undefined
-                      : i18n =>
-                          resourceSources.map(resourceSource => ({
-                            label: i18n._(resourceSource.displayName),
-                            click: () => importImages(resourceSource),
-                          }))
-                  }
-                  onSecondaryAction={() => {
-                    createAnimationWith(i18n, imageResourceExternalEditors[0]);
-                  }}
+      <SpritesheetAnimationListContext.Provider
+        value={spritesheetAnimationListContextValue}
+      >
+        <I18n>
+          {({ i18n }) => (
+            <>
+              {animationsCount === 0 &&
+              // The event-based object editor gives an empty list.
+              imageResourceExternalEditors.length > 0 ? (
+                <Column noMargin expand justifyContent="center">
+                  <EmptyPlaceholder
+                    title={<Trans>Add your first animation</Trans>}
+                    description={
+                      <Trans>Animations are a sequence of images.</Trans>
+                    }
+                    actionLabel={<Trans>Import images</Trans>}
+                    secondaryActionLabel={i18n._(
+                      isMobile
+                        ? t`Draw`
+                        : imageResourceExternalEditors[0].createDisplayName
+                    )}
+                    secondaryActionIcon={<Edit />}
+                    helpPagePath="/objects/sprite"
+                    tutorialId="intermediate-changing-animations"
+                    onAction={() => {
+                      importImages(resourceSources[0]);
+                    }}
+                    actionBuildSplitMenuTemplate={
+                      resourceSources.length < 2
+                        ? undefined
+                        : i18n =>
+                            resourceSources.map(resourceSource => ({
+                              label: i18n._(resourceSource.displayName),
+                              click: () => importImages(resourceSource),
+                            }))
+                    }
+                    onSecondaryAction={() => {
+                      createAnimationWith(
+                        i18n,
+                        imageResourceExternalEditors[0]
+                      );
+                    }}
+                    extraActionLabel={<Trans>Import a sprite sheet</Trans>}
+                    onExtraAction={() => {
+                      openSpritesheetSlicer();
+                    }}
+                    extraActionBuildSplitMenuTemplate={i18n => {
+                      const spritesheetResourceSources = getSpritesheetImportResourceSources(
+                        'spritesheet'
+                      );
+                      return [
+                        {
+                          label: i18n._(
+                            t`Slice a sprite sheet image into frames...`
+                          ),
+                          click: () => openSpritesheetSlicer(),
+                        },
+                        {
+                          label: i18n._(
+                            t`From a spritesheet file (TexturePacker, Aseprite)...`
+                          ),
+                          click: () =>
+                            openSpritesheetFileFramesSelector(
+                              spritesheetResourceSources[0]
+                            ),
+                          enabled: spritesheetResourceSources.length > 0,
+                        },
+                      ];
+                    }}
+                  />
+                </Column>
+              ) : (
+                <>
+                  {mapFor(0, animationsCount, animationIndex => {
+                    const animation = animations.getAnimation(animationIndex);
+                    const animationName = animation.getName();
+
+                    const animationRef =
+                      justAddedAnimationName === animationName
+                        ? justAddedAnimationElement
+                        : null;
+
+                    return (
+                      <AnimationItemRow
+                        selectedSheetFramesCount={selectedSheetFramesCount || 0}
+                        onAddSelectedSheetFrames={onAddSelectedSheetFrames}
+                        key={animationIndex}
+                        animations={animations}
+                        animationIndex={animationIndex}
+                        animationName={animationName}
+                        directionsCount={animation.getDirectionsCount()}
+                        isAnimationListLocked={isAnimationListLocked}
+                        nameError={nameErrors[animationIndex]}
+                        animationRef={animationRef}
+                        animationsChangeTrigger={animationsChangeTrigger}
+                        project={project}
+                        objectName={objectName}
+                        resourceManagementProps={resourceManagementProps}
+                        draggedAnimationIndex={draggedAnimationIndex}
+                        startAutoScroll={startAutoScroll}
+                        stopAutoScroll={stopAutoScroll}
+                        moveAnimation={moveAnimation}
+                        moveAnimationToIndex={moveAnimationToIndex}
+                        changeAnimationName={changeAnimationName}
+                        removeAnimation={removeAnimation}
+                        editDirectionWith={editDirectionWith}
+                        replaceDirection={replaceDirection}
+                        onSpriteAdded={onSpriteAdded}
+                        addAnimations={addAnimations}
+                        addSpritesheetAnimations={addSpritesheetAnimations}
+                        addSpritesheetFramesToAnimation={
+                          addSpritesheetFramesToAnimation
+                        }
+                        onObjectUpdated={onObjectUpdated}
+                        adaptCollisionMaskIfNeeded={adaptCollisionMaskIfNeeded}
+                      />
+                    );
+                  })}
+                </>
+              )}
+              {renderSpritesheetDialogs()}
+              {externalEditorOpened && (
+                <ExternalEditorOpenedDialog
+                  onClose={cancelEditingWithExternalEditor}
                 />
-              </Column>
-            ) : (
-              <>
-                {mapFor(0, animationsCount, animationIndex => {
-                  const animation = animations.getAnimation(animationIndex);
-                  const animationName = animation.getName();
-
-                  const animationRef =
-                    justAddedAnimationName === animationName
-                      ? justAddedAnimationElement
-                      : null;
-
-                  return (
-                    <AnimationItemRow
-                      key={animationIndex}
-                      animations={animations}
-                      animationIndex={animationIndex}
-                      animationName={animationName}
-                      directionsCount={animation.getDirectionsCount()}
-                      isAnimationListLocked={isAnimationListLocked}
-                      nameError={nameErrors[animationIndex]}
-                      animationRef={animationRef}
-                      animationsChangeTrigger={animationsChangeTrigger}
-                      project={project}
-                      objectName={objectName}
-                      resourceManagementProps={resourceManagementProps}
-                      draggedAnimationIndex={draggedAnimationIndex}
-                      startAutoScroll={startAutoScroll}
-                      stopAutoScroll={stopAutoScroll}
-                      moveAnimation={moveAnimation}
-                      moveAnimationToIndex={moveAnimationToIndex}
-                      changeAnimationName={changeAnimationName}
-                      removeAnimation={removeAnimation}
-                      editDirectionWith={editDirectionWith}
-                      replaceDirection={replaceDirection}
-                      onSpriteAdded={onSpriteAdded}
-                      addAnimations={addAnimations}
-                      onObjectUpdated={onObjectUpdated}
-                      adaptCollisionMaskIfNeeded={adaptCollisionMaskIfNeeded}
-                    />
-                  );
-                })}
-              </>
-            )}
-            {externalEditorOpened && (
-              <ExternalEditorOpenedDialog
-                onClose={cancelEditingWithExternalEditor}
-              />
-            )}
-          </>
-        )}
-      </I18n>
+              )}
+            </>
+          )}
+        </I18n>
+      </SpritesheetAnimationListContext.Provider>
     );
   }
 );

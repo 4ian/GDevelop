@@ -15,6 +15,10 @@ import {
   externalLayoutsRootFolderId,
 } from '.';
 import { type HTMLDataset } from '../Utils/HTMLDataset';
+import {
+  makeThumbnailFromUrl,
+  type Thumbnail,
+} from '../ObjectsRendering/Thumbnail';
 
 export type ExternalLayoutTreeViewItemCallbacks = {|
   onExternalLayoutAdded: () => void,
@@ -132,8 +136,8 @@ export class ExternalLayoutTreeViewItemContent implements TreeViewItemContent {
     };
   }
 
-  getThumbnail(): ?string {
-    return 'res/icons_default/external_layout_black.svg';
+  getThumbnail(): ?Thumbnail {
+    return makeThumbnailFromUrl('res/icons_default/external_layout_black.svg');
   }
 
   onClick(): void {

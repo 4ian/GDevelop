@@ -6,6 +6,7 @@ import * as React from 'react';
 import { type TreeViewItemContent } from '.';
 import { type HTMLDataset } from '../Utils/HTMLDataset';
 import ColorPicker from '../UI/ColorField/ColorPicker';
+import { type Thumbnail } from '../ObjectsRendering/Thumbnail';
 
 export const backgroundColorId = 'background-color';
 
@@ -38,7 +39,7 @@ export class BackgroundColorTreeViewItemContent implements TreeViewItemContent {
     return null;
   }
 
-  getThumbnail(): ?string {
+  getThumbnail(): ?Thumbnail {
     return null;
   }
 

@@ -73,6 +73,8 @@ export const moveUrlResourcesToCloudProject = async ({
       .for(allResourceNames)
       .process(async (resourceName: string) => {
         const resource = resourcesManager.getResource(resourceName);
+        // A resource without file (like a spritesheet defined by a grid) has nothing to move.
+        if (!resource.useFile()) return;
         const resourceFile = resource.getFile();
 
         if (isURL(resourceFile)) {

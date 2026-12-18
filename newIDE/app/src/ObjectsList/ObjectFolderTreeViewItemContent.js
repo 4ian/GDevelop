@@ -24,6 +24,10 @@ import type { ObjectWithContext } from '../ObjectsList/EnumerateObjects';
 import { type HTMLDataset } from '../Utils/HTMLDataset';
 import { exceptionallyGuardAgainstDeadObject } from '../Utils/IsNullPtr';
 import { removeFolderAndSubFolders } from '../Utils/Folders';
+import {
+  type Thumbnail,
+  makeThumbnailFromUrl,
+} from '../ObjectsRendering/Thumbnail';
 
 const gd: libGDevelop = global.gd;
 
@@ -170,8 +174,8 @@ export class ObjectFolderTreeViewItemContent implements TreeViewItemContent {
     };
   }
 
-  getThumbnail(): ?string {
-    return 'FOLDER';
+  getThumbnail(): ?Thumbnail {
+    return makeThumbnailFromUrl('FOLDER');
   }
 
   onClick(): void {}

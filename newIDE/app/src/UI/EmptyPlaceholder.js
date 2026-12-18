@@ -32,6 +32,16 @@ type Props = {|
   secondaryActionLabel?: React.Node,
   secondaryActionIcon?: React.Node,
   onSecondaryAction?: () => void,
+  /**
+   * An action next to the main one. When set, the secondary action is
+   * displayed below them.
+   */
+  extraActionLabel?: React.Node,
+  extraActionIcon?: React.Node,
+  extraActionBuildSplitMenuTemplate?: (
+    i18n: I18nType
+  ) => Array<MenuItemTemplate>,
+  onExtraAction?: () => void,
 |};
 
 const DefaultHelpButton = ({
@@ -47,6 +57,20 @@ const DefaultHelpButton = ({
     anchor={helpPageAnchor}
   />
 );
+
+const hasExtraAction = (props: Props): boolean =>
+  !!props.extraActionLabel && !!props.onExtraAction;
+
+const renderSecondaryAction = (props: Props): React.Node =>
+  props.secondaryActionLabel && props.onSecondaryAction ? (
+    <FlatButton
+      label={props.secondaryActionLabel}
+      primary
+      onClick={props.onSecondaryAction}
+      disabled={!!props.isLoading}
+      leftIcon={props.secondaryActionIcon}
+    />
+  ) : null;
 
 /**
  * A placeholder for when there is no content to display.
@@ -85,15 +109,7 @@ export const EmptyPlaceholder = (props: Props): React.Node => (
         <LargeSpacer />
         <ColumnStackLayout alignItems="center" noMargin>
           <ResponsiveLineStackLayout noMargin noResponsiveLandscape>
-            {props.secondaryActionLabel && props.onSecondaryAction && (
-              <FlatButton
-                label={props.secondaryActionLabel}
-                primary
-                onClick={props.onSecondaryAction}
-                disabled={!!props.isLoading}
-                leftIcon={props.secondaryActionIcon}
-              />
-            )}
+            {!hasExtraAction(props) && renderSecondaryAction(props)}
             {props.actionBuildSplitMenuTemplate ? (
               <RaisedButtonWithSplitMenu
                 label={props.actionLabel}
@@ -130,7 +146,29 @@ export const EmptyPlaceholder = (props: Props): React.Node => (
                 id={props.actionButtonId}
               />
             )}
+            {hasExtraAction(props) &&
+              props.extraActionLabel &&
+              props.onExtraAction &&
+              (props.extraActionBuildSplitMenuTemplate ? (
+                <RaisedButtonWithSplitMenu
+                  label={props.extraActionLabel}
+                  primary
+                  onClick={props.onExtraAction}
+                  disabled={!!props.isLoading}
+                  icon={props.extraActionIcon || <Add />}
+                  buildMenuTemplate={props.extraActionBuildSplitMenuTemplate}
+                />
+              ) : (
+                <RaisedButton
+                  label={props.extraActionLabel}
+                  primary
+                  onClick={props.onExtraAction}
+                  disabled={!!props.isLoading}
+                  icon={props.extraActionIcon || <Add />}
+                />
+              ))}
           </ResponsiveLineStackLayout>
+          {hasExtraAction(props) && renderSecondaryAction(props)}
           {props.tutorialId ? (
             <TutorialButton
               tutorialId={props.tutorialId}

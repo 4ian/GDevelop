@@ -4,7 +4,9 @@ import { Trans } from '@lingui/macro';
 import React from 'react';
 import { Column } from '../../../UI/Grid';
 import { LineStackLayout, ResponsiveLineStackLayout } from '../../../UI/Layout';
-import ImagePreview from '../../../ResourcesList/ResourcePreview/ImagePreview';
+import ImagePreview, {
+  type SpritesheetFrameForPreview,
+} from '../../../ResourcesList/ResourcePreview/ImagePreview';
 import Replay from '@material-ui/icons/Replay';
 import Timer from '@material-ui/icons/Timer';
 import SemiControlledTextField from '../../../UI/SemiControlledTextField';
@@ -52,8 +54,16 @@ type Props = {|
   displaySpacedView?: boolean,
   fixedHeight?: number,
   fixedWidth?: number,
+  /** Stack the controls vertically, for narrow panels. */
+  stackControls?: boolean,
   isAssetPrivate?: boolean,
   hideAnimationLoader?: boolean,
+  /**
+   * Optional: For spritesheet frames, returns the frame data for clipping.
+   * If provided, the resourceName is used as a key and this function
+   * provides the actual spritesheet frame information.
+   */
+  getSpritesheetFrame?: (resourceName: string) => ?SpritesheetFrameForPreview,
 |};
 
 const AnimationPreview = ({
@@ -69,8 +79,10 @@ const AnimationPreview = ({
   displaySpacedView,
   fixedHeight,
   fixedWidth,
+  stackControls,
   isAssetPrivate,
   hideAnimationLoader,
+  getSpritesheetFrame,
 }: Props): React.Node => {
   const forceUpdate = useForceUpdate();
 
@@ -237,6 +249,11 @@ const AnimationPreview = ({
 
   const resourceName = resourceNames[currentFrameIndexRef.current];
 
+  // Get the spritesheet frame data if available
+  const spritesheetFrame = getSpritesheetFrame
+    ? getSpritesheetFrame(resourceName)
+    : null;
+
   return (
     <Column expand noOverflowParent noMargin>
       <div style={styles.imageContainer}>
@@ -252,6 +269,7 @@ const AnimationPreview = ({
           onImageLoaded={onImageLoaded}
           isImagePrivate={isAssetPrivate}
           hideLoader // Handled by the animation preview, important to let the browser cache the image.
+          spritesheetFrame={spritesheetFrame}
         />
         {!hideAnimationLoader && isStillLoadingResources && (
           <div style={styles.loaderContainer}>
@@ -262,7 +280,11 @@ const AnimationPreview = ({
       {!deactivateControls && (
         // Column used to not have the expand behavior when responsive line stack layout is a column
         <Column noMargin>
-          <ResponsiveLineStackLayout alignItems="center" noResponsiveLandscape>
+          <ResponsiveLineStackLayout
+            alignItems="center"
+            noResponsiveLandscape={!stackControls}
+            forceMobileLayout={stackControls}
+          >
             <LineStackLayout
               alignItems="center"
               justifyContent="center"

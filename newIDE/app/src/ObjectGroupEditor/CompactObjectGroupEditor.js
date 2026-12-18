@@ -119,14 +119,20 @@ const CompactObjectGroupEditor = ({
                 objectsContainer,
                 objectName
               );
-              const icon =
-                project && object ? (
-                  <ListIcon
-                    iconSize={20}
-                    src={ObjectsRenderingService.getThumbnail(
+              const thumbnail =
+                project && object
+                  ? ObjectsRenderingService.getThumbnail(
                       project,
                       object.getConfiguration()
-                    )}
+                    )
+                  : null;
+              const icon =
+                project && thumbnail ? (
+                  <ListIcon
+                    iconSize={20}
+                    src={thumbnail.thumbnailSrc}
+                    thumbnail={thumbnail}
+                    project={project}
                   />
                 ) : null;
               return isObjectListLocked ? (

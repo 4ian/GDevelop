@@ -37,6 +37,7 @@ import './style.css';
 import './SortableEventsTree.css';
 import BottomButtons from './BottomButtons';
 import { EmptyPlaceholder } from '../../UI/EmptyPlaceholder';
+import ThumbnailImage from '../../UI/ThumbnailImage';
 import { CorsAwareImage } from '../../UI/CorsAwareImage';
 import { Line } from '../../UI/Grid';
 import { type Preferences } from '../../MainFrame/Preferences/PreferencesContext';
@@ -86,6 +87,11 @@ const defaultEventHeight = 100;
 
 const styles = {
   container: { flex: 1, position: 'relative' },
+  // Same layout as the "icon" class of object thumbnails.
+  spritesheetFrameObjectThumbnail: {
+    display: 'inline-flex',
+    verticalAlign: 'sub',
+  },
   defaultEventContainer: {
     marginRight: 10,
     position: 'relative',
@@ -802,13 +808,26 @@ const EventsTree: React.ComponentType<{
       );
       if (!object) return null;
 
+      const thumbnail = getThumbnail(project, object.getConfiguration());
+      if (thumbnail.spritesheetFrame) {
+        return (
+          <ThumbnailImage
+            project={project}
+            thumbnail={thumbnail}
+            alt=""
+            style={styles.spritesheetFrameObjectThumbnail}
+            maxWidth={16}
+            maxHeight={16}
+          />
+        );
+      }
       return (
         <CorsAwareImage
           className={classNames({
             [icon]: true,
           })}
           alt=""
-          src={getThumbnail(project, object.getConfiguration())}
+          src={thumbnail.thumbnailSrc}
         />
       );
     },

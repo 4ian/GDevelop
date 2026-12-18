@@ -3192,19 +3192,24 @@ namespace gdjs {
         this._sendSelectionUpdate();
       }
 
+      // The drop-down menu applies to the selection: a right click on a
+      // selected object keeps it.
+      const isRightClickOnSelection =
+        this._isRightClick() &&
+        !!objectUnderCursor &&
+        this._selection.getSelectedObjects().includes(objectUnderCursor);
+
       // Left click: select the object under the cursor.
       if (
         !this._isLeftMouseButtonCaptured &&
         !this._isTransformControlsHovered &&
+        !isRightClickOnSelection &&
         ((inputManager.isMouseButtonReleased(0) &&
           this._leftCursorButtonWatcher.hasCursorStayedStillWhilePressed({
             toleranceRadius: 10,
           })) ||
           // Update selection before openning drop-down menu
-          (inputManager.isMouseButtonReleased(1) &&
-            this._rightCursorButtonWatcher.hasCursorStayedStillWhilePressed({
-              toleranceRadius: 10,
-            })))
+          this._isRightClick())
       ) {
         if (!isShiftPressed(inputManager)) {
           this._selection.clear();
@@ -3821,12 +3826,18 @@ namespace gdjs {
       threeWindowMask.position.z = 0;
     }
 
+    private _isRightClick(): boolean {
+      return (
+        this._runtimeGame.getInputManager().isMouseButtonReleased(1) &&
+        this._rightCursorButtonWatcher.hasCursorStayedStillWhilePressed({
+          toleranceRadius: 10,
+        })
+      );
+    }
+
     private _handleContextMenu() {
       const inputManager = this._runtimeGame.getInputManager();
-      const isClick =
-        this._rightCursorButtonWatcher.getPressedDuration() <=
-        pressAndReleaseForClickDuration;
-      if (inputManager.isMouseButtonReleased(1) && isClick) {
+      if (this._isRightClick()) {
         this._sendOpenContextMenu(
           inputManager.getCursorX(),
           inputManager.getCursorY()

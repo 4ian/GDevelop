@@ -203,7 +203,8 @@ module.exports = {
             .setFunctionName(`get${property.functionName}`);
         } else if (
           parameterType === 'string' ||
-          parameterType === 'stringWithSelector'
+          parameterType === 'stringWithSelector' ||
+          parameterType === 'color'
         ) {
           gdObject
             .addStrExpression(
@@ -345,8 +346,10 @@ module.exports = {
         conditionSentence: '', // No conditions for a "color" property
         actionDescription: _('Set base color'),
         actionSentence: _('Set base color of _PARAM0_ to _PARAM1_'),
-        expressionLabel: '', // No expression for a "color" property
-        expressionDescription: '', // No expression for a "color" property
+        expressionLabel: _('Get the base color'),
+        expressionDescription: _(
+          'Get the base color of the text, in the format "R;G;B".'
+        ),
       },
       {
         functionName: 'Opacity',

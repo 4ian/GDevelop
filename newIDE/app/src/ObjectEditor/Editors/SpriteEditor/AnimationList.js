@@ -22,6 +22,8 @@ import { useResponsiveWindowSize } from '../../../UI/Responsive/ResponsiveWindow
 import Trash from '../../../UI/CustomSvgIcons/Trash';
 import Play from '../../../UI/CustomSvgIcons/Play';
 import Repeat from '@material-ui/icons/Repeat';
+import RadioButtonUnchecked from '@material-ui/icons/RadioButtonUnchecked';
+import CheckCircleFilled from '../../../UI/CustomSvgIcons/CheckCircleFilled';
 import DirectionPreviewDialog from './DirectionPreviewDialog';
 import { makeDragSourceAndDropTarget } from '../../../UI/DragAndDrop/DragSourceAndDropTarget';
 import { useAutoScrollDuringDrag } from '../../../UI/DragAndDrop/UseAutoScrollDuringDrag';
@@ -58,6 +60,7 @@ import { renameObjectAnimationReferences } from '../../../Utils/ObjectAnimations
 import { removeExtensionFromFileName } from '../../../Utils/Filename';
 import { type SpritesheetAnimation } from '../Spritesheet/SpritesheetData';
 import { useSpritesheetImport } from '../Spritesheet/UseSpritesheetImport';
+import { findAnimationsGridSheet } from '../Spritesheet/SpritesheetData';
 import {
   SpritesheetAnimationListContext,
   type SpritesheetAnimationListContextValue,
@@ -137,8 +140,9 @@ type AnimationItemRowProps = {|
   ) => void,
   onObjectUpdated?: () => void,
   adaptCollisionMaskIfNeeded: () => void,
-  selectedSheetFramesCount: number,
-  onAddSelectedSheetFrames: ?(animationIndex: number) => void,
+  /** In the spritesheet dialog: the animation whose frames are selected in the sheet. */
+  isSelected: boolean,
+  onSelect: ?(animationIndex: number) => void,
 |};
 
 const AnimationItemRow = React.memo<AnimationItemRowProps>(
@@ -169,8 +173,8 @@ const AnimationItemRow = React.memo<AnimationItemRowProps>(
     addSpritesheetFramesToAnimation,
     onObjectUpdated,
     adaptCollisionMaskIfNeeded,
-    selectedSheetFramesCount,
-    onAddSelectedSheetFrames,
+    isSelected,
+    onSelect,
   }: AnimationItemRowProps) => {
     const gdevelopTheme = React.useContext(GDevelopThemeContext);
     const [isPreviewOpen, setIsPreviewOpen] = React.useState(false);
@@ -209,8 +213,9 @@ const AnimationItemRow = React.memo<AnimationItemRowProps>(
               return {};
             }}
             endDrag={stopAutoScroll}
-            canDrag={() => true}
-            canDrop={() => true}
+            // In the spritesheet dialog, animations are selected instead of reordered.
+            canDrag={() => !onSelect}
+            canDrop={() => !onSelect}
             drop={() => {
               moveAnimation(animationIndex);
             }}
@@ -231,17 +236,39 @@ const AnimationItemRow = React.memo<AnimationItemRowProps>(
                       ref={animationRef}
                       style={{
                         ...styles.rowContent,
-                        backgroundColor:
-                          gdevelopTheme.list.itemsBackgroundColor,
+                        backgroundColor: isSelected
+                          ? gdevelopTheme.listItem.selectedBackgroundColor
+                          : gdevelopTheme.list.itemsBackgroundColor,
                       }}
                     >
                       <Line noMargin expand alignItems="center">
-                        {connectDragSource(
-                          <span>
-                            <Column>
-                              <DragHandleIcon />
-                            </Column>
-                          </span>
+                        {onSelect ? (
+                          // Only this button selects the animation: the other
+                          // buttons and fields of the row keep their own action.
+                          <IconButton
+                            size="small"
+                            tooltip={t`Select the frames of this animation in the sheet`}
+                            onClick={() => onSelect(animationIndex)}
+                          >
+                            {isSelected ? (
+                              <CheckCircleFilled
+                                htmlColor={
+                                  gdevelopTheme.iconButton
+                                    .selectedBackgroundColor
+                                }
+                              />
+                            ) : (
+                              <RadioButtonUnchecked color="disabled" />
+                            )}
+                          </IconButton>
+                        ) : (
+                          connectDragSource(
+                            <span>
+                              <Column>
+                                <DragHandleIcon />
+                              </Column>
+                            </span>
+                          )
                         )}
                         <Text noMargin noShrink>
                           <Trans>Animation #{animationIndex}</Trans>
@@ -258,7 +285,7 @@ const AnimationItemRow = React.memo<AnimationItemRowProps>(
                           }
                           fullWidth
                         />
-                        {onAddSelectedSheetFrames && (
+                        {onSelect && (
                           <IconButton
                             size="small"
                             tooltip={t`Loop`}
@@ -269,7 +296,7 @@ const AnimationItemRow = React.memo<AnimationItemRowProps>(
                             <Repeat />
                           </IconButton>
                         )}
-                        {onAddSelectedSheetFrames && (
+                        {onSelect && (
                           // In the spritesheet dialog, the direction tools (and
                           // their preview) are hidden: preview from here.
                           <IconButton
@@ -297,37 +324,40 @@ const AnimationItemRow = React.memo<AnimationItemRowProps>(
                         >
                           <Trash />
                         </IconButton>
-                        <ElementWithMenu
-                          key="menu"
-                          element={
-                            <IconButton size="small">
-                              <ThreeDotsMenu />
-                            </IconButton>
-                          }
-                          buildMenuTemplate={(i18n: I18nType) => {
-                            // Read the count when the menu is opened, so that
-                            // rows don't have to be re-rendered when animations
-                            // are added or removed.
-                            const animationsCount = animations.getAnimationsCount();
-                            return mapFor(0, animationsCount, index => {
-                              let label;
-                              if (index === 0) {
-                                label = t`Move to top`;
-                              } else if (index === animationsCount - 1) {
-                                label = t`Move to bottom`;
-                              } else {
-                                label = t`Move to position ${index}`;
-                              }
+                        {/* In the spritesheet dialog, animations are not reordered. */}
+                        {!onSelect && (
+                          <ElementWithMenu
+                            key="menu"
+                            element={
+                              <IconButton size="small">
+                                <ThreeDotsMenu />
+                              </IconButton>
+                            }
+                            buildMenuTemplate={(i18n: I18nType) => {
+                              // Read the count when the menu is opened, so that
+                              // rows don't have to be re-rendered when animations
+                              // are added or removed.
+                              const animationsCount = animations.getAnimationsCount();
+                              return mapFor(0, animationsCount, index => {
+                                let label;
+                                if (index === 0) {
+                                  label = t`Move to top`;
+                                } else if (index === animationsCount - 1) {
+                                  label = t`Move to bottom`;
+                                } else {
+                                  label = t`Move to position ${index}`;
+                                }
 
-                              return {
-                                label: i18n._(label),
-                                click: () =>
-                                  moveAnimationToIndex(animationIndex, index),
-                                enabled: index !== animationIndex,
-                              };
-                            });
-                          }}
-                        />
+                                return {
+                                  label: i18n._(label),
+                                  click: () =>
+                                    moveAnimationToIndex(animationIndex, index),
+                                  enabled: index !== animationIndex,
+                                };
+                              });
+                            }}
+                          />
+                        )}
                       </Line>
                       <Spacer />
                     </div>
@@ -386,18 +416,7 @@ const AnimationItemRow = React.memo<AnimationItemRowProps>(
                                 addSpritesheetFramesToAnimation
                               }
                               // In the spritesheet dialog, frames are added from the sheet.
-                              hideSpriteAdditionTools={
-                                !!onAddSelectedSheetFrames
-                              }
-                              selectedSheetFramesCount={
-                                selectedSheetFramesCount
-                              }
-                              onAddSelectedSheetFrames={
-                                onAddSelectedSheetFrames
-                                  ? () =>
-                                      onAddSelectedSheetFrames(animationIndex)
-                                  : undefined
-                              }
+                              hideSpriteAdditionTools={!!onSelect}
                             />
                           )}
                         </MountOnFirstVisible>
@@ -417,6 +436,8 @@ const AnimationItemRow = React.memo<AnimationItemRowProps>(
 export type AnimationListInterface = {|
   forceUpdate: () => void,
   addAnimation: () => void,
+  /** Open the sprite sheet dialog, with the sheet already used by the object if any. */
+  openSpritesheetSlicer: () => void,
 |};
 
 type AnimationListProps = {|
@@ -450,9 +471,11 @@ type AnimationListProps = {|
   isAnimationListLocked?: boolean,
   scrollView: { current: ?ScrollViewInterface },
   onCreateMatchingSpriteCollisionMask: () => Promise<void>,
-  /** In the spritesheet dialog: the frames selected in the sheet, to add to an animation. */
-  selectedSheetFramesCount?: number,
-  onAddSelectedSheetFrames?: (animationIndex: number) => void,
+  /** In the spritesheet dialog: the animation whose frames are selected in the sheet. */
+  selectedAnimationIndex?: ?number,
+  onSelectAnimation?: (animationIndex: number) => void,
+  /** Called after an animation was removed by the user. */
+  onAnimationRemoved?: (removedAnimationIndex: number) => void,
 |};
 
 const AnimationList: React.ComponentType<{
@@ -474,8 +497,9 @@ const AnimationList: React.ComponentType<{
       isAnimationListLocked = false,
       scrollView,
       onCreateMatchingSpriteCollisionMask,
-      selectedSheetFramesCount,
-      onAddSelectedSheetFrames,
+      selectedAnimationIndex,
+      onSelectAnimation,
+      onAnimationRemoved,
     },
     ref
   ) => {
@@ -704,6 +728,8 @@ const AnimationList: React.ComponentType<{
       // the animations - so it must also invalidate the memoized rows.
       forceUpdate: notifyAnimationsChanged,
       addAnimation,
+      openSpritesheetSlicer: () =>
+        openSpritesheetSlicer(findAnimationsGridSheet(project, animations)),
     }));
 
     const removeAnimation = React.useCallback(
@@ -754,6 +780,7 @@ const AnimationList: React.ComponentType<{
           animations.setAdaptCollisionMaskAutomatically(true);
         }
         if (onObjectUpdated) onObjectUpdated();
+        if (onAnimationRemoved) onAnimationRemoved(index);
       },
       [
         notifyAnimationsChanged,
@@ -762,6 +789,7 @@ const AnimationList: React.ComponentType<{
         showDeleteConfirmation,
         animations,
         onCreateMatchingSpriteCollisionMask,
+        onAnimationRemoved,
       ]
     );
 
@@ -1185,8 +1213,10 @@ const AnimationList: React.ComponentType<{
         renderAnimationList: ({
           animationListRef,
           scrollView: dialogScrollView,
-          selectedFramesCount,
-          onAddSelectedFrames,
+          selectedAnimationIndex: dialogSelectedAnimationIndex,
+          onSelectAnimation: onSelectDialogAnimation,
+          onAnimationRemoved,
+          onAnimationsEdited,
         }) => (
           <AnimationList
             // $FlowFixMe[incompatible-type] - Only addAnimation is used.
@@ -1200,16 +1230,22 @@ const AnimationList: React.ComponentType<{
             objectName={objectName}
             resourceManagementProps={resourceManagementProps}
             onSizeUpdated={onSizeUpdated}
-            onObjectUpdated={onObjectUpdated}
+            onObjectUpdated={() => {
+              if (onObjectUpdated) onObjectUpdated();
+              onAnimationsEdited();
+            }}
             scrollView={dialogScrollView}
             onCreateMatchingSpriteCollisionMask={
               onCreateMatchingSpriteCollisionMask
             }
-            selectedSheetFramesCount={selectedFramesCount}
-            onAddSelectedSheetFrames={onAddSelectedFrames}
+            selectedAnimationIndex={dialogSelectedAnimationIndex}
+            onSelectAnimation={onSelectDialogAnimation}
+            onAnimationRemoved={onAnimationRemoved}
           />
         ),
         onAnimationsChanged: notifyAnimationsChanged,
+        openSpritesheetSlicer: () =>
+          openSpritesheetSlicer(findAnimationsGridSheet(project, animations)),
       }),
       [
         animations,
@@ -1224,6 +1260,7 @@ const AnimationList: React.ComponentType<{
         onObjectUpdated,
         onCreateMatchingSpriteCollisionMask,
         notifyAnimationsChanged,
+        openSpritesheetSlicer,
       ]
     );
 
@@ -1281,12 +1318,6 @@ const AnimationList: React.ComponentType<{
                       return [
                         {
                           label: i18n._(
-                            t`Slice a sprite sheet image into frames...`
-                          ),
-                          click: () => openSpritesheetSlicer(),
-                        },
-                        {
-                          label: i18n._(
                             t`From a spritesheet file (TexturePacker, Aseprite)...`
                           ),
                           click: () =>
@@ -1312,8 +1343,8 @@ const AnimationList: React.ComponentType<{
 
                     return (
                       <AnimationItemRow
-                        selectedSheetFramesCount={selectedSheetFramesCount || 0}
-                        onAddSelectedSheetFrames={onAddSelectedSheetFrames}
+                        isSelected={selectedAnimationIndex === animationIndex}
+                        onSelect={onSelectAnimation}
                         key={animationIndex}
                         animations={animations}
                         animationIndex={animationIndex}

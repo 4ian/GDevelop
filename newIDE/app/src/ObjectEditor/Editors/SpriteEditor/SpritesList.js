@@ -8,11 +8,9 @@ import ImageThumbnail from '../../../ResourcesList/ResourceThumbnail/ImageThumbn
 import SpriteThumbnail from '../../../ResourcesList/ResourceThumbnail/SpriteThumbnail';
 import { type SpritesheetSelectionResult } from '../Spritesheet/SpritesheetFramesSelectorDialog';
 import { type SpritesheetSlicerResult } from '../Spritesheet/SpritesheetSlicerDialog';
-import {
-  type SpritesheetAnimation,
-  getDirectionGridSource,
-} from '../Spritesheet/SpritesheetData';
+import { type SpritesheetAnimation } from '../Spritesheet/SpritesheetData';
 import { useSpritesheetImport } from '../Spritesheet/UseSpritesheetImport';
+import { SpritesheetAnimationListContext } from '../Spritesheet/SpritesheetAnimationListContext';
 import {
   copySpritePoints,
   copySpritePolygons,
@@ -34,7 +32,6 @@ import {
 } from '../../../ResourcesList/ResourceSource';
 import { applyResourceDefaults } from '../../../ResourcesList/ResourceUtils';
 import RaisedButtonWithSplitMenu from '../../../UI/RaisedButtonWithSplitMenu';
-import RaisedButton from '../../../UI/RaisedButton';
 import useForceUpdate from '../../../Utils/UseForceUpdate';
 import {
   ColumnStackLayout,
@@ -59,12 +56,18 @@ import { useDragDropManager } from 'react-dnd';
 const gd: libGDevelop = global.gd;
 
 const SPRITE_SIZE = 100;
+/** Enough for the horizontal scrollbar (8px with the GDevelop theme). */
+const SCROLLBAR_SPACE = 10;
 
 const styles = {
   spritesList: {
     display: 'flex',
+    alignItems: 'flex-start',
     overflowX: 'auto',
     overflowY: 'hidden',
+    // The space of the scrollbar is kept even when it's not displayed, so that
+    // the height of the list does not change when frames are added or removed.
+    height: SPRITE_SIZE + SCROLLBAR_SPACE,
     flex: 1,
     // Let the list scroll instead of pushing the buttons next to it out of view.
     minWidth: 0,
@@ -316,8 +319,6 @@ type Props = {|
   /** Hide the tools adding sprites (in the spritesheet dialog, where frames are added from the sheet). */
   hideSpriteAdditionTools?: boolean,
   /** In the spritesheet dialog: add the frames selected in the sheet to this animation. */
-  onAddSelectedSheetFrames?: () => void,
-  selectedSheetFramesCount?: number,
 |};
 
 const SpritesList = ({
@@ -340,8 +341,6 @@ const SpritesList = ({
   objectName,
   animationName,
   hideSpriteAdditionTools,
-  onAddSelectedSheetFrames,
-  selectedSheetFramesCount,
 }: Props): React.Node => {
   // The selected sprites, as their indexes in the direction. It's kept in a
   // ref, so that it can be read and updated synchronously when a context menu
@@ -686,7 +685,6 @@ const SpritesList = ({
   const {
     getResourceSources,
     openSpritesheetSlicer,
-    openSpritesheetSlicerToEditFrames,
     openSpritesheetFileFramesSelector,
     renderSpritesheetDialogs,
   } = useSpritesheetImport({
@@ -698,6 +696,10 @@ const SpritesList = ({
     onFramesSelected: onSpritesheetFramesSelected,
     onImportAllAnimations: addSpritesheetAnimations,
   });
+
+  const spritesheetAnimationListContext = React.useContext(
+    SpritesheetAnimationListContext
+  );
 
   const deleteSprites = React.useCallback(
     async () => {
@@ -887,18 +889,6 @@ const SpritesList = ({
             resourceManagementProps.resourceExternalEditors
           }
           onEditWith={editDirectionWith}
-          onEditFromSheet={() => {
-            const directionToEdit = getDirection();
-            const gridSource = directionToEdit
-              ? getDirectionGridSource(project, directionToEdit)
-              : null;
-            if (gridSource) {
-              openSpritesheetSlicerToEditFrames(gridSource);
-            } else {
-              // The frames don't come from a sheet: choose one to add frames.
-              openSpritesheetSlicer();
-            }
-          }}
           onDirectionUpdated={onSpriteUpdated}
         />
       )}
@@ -1089,7 +1079,12 @@ const SpritesList = ({
                 return [
                   {
                     label: i18n._(t`Import images from a sheet`),
-                    click: () => openSpritesheetSlicer(),
+                    // Opened from the animation list when possible: the
+                    // dialog stays opened if this animation is removed in it.
+                    click: () =>
+                      spritesheetAnimationListContext
+                        ? spritesheetAnimationListContext.openSpritesheetSlicer()
+                        : openSpritesheetSlicer(),
                     enabled: resourceSources.length > 0,
                   },
                   { type: 'separator' },
@@ -1117,17 +1112,6 @@ const SpritesList = ({
                   },
                 ];
               }}
-            />
-          </Column>
-        )}
-        {onAddSelectedSheetFrames && (
-          <Column noMargin>
-            <RaisedButton
-              primary
-              icon={<Add />}
-              label={<Trans>Add selection</Trans>}
-              disabled={!selectedSheetFramesCount}
-              onClick={onAddSelectedSheetFrames}
             />
           </Column>
         )}

@@ -12,6 +12,7 @@ import { Column, Line } from '../../../UI/Grid';
 import Paper from '../../../UI/Paper';
 import CheckeredBackground from '../../../ResourcesList/CheckeredBackground';
 import ScrollView, { type ScrollViewInterface } from '../../../UI/ScrollView';
+import GDevelopThemeContext from '../../../UI/Theme/GDevelopThemeContext';
 import EditorMosaic, {
   type Editor,
   type EditorMosaicNode,
@@ -49,8 +50,6 @@ const gd: libGDevelop = global.gd;
 
 /** Below this displayed size (in pixels), the order of selected frames is not written in them. */
 const MIN_FRAME_SIZE_TO_DISPLAY_ORDER = 18;
-// Outside of theme: the selection must be visible on any image.
-const selectionColor = '#ffd23f';
 // Tint of the frames already used by an animation of the object.
 const usedFrameColor = 'rgba(76, 175, 80, 0.22)';
 
@@ -81,14 +80,19 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
   },
+  // The name of the image is centered between the zoom and the button to remove it.
   imageResourceName: {
-    marginLeft: 16,
+    flex: 1,
+    minWidth: 0,
+    textAlign: 'center',
+    marginLeft: 8,
+    marginRight: 8,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   },
   removeImageButton: {
-    marginLeft: 'auto',
+    flexShrink: 0,
   },
   topBar: {
     display: 'flex',
@@ -138,6 +142,8 @@ type Props = {|
   project: gdProject,
   /** The image to slice, or null to let the user choose it in the dialog. */
   initialImageResourceName: ?string,
+  /** The grid to slice the initial image, if it was already sliced. */
+  initialGrid?: ?SpritesheetGrid,
   /** Let the user choose the image, from a new file or from the project resources. */
   onChooseImage: (from: 'file' | 'project-resources') => Promise<?string>,
   /** The animations of the object, one of them receiving the frames. */
@@ -211,6 +217,7 @@ const NumberField = ({
 const SpritesheetSlicerDialog = ({
   project,
   initialImageResourceName,
+  initialGrid,
   onChooseImage,
   animations,
   currentAnimationIndex,
@@ -227,7 +234,7 @@ const SpritesheetSlicerDialog = ({
     initialImageResourceName
   );
   const [grid, setGrid] = React.useState<?SpritesheetGrid>(
-    frameEdition ? frameEdition.grid : null
+    frameEdition ? frameEdition.grid : initialGrid || null
   );
   const [
     lastEditedDimension,
@@ -250,6 +257,11 @@ const SpritesheetSlicerDialog = ({
   const [emptyFrameIndexes, setEmptyFrameIndexes] = React.useState<Set<number>>(
     new Set()
   );
+  // The animation whose frames are selected in the sheet, to adjust them.
+  const [
+    selectedAnimationIndex,
+    setSelectedAnimationIndex,
+  ] = React.useState<?number>(frameEdition ? currentAnimationIndex : null);
   const [
     targetAnimationIndex,
     setTargetAnimationIndex,
@@ -260,6 +272,7 @@ const SpritesheetSlicerDialog = ({
   const animationListContext = React.useContext(
     SpritesheetAnimationListContext
   );
+  const gdevelopTheme = React.useContext(GDevelopThemeContext);
   const animationListRef = React.useRef<?{
     +addAnimation: () => void,
     +forceUpdate: () => void,
@@ -269,8 +282,26 @@ const SpritesheetSlicerDialog = ({
   // the changes once it's closed.
   const animationListContextRef = React.useRef(animationListContext);
   animationListContextRef.current = animationListContext;
+  // Animations are edited live in this dialog: keep a copy of them, to restore
+  // them if the dialog is cancelled.
+  const animationsAtOpeningRef = React.useRef<?gdSpriteAnimationList>(null);
+  if (!animationsAtOpeningRef.current) {
+    const animationsAtOpening = new gd.SpriteAnimationList();
+    for (
+      let animationIndex = 0;
+      animationIndex < animations.getAnimationsCount();
+      animationIndex++
+    ) {
+      animationsAtOpening.addAnimation(animations.getAnimation(animationIndex));
+    }
+    animationsAtOpeningRef.current = animationsAtOpening;
+  }
   React.useEffect(() => {
     return () => {
+      if (animationsAtOpeningRef.current) {
+        animationsAtOpeningRef.current.delete();
+        animationsAtOpeningRef.current = null;
+      }
       if (animationListContextRef.current)
         animationListContextRef.current.onAnimationsChanged();
     };
@@ -335,10 +366,10 @@ const SpritesheetSlicerDialog = ({
           )
       );
       // A frame size read in the name (or edited) is kept when the spacing is changed.
-      if (frameEdition || nameWithFrameSize)
+      if (frameEdition || initialGrid || nameWithFrameSize)
         setLastEditedDimension('frame-size');
     },
-    [project, imageResourceName, frameEdition]
+    [project, imageResourceName, frameEdition, initialGrid]
   );
 
   // Read the image pixels (if the browser allows it) to find empty frames.
@@ -508,7 +539,7 @@ const SpritesheetSlicerDialog = ({
         lastClickedFrameIndex,
         frameIndex
       );
-      setSelectedFrameIndexes(currentIndexes => [
+      changeSelectedFrameIndexes(currentIndexes => [
         ...currentIndexes,
         ...rangeFrameIndexes.filter(index => !currentIndexes.includes(index)),
       ]);
@@ -522,7 +553,7 @@ const SpritesheetSlicerDialog = ({
       visitedFrameIndexes: new Set([frameIndex]),
     };
     lastClickedFrameIndexRef.current = frameIndex;
-    setSelectedFrameIndexes(currentIndexes =>
+    changeSelectedFrameIndexes(currentIndexes =>
       toggleFrameIndex(currentIndexes, frameIndex, isSelecting)
     );
   };
@@ -539,7 +570,7 @@ const SpritesheetSlicerDialog = ({
       return;
     drag.visitedFrameIndexes.add(frameIndex);
     lastClickedFrameIndexRef.current = frameIndex;
-    setSelectedFrameIndexes(currentIndexes =>
+    changeSelectedFrameIndexes(currentIndexes =>
       toggleFrameIndex(currentIndexes, frameIndex, drag.isSelecting)
     );
   };
@@ -549,16 +580,110 @@ const SpritesheetSlicerDialog = ({
   };
 
   const selectAllFrames = () => {
-    setSelectedFrameIndexes(
-      frames
+    changeSelectedFrameIndexes(currentIndexes => [
+      ...currentIndexes,
+      ...frames
         .map(frame => frame.index)
-        .filter(index => !emptyFrameIndexes.has(index))
-    );
+        .filter(
+          index =>
+            !emptyFrameIndexes.has(index) && !currentIndexes.includes(index)
+        ),
+    ]);
   };
 
   const clearSelection = () => {
-    setSelectedFrameIndexes([]);
+    changeSelectedFrameIndexes(() => []);
     lastClickedFrameIndexRef.current = null;
+  };
+
+  // The selection can be changed by several events before a render.
+  const selectedFrameIndexesRef = React.useRef<Array<number>>(
+    selectedFrameIndexes
+  );
+  selectedFrameIndexesRef.current = selectedFrameIndexes;
+  const setSelection = (frameIndexes: Array<number>) => {
+    selectedFrameIndexesRef.current = frameIndexes;
+    setSelectedFrameIndexes(frameIndexes);
+  };
+
+  // When creating animations, the selected animation follows the frames
+  // selected in the sheet (the order of the numbers is the order of its frames).
+  const activeAnimationIndex =
+    !frameEdition &&
+    selectedAnimationIndex !== null &&
+    selectedAnimationIndex !== undefined &&
+    selectedAnimationIndex < animations.getAnimationsCount()
+      ? selectedAnimationIndex
+      : null;
+
+  const removeSheetFramesFromAnimation = (
+    animationIndex: number,
+    frameIndexes: Array<number>
+  ) => {
+    if (!grid || !imageResourceName) return;
+    const spritesheetResourceName = findGridSpritesheetResourceName(
+      project,
+      imageResourceName,
+      grid
+    );
+    const animation = animations.getAnimation(animationIndex);
+    if (!spritesheetResourceName || !animation.getDirectionsCount()) return;
+    const direction = animation.getDirection(0);
+    for (
+      let spriteIndex = direction.getSpritesCount() - 1;
+      spriteIndex >= 0;
+      spriteIndex--
+    ) {
+      const sprite = direction.getSprite(spriteIndex);
+      if (
+        sprite.usesSpritesheetFrame() &&
+        sprite.getSpritesheetResourceName() === spritesheetResourceName &&
+        frameIndexes.includes(parseInt(sprite.getSpritesheetFrameName(), 10))
+      ) {
+        direction.removeSprite(spriteIndex);
+      }
+    }
+  };
+
+  /**
+   * Change the frames selected in the sheet. If an animation is selected, its
+   * frames are updated: the unselected frames are removed from it, the new ones
+   * are added at its end.
+   */
+  const changeSelectedFrameIndexes = (
+    getNewFrameIndexes: (currentIndexes: Array<number>) => Array<number>
+  ) => {
+    const previousFrameIndexes = selectedFrameIndexesRef.current;
+    const requestedFrameIndexes = getNewFrameIndexes(previousFrameIndexes);
+    if (activeAnimationIndex === null || !grid || !imageResourceName) {
+      setSelection(requestedFrameIndexes);
+      return;
+    }
+    const removedFrameIndexes = previousFrameIndexes.filter(
+      index => !requestedFrameIndexes.includes(index)
+    );
+    const addedFrameIndexes = requestedFrameIndexes.filter(
+      index => !previousFrameIndexes.includes(index)
+    );
+    if (removedFrameIndexes.length)
+      removeSheetFramesFromAnimation(activeAnimationIndex, removedFrameIndexes);
+    if (addedFrameIndexes.length) {
+      onAddFrames({
+        grid,
+        imageResourceName,
+        frameNames: addedFrameIndexes.map(index => frames[index].frameName),
+        animationIndex: activeAnimationIndex,
+        shouldReplaceFrames: false,
+      });
+    }
+    // The frames kept, then the added ones: the order of the animation.
+    setSelection([
+      ...previousFrameIndexes.filter(index =>
+        requestedFrameIndexes.includes(index)
+      ),
+      ...addedFrameIndexes,
+    ]);
+    if (animationListRef.current) animationListRef.current.forceUpdate();
   };
 
   // Checked at each render: the animation can be deleted in the animation
@@ -585,8 +710,33 @@ const SpritesheetSlicerDialog = ({
 
   const addAnimation = () => {
     const newAnimationIndex = addEmptyAnimation();
+    if (frameEdition) {
+      // The selected frames go in the new animation.
+      if (selectedFrameIndexes.length)
+        addSelectionToAnimation(newAnimationIndex);
+      return;
+    }
     // The selected frames go in the new animation.
-    if (selectedFrameIndexes.length) addSelectionToAnimation(newAnimationIndex);
+    const frameIndexes = selectedFrameIndexesRef.current;
+    if (frameIndexes.length && grid && imageResourceName) {
+      onAddFrames({
+        grid,
+        imageResourceName,
+        frameNames: frameIndexes.map(index => frames[index].frameName),
+        animationIndex: newAnimationIndex,
+        shouldReplaceFrames: false,
+      });
+      // Ready to select the frames of another animation: no animation is
+      // selected, so that the next selection does not change one.
+      setSelectedAnimationIndex(null);
+      setSelection([]);
+    } else {
+      // An empty animation is selected: selecting frames fills it.
+      setSelectedAnimationIndex(newAnimationIndex);
+      setSelection([]);
+    }
+    lastClickedFrameIndexRef.current = null;
+    if (animationListRef.current) animationListRef.current.forceUpdate();
   };
 
   // Most sheets have an animation per row: create them all at once.
@@ -605,9 +755,56 @@ const SpritesheetSlicerDialog = ({
         shouldReplaceFrames: false,
       });
     }
-    setSelectedFrameIndexes([]);
+    setSelection([]);
+    if (!frameEdition) setSelectedAnimationIndex(null);
     lastClickedFrameIndexRef.current = null;
     if (animationListRef.current) animationListRef.current.forceUpdate();
+  };
+
+  /** Select the frames of an animation in the sheet, to adjust them. */
+  const selectAnimation = (animationIndex: number) => {
+    if (!frameEdition && animationIndex === selectedAnimationIndex) {
+      setSelectedAnimationIndex(null);
+      setSelection([]);
+      lastClickedFrameIndexRef.current = null;
+      return;
+    }
+    setSelectedAnimationIndex(animationIndex);
+    setTargetAnimationIndex(animationIndex);
+    lastClickedFrameIndexRef.current = null;
+    setSelection(getAnimationSheetFrameIndexes(animationIndex));
+  };
+
+  /** The frames of the sheet (with this grid) used by an animation, in order. */
+  const getAnimationSheetFrameIndexes = (
+    animationIndex: number
+  ): Array<number> => {
+    const spritesheetResourceName =
+      grid && imageResourceName
+        ? findGridSpritesheetResourceName(project, imageResourceName, grid)
+        : null;
+    const animation =
+      animationIndex < animations.getAnimationsCount()
+        ? animations.getAnimation(animationIndex)
+        : null;
+    const direction =
+      animation && animation.getDirectionsCount()
+        ? animation.getDirection(0)
+        : null;
+    if (!spritesheetResourceName || !direction) return [];
+    // Only the frames of this sheet (with this grid) can be selected.
+    const frameIndexes = [];
+    for (let index = 0; index < direction.getSpritesCount(); index++) {
+      const sprite = direction.getSprite(index);
+      if (
+        !sprite.usesSpritesheetFrame() ||
+        sprite.getSpritesheetResourceName() !== spritesheetResourceName
+      )
+        continue;
+      const frameIndex = parseInt(sprite.getSpritesheetFrameName(), 10);
+      if (Number.isFinite(frameIndex)) frameIndexes.push(frameIndex);
+    }
+    return frameIndexes;
   };
 
   // The frames of the sheet already used by the animations of the object.
@@ -633,6 +830,95 @@ const SpritesheetSlicerDialog = ({
     lastClickedFrameIndexRef.current = null;
     setTargetAnimationIndex(animationIndex);
     if (animationListRef.current) animationListRef.current.forceUpdate();
+  };
+
+  // The animation rows are memoized: give them callbacks that stay the same
+  // across renders (selecting frames must not re-render every row).
+  // Keep the selection on the same animation when another one is removed,
+  // and unselect its frames when it is removed.
+  // Bumped when the animations are changed in the list (frames removed...).
+  const [animationsEditionCount, setAnimationsEditionCount] = React.useState(0);
+  /** Select the frames of the selected animation, if they were changed in the list. */
+  const selectFramesOfChangedAnimation = () => {
+    if (activeAnimationIndex === null) return;
+    const frameIndexes = getAnimationSheetFrameIndexes(activeAnimationIndex);
+    const currentFrameIndexes = selectedFrameIndexesRef.current;
+    const isSameSelection =
+      frameIndexes.length === currentFrameIndexes.length &&
+      frameIndexes.every(
+        (frameIndex, index) => frameIndex === currentFrameIndexes[index]
+      );
+    if (!isSameSelection) setSelection(frameIndexes);
+  };
+  const handleAnimationRemoved = (removedAnimationIndex: number) => {
+    if (
+      selectedAnimationIndex !== null &&
+      selectedAnimationIndex !== undefined
+    ) {
+      if (removedAnimationIndex === selectedAnimationIndex) {
+        setSelectedAnimationIndex(null);
+        setSelection([]);
+        lastClickedFrameIndexRef.current = null;
+      } else if (removedAnimationIndex < selectedAnimationIndex) {
+        setSelectedAnimationIndex(selectedAnimationIndex - 1);
+      }
+    }
+    if (removedAnimationIndex < targetAnimationIndex) {
+      setTargetAnimationIndex(targetAnimationIndex - 1);
+    }
+  };
+
+  const latestAnimationCallbacksRef = React.useRef({
+    selectAnimation,
+    handleAnimationRemoved,
+    selectFramesOfChangedAnimation,
+  });
+  latestAnimationCallbacksRef.current = {
+    selectAnimation,
+    handleAnimationRemoved,
+    selectFramesOfChangedAnimation,
+  };
+  // Read the animation after the other changes (like the selected animation
+  // index, when one is removed) were applied.
+  React.useEffect(
+    () => {
+      if (animationsEditionCount)
+        latestAnimationCallbacksRef.current.selectFramesOfChangedAnimation();
+    },
+    [animationsEditionCount]
+  );
+  const onAnimationsEdited = React.useCallback(
+    () => setAnimationsEditionCount(count => count + 1),
+    []
+  );
+  const onSelectAnimation = React.useCallback(
+    (animationIndex: number) =>
+      latestAnimationCallbacksRef.current.selectAnimation(animationIndex),
+    []
+  );
+  const onAnimationRemoved = React.useCallback(
+    (removedAnimationIndex: number) =>
+      latestAnimationCallbacksRef.current.handleAnimationRemoved(
+        removedAnimationIndex
+      ),
+    []
+  );
+
+  const cancel = () => {
+    const animationsAtOpening = animationsAtOpeningRef.current;
+    if (animationsAtOpening) {
+      animations.removeAllAnimations();
+      for (
+        let animationIndex = 0;
+        animationIndex < animationsAtOpening.getAnimationsCount();
+        animationIndex++
+      ) {
+        animations.addAnimation(
+          animationsAtOpening.getAnimation(animationIndex)
+        );
+      }
+    }
+    onClose();
   };
 
   // Forget the image (the resource stays in the project), to choose another one.
@@ -871,7 +1157,7 @@ const SpritesheetSlicerDialog = ({
                     width={Math.max(0, width - 5)}
                     height={Math.max(0, height - 5)}
                     fill="none"
-                    stroke={selectionColor}
+                    stroke={gdevelopTheme.iconButton.selectedBackgroundColor}
                     strokeWidth={2}
                   />
                 </>
@@ -884,7 +1170,7 @@ const SpritesheetSlicerDialog = ({
                     width={badgeWidth}
                     height={badgeHeight}
                     rx={badgeHeight / 2}
-                    fill={selectionColor}
+                    fill={gdevelopTheme.iconButton.selectedBackgroundColor}
                     stroke="#000000"
                     strokeWidth={1}
                   />
@@ -895,7 +1181,7 @@ const SpritesheetSlicerDialog = ({
                     dominantBaseline="central"
                     fontSize={badgeHeight * 0.65}
                     fontWeight="bold"
-                    fill="#000000"
+                    fill={gdevelopTheme.iconButton.selectedColor}
                     pointerEvents="none"
                   >
                     {badgeText}
@@ -978,8 +1264,10 @@ const SpritesheetSlicerDialog = ({
                     animationListContext.renderAnimationList({
                       animationListRef,
                       scrollView: propertiesScrollViewRef,
-                      selectedFramesCount: selectedFrameIndexes.length,
-                      onAddSelectedFrames: addSelectionToAnimation,
+                      selectedAnimationIndex,
+                      onSelectAnimation,
+                      onAnimationRemoved,
+                      onAnimationsEdited,
                     })
                   ) : (
                     <EmptyMessage>
@@ -1007,26 +1295,6 @@ const SpritesheetSlicerDialog = ({
                       onClick={addAnimation}
                     />
                   </Line>
-                  <LineStackLayout noMargin>
-                    {!frameEdition && (
-                      <FlatButton
-                        id="spritesheet-slicer-animation-per-row"
-                        label={<Trans>One animation per row</Trans>}
-                        onClick={createAnimationPerRow}
-                        disabled={!grid || !imageResourceName}
-                      />
-                    )}
-                    <FlatButton
-                      label={<Trans>Select all</Trans>}
-                      onClick={selectAllFrames}
-                      disabled={!frames.length}
-                    />
-                    <FlatButton
-                      label={<Trans>Clear selection</Trans>}
-                      onClick={clearSelection}
-                      disabled={!selectedFrameIndexes.length}
-                    />
-                  </LineStackLayout>
                 </ColumnStackLayout>
               </Column>
             </Line>
@@ -1051,13 +1319,36 @@ const SpritesheetSlicerDialog = ({
       fullHeight
       onRequestClose={onClose}
       onApply={frameEdition ? (canApply ? apply : undefined) : onClose}
+      secondaryActions={[
+        !frameEdition ? (
+          <FlatButton
+            key="animation-per-row"
+            id="spritesheet-slicer-animation-per-row"
+            label={<Trans>One animation per row</Trans>}
+            onClick={createAnimationPerRow}
+            disabled={!grid || !imageResourceName}
+          />
+        ) : null,
+        <FlatButton
+          key="select-all"
+          label={<Trans>Select all</Trans>}
+          onClick={selectAllFrames}
+          disabled={!frames.length}
+        />,
+        <FlatButton
+          key="clear-selection"
+          label={<Trans>Clear selection</Trans>}
+          onClick={clearSelection}
+          disabled={!selectedFrameIndexes.length}
+        />,
+      ]}
       actions={
         frameEdition
           ? [
               <FlatButton
                 key="cancel"
                 label={<Trans>Cancel</Trans>}
-                onClick={onClose}
+                onClick={cancel}
               />,
               <DialogPrimaryButton
                 key="apply"
@@ -1077,6 +1368,12 @@ const SpritesheetSlicerDialog = ({
               />,
             ]
           : [
+              <FlatButton
+                key="cancel"
+                id="spritesheet-slicer-cancel"
+                label={<Trans>Cancel</Trans>}
+                onClick={cancel}
+              />,
               // Frames and animations are added immediately.
               <DialogPrimaryButton
                 key="done"

@@ -6,6 +6,7 @@ import AnimationPreview from './AnimationPreview';
 import ResourcesLoader from '../../../ResourcesLoader';
 import {
   isProjectImageResourceSmooth,
+  getSpritesheetFrameForPreview,
   type SpritesheetFrameForPreview,
 } from '../../../ResourcesList/ResourcePreview/ImagePreview';
 import PixiResourcesLoader from '../../../ObjectsRendering/PixiResourcesLoader';
@@ -125,12 +126,7 @@ const DirectionPreviewDialog = ({
             if (texture && texture.frame) {
               const key = `${spritesheetName}:${frameName}`;
               newCache[key] = {
-                frameData: {
-                  x: texture.frame.x,
-                  y: texture.frame.y,
-                  width: texture.frame.width,
-                  height: texture.frame.height,
-                },
+                frameData: getSpritesheetFrameForPreview(texture),
                 imageSrc,
               };
             }

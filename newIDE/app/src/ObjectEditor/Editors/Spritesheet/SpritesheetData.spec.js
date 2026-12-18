@@ -232,4 +232,93 @@ describe('SpritesheetData', () => {
 
     project.delete();
   });
+
+  it('reads the sprite sheets exported for Phaser, Godot and Unity', () => {
+    // TexturePacker "Phaser 3": the frames are in the first texture.
+    const phaserData = normalizeSpritesheetJsonData({
+      textures: [
+        {
+          image: 'phaser.png',
+          size: { w: 64, h: 32 },
+          frames: [
+            {
+              filename: 'run_1',
+              frame: { x: 0, y: 0, w: 32, h: 32 },
+              rotated: false,
+              trimmed: false,
+              spriteSourceSize: { x: 0, y: 0, w: 32, h: 32 },
+              sourceSize: { w: 32, h: 32 },
+            },
+          ],
+        },
+      ],
+    });
+    expect(phaserData && phaserData.meta.image).toBe('phaser.png');
+    expect(phaserData && Object.keys(phaserData.frames)).toEqual(['run_1']);
+
+    // TexturePacker "Godot": the margin is the trimmed border.
+    const godotData = normalizeSpritesheetJsonData({
+      textures: [
+        {
+          image: 'godot.png',
+          size: { w: 64, h: 64 },
+          sprites: [
+            {
+              filename: 'jump',
+              region: { x: 10, y: 20, w: 24, h: 28 },
+              margin: { x: 4, y: 2, w: 8, h: 4 },
+            },
+          ],
+        },
+      ],
+    });
+    expect(godotData && godotData.meta.image).toBe('godot.png');
+    expect(godotData && godotData.frames.jump).toEqual({
+      frame: { x: 10, y: 20, w: 24, h: 28 },
+      rotated: false,
+      trimmed: true,
+      spriteSourceSize: { x: 4, y: 2, w: 24, h: 28 },
+      sourceSize: { w: 32, h: 32 },
+    });
+
+    // Unity sprite sheet (ToolBuddy Texture Packer).
+    const unityData = normalizeSpritesheetJsonData({
+      generator: 'ToolBuddy Texture Packer',
+      format: 'unity-spritesheet',
+      sheets: [
+        {
+          image: 'atlas-1.png',
+          size: { width: 827, height: 1355 },
+          sprites: [
+            {
+              name: '128',
+              rect: { x: 2, y: 806, width: 823, height: 547 },
+              rotated: false,
+              originalSize: { width: 823, height: 547 },
+              trimmedRect: { x: 0, y: 0, width: 823, height: 547 },
+            },
+            {
+              name: '26',
+              rect: { x: 2, y: 2, width: 800, height: 800 },
+              rotated: false,
+              originalSize: { width: 800, height: 800 },
+              trimmedRect: { x: 0, y: 0, width: 800, height: 800 },
+            },
+          ],
+        },
+      ],
+    });
+    expect(unityData && unityData.meta.image).toBe('atlas-1.png');
+    // Numeric keys are listed in ascending order by JavaScript.
+    expect(unityData && Object.keys(unityData.frames)).toEqual(['26', '128']);
+    expect(unityData && unityData.frames['26'].frame).toEqual({
+      x: 2,
+      y: 2,
+      w: 800,
+      h: 800,
+    });
+    expect(unityData && unityData.frames['26'].trimmed).toBe(false);
+
+    expect(normalizeSpritesheetJsonData({ something: 'else' })).toBe(null);
+  });
 });

@@ -70,6 +70,9 @@ export default function SpriteEditor({
 
   const scrollView = React.useRef<?ScrollViewInterface>(null);
   const animationList = React.useRef<?AnimationListInterface>(null);
+  const openSpritesheetSlicer = () => {
+    if (animationList.current) animationList.current.openSpritesheetSlicer();
+  };
 
   const [
     justAddedAnimationName,
@@ -170,6 +173,13 @@ export default function SpriteEditor({
                   />
                   {!isChildObject && (
                     <FlatButton
+                      id="sprite-editor-edit-from-sheet"
+                      label={<Trans>Edit from sheet</Trans>}
+                      onClick={openSpritesheetSlicer}
+                    />
+                  )}
+                  {!isChildObject && (
+                    <FlatButton
                       label={<Trans>Advanced options</Trans>}
                       onClick={() => setAdvancedOptionsOpen(true)}
                       disabled={!anyFrame}
@@ -194,6 +204,12 @@ export default function SpriteEditor({
                             label: i18n._(t`Advanced options`),
                             disabled: !anyFrame,
                             click: () => setAdvancedOptionsOpen(true),
+                          }
+                        : null,
+                      !isChildObject
+                        ? {
+                            label: i18n._(t`Edit from sheet`),
+                            click: openSpritesheetSlicer,
                           }
                         : null,
                     ].filter(Boolean)

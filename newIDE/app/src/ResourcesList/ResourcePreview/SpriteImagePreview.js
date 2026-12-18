@@ -2,6 +2,7 @@
 import * as React from 'react';
 import ImagePreview, {
   isProjectImageResourceSmooth,
+  getSpritesheetFrameForPreview,
   type SpritesheetFrameForPreview,
 } from './ImagePreview';
 import PixiResourcesLoader from '../../ObjectsRendering/PixiResourcesLoader';
@@ -105,12 +106,7 @@ const SpriteImagePreview = ({
         }
 
         setSpritesheetImageSrc(imageSrc);
-        setSpritesheetFrame({
-          x: texture.frame.x,
-          y: texture.frame.y,
-          width: texture.frame.width,
-          height: texture.frame.height,
-        });
+        setSpritesheetFrame(getSpritesheetFrameForPreview(texture));
         setIsLoading(false);
       })();
 

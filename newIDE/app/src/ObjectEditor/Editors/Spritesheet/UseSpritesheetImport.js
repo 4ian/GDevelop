@@ -16,6 +16,7 @@ import {
   type SpritesheetGrid,
   type DirectionGridSource,
   getOrCreateGridSpritesheetResource,
+  type SpritesheetSheet,
 } from './SpritesheetData';
 
 type SpritesheetDialogState =
@@ -23,6 +24,8 @@ type SpritesheetDialogState =
       kind: 'slicer',
       /** Null until the user chooses the image in the dialog. */
       imageResourceName: ?string,
+      /** The grid of the image, if it was already sliced. */
+      initialGrid: ?SpritesheetGrid,
       frameEdition: ?{| grid: SpritesheetGrid, frameNames: Array<string> |},
     |}
   | {| kind: 'frames-selector', spritesheetResourceName: string |};
@@ -64,7 +67,7 @@ export const useSpritesheetImport = ({
   getResourceSources: (
     resourceKind: 'image' | 'spritesheet'
   ) => Array<ResourceSource>,
-  openSpritesheetSlicer: () => void,
+  openSpritesheetSlicer: (sheet?: ?SpritesheetSheet) => void,
   openSpritesheetSlicerToEditFrames: (source: DirectionGridSource) => void,
   openSpritesheetFileFramesSelector: (
     resourceSource: ResourceSource
@@ -138,13 +141,18 @@ export const useSpritesheetImport = ({
   );
 
   // The image is chosen in the dialog.
-  const openSpritesheetSlicer = React.useCallback(() => {
-    setSpritesheetDialog({
-      kind: 'slicer',
-      imageResourceName: null,
-      frameEdition: null,
-    });
-  }, []);
+  /** Open the dialog with a sheet, or without image to let the user choose it. */
+  const openSpritesheetSlicer = React.useCallback(
+    (sheet?: ?SpritesheetSheet) => {
+      setSpritesheetDialog({
+        kind: 'slicer',
+        imageResourceName: sheet ? sheet.imageResourceName : null,
+        initialGrid: sheet ? sheet.grid : null,
+        frameEdition: null,
+      });
+    },
+    []
+  );
 
   const chooseImageForSlicer = React.useCallback(
     async (from: 'file' | 'project-resources'): Promise<?string> => {
@@ -166,6 +174,7 @@ export const useSpritesheetImport = ({
       setSpritesheetDialog({
         kind: 'slicer',
         imageResourceName,
+        initialGrid: null,
         frameEdition: { grid, frameNames },
       });
     },
@@ -200,11 +209,16 @@ export const useSpritesheetImport = ({
   const renderSpritesheetDialogs = () => {
     if (!spritesheetDialog) return null;
     if (spritesheetDialog.kind === 'slicer') {
-      const { imageResourceName, frameEdition } = spritesheetDialog;
+      const {
+        imageResourceName,
+        initialGrid,
+        frameEdition,
+      } = spritesheetDialog;
       return (
         <SpritesheetSlicerDialog
           project={project}
           initialImageResourceName={imageResourceName}
+          initialGrid={initialGrid}
           onChooseImage={chooseImageForSlicer}
           animations={animations}
           currentAnimationIndex={currentAnimationIndex}

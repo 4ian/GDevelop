@@ -96,7 +96,9 @@ const AnimationPreview = ({
   const timeBetweenFramesRef = React.useRef(timeBetweenFrames);
   const pausedRef = React.useRef(false);
   const currentFrameIndexRef = React.useRef(0);
-  const currentResourceNameRef = React.useRef(resourceNames[0]);
+  const getImageResourceSourceRef = React.useRef(getImageResourceSource);
+  getImageResourceSourceRef.current = getImageResourceSource;
+  const currentImageSourceRef = React.useRef<?string>(null);
   const isLoopingRef = React.useRef(isLooping);
   const animationNameRef = React.useRef(animationName);
   const imagesLoadedArray = React.useRef(
@@ -178,11 +180,15 @@ const AnimationPreview = ({
         currentFrameIndexRef.current = newFrameIndex;
         currentFrameElapsedTimeRef.current = newFrameElapsedTime;
         const newResourceName = resourceNames[currentFrameIndexRef.current];
+        // Frames of a spritesheet have different names but share the same image.
+        const newImageSource = getImageResourceSourceRef.current(
+          newResourceName
+        );
         // Ensure we trigger an update if the frame changes,
         // as the refs will not do it.
         if (currentFrameIndex !== newFrameIndex) {
-          if (newResourceName === currentResourceNameRef.current) {
-            // Important: if the resource name is the same on the following frame,
+          if (newImageSource === currentImageSourceRef.current) {
+            // Important: if the image is the same on the following frame,
             // it means the same image is used for multiple frames in the animation.
             // In this case, we can consider the image as already loaded.
             // Not doing so will cause the animation to be stuck on this frame,
@@ -198,7 +204,7 @@ const AnimationPreview = ({
               setIsStillLoadingResources(true);
             }, 500);
           }
-          currentResourceNameRef.current = newResourceName;
+          currentImageSourceRef.current = newImageSource;
           forceUpdate();
         }
       }
@@ -224,6 +230,9 @@ const AnimationPreview = ({
   const onImageLoaded = React.useCallback(
     () => {
       imagesLoadedArray.current[currentFrameIndexRef.current] = true;
+      currentImageSourceRef.current = getImageResourceSourceRef.current(
+        resourceNames[currentFrameIndexRef.current]
+      );
       // When the array of loaders changes, decide if we display the loader or not.
       // If all images are loaded, then hide loader for instant display.
       const hasFinishedLoadingAllResources = !imagesLoadedArray.current.some(
@@ -239,7 +248,7 @@ const AnimationPreview = ({
       }
       forceUpdate();
     },
-    [forceUpdate]
+    [forceUpdate, resourceNames]
   );
 
   // When changing animation, the index can be out of bounds, so reset the animation.

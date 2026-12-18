@@ -48,7 +48,6 @@ type Props = {|
   resourceExternalEditors: Array<ResourceExternalEditor>,
   onEditWith: (i18n: I18nType, ResourceExternalEditor) => Promise<void>,
   /** If set, a button lets the user choose the frames from a sprite sheet. */
-  onEditFromSheet?: () => void,
   onDirectionUpdated?: () => void,
 |};
 
@@ -59,7 +58,6 @@ const DirectionTools = ({
   project,
   resourceExternalEditors,
   onEditWith,
-  onEditFromSheet,
   onDirectionUpdated,
 }: Props): React.Node => {
   const forceUpdate = useForceUpdate();
@@ -134,14 +132,6 @@ const DirectionTools = ({
                   onClick={() =>
                     onEditWith(i18n, imageResourceExternalEditors[0])
                   }
-                />
-              )}
-              {onEditFromSheet && (
-                <TextButton
-                  id="edit-animation-from-sheet"
-                  label={<Trans>Edit from sheet</Trans>}
-                  icon={<Edit />}
-                  onClick={onEditFromSheet}
                 />
               )}
               <TextButton

@@ -370,9 +370,132 @@ const getFrameNamesInOrder = (
       )
     : Object.keys(frames);
 
+const toNumber = (value: any): number =>
+  typeof value === 'number' && Number.isFinite(value) ? value : 0;
+
+/** A frame in the PixiJS format, from its position in the image and its trimming. */
+const makePixiFrame = (
+  frame: {| x: number, y: number, w: number, h: number |},
+  sourceSize: {| w: number, h: number |},
+  trimOffset: {| x: number, y: number |},
+  rotated: boolean
+) => ({
+  frame,
+  rotated,
+  trimmed: sourceSize.w !== frame.w || sourceSize.h !== frame.h,
+  spriteSourceSize: {
+    x: trimOffset.x,
+    y: trimOffset.y,
+    w: frame.w,
+    h: frame.h,
+  },
+  sourceSize,
+});
+
+/**
+ * Read the frames (in the PixiJS format) and the meta of a spritesheet JSON
+ * file, exported by the main tools:
+ * - PixiJS, TexturePacker "JSON (Hash)" and "JSON (Array)", Aseprite, Free
+ *   Texture Packer...: `frames` and `meta`.
+ * - TexturePacker "Phaser 3": `textures[].frames`.
+ * - TexturePacker "Godot" (.tpsheet): `textures[].sprites`, with `region`
+ *   and `margin` (the trimmed borders).
+ * - Unity sprite sheets (ToolBuddy Texture Packer): `sheets[].sprites`, with
+ *   `rect` (measured from the top of the image, like the other formats).
+ * Only the first image of a sheet made of several images is used.
+ * Keep in sync with `readSpritesheetFramesAndMeta` in the game engine.
+ */
+const readSpritesheetFramesAndMeta = (
+  data: Object
+): ?{| frames: any, meta: Object, animations: ?Object |} => {
+  if (data.frames) {
+    return {
+      frames: data.frames,
+      meta: data.meta && typeof data.meta === 'object' ? data.meta : {},
+      animations: data.animations,
+    };
+  }
+
+  const texture = Array.isArray(data.textures) ? data.textures[0] : null;
+  if (texture && typeof texture === 'object') {
+    const meta = {
+      ...(data.meta && typeof data.meta === 'object' ? data.meta : {}),
+      image: texture.image,
+      size: texture.size,
+      scale: texture.scale || '1',
+    };
+    if (texture.frames)
+      return { frames: texture.frames, meta, animations: null };
+    if (Array.isArray(texture.sprites)) {
+      const frames = {};
+      texture.sprites.forEach((sprite, index) => {
+        if (!sprite || !sprite.region) return;
+        const { region } = sprite;
+        const margin = sprite.margin || {};
+        const frame = {
+          x: toNumber(region.x),
+          y: toNumber(region.y),
+          w: toNumber(region.w),
+          h: toNumber(region.h),
+        };
+        frames[
+          typeof sprite.filename === 'string' ? sprite.filename : String(index)
+        ] = makePixiFrame(
+          frame,
+          { w: frame.w + toNumber(margin.w), h: frame.h + toNumber(margin.h) },
+          { x: toNumber(margin.x), y: toNumber(margin.y) },
+          false
+        );
+      });
+      return { frames, meta, animations: null };
+    }
+  }
+
+  const sheet = Array.isArray(data.sheets) ? data.sheets[0] : null;
+  if (sheet && typeof sheet === 'object' && Array.isArray(sheet.sprites)) {
+    const frames = {};
+    sheet.sprites.forEach((sprite, index) => {
+      if (!sprite || !sprite.rect) return;
+      const { rect } = sprite;
+      const originalSize = sprite.originalSize || {};
+      const trimmedRect = sprite.trimmedRect || {};
+      const frame = {
+        x: toNumber(rect.x),
+        y: toNumber(rect.y),
+        w: toNumber(rect.width),
+        h: toNumber(rect.height),
+      };
+      frames[
+        typeof sprite.name === 'string' ? sprite.name : String(index)
+      ] = makePixiFrame(
+        frame,
+        {
+          w: toNumber(originalSize.width) || frame.w,
+          h: toNumber(originalSize.height) || frame.h,
+        },
+        { x: toNumber(trimmedRect.x), y: toNumber(trimmedRect.y) },
+        !!sprite.rotated
+      );
+    });
+    const size = sheet.size || {};
+    return {
+      frames,
+      meta: {
+        image: sheet.image,
+        size: { w: toNumber(size.width), h: toNumber(size.height) },
+        scale: '1',
+      },
+      animations: null,
+    };
+  }
+
+  return null;
+};
+
 /**
  * Turn the content of a spritesheet JSON file into the format expected by
  * `PIXI.Spritesheet`:
+ * - The frames of the other formats (Phaser, Godot, Unity) are converted.
  * - Aseprite "Array" exports list frames in an array: they are turned into
  *   an object, keyed by their file name.
  * - Aseprite tags (`meta.frameTags`) are turned into `animations`.
@@ -380,22 +503,24 @@ const getFrameNamesInOrder = (
 export const normalizeSpritesheetJsonData = (
   data: any
 ): ?PixiSpritesheetData => {
-  if (!data || typeof data !== 'object' || !data.frames || !data.meta)
-    return null;
+  if (!data || typeof data !== 'object') return null;
+  const framesAndMeta = readSpritesheetFramesAndMeta(data);
+  if (!framesAndMeta) return null;
+  const { meta } = framesAndMeta;
 
-  const frameNames = getFrameNamesInOrder(data.frames);
+  const frameNames = getFrameNamesInOrder(framesAndMeta.frames);
   const frames = {};
-  if (Array.isArray(data.frames)) {
-    data.frames.forEach((frame, index) => {
+  if (Array.isArray(framesAndMeta.frames)) {
+    framesAndMeta.frames.forEach((frame, index) => {
       frames[frameNames[index]] = frame;
     });
   } else {
-    Object.assign(frames, data.frames);
+    Object.assign(frames, framesAndMeta.frames);
   }
 
-  const animations = { ...(data.animations || {}) };
-  const frameTags: Array<AsepriteFrameTag> = Array.isArray(data.meta.frameTags)
-    ? data.meta.frameTags
+  const animations = { ...(framesAndMeta.animations || {}) };
+  const frameTags: Array<AsepriteFrameTag> = Array.isArray(meta.frameTags)
+    ? meta.frameTags
     : [];
   for (const frameTag of frameTags) {
     if (!frameTag || typeof frameTag.name !== 'string') continue;
@@ -408,7 +533,7 @@ export const normalizeSpritesheetJsonData = (
     );
   }
 
-  return { ...data, frames, animations };
+  return { ...data, frames, meta, animations };
 };
 
 const applyAsepriteDirection = (
@@ -735,4 +860,71 @@ export const getDirectionGridSource = (
   )
     return null;
   return { imageResourceName, grid, frameNames };
+};
+
+/** An image and the grid to slice it. */
+export type SpritesheetSheet = {|
+  imageResourceName: string,
+  grid: SpritesheetGrid,
+|};
+
+/** The grid spritesheet giving the most frames to the animations, with its image. */
+export const findAnimationsGridSheet = (
+  project: gdProject,
+  animations: gdSpriteAnimationList
+): ?SpritesheetSheet => {
+  const framesCountBySpritesheetResourceName = new Map<string, number>();
+  for (
+    let animationIndex = 0;
+    animationIndex < animations.getAnimationsCount();
+    animationIndex++
+  ) {
+    const animation = animations.getAnimation(animationIndex);
+    for (
+      let directionIndex = 0;
+      directionIndex < animation.getDirectionsCount();
+      directionIndex++
+    ) {
+      const direction = animation.getDirection(directionIndex);
+      for (
+        let spriteIndex = 0;
+        spriteIndex < direction.getSpritesCount();
+        spriteIndex++
+      ) {
+        const sprite = direction.getSprite(spriteIndex);
+        if (!sprite.usesSpritesheetFrame()) continue;
+        const spritesheetResourceName = sprite.getSpritesheetResourceName();
+        framesCountBySpritesheetResourceName.set(
+          spritesheetResourceName,
+          (framesCountBySpritesheetResourceName.get(spritesheetResourceName) ||
+            0) + 1
+        );
+      }
+    }
+  }
+  const resourcesManager = project.getResourcesManager();
+  let mostUsedSheet: ?SpritesheetSheet = null;
+  let mostUsedFramesCount = 0;
+  framesCountBySpritesheetResourceName.forEach(
+    (framesCount, spritesheetResourceName) => {
+      if (
+        framesCount <= mostUsedFramesCount ||
+        !resourcesManager.hasResource(spritesheetResourceName)
+      )
+        return;
+      // Only a sheet sliced with a grid (not a spritesheet file) can be edited.
+      const resource = resourcesManager.getResource(spritesheetResourceName);
+      const grid = readSpritesheetGrid(resource);
+      const imageResourceName = readSpritesheetGridImageResourceName(resource);
+      if (
+        !grid ||
+        !imageResourceName ||
+        !resourcesManager.hasResource(imageResourceName)
+      )
+        return;
+      mostUsedSheet = { imageResourceName, grid };
+      mostUsedFramesCount = framesCount;
+    }
+  );
+  return mostUsedSheet;
 };

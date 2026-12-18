@@ -359,8 +359,8 @@ const SpritesheetFramesSelectorDialog = ({
           errorMessage = (
             <Trans>
               Failed to load the spritesheet JSON file. Verify that it is a
-              spritesheet exported in JSON format (PixiJS, TexturePacker or
-              Aseprite).
+              spritesheet exported in JSON format (PixiJS, TexturePacker,
+              Aseprite, Phaser, Godot or Unity).
             </Trans>
           );
           break;

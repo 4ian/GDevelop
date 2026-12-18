@@ -39,6 +39,8 @@ const getCenter = (point1: Point, point2: Point) => {
   return [(point1.x + point2.x) / 2, (point1.y + point2.y) / 2];
 };
 
+const MIDDLE_MOUSE_BUTTON = 1;
+
 const styles = {
   previewImagePixelated: {
     imageRendering: getPixelatedImageRendering(),
@@ -92,7 +94,45 @@ export type SpritesheetFrameForPreview = {|
   width: number,
   /** Height of the frame */
   height: number,
+  /**
+   * For a trimmed frame (transparent borders removed when the sheet was packed):
+   * the size of the original frame, and the position of the trimmed part in it.
+   */
+  sourceWidth?: number,
+  sourceHeight?: number,
+  trimX?: number,
+  trimY?: number,
 |};
+
+/**
+ * Get the part of the spritesheet image to display for a frame (a Pixi texture),
+ * keeping the original size of a trimmed frame so that points and collision
+ * masks are displayed where they are in the game.
+ */
+export const getSpritesheetFrameForPreview = (texture: {
+  +frame: { +x: number, +y: number, +width: number, +height: number },
+  +orig?: ?{ +width: number, +height: number },
+  +trim?: ?{ +x: number, +y: number },
+}): SpritesheetFrameForPreview => {
+  const { frame, orig, trim } = texture;
+  return {
+    x: frame.x,
+    y: frame.y,
+    width: frame.width,
+    height: frame.height,
+    sourceWidth: orig ? orig.width : frame.width,
+    sourceHeight: orig ? orig.height : frame.height,
+    trimX: trim ? trim.x : 0,
+    trimY: trim ? trim.y : 0,
+  };
+};
+
+const getSpritesheetFrameDisplayedWidth = (
+  spritesheetFrame: SpritesheetFrameForPreview
+): number => spritesheetFrame.sourceWidth || spritesheetFrame.width;
+const getSpritesheetFrameDisplayedHeight = (
+  spritesheetFrame: SpritesheetFrameForPreview
+): number => spritesheetFrame.sourceHeight || spritesheetFrame.height;
 
 type Props = {|
   resourceName: string,
@@ -473,8 +513,8 @@ const ImagePreview = ({
       setNaturalImageSize({ width: naturalWidth, height: naturalHeight });
       let newImageWidth, newImageHeight;
       if (spritesheetFrame) {
-        newImageWidth = spritesheetFrame.width;
-        newImageHeight = spritesheetFrame.height;
+        newImageWidth = getSpritesheetFrameDisplayedWidth(spritesheetFrame);
+        newImageHeight = getSpritesheetFrameDisplayedHeight(spritesheetFrame);
       } else {
         newImageWidth = naturalWidth;
         newImageHeight = naturalHeight;
@@ -490,10 +530,10 @@ const ImagePreview = ({
   // Switching to another frame of the same spritesheet does not reload the
   // image, so the displayed size must be updated here.
   const spritesheetFrameWidth = spritesheetFrame
-    ? spritesheetFrame.width
+    ? getSpritesheetFrameDisplayedWidth(spritesheetFrame)
     : null;
   const spritesheetFrameHeight = spritesheetFrame
-    ? spritesheetFrame.height
+    ? getSpritesheetFrameDisplayedHeight(spritesheetFrame)
     : null;
   React.useEffect(
     () => {
@@ -542,12 +582,21 @@ const ImagePreview = ({
       if (containerRef.current) {
         containerRef.current.focus();
       }
-      if (shouldMoveView) {
+      const isMiddleButton = event.button === MIDDLE_MOUSE_BUTTON;
+      if (isMiddleButton) {
+        // The middle button moves the view, like holding Space.
+        keyboardShortcuts.current.onMouseDown(event);
+      }
+      if (shouldMoveView || isMiddleButton) {
         previousPointerCoordinates.current = [event.clientX, event.clientY];
       }
     },
     [shouldMoveView]
   );
+  const onMouseDown = React.useCallback((event: MouseEvent) => {
+    // Prevent the automatic scrolling of the browser with the middle button.
+    if (event.button === MIDDLE_MOUSE_BUTTON) event.preventDefault();
+  }, []);
   const onPointerMove = React.useCallback(
     (event: PointerEvent) => {
       if (shouldMoveView && previousPointerCoordinates.current) {
@@ -565,6 +614,9 @@ const ImagePreview = ({
   );
   const onPointerUp = React.useCallback((event: PointerEvent) => {
     previousPointerCoordinates.current = null;
+    if (event.button === MIDDLE_MOUSE_BUTTON) {
+      keyboardShortcuts.current.onMouseUp(event);
+    }
   }, []);
   const onPointerLeave = React.useCallback((event: PointerEvent) => {
     previousPointerCoordinates.current = null;
@@ -628,12 +680,26 @@ const ImagePreview = ({
     ...(spritesheetFrame && naturalImageSize
       ? {
           position: 'absolute',
-          left: -spritesheetFrame.x * imageZoomFactor,
-          top: -spritesheetFrame.y * imageZoomFactor,
+          // A trimmed frame is displayed at its position in the original frame.
+          left:
+            ((spritesheetFrame.trimX || 0) - spritesheetFrame.x) *
+            imageZoomFactor,
+          top:
+            ((spritesheetFrame.trimY || 0) - spritesheetFrame.y) *
+            imageZoomFactor,
           width: naturalImageSize.width * imageZoomFactor,
           height: naturalImageSize.height * imageZoomFactor,
           maxWidth: 'none',
           maxHeight: 'none',
+          // Only show the frame, not the rest of the sheet around it.
+          clipPath: `inset(${spritesheetFrame.y *
+            imageZoomFactor}px ${(naturalImageSize.width -
+            spritesheetFrame.x -
+            spritesheetFrame.width) *
+            imageZoomFactor}px ${(naturalImageSize.height -
+            spritesheetFrame.y -
+            spritesheetFrame.height) *
+            imageZoomFactor}px ${spritesheetFrame.x * imageZoomFactor}px)`,
         }
       : undefined),
   };
@@ -645,6 +711,8 @@ const ImagePreview = ({
     width: '100%',
     height: '100%',
     visibility,
+    // Keep the hand cursor above the overlay while the view is moved.
+    ...forcedCursorStyle,
   };
 
   const renderZoomToolbar = () => (
@@ -727,6 +795,7 @@ const ImagePreview = ({
                 onTouchEnd={deactivateControls ? null : onTouchEnd}
                 tabIndex={0}
                 onPointerDown={deactivateControls ? null : onPointerDown}
+                onMouseDown={deactivateControls ? null : onMouseDown}
                 onPointerMove={deactivateControls ? null : onPointerMove}
                 onPointerUp={deactivateControls ? null : onPointerUp}
                 onPointerLeave={deactivateControls ? null : onPointerLeave}

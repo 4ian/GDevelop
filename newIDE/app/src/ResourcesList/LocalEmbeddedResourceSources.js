@@ -3,6 +3,7 @@ import optionalRequire from '../Utils/OptionalRequire';
 import newNameGenerator from '../Utils/NewNameGenerator';
 import { isPathInProjectFolder } from './ResourceUtils';
 import { createNewResource } from './ResourceSource';
+import { normalizeSpritesheetJsonData } from '../ObjectEditor/Editors/Spritesheet/SpritesheetData';
 const fs = optionalRequire('fs');
 const path = optionalRequire('path');
 
@@ -344,18 +345,14 @@ export async function listSpritesheetEmbeddedResources(
   if (!spritesheetContent) return null;
 
   try {
-    const spritesheetData = JSON.parse(spritesheetContent);
-
-    // Check if this looks like a valid PixiJS spritesheet JSON
-    // (must have "frames" and "meta" fields)
-    if (
-      !spritesheetData ||
-      typeof spritesheetData !== 'object' ||
-      !spritesheetData.frames ||
-      !spritesheetData.meta
-    ) {
+    // The formats of the main tools are read (PixiJS, TexturePacker,
+    // Aseprite, Phaser, Godot, Unity).
+    const spritesheetData = normalizeSpritesheetJsonData(
+      JSON.parse(spritesheetContent)
+    );
+    if (!spritesheetData) {
       console.warn(
-        `File ${filePath} does not appear to be a valid PixiJS spritesheet JSON (missing "frames" or "meta" fields).`
+        `File ${filePath} does not appear to be a spritesheet JSON file (no frames found).`
       );
       return null;
     }

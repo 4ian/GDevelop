@@ -98,21 +98,145 @@ namespace gdjs {
     return { frames, meta: { image: spritesheetGridImageKey, scale: '1' } };
   };
 
+  const toNumber = (value: any): float =>
+    typeof value === 'number' && Number.isFinite(value) ? value : 0;
+
+  /** A frame in the PixiJS format, from its position in the image and its trimming. */
+  const makePixiFrame = (
+    frame: { x: float; y: float; w: float; h: float },
+    sourceSize: { w: float; h: float },
+    trimOffset: { x: float; y: float },
+    rotated: boolean
+  ): PIXI.ISpritesheetFrameData => ({
+    frame,
+    rotated,
+    trimmed: sourceSize.w !== frame.w || sourceSize.h !== frame.h,
+    spriteSourceSize: {
+      x: trimOffset.x,
+      y: trimOffset.y,
+      w: frame.w,
+      h: frame.h,
+    },
+    sourceSize,
+  });
+
   /**
-   * Accept the frames of Aseprite "Array" exports, by keying them by their
-   * file name. Keep in sync with `normalizeSpritesheetJsonData` in the editor.
+   * Read the frames (in the PixiJS format) and the meta of a spritesheet JSON
+   * file: PixiJS/TexturePacker/Aseprite (`frames`), TexturePacker "Phaser 3"
+   * (`textures[].frames`), TexturePacker "Godot" (`textures[].sprites`) and
+   * Unity sprite sheets (`sheets[].sprites`). Only the first image is used.
+   * Keep in sync with `readSpritesheetFramesAndMeta` in the editor.
+   */
+  const readSpritesheetFramesAndMeta = (
+    data: any
+  ): { frames: any; meta: any } | null => {
+    if (data.frames) {
+      return {
+        frames: data.frames,
+        meta: data.meta && typeof data.meta === 'object' ? data.meta : {},
+      };
+    }
+
+    const texture = Array.isArray(data.textures) ? data.textures[0] : null;
+    if (texture && typeof texture === 'object') {
+      const meta = {
+        ...(data.meta && typeof data.meta === 'object' ? data.meta : {}),
+        image: texture.image,
+        size: texture.size,
+        scale: texture.scale || '1',
+      };
+      if (texture.frames) return { frames: texture.frames, meta };
+      if (Array.isArray(texture.sprites)) {
+        const frames: PIXI.utils.Dict<PIXI.ISpritesheetFrameData> = {};
+        texture.sprites.forEach((sprite: any, index: integer) => {
+          if (!sprite || !sprite.region) return;
+          const region = sprite.region;
+          const margin = sprite.margin || {};
+          const frame = {
+            x: toNumber(region.x),
+            y: toNumber(region.y),
+            w: toNumber(region.w),
+            h: toNumber(region.h),
+          };
+          frames[
+            typeof sprite.filename === 'string'
+              ? sprite.filename
+              : String(index)
+          ] = makePixiFrame(
+            frame,
+            {
+              w: frame.w + toNumber(margin.w),
+              h: frame.h + toNumber(margin.h),
+            },
+            { x: toNumber(margin.x), y: toNumber(margin.y) },
+            false
+          );
+        });
+        return { frames, meta };
+      }
+    }
+
+    const sheet = Array.isArray(data.sheets) ? data.sheets[0] : null;
+    if (sheet && typeof sheet === 'object' && Array.isArray(sheet.sprites)) {
+      const frames: PIXI.utils.Dict<PIXI.ISpritesheetFrameData> = {};
+      sheet.sprites.forEach((sprite: any, index: integer) => {
+        if (!sprite || !sprite.rect) return;
+        const rect = sprite.rect;
+        const originalSize = sprite.originalSize || {};
+        const trimmedRect = sprite.trimmedRect || {};
+        const frame = {
+          x: toNumber(rect.x),
+          y: toNumber(rect.y),
+          w: toNumber(rect.width),
+          h: toNumber(rect.height),
+        };
+        frames[typeof sprite.name === 'string' ? sprite.name : String(index)] =
+          makePixiFrame(
+            frame,
+            {
+              w: toNumber(originalSize.width) || frame.w,
+              h: toNumber(originalSize.height) || frame.h,
+            },
+            { x: toNumber(trimmedRect.x), y: toNumber(trimmedRect.y) },
+            !!sprite.rotated
+          );
+      });
+      const size = sheet.size || {};
+      return {
+        frames,
+        meta: {
+          image: sheet.image,
+          size: { w: toNumber(size.width), h: toNumber(size.height) },
+          scale: '1',
+        },
+      };
+    }
+
+    return null;
+  };
+
+  /**
+   * Convert the frames of the other formats, and key the frames of "Array"
+   * exports by their file name.
+   * Keep in sync with `normalizeSpritesheetJsonData` in the editor.
    */
   const normalizeSpritesheetJsonData = (data: any): SpritesheetJsonData => {
-    if (!data || !Array.isArray(data.frames)) return data;
+    if (!data || typeof data !== 'object') return data;
+    const framesAndMeta = readSpritesheetFramesAndMeta(data);
+    if (!framesAndMeta) return data;
     const frames: PIXI.utils.Dict<PIXI.ISpritesheetFrameData> = {};
-    data.frames.forEach((frame: any, index: integer) => {
-      frames[
-        frame && typeof frame.filename === 'string'
-          ? frame.filename
-          : String(index)
-      ] = frame;
-    });
-    return { ...data, frames };
+    if (Array.isArray(framesAndMeta.frames)) {
+      framesAndMeta.frames.forEach((frame: any, index: integer) => {
+        frames[
+          frame && typeof frame.filename === 'string'
+            ? frame.filename
+            : String(index)
+        ] = frame;
+      });
+    } else {
+      Object.assign(frames, framesAndMeta.frames);
+    }
+    return { ...data, frames, meta: framesAndMeta.meta };
   };
 
   /**

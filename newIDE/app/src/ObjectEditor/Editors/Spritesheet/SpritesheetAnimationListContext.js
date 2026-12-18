@@ -9,10 +9,16 @@ export type SpritesheetAnimationListRenderProps = {|
     current: ?{ +addAnimation: () => void, +forceUpdate: () => void },
   },
   scrollView: { current: ?ScrollViewInterface },
-  /** The number of frames selected in the sheet. */
-  selectedFramesCount: number,
-  /** Add the frames selected in the sheet to an animation. */
-  onAddSelectedFrames: (animationIndex: number) => void,
+  /**
+   * The animation whose frames are selected in the sheet, if any: changing the
+   * selection changes its frames.
+   */
+  selectedAnimationIndex: ?number,
+  onSelectAnimation: (animationIndex: number) => void,
+  /** Called after an animation was removed from the list. */
+  onAnimationRemoved: (removedAnimationIndex: number) => void,
+  /** Called after the animations were changed in the list (frames removed...). */
+  onAnimationsEdited: () => void,
 |};
 
 export type SpritesheetAnimationListContextValue = {|
@@ -25,6 +31,11 @@ export type SpritesheetAnimationListContextValue = {|
   ) => React.Node,
   /** To be called after the animations were changed from the dialog. */
   onAnimationsChanged: () => void,
+  /**
+   * Open the sprite sheet dialog from the animation list (and not from an
+   * animation, which can be removed while the dialog is opened).
+   */
+  openSpritesheetSlicer: () => void,
 |};
 
 /**

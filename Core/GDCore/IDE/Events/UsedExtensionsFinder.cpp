@@ -113,6 +113,9 @@ void UsedExtensionsFinder::DoVisitBehavior(gd::Behavior &behavior) {
   for (auto &&includeFile : metadata.GetMetadata().includeFiles) {
     result.AddUsedIncludeFiles(includeFile);
   }
+  for (auto &&includeFile : metadata.GetMetadata().inGameEditorIncludeFiles) {
+    result.AddUsedInGameEditorIncludeFiles(includeFile);
+  }
   for (auto &&includeFile : metadata.GetMetadata().requiredFiles) {
     result.AddUsedRequiredFiles(includeFile);
   }

@@ -392,6 +392,16 @@ BehaviorMetadata& BehaviorMetadata::AddIncludeFile(
   return *this;
 }
 
+BehaviorMetadata& BehaviorMetadata::AddInGameEditorIncludeFile(
+    const gd::String& includeFile) {
+  if (std::find(inGameEditorIncludeFiles.begin(),
+                inGameEditorIncludeFiles.end(),
+                includeFile) == inGameEditorIncludeFiles.end()) {
+    inGameEditorIncludeFiles.push_back(includeFile);
+  }
+  return *this;
+}
+
 BehaviorMetadata& BehaviorMetadata::AddRequiredFile(
     const gd::String& requiredFile) {
   if (std::find(requiredFiles.begin(), requiredFiles.end(), requiredFile) ==

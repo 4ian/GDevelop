@@ -216,6 +216,11 @@ class GD_CORE_API BehaviorMetadata : public InstructionOrExpressionContainerMeta
   BehaviorMetadata& AddIncludeFile(const gd::String& includeFile) override;
 
   /**
+   * \brief Add a file to the include files only for the in-game editor.
+   */
+  BehaviorMetadata& AddInGameEditorIncludeFile(const gd::String& includeFile);
+
+  /**
    * \brief Add a file to the already existing required files.
    * \note These files are required for the behavior to work,
    * but they are not executable.
@@ -428,6 +433,7 @@ class GD_CORE_API BehaviorMetadata : public InstructionOrExpressionContainerMeta
   std::map<gd::String, gd::ExpressionMetadata> strExpressionsInfos;
 
   std::vector<gd::String> includeFiles;
+  std::vector<gd::String> inGameEditorIncludeFiles;
   std::vector<gd::String> requiredFiles;
   gd::String className;
 

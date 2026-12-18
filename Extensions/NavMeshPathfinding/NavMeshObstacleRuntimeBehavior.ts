@@ -40,10 +40,112 @@ namespace gdjs {
    * drawn again at most 4 times per second (drawing the whole navigation
    * mesh is slow).
    */
+  /**
+   * How far from the ends of bridges the floor is searched, in pixels (or
+   * the cell size when bigger): ends are placed on floors by the editor.
+   */
+  const bridgeEndRadius = 20;
+
   const debugDrawnRebuiltTileDuration = 1;
   const debugDrawIntervalMin = 0.25;
 
   type NavMeshTileCoordinates = { x: integer; y: integer };
+
+  /**
+   * How a bridge can be crossed: both ways, or one way from its start to its
+   * end, or from its end to its start.
+   * @category Behaviors > NavMesh pathfinding
+   */
+  export type NavMeshBridgeDirection = 'BothWays' | 'StartToEnd' | 'EndToStart';
+
+  /**
+   * A bridge stored on an obstacle (see the `bridges` property of
+   * `NavMeshObstacleRuntimeBehavior`): characters cross it in a straight line
+   * (a jump over a gap, a ladder...), whatever is in between. It starts on the
+   * obstacle, and follows it when it moves.
+   * @category Behaviors > NavMesh pathfinding
+   */
+  export type NavMeshObstacleBridge = {
+    /** The name of the bridge, unique in the scene, given by the editor. */
+    name: string;
+    /**
+     * The start of the bridge, relative to the position of the obstacle (its
+     * X, Y and, for 3D objects, Z).
+     */
+    startX: float;
+    startY: float;
+    startZ: float;
+    /** The end of the bridge, in the scene. */
+    endX: float;
+    endY: float;
+    endZ: float;
+    direction: NavMeshBridgeDirection;
+    /** The height of the jump above the highest end, in pixels. */
+    jumpHeight: float;
+  };
+
+  const toFiniteNumber = (value: any, defaultValue: float): float =>
+    typeof value === 'number' && Number.isFinite(value) ? value : defaultValue;
+
+  /**
+   * Read the bridges of an obstacle, stored as JSON: invalid bridges and
+   * values are ignored.
+   * @category Behaviors > NavMesh pathfinding
+   */
+  export const parseNavMeshObstacleBridges = (
+    bridgesJson: any
+  ): Array<NavMeshObstacleBridge> => {
+    if (typeof bridgesJson !== 'string' || !bridgesJson.trim()) {
+      return [];
+    }
+    let bridgesData: any;
+    try {
+      bridgesData = JSON.parse(bridgesJson);
+    } catch (error) {
+      return [];
+    }
+    if (!Array.isArray(bridgesData)) {
+      return [];
+    }
+    const bridges: Array<NavMeshObstacleBridge> = [];
+    for (const bridgeData of bridgesData) {
+      if (!bridgeData || typeof bridgeData !== 'object') {
+        continue;
+      }
+      const direction = bridgeData.direction;
+      bridges.push({
+        name: typeof bridgeData.name === 'string' ? bridgeData.name : '',
+        startX: toFiniteNumber(bridgeData.startX, 0),
+        startY: toFiniteNumber(bridgeData.startY, 0),
+        startZ: toFiniteNumber(bridgeData.startZ, 0),
+        endX: toFiniteNumber(bridgeData.endX, 0),
+        endY: toFiniteNumber(bridgeData.endY, 0),
+        endZ: toFiniteNumber(bridgeData.endZ, 0),
+        direction:
+          direction === 'StartToEnd' || direction === 'EndToStart'
+            ? direction
+            : 'BothWays',
+        jumpHeight: toFiniteNumber(bridgeData.jumpHeight, 50),
+      });
+    }
+    return bridges;
+  };
+
+  /**
+   * A bridge of the navigation mesh, from a bridge stored on an obstacle.
+   * @category Behaviors > NavMesh pathfinding
+   */
+  export type NavMeshBridge = {
+    /** A stable identifier of the bridge, given to Detour. */
+    id: integer;
+    name: string;
+    /** The obstacle where the bridge is stored. */
+    obstacle: NavMeshObstacleRuntimeBehavior;
+    /** The bridge as given to Detour, in the coordinates of Recast. */
+    connection: gdjs.NavMeshOffMeshConnection;
+    /** The height of the jump above the highest end, in pixels. */
+    jumpHeight: float;
+  };
 
   /**
    * NavMeshObstaclesManager manages the common objects shared by objects
@@ -80,6 +182,13 @@ namespace gdjs {
       gdjs.SurfaceArea | null
     >();
     private obstaclesUpdateTime: float = Number.NEGATIVE_INFINITY;
+    /** The bridges, by identifier (see `NavMeshBridge.id`). */
+    private bridges = new Map<integer, NavMeshBridge>();
+    /** The identifiers of the bridges, by obstacle and bridge name. */
+    private bridgeIdsByKey = new Map<string, integer>();
+    private nextBridgeId: integer = 1;
+    /** True when obstacles with bridges changed since the bridges were read. */
+    private areBridgesOutdated = false;
     /** The tiles to build, in the order they are built. */
     private tilesToBuild = new Map<integer, NavMeshTileCoordinates>();
     private tileVertices: Array<float> = [];
@@ -161,6 +270,7 @@ namespace gdjs {
       if (!this.isFirstFrame) {
         this.rebuildNavMeshIfNeeded();
         this.updateChangedObstaclesIfNeeded();
+        this.updateBridgesIfNeeded();
         this.buildTilesOfFrame();
       }
       this.isFirstFrame = false;
@@ -172,7 +282,11 @@ namespace gdjs {
       this.refreshPathsIfNeeded();
       for (const character of this.characters) {
         this.placeLostAgentBackOnNavMesh(character);
-        character.teleportAgentToObjectIfNeeded();
+        // Characters jumping over a bridge with a physics engine are far
+        // from their agent, which waits for them at the end of the bridge.
+        if (!character.isCrossingBridge()) {
+          character.teleportAgentToObjectIfNeeded();
+        }
       }
       this.crowd.update(timeDelta); //1 / 60, timeDelta, 8);
     }
@@ -202,6 +316,7 @@ namespace gdjs {
       // Even if the navigation mesh can't be built, the current one is kept
       // up to date with the obstacles.
       this.updateChangedObstacles();
+      this.updateBridges();
       // Changes extending the 2D ground (see `extendGroundIfNeeded`) are
       // taken into account by this build.
       this.isNavMeshDirty = false;
@@ -480,6 +595,7 @@ namespace gdjs {
      */
     buildTilesAround(sceneX: float, sceneY: float): void {
       this.updateChangedObstaclesIfNeeded();
+      this.updateBridgesIfNeeded();
       const { tileBuilder } = this;
       if (!tileBuilder || this.tilesToBuild.size === 0) {
         return;
@@ -546,7 +662,13 @@ namespace gdjs {
         tileBuilder.getTileKey(tile.x, tile.y),
         this.time
       );
-      const isBuilt = tileBuilder.buildTile(navMesh, tile.x, tile.y, vertices);
+      const isBuilt = tileBuilder.buildTile(
+        navMesh,
+        tile.x,
+        tile.y,
+        vertices,
+        this.getBridgesStartingIn(tileBuilder.getTileArea(tile.x, tile.y))
+      );
       if (!isBuilt) {
         // Obstacles moved too far from where they were: the navigation mesh
         // is built again for their new area.
@@ -773,7 +895,12 @@ namespace gdjs {
       const oldAgent = character._agent;
       character._agent = agent;
       if (agent) {
-        if (character.pathFound() && !character.destinationReached()) {
+        if (
+          character.pathFound() &&
+          !character.destinationReached() &&
+          // The path is searched again when the character lands.
+          !character.isJumpingOverBridge()
+        ) {
           character.moveTo(
             character.getDestinationX(),
             character.getDestinationY(),
@@ -796,6 +923,9 @@ namespace gdjs {
       if (gdjs.Base3DHandler.is3D(obstacle.owner)) {
         this.use3D();
       }
+      if (obstacle.getBridges().length > 0) {
+        this.areBridgesOutdated = true;
+      }
       this.updateObstacle(obstacle);
     }
 
@@ -805,6 +935,9 @@ namespace gdjs {
      */
     removeObstacle(obstacle: NavMeshObstacleRuntimeBehavior): void {
       this.obstacles.delete(obstacle);
+      if (obstacle.getBridges().length > 0) {
+        this.areBridgesOutdated = true;
+      }
       this.changedObstacles.delete(obstacle);
       const geometry = this.obstacleGeometries.get(obstacle);
       this.obstacleGeometries.delete(obstacle);
@@ -968,6 +1101,153 @@ namespace gdjs {
     }
 
     /**
+     * Take into account a change of the bridges of an obstacle (added,
+     * removed, changed, or moved with the obstacle): the tiles where they
+     * start are built again.
+     */
+    updateBridges(): void {
+      this.areBridgesOutdated = true;
+    }
+
+    /**
+     * The bridges of the navigation mesh, as read the last time the
+     * obstacles with bridges changed.
+     */
+    getBridges(): ReadonlyMap<integer, NavMeshBridge> {
+      return this.bridges;
+    }
+
+    private updateBridgesIfNeeded(): void {
+      if (!this.areBridgesOutdated || this.isNavMeshDirty) {
+        return;
+      }
+      this.readBridges();
+    }
+
+    /**
+     * Read the bridges stored on the obstacles, and add the tiles where
+     * bridges started or now start to the tiles to build.
+     */
+    private readBridges(): void {
+      this.areBridgesOutdated = false;
+      const oldBridges = this.bridges;
+      const bridges = new Map<integer, NavMeshBridge>();
+      for (const obstacle of this.obstacles) {
+        for (const obstacleBridge of obstacle.getBridges()) {
+          const key = `${obstacle.owner.getUniqueId()};${obstacleBridge.name}`;
+          let id = this.bridgeIdsByKey.get(key);
+          if (id === undefined) {
+            id = this.nextBridgeId++;
+            this.bridgeIdsByKey.set(key, id);
+          }
+          // Bridges with the same name on the same obstacle are ignored.
+          if (bridges.has(id)) {
+            continue;
+          }
+          const start = obstacle.getBridgeStartInScene(obstacleBridge);
+          const end = {
+            x: obstacleBridge.endX,
+            y: obstacleBridge.endY,
+            z: this.is3D ? obstacleBridge.endZ : 0,
+          };
+          // Detour bridges go from their start to their end: a bridge crossed
+          // from its end is given reversed.
+          const [from, to] =
+            obstacleBridge.direction === 'EndToStart'
+              ? [end, start]
+              : [start, end];
+          bridges.set(id, {
+            id,
+            name: obstacleBridge.name,
+            obstacle,
+            connection: {
+              startX: from.x,
+              startY: from.z,
+              startZ: this.toNavMeshZ(from.y),
+              endX: to.x,
+              endY: to.z,
+              endZ: this.toNavMeshZ(to.y),
+              radius: Math.max(this.cellSize, bridgeEndRadius),
+              isBidirectional: obstacleBridge.direction === 'BothWays',
+              userId: id,
+            },
+            jumpHeight: obstacleBridge.jumpHeight,
+          });
+        }
+      }
+      this.bridges = bridges;
+      if (!this.tileBuilder) {
+        // The bridges will be added when the navigation mesh is built.
+        if (bridges.size > 0 || oldBridges.size > 0) {
+          this.invalidateNavMesh();
+        }
+        return;
+      }
+      for (const [id, bridge] of bridges) {
+        const oldBridge = oldBridges.get(id);
+        if (
+          oldBridge &&
+          areConnectionsEqual(oldBridge.connection, bridge.connection)
+        ) {
+          continue;
+        }
+        if (oldBridge) {
+          this.addTileToBuildAt(
+            oldBridge.connection.startX,
+            oldBridge.connection.startZ
+          );
+        }
+        this.addTileToBuildAt(
+          bridge.connection.startX,
+          bridge.connection.startZ
+        );
+      }
+      for (const [id, oldBridge] of oldBridges) {
+        if (!bridges.has(id)) {
+          this.addTileToBuildAt(
+            oldBridge.connection.startX,
+            oldBridge.connection.startZ
+          );
+        }
+      }
+    }
+
+    /**
+     * The bridges whose start is in an area, as Detour stores a bridge in
+     * the tile containing its start.
+     */
+    private getBridgesStartingIn(
+      area: gdjs.NavMeshArea
+    ): Array<gdjs.NavMeshOffMeshConnection> {
+      const connections: Array<gdjs.NavMeshOffMeshConnection> = [];
+      for (const bridge of this.bridges.values()) {
+        const { connection } = bridge;
+        if (
+          area.minX <= connection.startX &&
+          connection.startX < area.maxX &&
+          area.minZ <= connection.startZ &&
+          connection.startZ < area.maxZ
+        ) {
+          connections.push(connection);
+        }
+      }
+      return connections;
+    }
+
+    private addTileToBuildAt(x: float, z: float): void {
+      const { tileBuilder } = this;
+      if (!tileBuilder || !Number.isFinite(x) || !Number.isFinite(z)) {
+        return;
+      }
+      const tileX = tileBuilder.getTileX(x);
+      const tileY = tileBuilder.getTileY(z);
+      const tileKey = tileBuilder.getTileKey(tileX, tileY);
+      if (!this.tilesToBuild.has(tileKey)) {
+        this.tilesToBuild.set(tileKey, { x: tileX, y: tileY });
+      }
+    }
+
+    /**
      * Obstacles and characters in 3D make the navigation mesh in 3D: the
      * geometry of obstacles changes.
      */
@@ -1036,6 +1316,7 @@ namespace gdjs {
       this.obstacles.clear();
       this.obstacleGeometries.clear();
       this.changedObstacles.clear();
+      this.bridges.clear();
       this.tilesToBuild.clear();
       this.tileBuildTimes.clear();
       if (this.crowd) {
@@ -1066,6 +1347,20 @@ namespace gdjs {
     maxX: Math.max(a.maxX, b.maxX),
     maxZ: Math.max(a.maxZ, b.maxZ),
   });
+
+  const areConnectionsEqual = (
+    a: gdjs.NavMeshOffMeshConnection,
+    b: gdjs.NavMeshOffMeshConnection
+  ): boolean =>
+    a.startX === b.startX &&
+    a.startY === b.startY &&
+    a.startZ === b.startZ &&
+    a.endX === b.endX &&
+    a.endY === b.endY &&
+    a.endZ === b.endZ &&
+    a.radius === b.radius &&
+    a.isBidirectional === b.isBidirectional &&
+    a.userId === b.userId;
 
   const isAreaInside = (
     area: gdjs.NavMeshArea,
@@ -1119,6 +1414,8 @@ namespace gdjs {
     _shape: string;
     _meshShapeResourceName: string;
     _isObstacleOnly: boolean;
+    /** The bridges starting on this obstacle (see `NavMeshObstacleBridge`). */
+    _bridges: Array<NavMeshObstacleBridge>;
     _oldSurface: gdjs.Surface | null = null;
     _oldSurfaceVersion: integer = 0;
 
@@ -1150,6 +1447,7 @@ namespace gdjs {
       this._shape = behaviorData.shape;
       this._meshShapeResourceName = behaviorData.meshShapeResourceName;
       this._isObstacleOnly = !!behaviorData.obstacleOnly;
+      this._bridges = parseNavMeshObstacleBridges(behaviorData.bridges);
       this._manager = NavMeshObstaclesManager.getManager(instanceContainer);
 
       //Note that we can't use getX(), getWidth()... of owner here:
@@ -1166,10 +1464,54 @@ namespace gdjs {
       if (behaviorData.obstacleOnly !== undefined) {
         this._isObstacleOnly = !!behaviorData.obstacleOnly;
       }
-      if (this._registeredInManager) {
+      if (behaviorData.bridges !== undefined) {
+        this.setBridges(parseNavMeshObstacleBridges(behaviorData.bridges));
+      }
+      const hasGeometryChanged =
+        behaviorData.shape !== undefined ||
+        behaviorData.meshShapeResourceName !== undefined ||
+        behaviorData.obstacleOnly !== undefined;
+      if (this._registeredInManager && hasGeometryChanged) {
         this._manager.updateObstacle(this);
       }
       return true;
+    }
+
+    /**
+     * The bridges starting on this obstacle.
+     */
+    getBridges(): ReadonlyArray<NavMeshObstacleBridge> {
+      return this._bridges;
+    }
+
+    /**
+     * Replace the bridges starting on this obstacle.
+     */
+    setBridges(bridges: Array<NavMeshObstacleBridge>): void {
+      const hadBridges = this._bridges.length > 0;
+      this._bridges = bridges;
+      if (this._registeredInManager && (hadBridges || bridges.length > 0)) {
+        this._manager.updateBridges();
+      }
+    }
+
+    /**
+     * The start of a bridge of this obstacle, in the scene: its start follows
+     * the position of the obstacle.
+     */
+    getBridgeStartInScene(bridge: NavMeshObstacleBridge): {
+      x: float;
+      y: float;
+      z: float;
+    } {
+      const owner = this.owner;
+      return {
+        x: owner.getX() + bridge.startX,
+        y: owner.getY() + bridge.startY,
+        z: gdjs.Base3DHandler.is3D(owner)
+          ? owner.getZ() + bridge.startZ
+          : bridge.startZ,
+      };
     }
 
     override onDestroy() {
@@ -1204,6 +1546,10 @@ namespace gdjs {
       if (this.hasMovedNoticeably() || this.haveHitBoxesChangedNoticeably()) {
         this.rememberTransformation();
         this._manager.updateObstacle(this);
+        if (this._bridges.length > 0) {
+          // The bridges start on the obstacle: they move with it.
+          this._manager.updateBridges();
+        }
       } else if (hasSurfaceChanged) {
         if (changedSurfaceArea) {
           this._manager.updateObstacleSurface(this, changedSurfaceArea);

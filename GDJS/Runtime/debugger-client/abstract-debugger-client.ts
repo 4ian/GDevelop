@@ -1136,6 +1136,14 @@ namespace gdjs {
       selectedInstances: Array<InstancePersistentUuidData>;
       removedInstances: Array<InstancePersistentUuidData>;
       objectNameToEdit: string | null;
+      /**
+       * Behavior properties overridden on instances, changed by a tool of the
+       * in-game editor (see `InGameEditor.updateInstancesBehaviorOverridings`).
+       */
+      updatedBehaviorOverridings?: Array<{
+        persistentUuid: string;
+        behaviorOverridings: Array<BehaviorData & any>;
+      }>;
     }): void {
       const inGameEditor = this._runtimegame.getInGameEditor();
       if (!inGameEditor) {

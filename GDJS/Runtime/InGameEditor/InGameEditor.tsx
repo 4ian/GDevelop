@@ -3878,7 +3878,8 @@ namespace gdjs {
         this._runtimeGame.getInputManager().isMouseButtonReleased(1) &&
         this._rightCursorButtonWatcher.hasCursorStayedStillWhilePressed({
           toleranceRadius: 10,
-        })
+        }) &&
+        !this._getEditorCamera().hasChangedWhileRightButtonPressed()
       );
     }
 
@@ -5715,6 +5716,8 @@ namespace gdjs {
     private pressedButtonTime = 0;
     private deltaX = 0;
     private deltaY = 0;
+    /** The farthest the cursor went from where the button was pressed. */
+    private maxDistanceSquared = 0;
     private lastCursorX: float = 0;
     private lastCursorY: float = 0;
     private _hasHadMultipleTouches = false;
@@ -5757,11 +5760,16 @@ namespace gdjs {
           this.deltaX += cursorX - this.lastCursorX;
           this.deltaY += cursorY - this.lastCursorY;
         }
+        this.maxDistanceSquared = Math.max(
+          this.maxDistanceSquared,
+          this.deltaX * this.deltaX + this.deltaY * this.deltaY
+        );
       } else if (!isMouseButtonReleased) {
         // Let callers run checks at released.
         this.pressedButtonTime = 0;
         this.deltaX = 0;
         this.deltaY = 0;
+        this.maxDistanceSquared = 0;
         // Each finger lifted releases the button: the gesture only ends
         // when the last one is lifted.
         if (touchCount === 0) {
@@ -5783,8 +5791,7 @@ namespace gdjs {
       // where they started.
       return (
         !this._hasHadMultipleTouches &&
-        this.deltaX * this.deltaX + this.deltaY * this.deltaY <=
-          toleranceRadius * toleranceRadius
+        this.maxDistanceSquared <= toleranceRadius * toleranceRadius
       );
     }
 
@@ -6135,6 +6142,7 @@ namespace gdjs {
     cameraControl2D: CameraControl2D;
     private _hasChanged = false;
     private _hadChanged = false;
+    private _hasChangedWhileRightButtonPressed = false;
 
     constructor(editor: gdjs.InGameEditor) {
       this.editor = editor;
@@ -6462,6 +6470,12 @@ namespace gdjs {
         this.cameraControl2D.step();
       }
 
+      if (inputManager.isMouseButtonPressed(1)) {
+        if (this._hasChanged) this._hasChangedWhileRightButtonPressed = true;
+      } else if (!inputManager.isMouseButtonReleased(1)) {
+        this._hasChangedWhileRightButtonPressed = false;
+      }
+
       if (this._hadChanged && !this._hasChanged) {
         this._sendCameraState();
       }
@@ -6506,6 +6520,14 @@ namespace gdjs {
 
     onHasCameraChanged() {
       this._hasChanged = true;
+    }
+
+    /**
+     * The right button also moves the camera (rotating it, or flying with
+     * the keyboard while it's held): it's then not a click.
+     */
+    hasChangedWhileRightButtonPressed(): boolean {
+      return this._hasChangedWhileRightButtonPressed;
     }
 
     updateCamera(currentScene: RuntimeScene, layer: RuntimeLayer): void {

@@ -8,6 +8,7 @@ import { type ResourceUsagesNavigationProps } from './ResourcePropertiesEditor/R
 import ResourcePropertiesEditor, {
   type ResourcePropertiesEditorInterface,
 } from './ResourcePropertiesEditor';
+import { Model3DRendererProvider } from '../ResourcesList/ResourcePreview/Model3DRendererContext';
 import Toolbar from './Toolbar';
 import EditorMosaic, { type EditorMosaicInterface } from '../UI/EditorMosaic';
 import ResourcesLoader from '../ResourcesLoader';
@@ -51,6 +52,7 @@ type State = {|
 |};
 
 type Props = {|
+  isActive: boolean,
   setToolbar: React.Node => void,
   project: gdProject,
   onDeleteResource: (resource: gdResource, cb: (boolean) => void) => void,
@@ -330,7 +332,12 @@ export default class ResourcesEditor extends React.Component<Props, State> {
   };
 
   render(): any {
-    const { project, resourceManagementProps, fileMetadata } = this.props;
+    const {
+      isActive,
+      project,
+      resourceManagementProps,
+      fileMetadata,
+    } = this.props;
     const { selectedResources } = this.state;
     const resourcesActionsMenuBuilder = resourceManagementProps.getStorageProviderResourceOperations();
 
@@ -401,25 +408,27 @@ export default class ResourcesEditor extends React.Component<Props, State> {
 
     return (
       <div style={styles.container}>
-        <PreferencesContext.Consumer>
-          {({ getDefaultEditorMosaicNode, setDefaultEditorMosaicNode }) => (
-            <EditorMosaic
-              // $FlowFixMe[incompatible-type]
-              editors={editors}
-              centralNodeId="resources-list"
-              ref={editorMosaic => (this.editorMosaic = editorMosaic)}
-              initialNodes={
-                getDefaultEditorMosaicNode('resources-editor') ||
+        <Model3DRendererProvider isActive={isActive}>
+          <PreferencesContext.Consumer>
+            {({ getDefaultEditorMosaicNode, setDefaultEditorMosaicNode }) => (
+              <EditorMosaic
                 // $FlowFixMe[incompatible-type]
-                initialMosaicEditorNodes
-              }
-              onOpenedEditorsChanged={this.updateToolbar}
-              onPersistNodes={node =>
-                setDefaultEditorMosaicNode('resources-editor', node)
-              }
-            />
-          )}
-        </PreferencesContext.Consumer>
+                editors={editors}
+                centralNodeId="resources-list"
+                ref={editorMosaic => (this.editorMosaic = editorMosaic)}
+                initialNodes={
+                  getDefaultEditorMosaicNode('resources-editor') ||
+                  // $FlowFixMe[incompatible-type]
+                  initialMosaicEditorNodes
+                }
+                onOpenedEditorsChanged={this.updateToolbar}
+                onPersistNodes={node =>
+                  setDefaultEditorMosaicNode('resources-editor', node)
+                }
+              />
+            )}
+          </PreferencesContext.Consumer>
+        </Model3DRendererProvider>
       </div>
     );
   }

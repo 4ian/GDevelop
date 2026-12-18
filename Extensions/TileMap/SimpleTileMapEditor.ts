@@ -648,7 +648,7 @@ namespace gdjs {
           // Avoid to revert the changes when the cursor moves.
           this.tileMapEditor.tilesRestorer.clear();
         }
-        if (isLeftMouseButtonReleased) {
+        if (isLeftMouseButtonReleased && this._isDrawing) {
           this._isDrawing = false;
           this.drawnTileRestorers.length = 0;
           const tileMap = object.getTileMap();
@@ -991,7 +991,6 @@ namespace gdjs {
         if (!object) {
           return;
         }
-        const inputManager = editor.getRuntimeGame().getInputManager();
 
         const cursor = editor._getProjectedCursor();
         if (!cursor) {
@@ -1005,7 +1004,8 @@ namespace gdjs {
         const hasCursorMoved =
           cursorTileX !== this.oldCursorTileX ||
           cursorTileY !== this.oldCursorTileY;
-        const isLeftMouseButtonReleased = inputManager.isMouseButtonReleased(0);
+        const isLeftMouseButtonReleased =
+          editor.isCapturedLeftMouseButtonReleased();
 
         this.tileMapEditor.setCursorPosition(
           cursorTileX,
@@ -1321,7 +1321,6 @@ namespace gdjs {
         if (!object) {
           return;
         }
-        const inputManager = editor.getRuntimeGame().getInputManager();
 
         const cursor = editor._getProjectedCursor();
         if (!cursor) {
@@ -1332,7 +1331,8 @@ namespace gdjs {
         let [cursorTileX, cursorTileY] =
           object.getGridCoordinatesFromSceneCoordinates(cursorX, cursorY);
 
-        const isLeftMouseButtonReleased = inputManager.isMouseButtonReleased(0);
+        const isLeftMouseButtonReleased =
+          editor.isCapturedLeftMouseButtonReleased();
 
         this.tileMapEditor.setCursorPosition(cursorTileX, cursorTileY, 1, 1);
 

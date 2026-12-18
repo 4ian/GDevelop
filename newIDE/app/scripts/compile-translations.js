@@ -149,13 +149,17 @@ const sanitizeMessagePo = path => {
   });
 };
 
-// Check that every translation is a valid ICU message, and empty the invalid
-// ones (so that they fall back to the English source string). A single invalid
-// translation (for example, corrupted on Crowdin) would otherwise make
-// "lingui compile" crash, leaving all the locales compiled after it - "en"
-// included - without an up-to-date "messages.js". A missing "en/messages.js"
-// makes English strings with parameters displayed with raw placeholders (like
-// "{numberOfAssetPacks}") in production builds.
+// Placeholders replaced at runtime: a translation must keep them as-is.
+const getPlaceholders = message =>
+  (message.match(/<(subject|operator|value)>/g) || []).sort().join(' ');
+
+// Empty the translations that are not valid ICU messages or that have their
+// placeholders changed (so that they fall back to the English source string).
+// A single invalid ICU message (for example, corrupted on Crowdin) would
+// otherwise make "lingui compile" crash, leaving all the locales compiled
+// after it - "en" included - without an up-to-date "messages.js". A missing
+// "en/messages.js" makes English strings with parameters displayed with raw
+// placeholders (like "{numberOfAssetPacks}") in production builds.
 const validateMessagePo = path => {
   if (!PO || !parseIcuMessage) {
     return Promise.resolve({ invalidMessages: [] });
@@ -165,18 +169,23 @@ const validateMessagePo = path => {
     const catalog = PO.parse(content);
     const invalidMessages = [];
     catalog.items.forEach(item => {
-      const hasInvalidTranslation = item.msgstr.some(translation => {
-        if (!translation) return false;
+      const placeholders = getPlaceholders(item.msgid);
+      let reason = null;
+      item.msgstr.forEach(translation => {
+        if (!translation || reason) return;
+        if (getPlaceholders(translation) !== placeholders) {
+          reason = 'placeholders changed';
+          return;
+        }
         try {
           parseIcuMessage(translation);
-          return false;
         } catch (error) {
-          return true;
+          reason = 'invalid ICU message';
         }
       });
 
-      if (hasInvalidTranslation) {
-        invalidMessages.push({ msgid: item.msgid });
+      if (reason) {
+        invalidMessages.push({ msgid: item.msgid, reason });
         item.msgstr = item.msgstr.map(() => '');
       }
     });
@@ -191,49 +200,26 @@ const validateMessagePo = path => {
   });
 };
 
-const lintMessagePo = (locale, path) => {
-  return readUtf8File(path).then(content => {
-    const errors = [];
-    if (locale === 'pseudo_LOCALE' || locale === 'en') {
-      return { errors };
-    }
+// Issues found in the translations, reported at the end.
+const issues = [];
+const reportIssue = message => {
+  issues.push(message);
+  shell.echo(`🚩 ${message}`);
+};
 
-    const operatorWithBracketsCount = (content.match(/<operator>/g) || [])
-      .length;
-    const valueWithBracketsCount = (content.match(/<value>/g) || []).length;
-    const subjectWithBracketsCount = (content.match(/<subject>/g) || []).length;
+const writeReport = () => {
+  const report = issues.length
+    ? [
+        `⚠️ ${issues.length} issue(s) found in the translations:`,
+        '',
+        ...issues.map(issue => `- ${issue}`),
+      ].join('\n')
+    : '✅ No issues found in the translations.';
+  shell.echo('');
+  shell.echo(report);
 
-    if (operatorWithBracketsCount !== 4 && operatorWithBracketsCount !== 8) {
-      errors.push({
-        str: `Unexpected number of <operator> (${operatorWithBracketsCount}): verify the <operator> translations`,
-      });
-    }
-    if (valueWithBracketsCount !== 6 && valueWithBracketsCount !== 12) {
-      errors.push({
-        str: `Unexpected number of <value> (${valueWithBracketsCount}): verify the <value> translations`,
-      });
-    }
-    if (subjectWithBracketsCount !== 12 && subjectWithBracketsCount !== 24) {
-      errors.push({
-        str: `Unexpected number of <subject> (${subjectWithBracketsCount}): verify the <subject> translations`,
-      });
-    }
-    if (
-      content.indexOf(`msgid "<subject> <operator> <value>"
-msgstr "<subject> <operator> <value>"`) === -1 &&
-      content.indexOf(`msgid "<subject> <operator> <value>"
-msgstr ""`) === -1
-    ) {
-      errors.push({
-        str:
-          "Can't find an untranslated <subject> <operator> <value>: Double check these translations, they are surely wrongly done!",
-      });
-    }
-
-    return {
-      errors,
-    };
-  });
+  const reportPath = process.env.TRANSLATIONS_REPORT_PATH;
+  return reportPath ? writeUtf8File(reportPath, report + '\n') : null;
 };
 
 getLocales()
@@ -310,9 +296,8 @@ getLocales()
     }
     if (failures.length) {
       failures.forEach(({ locale, shellOutput }) => {
-        shell.echo(
-          `❌ Error(s) occurred while concatenating translations for ${locale}: ` +
-            shellOutput.stderr
+        reportIssue(
+          `${locale}: can't concatenate the translations, language ignored (${shellOutput.stderr.trim()}).`
         );
       });
     }
@@ -325,47 +310,28 @@ getLocales()
     return Promise.all(
       locales.map(locale =>
         sanitizeMessagePo(getLocaleCatalogPath(locale)).then(results => {
-          if (results.forbiddenStringsFound.length) {
-            shell.echo(
-              `⚠️ Found forbidden strings for locale ${locale} (replaced by spaces):`
+          results.forbiddenStringsFound.forEach(({ str }) => {
+            reportIssue(
+              `${locale}: forbidden string \`${str}\` replaced by spaces.`
             );
-            results.forbiddenStringsFound.forEach(({ str }) => {
-              shell.echo(`  * Found ${str}`);
-            });
-          }
+          });
         })
       )
     ).then(() => locales);
   })
   .then(locales => {
-    // "Lint" all catalogs to find common errors.
-    return Promise.all(
-      locales.map(locale =>
-        lintMessagePo(locale, getLocaleCatalogPath(locale)).then(results => {
-          if (results.errors.length) {
-            shell.echo(`🚩 Found errors for locale ${locale}:`);
-            results.errors.forEach(({ str }) => {
-              shell.echo(`  * ${str}`);
-            });
-          }
-        })
-      )
-    ).then(() => locales);
-  })
-  .then(locales => {
-    // Empty (and warn about) translations that are not valid ICU messages
-    // and would make "lingui compile" crash.
+    // Empty (and report) the invalid translations.
     return Promise.all(
       locales.map(locale =>
         validateMessagePo(getLocaleCatalogPath(locale)).then(results => {
-          if (results.invalidMessages.length) {
-            shell.echo(
-              `🚩 Found invalid translations for locale ${locale} (emptied to fall back to the source string - fix them on Crowdin):`
+          results.invalidMessages.forEach(({ msgid, reason }) => {
+            reportIssue(
+              `${locale}: translation of \`${msgid.slice(
+                0,
+                120
+              )}\` ignored (${reason}) - fix it on Crowdin.`
             );
-            results.invalidMessages.forEach(({ msgid }) => {
-              shell.echo(`  * ${msgid}`);
-            });
-          }
+          });
         })
       )
     ).then(() => locales);
@@ -405,28 +371,30 @@ getLocales()
     // Compute some stats about the languages...
     return locales
       .map(locale => {
-        try {
-          const compiledCatalog = require(getLocaleCompiledCatalogPath(locale));
-
-          return {
-            languageCode: locale,
-            languageName: getLocaleName(locale),
-            languageNativeName: getLocaleNativeName(locale),
-            translationRatio: computeTranslationRatio(compiledCatalog),
-          };
-        } catch (error) {
-          shell.echo(
-            `⚠️ Can't find catalog for ${locale} (${error}) - ignoring this language.`
+        // "lingui compile" silently skips the locales it has no plural rules for.
+        if (!fs.existsSync(getLocaleCompiledCatalogPath(locale))) {
+          reportIssue(
+            `${locale}: not compiled by "lingui compile" (unsupported language code), language ignored.`
           );
           return null;
         }
+
+        const compiledCatalog = require(getLocaleCompiledCatalogPath(locale));
+
+        return {
+          languageCode: locale,
+          languageName: getLocaleName(locale),
+          languageNativeName: getLocaleNativeName(locale),
+          translationRatio: computeTranslationRatio(compiledCatalog),
+        };
       })
       .filter(Boolean);
   })
   .then(
     // ... and store the stats in LocaleMetadata.js, to be displayed/used
     // in the editor.
-    localesMetadata => writeLocaleMetadata(localesMetadata),
+    localesMetadata =>
+      writeLocaleMetadata(localesMetadata).then(() => writeReport()),
     error => {
       shell.echo(
         `❌ Error(s) occurred while computing ${getLocaleMetadataPath()}: ` +

@@ -232,10 +232,11 @@ namespace gdjs {
      */
     _notifyScenesForGameResolutionResize: boolean = false;
 
-    /**
-     * When paused, the game won't step and will be freezed. Useful for debugging.
-     */
+    /** When paused, the game loop does not step: the game is frozen but still rendered. */
     _paused: boolean = false;
+
+    /** True when `pauseWithSounds` paused the sounds, so that only it resumes them. */
+    _hasPausedSounds: boolean = false;
 
     /**
      * True during the first frame the game is back from being hidden.
@@ -905,8 +906,10 @@ namespace gdjs {
     }
 
     /**
-     * Set or unset the game as paused.
-     * When paused, the game won't step and will be freezed. Useful for debugging.
+     * Freeze or unfreeze the game loop: when paused, the game does not step
+     * but is still rendered, and its sounds keep playing.
+     * Used for short internal pauses (loading screens, hot reload, in-game edition).
+     * See `pauseWithSounds` for a pause asked by the user.
      * @param enable true to pause the game, false to unpause
      */
     pause(enable: boolean) {
@@ -916,6 +919,28 @@ namespace gdjs {
       if (this._inGameEditor) this._inGameEditor.activate(enable);
       if (this._debuggerClient) {
         this._debuggerClient.sendRuntimeGameStatus();
+      }
+    }
+
+    /**
+     * Pause or unpause the game like `pause`, along with its sounds and musics,
+     * so that the game does not seem to still be running.
+     * Used when the user pauses the game (debugger, "Pause game execution" action).
+     * @param enable true to pause the game, false to unpause
+     */
+    pauseWithSounds(enable: boolean) {
+      this.pause(enable);
+
+      const soundManager = this.getSoundManager();
+      if (enable) {
+        // Sounds already paused for another reason (the app being in the background) are left untouched.
+        if (!soundManager.isPaused()) {
+          soundManager.pauseAllActiveSounds();
+          this._hasPausedSounds = true;
+        }
+      } else if (this._hasPausedSounds) {
+        this._hasPausedSounds = false;
+        soundManager.resumeAllActiveSounds();
       }
     }
 

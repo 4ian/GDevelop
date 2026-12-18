@@ -12,7 +12,7 @@ namespace gdjs {
       export const pause = function (
         instanceContainer: gdjs.RuntimeInstanceContainer
       ) {
-        instanceContainer.getGame().pause(true);
+        instanceContainer.getGame().pauseWithSounds(true);
       };
 
       /**

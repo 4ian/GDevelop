@@ -188,62 +188,140 @@ describe('gdjs.AbstractDebuggerClient.sendRuntimeGameDump', function () {
   });
 });
 
-describe('gdjs.AbstractDebuggerClient pause and resume', function () {
-  const makeFakeDebuggerClient = (runtimeGame) => ({
-    _runtimegame: runtimeGame,
-    _hasPausedSounds: false,
-    pauseGame: gdjs.AbstractDebuggerClient.prototype.pauseGame,
-    resumeGame: gdjs.AbstractDebuggerClient.prototype.resumeGame,
-  });
+describe('Pausing the game with its sounds', function () {
+  /**
+   * A Howl that plays nothing (browsers refuse to play audio in tests), so that
+   * the sound manager is tested for real.
+   */
+  class FakeHowl {
+    _playingSoundIds = new Set();
+    _soundIds = new Set();
 
-  const spyOnSoundManager = (soundManager) => {
-    const calls = [];
-    soundManager.pauseAllActiveSounds = function () {
-      calls.push('pause');
-      this._paused = true;
-    };
-    soundManager.resumeAllActiveSounds = function () {
-      calls.push('resume');
-      this._paused = false;
-    };
-    return calls;
+    state() {
+      return 'loaded';
+    }
+    play(idOrSprite) {
+      const id =
+        typeof idOrSprite === 'number' ? idOrSprite : this._soundIds.size + 1;
+      this._soundIds.add(id);
+      this._playingSoundIds.add(id);
+      return id;
+    }
+    pause(id) {
+      this._playingSoundIds.delete(id);
+    }
+    playing(id) {
+      return this._playingSoundIds.has(id);
+    }
+    // A sound with a seek of 0 is considered as stopped when paused.
+    seek() {
+      return 1;
+    }
+    _soundById(id) {
+      return this._soundIds.has(id) ? {} : null;
+    }
+    volume() {}
+    loop() {}
+    rate() {}
+    on() {}
+    once() {}
+  }
+
+  /** @param {gdjs.RuntimeGame} runtimeGame */
+  const sendDebuggerCommand = (runtimeGame, command) => {
+    // @ts-ignore - handleCommand is protected.
+    gdjs.AbstractDebuggerClient.prototype.handleCommand.call(
+      { _runtimegame: runtimeGame, sendRuntimeGameDump: () => {} },
+      { command }
+    );
   };
 
-  it('pauses and resumes the sounds with the game', function () {
-    const runtimeGame = gdjs.getPixiRuntimeGame();
-    const calls = spyOnSoundManager(runtimeGame.getSoundManager());
-    const debuggerClient = makeFakeDebuggerClient(runtimeGame);
+  /** @type {gdjs.RuntimeGame} */
+  let runtimeGame;
+  /** @type {gdjs.HowlerSoundManager} */
+  let soundManager;
+  /** @type {gdjs.HowlerSound} */
+  let music;
+  /** @type {gdjs.HowlerSound} */
+  let sound;
+  /** @type {gdjs.HowlerSound} */
+  let soundPausedByTheGame;
 
-    debuggerClient.pauseGame();
+  beforeEach(function () {
+    /** @type {ResourceData} */
+    const audioResource = {
+      kind: 'audio',
+      name: 'Audio',
+      file: 'Audio.wav',
+      metadata: '',
+      userAdded: true,
+    };
+    runtimeGame = gdjs.getPixiRuntimeGame({
+      resources: { resources: [audioResource] },
+    });
+    soundManager = runtimeGame.getSoundManager();
+    // @ts-ignore
+    soundManager._loadedMusics.set(audioResource, new FakeHowl());
+    // @ts-ignore
+    soundManager._loadedSounds.set(audioResource, new FakeHowl());
+
+    soundManager.playMusic('Audio', true, 100, 1);
+    soundManager.playSoundOnChannel('Audio', 1, true, 100, 1);
+    soundManager.playSoundOnChannel('Audio', 2, true, 100, 1);
+    music = soundManager._freeMusics[0];
+    sound = soundManager._sounds[1];
+    soundPausedByTheGame = soundManager._sounds[2];
+    soundPausedByTheGame.pause();
+  });
+
+  it('pauses and resumes the sounds when the debugger pauses and resumes the game', function () {
+    expect(music.playing()).to.be(true);
+    expect(sound.playing()).to.be(true);
+
+    sendDebuggerCommand(runtimeGame, 'pause');
     expect(runtimeGame.isPaused()).to.be(true);
-    expect(calls).to.eql(['pause']);
+    expect(music.playing()).to.be(false);
+    expect(sound.playing()).to.be(false);
 
-    // Pausing again does not pause the sounds twice.
-    debuggerClient.pauseGame();
-    expect(calls).to.eql(['pause']);
-
-    debuggerClient.resumeGame();
+    sendDebuggerCommand(runtimeGame, 'play');
     expect(runtimeGame.isPaused()).to.be(false);
-    expect(calls).to.eql(['pause', 'resume']);
+    expect(music.playing()).to.be(true);
+    expect(sound.playing()).to.be(true);
+    expect(soundPausedByTheGame.playing()).to.be(false);
+  });
 
-    // Resuming again does not resume the sounds twice.
-    debuggerClient.resumeGame();
-    expect(calls).to.eql(['pause', 'resume']);
+  it('pauses the sounds when the game is paused by the "Pause game execution" action', function () {
+    gdjs.evtTools.debuggerTools.pause(new gdjs.RuntimeScene(runtimeGame));
+    expect(runtimeGame.isPaused()).to.be(true);
+    expect(music.playing()).to.be(false);
+    expect(sound.playing()).to.be(false);
+
+    sendDebuggerCommand(runtimeGame, 'play');
+    expect(music.playing()).to.be(true);
+    expect(sound.playing()).to.be(true);
+  });
+
+  it('pauses a sound started while the game is paused', function () {
+    sendDebuggerCommand(runtimeGame, 'pause');
+    soundManager.playSoundOnChannel('Audio', 3, true, 100, 1);
+    const newSound = soundManager._sounds[3];
+    expect(newSound.playing()).to.be(false);
+
+    sendDebuggerCommand(runtimeGame, 'play');
+    expect(newSound.playing()).to.be(true);
   });
 
   it('does not resume sounds that were paused for another reason', function () {
-    const runtimeGame = gdjs.getPixiRuntimeGame();
-    const soundManager = runtimeGame.getSoundManager();
-    const calls = spyOnSoundManager(soundManager);
-    const debuggerClient = makeFakeDebuggerClient(runtimeGame);
-
     // Simulate the sounds being paused because the app went in background.
     soundManager.pauseAllActiveSounds();
-    calls.length = 0;
 
-    debuggerClient.pauseGame();
-    debuggerClient.resumeGame();
-    expect(calls).to.eql([]);
-    expect(soundManager.areAllActiveSoundsPaused()).to.be(true);
+    sendDebuggerCommand(runtimeGame, 'pause');
+    sendDebuggerCommand(runtimeGame, 'play');
+    expect(music.playing()).to.be(false);
+    expect(sound.playing()).to.be(false);
+
+    soundManager.resumeAllActiveSounds();
+    expect(music.playing()).to.be(true);
+    expect(sound.playing()).to.be(true);
   });
 });

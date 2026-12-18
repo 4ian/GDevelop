@@ -546,10 +546,10 @@ namespace gdjs {
     }
 
     /**
-     * @returns true if the sounds and musics were paused with `pauseAllActiveSounds`
-     * and not resumed yet.
+     * @returns true between a call to `pauseAllActiveSounds` and the next call
+     * to `resumeAllActiveSounds`.
      */
-    areAllActiveSoundsPaused(): boolean {
+    isPaused(): boolean {
       return this._paused;
     }
 

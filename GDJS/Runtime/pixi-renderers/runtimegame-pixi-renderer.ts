@@ -14,6 +14,9 @@ namespace gdjs {
   ];
 
   const shiftKeyCode = 16;
+  const ctrlKeyCode = 17;
+  const altKeyCode = 18;
+  const keyCodesWithLeftAndRightKeys = [shiftKeyCode, ctrlKeyCode, altKeyCode];
   // See KeyboardEvent.location.
   const leftKeyLocation = 1;
   const rightKeyLocation = 2;
@@ -781,13 +784,13 @@ namespace gdjs {
 
         if (
           e.repeat &&
-          e.keyCode === shiftKeyCode &&
+          keyCodesWithLeftAndRightKeys.includes(e.keyCode) &&
           !manager.isKeyPressed(
             gdjs.InputManager.getLocationAwareKeyCode(e.keyCode, e.location)
           )
         ) {
-          // On Windows, pressing a Shift key while the other one is pressed sends
-          // a "keydown" flagged as a repeat: it is the first press of this key.
+          // On Windows, pressing a Shift, Ctrl or Alt key while the other one (left or right)
+          // is pressed sends a "keydown" flagged as a repeat: it is the first press of this key.
           manager.onKeyPressed(e.keyCode, e.location);
           return;
         }

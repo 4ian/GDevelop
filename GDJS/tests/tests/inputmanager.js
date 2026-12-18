@@ -455,13 +455,14 @@ describe('gdjs.RuntimeGamePixiRenderer keyboard events', () => {
 
     /**
      * @param {'keydown' | 'keyup'} type
+     * @param {number} keyCode
      * @param {number} location
      * @param {boolean} shiftKey
      * @param {boolean} [repeat]
      */
-    const sendShiftKeyEvent = (type, location, shiftKey, repeat) => {
+    const sendKeyEvent = (type, keyCode, location, shiftKey, repeat) => {
       const event = new KeyboardEvent(type, {
-        keyCode: shiftKeyCode,
+        keyCode,
         location,
         shiftKey,
         repeat: !!repeat,
@@ -470,7 +471,16 @@ describe('gdjs.RuntimeGamePixiRenderer keyboard events', () => {
       else fakeDocument.onkeyup(event);
     };
 
-    return { inputManager, sendShiftKeyEvent };
+    /**
+     * @param {'keydown' | 'keyup'} type
+     * @param {number} location
+     * @param {boolean} shiftKey
+     * @param {boolean} [repeat]
+     */
+    const sendShiftKeyEvent = (type, location, shiftKey, repeat) =>
+      sendKeyEvent(type, shiftKeyCode, location, shiftKey, repeat);
+
+    return { inputManager, sendKeyEvent, sendShiftKeyEvent };
   };
 
   it('releases both Shift keys when the last one is released, even if a "keyup" event was missing (Windows)', () => {
@@ -499,6 +509,28 @@ describe('gdjs.RuntimeGamePixiRenderer keyboard events', () => {
     sendShiftKeyEvent('keydown', 2, true, true);
     expect(inputManager.isKeyPressed(leftShift)).to.be(true);
     expect(inputManager.isKeyPressed(rightShift)).to.be(true);
+  });
+
+  [
+    { name: 'Ctrl', keyCode: 17 },
+    { name: 'Alt', keyCode: 18 },
+  ].forEach(({ name, keyCode }) => {
+    it(`detects a ${name} key pressed while the other one is pressed, even if its "keydown" event is flagged as a repeat (Windows)`, () => {
+      const { inputManager, sendKeyEvent } = bindKeyboardEvents();
+
+      sendKeyEvent('keydown', keyCode, 1, false);
+      sendKeyEvent('keydown', keyCode, 2, false, true);
+      expect(
+        inputManager.isKeyPressed(
+          gdjs.InputManager.getLocationAwareKeyCode(keyCode, 1)
+        )
+      ).to.be(true);
+      expect(
+        inputManager.isKeyPressed(
+          gdjs.InputManager.getLocationAwareKeyCode(keyCode, 2)
+        )
+      ).to.be(true);
+    });
   });
 
   it('does not consider a Shift key as just pressed again when its "keydown" event is repeated', () => {

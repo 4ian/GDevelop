@@ -1359,6 +1359,7 @@ namespace gdjs {
     export class TilesRestorer {
       tileMapEditor: SimpleTileMapEditor;
       underCursorTiles: Array<integer> = [];
+      private savedTileMap: TileMapHelper.EditableTileMap | null = null;
       dimX: integer = 0;
       minX: integer = 0;
       minY: integer = 0;
@@ -1390,6 +1391,7 @@ namespace gdjs {
         if (!object) {
           return;
         }
+        this.savedTileMap = object.getTileMap();
         this.underCursorTiles.length = dimX * dimY;
         this.dimX = dimX;
         this.minX = minX;
@@ -1428,6 +1430,11 @@ namespace gdjs {
       restoreTilesUnderCursor() {
         const object = this.tileMapEditor.object;
         if (!object) {
+          return;
+        }
+        // The saved tiles are from a tile map that was replaced by a reload.
+        if (object.getTileMap() !== this.savedTileMap) {
+          this.clear();
           return;
         }
         const dimX = this.dimX;

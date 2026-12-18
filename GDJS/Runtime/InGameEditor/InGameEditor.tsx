@@ -517,6 +517,9 @@ namespace gdjs {
   // See same factors in `newIDE/app/src/Utils/ZoomUtils.js`.
   const zoomInFactor = Math.pow(2, (2 * 1) / 16);
   const zoomOutFactor = Math.pow(2, (-2 * 1) / 16);
+  // See same limits in `newIDE/app/src/Utils/ZoomUtils.js`.
+  const maxZoom2D = 128;
+  const minZoom2D = 1 / 128;
 
   const instanceStateFlag = {
     selected: 1,
@@ -4167,7 +4170,8 @@ namespace gdjs {
       if (dropped) {
         if (this._draggedNewObject) {
           const isLayer3D = selectedLayer.getRenderer().getThreeGroup();
-          if (isLayer3D) {
+          // In the 3D editor, the cursor can be behind the camera or beyond what is rendered.
+          if (isLayer3D && this.getEditorMode() === '3d-editor') {
             const cameraX = selectedLayer.getCameraX();
             const cameraY = selectedLayer.getCameraY();
             const cameraZ = getCameraZ(
@@ -6571,7 +6575,7 @@ namespace gdjs {
         this.editor.getEditorMode() === '2d-editor' ||
         shouldApplyToAllEditorMode
       ) {
-        this.cameraControl2D.cameraZoom = zoom;
+        this.cameraControl2D.setCameraZoom(zoom);
       }
       this.onHasCameraChanged();
     }
@@ -7508,7 +7512,9 @@ namespace gdjs {
             // Pinch: zoom forward/backward based on distance delta
             const dist = getTouchesDistance(inputManager);
             if (dist !== 0 && this._gestureLastDistance !== 0) {
-              this.cameraZoom *= dist / this._gestureLastDistance;
+              this.setCameraZoom(
+                (this.cameraZoom * dist) / this._gestureLastDistance
+              );
               this._gestureLastDistance = dist;
             }
           }
@@ -7542,7 +7548,11 @@ namespace gdjs {
         return;
       }
       setCameraZ(currentScene, cameraZ, '', 0);
-      this.cameraZoom = currentScene.getLayer('').getCameraZoom();
+      this.setCameraZoom(currentScene.getLayer('').getCameraZoom());
+    }
+
+    setCameraZoom(zoom: float): void {
+      this.cameraZoom = gdjs.evtTools.common.clamp(zoom, minZoom2D, maxZoom2D);
     }
 
     /**
@@ -7564,7 +7574,7 @@ namespace gdjs {
         0
       );
 
-      this.cameraZoom *= zoomFactor;
+      this.setCameraZoom(this.cameraZoom * zoomFactor);
       currentScene.getLayer('').setCameraZoom(this.cameraZoom);
 
       const afterZoomCursorX = gdjs.evtTools.input.getCursorX(
@@ -7594,7 +7604,7 @@ namespace gdjs {
     }
 
     zoomBy(zoomFactor: float): void {
-      this.cameraZoom *= zoomFactor;
+      this.setCameraZoom(this.cameraZoom * zoomFactor);
       this._editorCamera.onHasCameraChanged();
     }
 
@@ -7611,7 +7621,7 @@ namespace gdjs {
     _restoreCameraState(cameraState: EditorCameraState2D): void {
       this.cameraCenterX = cameraState.centerX;
       this.cameraCenterY = cameraState.centerY;
-      this.cameraZoom = cameraState.zoom;
+      this.setCameraZoom(cameraState.zoom);
       this._editorCamera.onHasCameraChanged();
     }
   }

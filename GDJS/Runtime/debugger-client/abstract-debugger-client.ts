@@ -365,9 +365,9 @@ namespace gdjs {
 
       try {
         if (data.command === 'play') {
-          runtimeGame.pause(false);
+          runtimeGame.pauseForDebugging(false);
         } else if (data.command === 'pause') {
-          runtimeGame.pause(true);
+          runtimeGame.pauseForDebugging(true);
           that.sendRuntimeGameDump();
         } else if (data.command === 'refresh') {
           that.sendRuntimeGameDump();

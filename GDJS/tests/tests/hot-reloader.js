@@ -313,6 +313,69 @@ describe('gdjs.HotReloader._hotReloadRuntimeGame', () => {
     expect(instances[1].getY()).to.be(234);
   });
 
+  it('adds a behavior once, with the instance overriding, when it is added to the object at hot-reload', async () => {
+    const oldProjectData = createProjectData({
+      layouts: [createSceneData({ instances: [{ persistentUuid: '1' }] })],
+    });
+    const runtimeGame = new gdjs.RuntimeGame(oldProjectData);
+    const hotReloader = new gdjs.HotReloader(runtimeGame);
+    await runtimeGame.loadFirstAssetsAndStartBackgroundLoading(
+      'Scene1',
+      () => {}
+    );
+    runtimeGame._sceneStack.push('Scene1');
+    const scene = runtimeGame.getSceneStack().getCurrentScene();
+    if (!scene) throw new Error("Couldn't set a current scene for testing.");
+    const [instance] = scene.getInstancesOf('MyObject');
+    const addNewBehavior = sinon.spy(instance, 'addNewBehavior');
+
+    const newProjectData = createProjectData({
+      layouts: [
+        createSceneData({
+          objects: [
+            {
+              ...createSpriteData({ name: 'MyObject', image: 'ResourceA' }),
+              behaviors: [
+                {
+                  name: 'PlatformerObject',
+                  type: 'PlatformBehavior::PlatformerObjectBehavior',
+                  gravity: 1000,
+                  maxFallingSpeed: 700,
+                  acceleration: 1500,
+                  deceleration: 1500,
+                  maxSpeed: 250,
+                  jumpSpeed: 600,
+                  slopeMaxAngle: 60,
+                },
+              ],
+            },
+          ],
+          instances: [
+            {
+              persistentUuid: '1',
+              behaviorOverridings: [
+                { name: 'PlatformerObject', maxSpeed: 500 },
+              ],
+            },
+          ],
+        }),
+      ],
+    });
+
+    await hotReloader._hotReloadRuntimeGame(
+      oldProjectData,
+      newProjectData,
+      [],
+      runtimeGame
+    );
+
+    expect(addNewBehavior.callCount).to.be(1);
+    const platformerBehavior = instance.getBehavior('PlatformerObject');
+    if (!(platformerBehavior instanceof gdjs.PlatformerObjectRuntimeBehavior))
+      throw new Error('The behavior is not a platformer character.');
+    expect(platformerBehavior.getMaxSpeed()).to.be(500);
+  });
+
   it('can hide then show again an instance at hot-reload', async () => {
     const oldProjectData = createProjectData({
       layouts: [

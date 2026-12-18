@@ -2147,7 +2147,11 @@ namespace gdjs {
           if (existingBehavior) {
             continue;
           }
-          const behavior = findByName(oldObjectData.behaviors, name);
+          const behavior =
+            findByName(oldObjectData.behaviors, name) ||
+            // A behavior just added to the object was already added to the
+            // instance by the hot-reload of objects: only override it.
+            findByName(newObjectData.behaviors, name);
           if (behavior) {
             oldBehaviors.push(behavior);
           }

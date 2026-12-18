@@ -583,6 +583,12 @@ namespace gdjs {
               dropped: data.dropped,
               isAltPressed: data.isAltPressed,
             });
+        } else if (data.command === 'addNewInstanceInVisibleArea') {
+          if (inGameEditor)
+            inGameEditor.addNewInstanceInVisibleArea(
+              data.payload.objectName,
+              data.payload.targetPosition
+            );
         } else if (data.command === 'cancelDragNewInstance') {
           if (inGameEditor) inGameEditor.cancelDragNewInstance();
         } else if (data.command === 'setInGameEditorSettings') {

@@ -405,6 +405,59 @@ describe('gdjs.InGameEditor selection', function () {
     ).to.eql(['Sprite']);
   });
 
+  it('adds an instance at the center of the view part not covered by the editor panels', async () => {
+    const inGameEditor = await createInGameEditor([], {
+      editorMode: '2d-editor',
+    });
+    const runtimeGame = inGameEditor.getRuntimeGame();
+    const inputManager = runtimeGame.getInputManager();
+    const width = runtimeGame.getGameResolutionWidth();
+    const height = runtimeGame.getGameResolutionHeight();
+    // Like a panel covering the right half of the game frame.
+    inGameEditor.setVisibleScreenArea({ minX: 0, minY: 0, maxX: 0.5, maxY: 1 });
+    inputManager.onMouseMove(width / 4, height / 2);
+    const visibleAreaCenter = inGameEditor._getProjectedCursor();
+    if (!visibleAreaCenter) throw new Error('The center is not on the plane.');
+    // Like the cursor over the objects list, outside the game frame.
+    inputManager.onMouseMove(width, 0);
+
+    inGameEditor.addNewInstanceInVisibleArea('Sprite', 'center');
+    runFrame(inGameEditor);
+
+    const [sprite] = inGameEditor.getSelectedObjects();
+    expect(sprite.getName()).to.be('Sprite');
+    expect(sprite.getX()).to.be(Math.round(visibleAreaCenter[0]));
+    expect(sprite.getY()).to.be(Math.round(visibleAreaCenter[1]));
+    expect([inputManager.getCursorX(), inputManager.getCursorY()]).to.eql([
+      width,
+      0,
+    ]);
+  });
+
+  it('draws a 2D grid covering the view when its cells are not square', async () => {
+    const inGameEditor = await createInGameEditor([], {
+      editorMode: '2d-editor',
+    });
+    const sceneData = createSceneData([], { editorMode: '2d-editor' });
+    inGameEditor.updateInstancesEditorSettings({
+      ...sceneData.uiSettings,
+      grid: true,
+      gridWidth: 10,
+      gridHeight: 100,
+    });
+    runFrame(inGameEditor);
+
+    const runtimeGame = inGameEditor.getRuntimeGame();
+    const editorGrid = inGameEditor.getEditorGrid();
+    const gridWidthOnScreen =
+      editorGrid.divisionsCount *
+      editorGrid.gridWidth *
+      inGameEditor.getZoomFactor();
+    expect(gridWidthOnScreen).to.be.greaterThan(
+      runtimeGame.getGameResolutionWidth()
+    );
+  });
+
   describe('with fingers', () => {
     /** @type {any} */
     let clock = null;

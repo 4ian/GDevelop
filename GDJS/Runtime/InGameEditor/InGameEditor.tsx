@@ -3971,6 +3971,29 @@ namespace gdjs {
       }
     }
 
+    /**
+     * Add an instance of an object as if it was dropped at the center (or
+     * upper center) of the part of the view not covered by the editor panels.
+     */
+    addNewInstanceInVisibleArea(
+      name: string,
+      targetPosition: 'center' | 'upperCenter'
+    ) {
+      const inputManager = this._runtimeGame.getInputManager();
+      const cursorX = inputManager.getCursorX();
+      const cursorY = inputManager.getCursorY();
+      const { minX, minY, maxX, maxY } = this._visibleScreenArea;
+      inputManager._setCursorPosition(
+        ((minX + maxX) / 2) * this._runtimeGame.getGameResolutionWidth(),
+        (minY +
+          (maxY - minY) * (targetPosition === 'upperCenter' ? 0.25 : 0.5)) *
+          this._runtimeGame.getGameResolutionHeight()
+      );
+      this.dragNewInstance({ name, dropped: false, isAltPressed: false });
+      this.dragNewInstance({ name, dropped: true, isAltPressed: false });
+      inputManager._setCursorPosition(cursorX, cursorY);
+    }
+
     dragNewInstance({
       name,
       dropped,
@@ -8848,9 +8871,9 @@ namespace gdjs {
       editorGrid.setDivisionsCount(
         Math.floor(
           Math.max(
-            game.getGameResolutionWidth() /
-              (editorGrid.gridHeight * zoomFactor),
-            game.getGameResolutionHeight() / (editorGrid.gridWidth * zoomFactor)
+            game.getGameResolutionWidth() / (editorGrid.gridWidth * zoomFactor),
+            game.getGameResolutionHeight() /
+              (editorGrid.gridHeight * zoomFactor)
           )
         ) + 1
       );

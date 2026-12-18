@@ -1453,6 +1453,20 @@ export default class SceneEditor extends React.Component<Props, State> {
     objectName: string,
     targetPosition: 'center' | 'upperCenter' = 'center'
   ) => {
+    if (this._isGameEditorEmbedded()) {
+      // The game places the instance like a dropped one, and sends it back.
+      const { previewDebuggerServer } = this.props;
+      if (!previewDebuggerServer) return;
+      previewDebuggerServer
+        .getExistingEmbeddedGameFrameDebuggerIds()
+        .forEach(debuggerId => {
+          previewDebuggerServer.sendMessage(debuggerId, {
+            command: 'addNewInstanceInVisibleArea',
+            payload: { objectName, targetPosition },
+          });
+        });
+      return;
+    }
     if (!this.editorDisplay) {
       return;
     }
@@ -2404,16 +2418,29 @@ export default class SceneEditor extends React.Component<Props, State> {
     });
     highestZOrderFinder.delete();
 
-    selectedInstances.forEach(instance => {
-      if (!instance.isLocked()) {
-        // $FlowFixMe[invalid-computed-prop]
-        const extremeZOrder = extremeZOrderByLayerName[instance.getLayer()];
-        // If instance is already at the extreme z order, do nothing.
-        if (instance.getZOrder() === extremeZOrder) return;
+    const movedInstances = selectedInstances.filter(instance => {
+      if (instance.isLocked()) return false;
+      // $FlowFixMe[invalid-computed-prop]
+      const extremeZOrder = extremeZOrderByLayerName[instance.getLayer()];
+      // If instance is already at the extreme z order, do nothing.
+      if (instance.getZOrder() === extremeZOrder) return false;
 
-        instance.setZOrder(extremeZOrder + (where === 'front' ? 1 : -1));
-      }
+      instance.setZOrder(extremeZOrder + (where === 'front' ? 1 : -1));
+      return true;
     });
+    if (movedInstances.length === 0) return;
+
+    this.setState(
+      {
+        history: saveToHistory(
+          this.state.history,
+          this.props.initialInstances,
+          'EDIT'
+        ),
+      },
+      () => this.updateToolbar()
+    );
+    this._sendUpdatedInstances(movedInstances);
     this.forceUpdateInstancesList();
     this.forceUpdatePropertiesEditor();
   };

@@ -900,6 +900,41 @@ module.exports = {
       .setFunctionName('gdjs.multiplayer.endLobbyWhenHostLeaves');
 
     extension
+      .addAction(
+        'SetInactivityDurationBeforeDisconnection',
+        _('Inactivity duration before disconnection'),
+        _(
+          'Set after how many minutes without any input a player is disconnected from the lobby game (a warning is displayed during the last 10% of this duration). It must be between 1 and 30 minutes (5 by default). Only players connected through a relay server are concerned. Increase it if players can stay a long time without playing, for example in turn-based games.'
+        ),
+        _('Disconnect inactive players after _PARAM0_ minutes'),
+        _('Advanced'),
+        'JsPlatform/Extensions/multiplayer.svg',
+        'JsPlatform/Extensions/multiplayer.svg'
+      )
+      .addParameter(
+        'expression',
+        _('Duration (in minutes, between 1 and 30)'),
+        '',
+        false
+      )
+      .setHelpPath('/all-features/multiplayer')
+      .getCodeExtraInformation()
+      .setIncludeFile('Extensions/Multiplayer/peer.js')
+      .addIncludeFile('Extensions/Multiplayer/peerJsHelper.js')
+      .addIncludeFile(
+        'Extensions/PlayerAuthentication/playerauthenticationcomponents.js'
+      )
+      .addIncludeFile(
+        'Extensions/PlayerAuthentication/playerauthenticationtools.js'
+      )
+      .addIncludeFile('Extensions/Multiplayer/messageManager.js')
+      .addIncludeFile('Extensions/Multiplayer/multiplayerVariablesManager.js')
+      .addIncludeFile('Extensions/Multiplayer/multiplayertools.js')
+      .setFunctionName(
+        'gdjs.multiplayer.setInactivityDurationBeforeDisconnection'
+      );
+
+    extension
       .addStrExpression(
         'MessageData',
         _('Message data'),

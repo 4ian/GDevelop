@@ -1617,6 +1617,9 @@ namespace gdjs {
         runtimeLayer.setCamera3DFarPlaneDistance(
           newLayer.camera3DFarPlaneDistance
         );
+        // The in-game editor sets the far plane from this value at every frame.
+        runtimeLayer._initialCamera3DFarPlaneDistance =
+          newLayer.camera3DFarPlaneDistance;
       }
       if (
         newLayer.camera3DFieldOfView &&

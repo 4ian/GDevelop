@@ -779,6 +779,19 @@ namespace gdjs {
           e.preventDefault();
         }
 
+        if (
+          e.repeat &&
+          e.keyCode === shiftKeyCode &&
+          !manager.isKeyPressed(
+            gdjs.InputManager.getLocationAwareKeyCode(e.keyCode, e.location)
+          )
+        ) {
+          // On Windows, pressing a Shift key while the other one is pressed sends
+          // a "keydown" flagged as a repeat: it is the first press of this key.
+          manager.onKeyPressed(e.keyCode, e.location);
+          return;
+        }
+
         if (e.repeat) {
           // If `repeat` is true, this is not the first press of the key.
           // We only communicate the changes of states ("first" key down, key up)

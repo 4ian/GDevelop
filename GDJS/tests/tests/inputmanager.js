@@ -457,12 +457,14 @@ describe('gdjs.RuntimeGamePixiRenderer keyboard events', () => {
      * @param {'keydown' | 'keyup'} type
      * @param {number} location
      * @param {boolean} shiftKey
+     * @param {boolean} [repeat]
      */
-    const sendShiftKeyEvent = (type, location, shiftKey) => {
+    const sendShiftKeyEvent = (type, location, shiftKey, repeat) => {
       const event = new KeyboardEvent(type, {
         keyCode: shiftKeyCode,
         location,
         shiftKey,
+        repeat: !!repeat,
       });
       if (type === 'keydown') fakeDocument.onkeydown(event);
       else fakeDocument.onkeyup(event);
@@ -487,6 +489,26 @@ describe('gdjs.RuntimeGamePixiRenderer keyboard events', () => {
     expect(inputManager.isKeyPressed(rightShift)).to.be(false);
     expect(inputManager.wasKeyReleased(leftShift)).to.be(true);
     expect(inputManager.wasKeyReleased(rightShift)).to.be(true);
+  });
+
+  it('detects a Shift key pressed while the other one is pressed, even if its "keydown" event is flagged as a repeat (Windows)', () => {
+    const { inputManager, sendShiftKeyEvent } = bindKeyboardEvents();
+
+    sendShiftKeyEvent('keydown', 1, true);
+    // On Windows, the "keydown" event of the second Shift key is flagged as a repeat.
+    sendShiftKeyEvent('keydown', 2, true, true);
+    expect(inputManager.isKeyPressed(leftShift)).to.be(true);
+    expect(inputManager.isKeyPressed(rightShift)).to.be(true);
+  });
+
+  it('does not consider a Shift key as just pressed again when its "keydown" event is repeated', () => {
+    const { inputManager, sendShiftKeyEvent } = bindKeyboardEvents();
+
+    sendShiftKeyEvent('keydown', 1, true);
+    inputManager.onFrameEnded();
+    sendShiftKeyEvent('keydown', 1, true, true);
+    expect(inputManager.isKeyPressed(leftShift)).to.be(true);
+    expect(inputManager.wasKeyJustPressed(leftShift)).to.be(false);
   });
 
   it('keeps the other Shift key pressed if it is still pressed', () => {

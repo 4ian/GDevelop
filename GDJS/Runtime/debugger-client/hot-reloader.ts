@@ -1609,6 +1609,8 @@ namespace gdjs {
         runtimeLayer.setCamera3DNearPlaneDistance(
           newLayer.camera3DNearPlaneDistance
         );
+        runtimeLayer._initialCamera3DNearPlaneDistance =
+          newLayer.camera3DNearPlaneDistance;
       }
       if (
         newLayer.camera3DFarPlaneDistance &&
@@ -1617,12 +1619,18 @@ namespace gdjs {
         runtimeLayer.setCamera3DFarPlaneDistance(
           newLayer.camera3DFarPlaneDistance
         );
+        // The in-game editor sets the far plane from this value at every frame,
+        // and the renderer resets the near and far planes from these values
+        // when the world scale changes.
+        runtimeLayer._initialCamera3DFarPlaneDistance =
+          newLayer.camera3DFarPlaneDistance;
       }
       if (
         newLayer.camera3DFieldOfView &&
         newLayer.camera3DFieldOfView !== oldLayer.camera3DFieldOfView
       ) {
         runtimeLayer.setCamera3DFieldOfView(newLayer.camera3DFieldOfView);
+        runtimeLayer._initialCamera3DFieldOfView = newLayer.camera3DFieldOfView;
       }
       if (
         newLayer.camera2DPlaneMaxDrawingDistance &&

@@ -162,4 +162,46 @@ describe('Mode of the in-game editor', function () {
     // The 3D editor shows the scene like the game: far plane of the layer.
     expect(threeCamera.far).to.be(10000 / 100);
   });
+
+  it('applies the hot reloaded near plane, far plane and field of view of a layer in the 3D editor', async () => {
+    const inGameEditor = await createInGameEditorForSceneSavedIn2D({
+      isRealTime2DEditorEnabled: false,
+    });
+    const runtimeScene = inGameEditor.getCurrentScene();
+    if (!runtimeScene) throw new Error('No scene is edited.');
+    const layerRenderer = runtimeScene.getLayer('').getRenderer();
+    const threeCamera = layerRenderer.getThreeCamera();
+    if (!(threeCamera instanceof THREE.PerspectiveCamera))
+      throw new Error('The layer has no perspective camera.');
+    const oldLayersData = sceneSavedIn2DData.layers.map((layerData) => ({
+      ...layerData,
+    }));
+
+    new gdjs.HotReloader(
+      inGameEditor.getRuntimeGame()
+    ).hotReloadRuntimeSceneLayers(
+      [
+        {
+          ...oldLayersData[0],
+          camera3DNearPlaneDistance: 5,
+          camera3DFarPlaneDistance: 2000,
+          camera3DFieldOfView: 60,
+        },
+      ],
+      oldLayersData,
+      runtimeScene
+    );
+    inGameEditor.updateAndRender();
+
+    expect(threeCamera.near).to.be(5 / 100);
+    expect(threeCamera.far).to.be(2000 / 100);
+    expect(threeCamera.fov).to.be(60);
+
+    // Like a change of the scene 3D world scale.
+    layerRenderer.updateWorldScale();
+    inGameEditor.updateAndRender();
+
+    expect(threeCamera.near).to.be(5 / 100);
+    expect(threeCamera.far).to.be(2000 / 100);
+  });
 });

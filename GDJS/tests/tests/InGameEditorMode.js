@@ -129,4 +129,37 @@ describe('Mode of the in-game editor', function () {
 
     expect(inGameEditor.getEditorMode()).to.be('2d-editor');
   });
+
+  it('keeps the 2D plane in front of the far plane of the camera when zoomed out in the 2D editor', async () => {
+    const inGameEditor = await createInGameEditorForSceneSavedIn2D({
+      isRealTime2DEditorEnabled: true,
+    });
+    const threeCamera = inGameEditor
+      .getCurrentScene()
+      ?.getLayer('')
+      .getRenderer()
+      .getThreeCamera();
+    if (!threeCamera) throw new Error('The layer has no 3D camera.');
+
+    // Like a whole big level seen at once.
+    inGameEditor.zoomToFitArea(
+      { minX: 0, minY: 0, minZ: 0, maxX: 40000, maxY: 40000, maxZ: 0 },
+      { minX: 0, minY: 0, maxX: 1, maxY: 1 },
+      0
+    );
+    inGameEditor.updateAndRender();
+
+    // The 2D plane is at Z = 0.
+    expect(threeCamera.position.z).to.be.greaterThan(10000 / 100);
+    expect(threeCamera.position.z).to.be.lessThan(threeCamera.far);
+
+    inGameEditor.updateInstancesEditorSettings({
+      ...sceneSavedIn2DData.uiSettings,
+      editorMode: '3d-editor',
+    });
+    inGameEditor.updateAndRender();
+
+    // The 3D editor shows the scene like the game: far plane of the layer.
+    expect(threeCamera.far).to.be(10000 / 100);
+  });
 });

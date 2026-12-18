@@ -6427,6 +6427,20 @@ namespace gdjs {
 
     updateCamera(currentScene: RuntimeScene, layer: RuntimeLayer): void {
       this.getActiveCamera().updateCamera(currentScene, layer);
+
+      // The camera of the 2D editor moves away from the 2D plane when zooming
+      // out: the far plane follows it, so that the plane and what the game
+      // shows behind it stay visible at any zoom.
+      const layerRenderer = layer.getRenderer();
+      const threeCamera = layerRenderer.getThreeCamera();
+      const distanceToPlane =
+        this.editor.getEditorMode() === '2d-editor' &&
+        threeCamera instanceof THREE.PerspectiveCamera
+          ? layer.getCameraZ(threeCamera.fov)
+          : 0;
+      layerRenderer.setCamera3DFarPlaneDistance(
+        distanceToPlane + layer.getInitialCamera3DFarPlaneDistance()
+      );
     }
 
     zoomBy(zoomInFactor: float): void {

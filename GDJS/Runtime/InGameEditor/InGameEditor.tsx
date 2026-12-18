@@ -517,6 +517,9 @@ namespace gdjs {
   // See same factors in `newIDE/app/src/Utils/ZoomUtils.js`.
   const zoomInFactor = Math.pow(2, (2 * 1) / 16);
   const zoomOutFactor = Math.pow(2, (-2 * 1) / 16);
+  // See same limits in `newIDE/app/src/Utils/ZoomUtils.js`.
+  const maxZoom2D = 128;
+  const minZoom2D = 1 / 128;
 
   const instanceStateFlag = {
     selected: 1,
@@ -3878,7 +3881,8 @@ namespace gdjs {
         this._runtimeGame.getInputManager().isMouseButtonReleased(1) &&
         this._rightCursorButtonWatcher.hasCursorStayedStillWhilePressed({
           toleranceRadius: 10,
-        })
+        }) &&
+        !this._getEditorCamera().hasChangedWhileRightButtonPressed()
       );
     }
 
@@ -4166,7 +4170,8 @@ namespace gdjs {
       if (dropped) {
         if (this._draggedNewObject) {
           const isLayer3D = selectedLayer.getRenderer().getThreeGroup();
-          if (isLayer3D) {
+          // In the 3D editor, the cursor can be behind the camera or beyond what is rendered.
+          if (isLayer3D && this.getEditorMode() === '3d-editor') {
             const cameraX = selectedLayer.getCameraX();
             const cameraY = selectedLayer.getCameraY();
             const cameraZ = getCameraZ(
@@ -5715,6 +5720,8 @@ namespace gdjs {
     private pressedButtonTime = 0;
     private deltaX = 0;
     private deltaY = 0;
+    /** The farthest the cursor went from where the button was pressed. */
+    private maxDistanceSquared = 0;
     private lastCursorX: float = 0;
     private lastCursorY: float = 0;
     private _hasHadMultipleTouches = false;
@@ -5757,11 +5764,16 @@ namespace gdjs {
           this.deltaX += cursorX - this.lastCursorX;
           this.deltaY += cursorY - this.lastCursorY;
         }
+        this.maxDistanceSquared = Math.max(
+          this.maxDistanceSquared,
+          this.deltaX * this.deltaX + this.deltaY * this.deltaY
+        );
       } else if (!isMouseButtonReleased) {
         // Let callers run checks at released.
         this.pressedButtonTime = 0;
         this.deltaX = 0;
         this.deltaY = 0;
+        this.maxDistanceSquared = 0;
         // Each finger lifted releases the button: the gesture only ends
         // when the last one is lifted.
         if (touchCount === 0) {
@@ -5783,8 +5795,7 @@ namespace gdjs {
       // where they started.
       return (
         !this._hasHadMultipleTouches &&
-        this.deltaX * this.deltaX + this.deltaY * this.deltaY <=
-          toleranceRadius * toleranceRadius
+        this.maxDistanceSquared <= toleranceRadius * toleranceRadius
       );
     }
 
@@ -6135,6 +6146,7 @@ namespace gdjs {
     cameraControl2D: CameraControl2D;
     private _hasChanged = false;
     private _hadChanged = false;
+    private _hasChangedWhileRightButtonPressed = false;
 
     constructor(editor: gdjs.InGameEditor) {
       this.editor = editor;
@@ -6462,6 +6474,12 @@ namespace gdjs {
         this.cameraControl2D.step();
       }
 
+      if (inputManager.isMouseButtonPressed(1)) {
+        if (this._hasChanged) this._hasChangedWhileRightButtonPressed = true;
+      } else if (!inputManager.isMouseButtonReleased(1)) {
+        this._hasChangedWhileRightButtonPressed = false;
+      }
+
       if (this._hadChanged && !this._hasChanged) {
         this._sendCameraState();
       }
@@ -6508,6 +6526,14 @@ namespace gdjs {
       this._hasChanged = true;
     }
 
+    /**
+     * The right button also moves the camera (rotating it, or flying with
+     * the keyboard while it's held): it's then not a click.
+     */
+    hasChangedWhileRightButtonPressed(): boolean {
+      return this._hasChangedWhileRightButtonPressed;
+    }
+
     updateCamera(currentScene: RuntimeScene, layer: RuntimeLayer): void {
       this.getActiveCamera().updateCamera(currentScene, layer);
 
@@ -6549,7 +6575,7 @@ namespace gdjs {
         this.editor.getEditorMode() === '2d-editor' ||
         shouldApplyToAllEditorMode
       ) {
-        this.cameraControl2D.cameraZoom = zoom;
+        this.cameraControl2D.setCameraZoom(zoom);
       }
       this.onHasCameraChanged();
     }
@@ -7486,7 +7512,9 @@ namespace gdjs {
             // Pinch: zoom forward/backward based on distance delta
             const dist = getTouchesDistance(inputManager);
             if (dist !== 0 && this._gestureLastDistance !== 0) {
-              this.cameraZoom *= dist / this._gestureLastDistance;
+              this.setCameraZoom(
+                (this.cameraZoom * dist) / this._gestureLastDistance
+              );
               this._gestureLastDistance = dist;
             }
           }
@@ -7520,7 +7548,11 @@ namespace gdjs {
         return;
       }
       setCameraZ(currentScene, cameraZ, '', 0);
-      this.cameraZoom = currentScene.getLayer('').getCameraZoom();
+      this.setCameraZoom(currentScene.getLayer('').getCameraZoom());
+    }
+
+    setCameraZoom(zoom: float): void {
+      this.cameraZoom = gdjs.evtTools.common.clamp(zoom, minZoom2D, maxZoom2D);
     }
 
     /**
@@ -7542,7 +7574,7 @@ namespace gdjs {
         0
       );
 
-      this.cameraZoom *= zoomFactor;
+      this.setCameraZoom(this.cameraZoom * zoomFactor);
       currentScene.getLayer('').setCameraZoom(this.cameraZoom);
 
       const afterZoomCursorX = gdjs.evtTools.input.getCursorX(
@@ -7572,7 +7604,7 @@ namespace gdjs {
     }
 
     zoomBy(zoomFactor: float): void {
-      this.cameraZoom *= zoomFactor;
+      this.setCameraZoom(this.cameraZoom * zoomFactor);
       this._editorCamera.onHasCameraChanged();
     }
 
@@ -7589,7 +7621,7 @@ namespace gdjs {
     _restoreCameraState(cameraState: EditorCameraState2D): void {
       this.cameraCenterX = cameraState.centerX;
       this.cameraCenterY = cameraState.centerY;
-      this.cameraZoom = cameraState.zoom;
+      this.setCameraZoom(cameraState.zoom);
       this._editorCamera.onHasCameraChanged();
     }
   }

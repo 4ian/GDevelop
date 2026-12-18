@@ -196,7 +196,7 @@ namespace gdjs {
         );
       }
 
-      //Cache the initial shared data of the behaviors
+      // Cache the initial shared data of the behaviors
       for (
         let i = 0, len = sceneData.behaviorsSharedData.length;
         i < len;

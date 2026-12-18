@@ -343,7 +343,7 @@ gd::Layout& Project::InsertNewLayout(const gd::String& name,
       new Layout())));
 
   newlyInsertedLayout.SetName(name);
-  newlyInsertedLayout.UpdateBehaviorsSharedData(*this);
+  newlyInsertedLayout.GetObjects().UpdateBehaviorsSharedData(*this);
 
   layoutsRootFolder->InsertItem(&newlyInsertedLayout);
 
@@ -356,7 +356,7 @@ gd::Layout& Project::InsertLayout(const gd::Layout& layout,
       position < scenes.size() ? scenes.begin() + position : scenes.end(),
       new Layout(layout))));
 
-  newlyInsertedLayout.UpdateBehaviorsSharedData(*this);
+  newlyInsertedLayout.GetObjects().UpdateBehaviorsSharedData(*this);
 
   layoutsRootFolder->InsertItem(&newlyInsertedLayout);
 

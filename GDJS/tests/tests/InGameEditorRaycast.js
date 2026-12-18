@@ -122,6 +122,7 @@ describe('gdjs.InGameEditor.raycast', function () {
     objects: sceneData.objects,
     objectsGroups: [],
     layers: sceneData.layers,
+    behaviorsSharedData: [],
     areaMinX: 0,
     areaMinY: 0,
     areaMinZ: 0,

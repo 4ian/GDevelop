@@ -48,7 +48,7 @@ describe('inspect_behavior_properties (not found and shared properties)', () => 
     );
     // Create the shared data for the behaviors used in the scene (this is
     // normally done by the editor or by the add_behavior tool).
-    testScene.updateBehaviorsSharedData(project);
+    testScene.getObjects().updateBehaviorsSharedData(project);
 
     const result: EditorFunctionGenericOutput = await editorFunctions.inspect_behavior_properties.launchFunction(
       {

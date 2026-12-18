@@ -21,6 +21,47 @@ namespace gdjs {
   /** Each hot-reload has a unique ID to ease the debugging/reading logs. */
   let nextHotReloadId = 1;
 
+  /**
+   * Libraries, and the files initializing their WebAssembly module, that must
+   * not run again. A script file is loaded again when it is added back to the
+   * game, for example when a behavior is removed from the last object using
+   * it, then added again or the removal is undone.
+   */
+  const scriptFilesLoadedOnlyOnce = [
+    // Running these again would create a second physics or navigation library,
+    // while the worlds and navigation meshes already created use the first one.
+    'PhysicsBehavior/box2djs/box2d.js',
+    'Physics2Behavior/Box2D_v2.3.1_min.wasm.js',
+    'Physics3DBehavior/Physics3DRuntimeBehavior.js',
+    'NavMeshPathfinding/A_recast-navigation-generators.js',
+    'NavMeshPathfinding/NavMeshCharacterRuntimeBehavior.js',
+    // Running these again would register their PixiJS extensions twice.
+    'TileMap/pixi-tilemap/dist/pixi-tilemap.umd.js',
+    'Spine/spine-pixi-v7/A_spine-pixi-v7-pre.js',
+    'Spine/spine-pixi-v7/B_spine-pixi-v7.js',
+    'Spine/spine-pixi-v7/C_spine-pixi-v7-post.js',
+    // Running these again would replace the global object of the library.
+    'Firebase/A_firebasejs/A_firebase-base.js',
+    'Firebase/A_firebasejs/B_firebase-analytics.js',
+    'Firebase/A_firebasejs/B_firebase-auth.js',
+    'Firebase/A_firebasejs/B_firebase-database.js',
+    'Firebase/A_firebasejs/B_firebase-firestore.js',
+    'Firebase/A_firebasejs/B_firebase-functions.js',
+    'Firebase/A_firebasejs/B_firebase-messaging.js',
+    'Firebase/A_firebasejs/B_firebase-performance.js',
+    'Firebase/A_firebasejs/B_firebase-remote-config.js',
+    'Firebase/A_firebasejs/B_firebase-storage.js',
+    'SpatialSound/howler.spatial.min.js',
+    'Multiplayer/peer.js',
+    'P2P/A_peer.js',
+    'Leaderboards/sha256.js',
+    'Shopify/shopify-buy.umd.polyfilled.min.js',
+    'BBText/pixi-multistyle-text/dist/pixi-multistyle-text.umd.js',
+    'DialogueTree/bondage.js/dist/bondage.min.js',
+    'ParticleSystem/pixi-particles-pixi-renderer.min.js',
+    'TileMap/pako/dist/pako.min.js',
+  ];
+
   type HotReloadOptions = {
     shouldReloadResources: boolean;
     projectData: ProjectData;
@@ -120,33 +161,13 @@ namespace gdjs {
       }
 
       // Make sure some files are loaded only once.
-      if (this._alreadyLoadedScriptFiles[srcFilename]) {
-        if (
-          // Don't reload Box2d as it would confuse and crash the asm.js library.
-          endsWith(srcFilename, 'box2d.js') ||
-          // Don't reload the Recast navigation library as it would lose
-          // its initialized WebAssembly module.
-          endsWith(srcFilename, 'recast-navigation-generators.js') ||
-          // Don't reload sha256.js library.
-          endsWith(srcFilename, 'sha256.js') ||
-          // Don't reload shopify-buy library.
-          endsWith(srcFilename, 'shopify-buy.umd.polyfilled.min.js') ||
-          // Don't reload pixi-multistyle-text library.
-          endsWith(srcFilename, 'pixi-multistyle-text.umd.js') ||
-          // Don't reload pixi-tilemap library.
-          endsWith(srcFilename, 'pixi-tilemap.umd.js') ||
-          // Don't reload bondage.js library.
-          endsWith(srcFilename, 'bondage.min.js') ||
-          // Don't reload pixi-particles library.
-          endsWith(srcFilename, 'pixi-particles-pixi-renderer.min.js') ||
-          // Don't reload pixi-tilemap amd pixi-tilemap-helper libraries.
-          endsWith(srcFilename, 'pixi-tilemap.umd.js') ||
-          endsWith(srcFilename, 'pixi-tilemap-helper.js') ||
-          // Don't reload pako library (used in pixi-tilemap)
-          endsWith(srcFilename, 'pako/dist/pako.min')
-        ) {
-          return false;
-        }
+      if (
+        this._alreadyLoadedScriptFiles[srcFilename] &&
+        scriptFilesLoadedOnlyOnce.some((scriptFile) =>
+          endsWith(srcFilename, scriptFile)
+        )
+      ) {
+        return false;
       }
       return true;
     }

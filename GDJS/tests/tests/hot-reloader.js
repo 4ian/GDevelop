@@ -1859,3 +1859,61 @@ describe('gdjs.HotReloader._hotReloadVariablesContainer', () => {
     expect(array.getChild('1').getAsString()).to.be('Hello World');
   });
 });
+
+describe('gdjs.HotReloader script files', () => {
+  /**
+   * @param {string} path
+   * @returns {Promise<string[]>} The logs of the hot-reload adding the script back.
+   */
+  const removeThenAddBackScriptFile = async (path) => {
+    const projectData = gdjs.createProjectData({});
+    const scriptFile = { path, hash: 123 };
+    const runtimeGame = new gdjs.RuntimeGame(projectData, {
+      scriptFiles: [scriptFile],
+    });
+    const hotReloader = new gdjs.HotReloader(runtimeGame);
+    // Like the last behavior using a library removed from its object...
+    await hotReloader.hotReload({
+      shouldReloadResources: false,
+      projectData,
+      runtimeGameOptions: { scriptFiles: [], shouldReloadLibraries: true },
+    });
+    // ...then added back.
+    const logs = await hotReloader.hotReload({
+      shouldReloadResources: false,
+      projectData,
+      runtimeGameOptions: {
+        scriptFiles: [scriptFile],
+        shouldReloadLibraries: true,
+      },
+    });
+    return logs.map((log) => log.message);
+  };
+
+  [
+    'Extensions/Physics2Behavior/Box2D_v2.3.1_min.wasm.js',
+    'Extensions/Physics3DBehavior/Physics3DRuntimeBehavior.js',
+    'Extensions/NavMeshPathfinding/A_recast-navigation-generators.js',
+    'Extensions/NavMeshPathfinding/NavMeshCharacterRuntimeBehavior.js',
+    'Extensions/Spine/spine-pixi-v7/B_spine-pixi-v7.js',
+    'Extensions/TileMap/pako/dist/pako.min.js',
+  ].forEach((path) => {
+    it(`does not run ${path} again when it is added back`, async () => {
+      const logMessages = await removeThenAddBackScriptFile(path);
+
+      expect(logMessages).to.contain(
+        'Not reloading ' + path + ' as it is blocked for hot-reloading.'
+      );
+    });
+  });
+
+  it('runs a script file of the game again when it is added back', async () => {
+    const path = 'Extensions/Physics3DBehavior/PhysicsCar3DRuntimeBehavior.js';
+
+    const logMessages = await removeThenAddBackScriptFile(path);
+
+    expect(logMessages).not.to.contain(
+      'Not reloading ' + path + ' as it is blocked for hot-reloading.'
+    );
+  });
+});

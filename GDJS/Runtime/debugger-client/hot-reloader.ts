@@ -190,6 +190,9 @@ namespace gdjs {
         }
         const reloadedScriptElement = document.createElement('script');
         reloadedScriptElement.src = srcFilename + '?timestamp=' + Date.now();
+        // Scripts added together (like a library, then the behavior using it)
+        // must run in the order they are inserted, like the scripts of index.html.
+        reloadedScriptElement.async = false;
         // Like the scripts of index.html: without it, a script from another
         // origin (like the runtime of the browser previews) has an
         // "about:blank" base URL, so its relative dynamic imports
@@ -316,6 +319,9 @@ namespace gdjs {
             newScriptFiles,
             shouldGenerateScenesEventsCode
           );
+          // A library added by these scripts (like Box2D, Jolt or Recast) can
+          // only be used once its WebAssembly module is loaded.
+          await gdjs.getAllAsynchronouslyLoadingLibraryPromise();
           this._runtimeGame
             .getRenderer()
             .createRendererPluginsRegisteredAfterCreation();

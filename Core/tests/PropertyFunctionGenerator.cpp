@@ -206,10 +206,9 @@ TEST_CASE("PropertyFunctionGenerator", "[common]") {
       auto &getterCondition = getterEvent.GetConditions().at(0);
       REQUIRE(getterCondition.GetType() == "BooleanVariable");
       REQUIRE(!getterCondition.IsInverted());
-      REQUIRE(getterCondition.GetParametersCount() == 3);
+      REQUIRE(getterCondition.GetParametersCount() == 2);
       REQUIRE(getterCondition.GetParameter(0).GetPlainString() == "Rotate");
       REQUIRE(getterCondition.GetParameter(1).GetPlainString() == "True");
-      REQUIRE(getterCondition.GetParameter(2).GetPlainString() == "");
 
       auto &getterAction = getterEvent.GetActions().at(0);
       REQUIRE(getterAction.GetType() == "SetReturnBoolean");
@@ -257,17 +256,15 @@ TEST_CASE("PropertyFunctionGenerator", "[common]") {
       auto &setterNoCondition = setterNoEvent.GetConditions().at(0);
       REQUIRE(setterNoCondition.GetType() == "BooleanVariable");
       REQUIRE(!setterNoCondition.IsInverted());
-      REQUIRE(setterNoCondition.GetParametersCount() == 3);
+      REQUIRE(setterNoCondition.GetParametersCount() == 2);
       REQUIRE(setterNoCondition.GetParameter(0).GetPlainString() == "Value");
       REQUIRE(setterNoCondition.GetParameter(1).GetPlainString() == "False");
-      REQUIRE(setterNoCondition.GetParameter(2).GetPlainString() == "");
 
       auto &setterNoAction = setterNoEvent.GetActions().at(0);
       REQUIRE(setterNoAction.GetType() == "SetBooleanVariable");
-      REQUIRE(setterNoAction.GetParametersCount() == 3);
+      REQUIRE(setterNoAction.GetParametersCount() == 2);
       REQUIRE(setterNoAction.GetParameter(0).GetPlainString() == "Rotate");
       REQUIRE(setterNoAction.GetParameter(1).GetPlainString() == "False");
-      REQUIRE(setterNoAction.GetParameter(2).GetPlainString() == "");
 
       auto &setterYesEvent =
           dynamic_cast<gd::StandardEvent &>(setter.GetEvents().GetEvent(1));
@@ -277,17 +274,15 @@ TEST_CASE("PropertyFunctionGenerator", "[common]") {
       auto &setterYesCondition = setterYesEvent.GetConditions().at(0);
       REQUIRE(setterYesCondition.GetType() == "BooleanVariable");
       REQUIRE(!setterYesCondition.IsInverted());
-      REQUIRE(setterYesCondition.GetParametersCount() == 3);
+      REQUIRE(setterYesCondition.GetParametersCount() == 2);
       REQUIRE(setterYesCondition.GetParameter(0).GetPlainString() == "Value");
       REQUIRE(setterYesCondition.GetParameter(1).GetPlainString() == "True");
-      REQUIRE(setterYesCondition.GetParameter(2).GetPlainString() == "");
 
       auto &setterYesAction = setterYesEvent.GetActions().at(0);
       REQUIRE(setterYesAction.GetType() == "SetBooleanVariable");
-      REQUIRE(setterYesAction.GetParametersCount() == 3);
+      REQUIRE(setterYesAction.GetParametersCount() == 2);
       REQUIRE(setterYesAction.GetParameter(0).GetPlainString() == "Rotate");
       REQUIRE(setterYesAction.GetParameter(1).GetPlainString() == "True");
-      REQUIRE(setterYesAction.GetParameter(2).GetPlainString() == "");
     }
   }
   SECTION("Can generate functions for a number property in an object") {
@@ -453,10 +448,9 @@ TEST_CASE("PropertyFunctionGenerator", "[common]") {
       auto &getterCondition = getterEvent.GetConditions().at(0);
       REQUIRE(getterCondition.GetType() == "BooleanVariable");
       REQUIRE(!getterCondition.IsInverted());
-      REQUIRE(getterCondition.GetParametersCount() == 3);
+      REQUIRE(getterCondition.GetParametersCount() == 2);
       REQUIRE(getterCondition.GetParameter(0).GetPlainString() == "Rotate");
       REQUIRE(getterCondition.GetParameter(1).GetPlainString() == "True");
-      REQUIRE(getterCondition.GetParameter(2).GetPlainString() == "");
 
       auto &getterAction = getterEvent.GetActions().at(0);
       REQUIRE(getterAction.GetType() == "SetReturnBoolean");
@@ -500,17 +494,15 @@ TEST_CASE("PropertyFunctionGenerator", "[common]") {
       auto &setterNoCondition = setterNoEvent.GetConditions().at(0);
       REQUIRE(setterNoCondition.GetType() == "BooleanVariable");
       REQUIRE(!setterNoCondition.IsInverted());
-      REQUIRE(setterNoCondition.GetParametersCount() == 3);
+      REQUIRE(setterNoCondition.GetParametersCount() == 2);
       REQUIRE(setterNoCondition.GetParameter(0).GetPlainString() == "Value");
       REQUIRE(setterNoCondition.GetParameter(1).GetPlainString() == "False");
-      REQUIRE(setterNoCondition.GetParameter(2).GetPlainString() == "");
 
       auto &setterNoAction = setterNoEvent.GetActions().at(0);
       REQUIRE(setterNoAction.GetType() == "SetBooleanVariable");
-      REQUIRE(setterNoAction.GetParametersCount() == 3);
+      REQUIRE(setterNoAction.GetParametersCount() == 2);
       REQUIRE(setterNoAction.GetParameter(0).GetPlainString() == "Rotate");
       REQUIRE(setterNoAction.GetParameter(1).GetPlainString() == "False");
-      REQUIRE(setterNoAction.GetParameter(2).GetPlainString() == "");
 
       auto &setterYesEvent =
           dynamic_cast<gd::StandardEvent &>(setter.GetEvents().GetEvent(1));
@@ -520,17 +512,15 @@ TEST_CASE("PropertyFunctionGenerator", "[common]") {
       auto &setterYesCondition = setterYesEvent.GetConditions().at(0);
       REQUIRE(setterYesCondition.GetType() == "BooleanVariable");
       REQUIRE(!setterYesCondition.IsInverted());
-      REQUIRE(setterYesCondition.GetParametersCount() == 3);
+      REQUIRE(setterYesCondition.GetParametersCount() == 2);
       REQUIRE(setterYesCondition.GetParameter(0).GetPlainString() == "Value");
       REQUIRE(setterYesCondition.GetParameter(1).GetPlainString() == "True");
-      REQUIRE(setterYesCondition.GetParameter(2).GetPlainString() == "");
 
       auto &setterYesAction = setterYesEvent.GetActions().at(0);
       REQUIRE(setterYesAction.GetType() == "SetBooleanVariable");
-      REQUIRE(setterYesAction.GetParametersCount() == 3);
+      REQUIRE(setterYesAction.GetParametersCount() == 2);
       REQUIRE(setterYesAction.GetParameter(0).GetPlainString() == "Rotate");
       REQUIRE(setterYesAction.GetParameter(1).GetPlainString() == "True");
-      REQUIRE(setterYesAction.GetParameter(2).GetPlainString() == "");
     }
   }
 

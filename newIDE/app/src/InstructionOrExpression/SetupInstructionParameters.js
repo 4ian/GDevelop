@@ -6,6 +6,13 @@ import { mapTypeToRelationalOperators } from '../EventsSheet/ParameterFields/Rel
 
 const gd: libGDevelop = global.gd;
 
+// The values considered as true by the code generation (the second one is a
+// legacy value).
+const booleanParameterValues = {
+  trueorfalse: { trueValues: ['True', 'Vrai'], falseValue: 'False' },
+  yesorno: { trueValues: ['yes', 'oui'], falseValue: 'no' },
+};
+
 /**
  * After selecting an instruction, this function allows to set up the proper
  * number of parameters, set up the object name (if an object instruction was chosen)
@@ -43,21 +50,34 @@ export const setupInstructionParameters = (
   hasChangeAnyParameterValue =
     hasChangeAnyParameterValue || hasFilledAnyBehaviorParameter;
 
+  // Parameters are kept by position when the instruction type is changed, so a
+  // parameter can hold a value of the previous type (like a "=" operator where
+  // a true/false value is now expected).
   for (let i = 0; i < instructionMetadata.getParametersCount(); i++) {
     const parameterMetadata = instructionMetadata.getParameter(i);
-    if (!instruction.getParameter(i).getPlainString()) {
-      const type = parameterMetadata.getType();
-      const extraInfo = parameterMetadata.getExtraInfo();
-      if (type === 'operator') {
-        const operators =
-          mapTypeToOperators[extraInfo] || mapTypeToOperators.unknown;
+    const value = instruction.getParameter(i).getPlainString();
+    const type = parameterMetadata.getType();
+    const extraInfo = parameterMetadata.getExtraInfo();
+    if (type === 'operator' || type === 'relationalOperator') {
+      const operators =
+        type === 'operator'
+          ? mapTypeToOperators[extraInfo] || mapTypeToOperators.unknown
+          : mapTypeToRelationalOperators[extraInfo] ||
+            mapTypeToRelationalOperators.unknown;
+      // The code generation also supports relational operators that are not
+      // offered for a type (like "=" for a time), so only values that are not
+      // a relational operator at all are replaced.
+      const validOperators =
+        type === 'operator' ? operators : mapTypeToRelationalOperators.unknown;
+      if (!validOperators.includes(value)) {
         instruction.setParameter(i, operators[0]);
         hasChangeAnyParameterValue = true;
-      } else if (type === 'relationalOperator') {
-        const operators =
-          mapTypeToRelationalOperators[extraInfo] ||
-          mapTypeToRelationalOperators.unknown;
-        instruction.setParameter(i, operators[0]);
+      }
+    } else if (type === 'trueorfalse' || type === 'yesorno') {
+      const { trueValues, falseValue } = booleanParameterValues[type];
+      if (value && !trueValues.includes(value) && value !== falseValue) {
+        // The code generation considers this value as false.
+        instruction.setParameter(i, falseValue);
         hasChangeAnyParameterValue = true;
       }
     }

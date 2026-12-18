@@ -22,6 +22,33 @@
 using namespace std;
 
 namespace {
+// Compatibility with GD <= 5.6.289: boolean variable instructions had an extra
+// code-only parameter, keeping the operand of the number or text instruction
+// they were switched from (its operator was not kept). It is now kept in
+// memory only.
+void MoveFormerBooleanVariableOperandToSwitchedOutParameters(
+    gd::Instruction& instruction) {
+  const gd::String& type = instruction.GetType();
+  const bool isBooleanVariableInstruction =
+      type == "BooleanVariable" || type == "SetBooleanVariable";
+  const bool isBooleanObjectVariableInstruction =
+      type == "BooleanObjectVariable" || type == "SetBooleanObjectVariable";
+  if (!isBooleanVariableInstruction && !isBooleanObjectVariableInstruction)
+    return;
+
+  const std::size_t parametersCount =
+      isBooleanObjectVariableInstruction ? 3 : 2;
+  if (instruction.GetParametersCount() <= parametersCount) return;
+
+  const gd::String formerOperand =
+      instruction.GetParameter(parametersCount).GetPlainString();
+  if (!formerOperand.empty()) {
+    instruction.SetSwitchedOutParameters(
+        {gd::Expression("="), gd::Expression(formerOperand)});
+  }
+  instruction.SetParametersCount(parametersCount);
+}
+
 bool AddQuotesToFunctionCall(gd::String& expressionStr,
                              const gd::String& functionName) {
   bool changedSomething = false;
@@ -300,6 +327,7 @@ void gd::EventsListSerialization::UnserializeInstructionsFrom(
     }
 
     instruction.SetParameters(parameters);
+    MoveFormerBooleanVariableOperandToSwitchedOutParameters(instruction);
 
     // Read sub instructions
     if (instrElement.HasChild("subInstructions"))

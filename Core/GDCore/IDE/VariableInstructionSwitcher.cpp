@@ -5,6 +5,8 @@
  */
 #include "VariableInstructionSwitcher.h"
 
+#include <vector>
+
 #include "GDCore/Events/Instruction.h"
 #include "GDCore/IDE/Events/ExpressionVariablePathFinder.h"
 #include "GDCore/Project/Variable.h"
@@ -132,6 +134,10 @@ VariableInstructionSwitcher::GetSwitchableInstructionVariableType(
 
 void VariableInstructionSwitcher::SwitchVariableInstructionType(
     gd::Instruction &instruction, const gd::Variable::Type variableType) {
+  const gd::String previousInstructionType = instruction.GetType();
+  const gd::Variable::Type previousVariableType =
+      GetSwitchableInstructionVariableType(previousInstructionType);
+
   if (instruction.GetType() == "NumberVariable" ||
       instruction.GetType() == "StringVariable" ||
       instruction.GetType() == "BooleanVariable") {
@@ -193,6 +199,60 @@ void VariableInstructionSwitcher::SwitchVariableInstructionType(
       instruction.SetType("PushBooleanToObjectVariable");
     }
   }
+
+  if (instruction.GetType() == previousInstructionType) {
+    return;
+  }
+  // Number and string instructions have the same parameters, so they are kept
+  // as they are.
+  if (previousVariableType == gd::Variable::Type::Boolean ||
+      variableType == gd::Variable::Type::Boolean) {
+    SwapValueParametersWithSwitchedOutParameters(instruction);
+  }
+}
+
+void VariableInstructionSwitcher::SwapValueParametersWithSwitchedOutParameters(
+    gd::Instruction &instruction) {
+  const gd::String &instructionType = instruction.GetType();
+  const std::size_t firstValueParameterIndex =
+      IsSwitchableObjectVariableInstruction(instructionType) ? 2 : 1;
+  const gd::String &identifier =
+      GetSwitchableVariableInstructionIdentifier(instructionType);
+  const bool isPush = identifier == variablePushIdentifier ||
+                      identifier == objectVariablePushIdentifier;
+  const bool isBoolean = GetSwitchableInstructionVariableType(
+                             instructionType) == gd::Variable::Type::Boolean;
+
+  std::vector<gd::Expression> parameters = instruction.GetParameters();
+  if (parameters.size() < firstValueParameterIndex) {
+    parameters.resize(firstValueParameterIndex);
+  }
+  const std::vector<gd::Expression> previousValueParameters(
+      parameters.begin() + firstValueParameterIndex, parameters.end());
+  parameters.erase(parameters.begin() + firstValueParameterIndex,
+                   parameters.end());
+
+  // A push has a value. A boolean getter or setter has a value (or "Toggle"
+  // for a setter). A number or string getter or setter has an operator and an
+  // operand.
+  const std::size_t valueParametersCount = isPush || isBoolean ? 1 : 2;
+  const std::vector<gd::Expression> &switchedOutParameters =
+      instruction.GetSwitchedOutParameters();
+  if (switchedOutParameters.size() == valueParametersCount) {
+    parameters.insert(parameters.end(),
+                      switchedOutParameters.begin(),
+                      switchedOutParameters.end());
+  } else if (isBoolean) {
+    parameters.push_back(gd::Expression("True"));
+  } else if (isPush) {
+    parameters.push_back(gd::Expression(""));
+  } else {
+    parameters.push_back(gd::Expression("="));
+    parameters.push_back(gd::Expression(""));
+  }
+
+  instruction.SetParameters(parameters);
+  instruction.SetSwitchedOutParameters(previousValueParameters);
 }
 
 const gd::Variable::Type

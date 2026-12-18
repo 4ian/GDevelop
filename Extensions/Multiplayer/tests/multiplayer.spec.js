@@ -3,6 +3,9 @@
 describe('Multiplayer', () => {
   const delay = (ms) => new Promise((res) => setTimeout(res, ms));
 
+  // Quick joins too close to the first one are ignored: let time pass between tests.
+  let testStartTime = Date.now();
+
   /**
    * @param {{name: string, instances?: InstanceData[]}} settings
    * @returns {SceneAndExtensionsData}
@@ -3523,219 +3526,6 @@ describe('Multiplayer', () => {
     });
   });
 
-  describe('Cancelling a lobby join', () => {
-    const lobbyId = 'fake-lobby-id';
-    /** @type {sinon.SinonFakeTimers} */
-    let clock;
-    /** @type {sinon.SinonSandbox} */
-    let sandbox;
-    /** @type {any[]} */
-    let websockets;
-    // Quick joins too close to the first one are ignored: let time pass between tests.
-    let testStartTime = Date.now();
-
-    beforeEach(() => {
-      testStartTime += 1000 * 1000;
-      clock = sinon.useFakeTimers(testStartTime);
-      sandbox = sinon.createSandbox();
-      sandbox
-        .stub(gdjs.playerAuthentication, 'getUserId')
-        .returns('fake-player-id');
-      sandbox
-        .stub(gdjs.playerAuthentication, 'getUserToken')
-        .returns('fake-player-token');
-      websockets = [];
-      sandbox.stub(window, 'WebSocket').callsFake(function () {
-        this.send = sinon.spy();
-        this.close = sinon.spy();
-        websockets.push(this);
-      });
-    });
-
-    afterEach(async () => {
-      await gdjs.multiplayer.leaveGameLobby();
-      for (const websocket of websockets) websocket.onclose();
-      sandbox.restore();
-      clock.restore();
-    });
-
-    const receiveWebsocketMessage = (type, data) =>
-      websockets[websockets.length - 1].onmessage({
-        data: JSON.stringify({ type, data }),
-      });
-
-    beforeEach(() => {
-      gdjs.multiplayer._isLobbyGameRunning = false;
-    });
-
-    const getQuickJoinResponse = () =>
-      new Response(
-        JSON.stringify({
-          status: 'join-game',
-          lobby: { id: lobbyId, status: 'playing' },
-        })
-      );
-    const getLobbyResponse = () =>
-      new Response(
-        JSON.stringify({
-          id: lobbyId,
-          status: 'playing',
-          players: [],
-          maxPlayers: 4,
-        })
-      );
-    const quickJoin = (runtimeScene) =>
-      gdjs.multiplayer.authenticateAndQuickJoinLobby(runtimeScene, true, false);
-    const quickJoinWithLobbyID = (runtimeScene) =>
-      gdjs.multiplayer.authenticateAndQuickJoinWithLobbyID(
-        runtimeScene,
-        lobbyId,
-        true,
-        false
-      );
-
-    [
-      {
-        name: 'quick join',
-        join: quickJoin,
-        getResponse: getQuickJoinResponse,
-      },
-      {
-        name: 'join with a lobby ID',
-        join: quickJoinWithLobbyID,
-        getResponse: getLobbyResponse,
-      },
-    ].forEach(({ name, join, getResponse }) => {
-      it(`ignores the lobby found after the cancellation (${name})`, async () => {
-        createMultiplayerManagersMock();
-        const runtimeScene = makeTestRuntimeSceneWithNetworkId();
-        /** @type {(response: Response) => void} */
-        let answer = () => {};
-        sandbox
-          .stub(window, 'fetch')
-          .returns(new Promise((resolve) => (answer = resolve)));
-
-        const joinPromise = join(runtimeScene);
-        await clock.tickAsync(0);
-        expect(gdjs.multiplayer.isSearchingForLobbyToJoin(runtimeScene)).to.be(
-          true
-        );
-        gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
-        expect(gdjs.multiplayer.isSearchingForLobbyToJoin(runtimeScene)).to.be(
-          false
-        );
-        answer(getResponse());
-        await joinPromise;
-
-        expect(websockets.length).to.be(0);
-      });
-    });
-
-    it('does not report a failure of a cancelled join', async () => {
-      createMultiplayerManagersMock();
-      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
-      const failures = [];
-      sandbox
-        .stub(window, 'fetch')
-        .callsFake(() => new Promise((_, reject) => failures.push(reject)));
-
-      const joinPromise = quickJoin(runtimeScene);
-      await clock.tickAsync(0);
-      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
-      failures[0](new Error('Network error'));
-      await clock.tickAsync(0);
-      failures[1](new Error('Network error'));
-      await joinPromise;
-
-      expect(gdjs.multiplayer.hasQuickJoinJustFailed(runtimeScene)).to.be(
-        false
-      );
-    });
-
-    it('only continues the new join when another one was cancelled', async () => {
-      createMultiplayerManagersMock();
-      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
-      const answers = [];
-      sandbox
-        .stub(window, 'fetch')
-        .callsFake(() => new Promise((resolve) => answers.push(resolve)));
-
-      const cancelledJoinPromise = quickJoin(runtimeScene);
-      await clock.tickAsync(1000);
-      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
-      const newJoinPromise = quickJoin(runtimeScene);
-      await clock.tickAsync(0);
-
-      answers[0](getQuickJoinResponse());
-      await cancelledJoinPromise;
-      expect(websockets.length).to.be(0);
-      expect(gdjs.multiplayer.isSearchingForLobbyToJoin(runtimeScene)).to.be(
-        true
-      );
-
-      answers[1](getQuickJoinResponse());
-      await newJoinPromise;
-      expect(websockets.length).to.be(1);
-      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
-    });
-
-    it('leaves the lobby being joined, on demand or after 10 seconds', async () => {
-      createMultiplayerManagersMock();
-      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
-      sandbox
-        .stub(window, 'fetch')
-        .callsFake(() => Promise.resolve(getQuickJoinResponse()));
-
-      await quickJoin(runtimeScene);
-      receiveWebsocketMessage('connectionId', {
-        connectionId: 'connection-1',
-        positionInLobby: 2,
-      });
-      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
-      expect(websockets[0].close.called).to.be(true);
-      websockets[0].onclose();
-
-      await clock.tickAsync(1000);
-      await quickJoin(runtimeScene);
-      receiveWebsocketMessage('connectionId', {
-        connectionId: 'connection-2',
-        positionInLobby: 2,
-      });
-      await clock.tickAsync(9900);
-      expect(websockets[1].close.called).to.be(false);
-      await clock.tickAsync(200);
-      expect(websockets[1].close.called).to.be(true);
-      expect(gdjs.multiplayer.hasQuickJoinJustFailed(runtimeScene)).to.be(true);
-      expect(gdjs.multiplayer.isSearchingForLobbyToJoin(runtimeScene)).to.be(
-        false
-      );
-    });
-
-    it('does not leave a lobby where the player is waiting', async () => {
-      createMultiplayerManagersMock();
-      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
-      sandbox.stub(window, 'fetch').resolves(
-        new Response(
-          JSON.stringify({
-            id: lobbyId,
-            status: 'waiting',
-            players: [{}],
-            maxPlayers: 4,
-          })
-        )
-      );
-      // Don't open the actual lobbies window.
-      sandbox.stub(gdjs.multiplayer, 'openLobbiesWindow');
-
-      await quickJoinWithLobbyID(runtimeScene);
-      receiveWebsocketMessage('connectionId', {
-        connectionId: 'connection-1',
-        positionInLobby: 2,
-      });
-      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
-
-      expect(websockets[0].close.called).to.be(false);
-      expect(gdjs.multiplayer.getLobbyID()).to.be(lobbyId);
   describe('Peers reached through a relay (TURN) server', () => {
     const allConnectedPlayers = [
       { playerNumber: 1, peerId: 'player-1', isHost: true },
@@ -3964,8 +3754,6 @@ describe('Multiplayer', () => {
     let sandbox;
     /** @type {any[]} */
     let websockets;
-    // Quick joins too close to the first one are ignored: let time pass between tests.
-    let testStartTime = Date.now();
 
     beforeEach(() => {
       testStartTime += 1000 * 1000;
@@ -4082,6 +3870,220 @@ describe('Multiplayer', () => {
         await clock.tickAsync(1000);
         expect(gdjs.multiplayer.isLobbyGameRunning()).to.be(false);
       });
+    });
+  });
+
+  describe('Cancelling a lobby join', () => {
+    const lobbyId = 'fake-lobby-id';
+    /** @type {sinon.SinonFakeTimers} */
+    let clock;
+    /** @type {sinon.SinonSandbox} */
+    let sandbox;
+    /** @type {any[]} */
+    let websockets;
+
+    beforeEach(() => {
+      testStartTime += 1000 * 1000;
+      clock = sinon.useFakeTimers(testStartTime);
+      sandbox = sinon.createSandbox();
+      sandbox
+        .stub(gdjs.playerAuthentication, 'getUserId')
+        .returns('fake-player-id');
+      sandbox
+        .stub(gdjs.playerAuthentication, 'getUserToken')
+        .returns('fake-player-token');
+      websockets = [];
+      sandbox.stub(window, 'WebSocket').callsFake(function () {
+        this.send = sinon.spy();
+        this.close = sinon.spy();
+        websockets.push(this);
+      });
+    });
+
+    afterEach(async () => {
+      await gdjs.multiplayer.leaveGameLobby();
+      for (const websocket of websockets) websocket.onclose();
+      sandbox.restore();
+      clock.restore();
+    });
+
+    const receiveWebsocketMessage = (type, data) =>
+      websockets[websockets.length - 1].onmessage({
+        data: JSON.stringify({ type, data }),
+      });
+
+    beforeEach(() => {
+      gdjs.multiplayer._isLobbyGameRunning = false;
+    });
+
+    const getQuickJoinResponse = () =>
+      new Response(
+        JSON.stringify({
+          status: 'join-game',
+          lobby: { id: lobbyId, status: 'playing' },
+        })
+      );
+    const getLobbyResponse = () =>
+      new Response(
+        JSON.stringify({
+          id: lobbyId,
+          status: 'playing',
+          players: [],
+          maxPlayers: 4,
+        })
+      );
+    const quickJoin = (runtimeScene) =>
+      gdjs.multiplayer.authenticateAndQuickJoinLobby(runtimeScene, true, false);
+    const quickJoinWithLobbyID = (runtimeScene) =>
+      gdjs.multiplayer.authenticateAndQuickJoinWithLobbyID(
+        runtimeScene,
+        lobbyId,
+        true,
+        false
+      );
+
+    [
+      {
+        name: 'quick join',
+        join: quickJoin,
+        getResponse: getQuickJoinResponse,
+      },
+      {
+        name: 'join with a lobby ID',
+        join: quickJoinWithLobbyID,
+        getResponse: getLobbyResponse,
+      },
+    ].forEach(({ name, join, getResponse }) => {
+      it(`ignores the lobby found after the cancellation (${name})`, async () => {
+        createMultiplayerManagersMock();
+        const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+        /** @type {(response: Response) => void} */
+        let answer = () => {};
+        sandbox
+          .stub(window, 'fetch')
+          .returns(new Promise((resolve) => (answer = resolve)));
+
+        const joinPromise = join(runtimeScene);
+        await clock.tickAsync(0);
+        expect(gdjs.multiplayer.isSearchingForLobbyToJoin(runtimeScene)).to.be(
+          true
+        );
+        gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
+        expect(gdjs.multiplayer.isSearchingForLobbyToJoin(runtimeScene)).to.be(
+          false
+        );
+        answer(getResponse());
+        await joinPromise;
+
+        expect(websockets.length).to.be(0);
+      });
+    });
+
+    it('does not report a failure of a cancelled join', async () => {
+      createMultiplayerManagersMock();
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const failures = [];
+      sandbox
+        .stub(window, 'fetch')
+        .callsFake(() => new Promise((_, reject) => failures.push(reject)));
+
+      const joinPromise = quickJoin(runtimeScene);
+      await clock.tickAsync(0);
+      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
+      failures[0](new Error('Network error'));
+      await clock.tickAsync(0);
+      failures[1](new Error('Network error'));
+      await joinPromise;
+
+      expect(gdjs.multiplayer.hasQuickJoinJustFailed(runtimeScene)).to.be(
+        false
+      );
+    });
+
+    it('only continues the new join when another one was cancelled', async () => {
+      createMultiplayerManagersMock();
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const answers = [];
+      sandbox
+        .stub(window, 'fetch')
+        .callsFake(() => new Promise((resolve) => answers.push(resolve)));
+
+      const cancelledJoinPromise = quickJoin(runtimeScene);
+      await clock.tickAsync(1000);
+      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
+      const newJoinPromise = quickJoin(runtimeScene);
+      await clock.tickAsync(0);
+
+      answers[0](getQuickJoinResponse());
+      await cancelledJoinPromise;
+      expect(websockets.length).to.be(0);
+      expect(gdjs.multiplayer.isSearchingForLobbyToJoin(runtimeScene)).to.be(
+        true
+      );
+
+      answers[1](getQuickJoinResponse());
+      await newJoinPromise;
+      expect(websockets.length).to.be(1);
+      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
+    });
+
+    it('leaves the lobby being joined, on demand or after 10 seconds', async () => {
+      createMultiplayerManagersMock();
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      sandbox
+        .stub(window, 'fetch')
+        .callsFake(() => Promise.resolve(getQuickJoinResponse()));
+
+      await quickJoin(runtimeScene);
+      receiveWebsocketMessage('connectionId', {
+        connectionId: 'connection-1',
+        positionInLobby: 2,
+      });
+      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
+      expect(websockets[0].close.called).to.be(true);
+      websockets[0].onclose();
+
+      await clock.tickAsync(1000);
+      await quickJoin(runtimeScene);
+      receiveWebsocketMessage('connectionId', {
+        connectionId: 'connection-2',
+        positionInLobby: 2,
+      });
+      await clock.tickAsync(9900);
+      expect(websockets[1].close.called).to.be(false);
+      await clock.tickAsync(200);
+      expect(websockets[1].close.called).to.be(true);
+      expect(gdjs.multiplayer.hasQuickJoinJustFailed(runtimeScene)).to.be(true);
+      expect(gdjs.multiplayer.isSearchingForLobbyToJoin(runtimeScene)).to.be(
+        false
+      );
+    });
+
+    it('does not leave a lobby where the player is waiting', async () => {
+      createMultiplayerManagersMock();
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      sandbox.stub(window, 'fetch').resolves(
+        new Response(
+          JSON.stringify({
+            id: lobbyId,
+            status: 'waiting',
+            players: [{}],
+            maxPlayers: 4,
+          })
+        )
+      );
+      // Don't open the actual lobbies window.
+      sandbox.stub(gdjs.multiplayer, 'openLobbiesWindow');
+
+      await quickJoinWithLobbyID(runtimeScene);
+      receiveWebsocketMessage('connectionId', {
+        connectionId: 'connection-1',
+        positionInLobby: 2,
+      });
+      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
+
+      expect(websockets[0].close.called).to.be(false);
+      expect(gdjs.multiplayer.getLobbyID()).to.be(lobbyId);
     });
   });
 

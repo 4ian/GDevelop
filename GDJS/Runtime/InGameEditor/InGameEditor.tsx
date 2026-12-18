@@ -782,9 +782,11 @@ namespace gdjs {
   /** The left mouse button, or a finger, used by a tool rather than to move the view. */
   class CapturedLeftMouseButton {
     private _isMovingView = false;
+    private _wasMovingView = false;
     private _firstTouchStartTime: number | null = null;
 
     update(inputManager: gdjs.InputManager): void {
+      this._wasMovingView = this._isMovingView;
       const touchCount = getCurrentTouchIdentifiers(inputManager).length;
       if (touchCount >= 2 || isSpacePressed(inputManager)) {
         this._isMovingView = true;
@@ -803,6 +805,14 @@ namespace gdjs {
         inputManager.isMouseButtonPressed(0) &&
         !this._isMovingView &&
         !this._canOtherFingersOfAGestureStillCome()
+      );
+    }
+
+    isReleased(inputManager: gdjs.InputManager): boolean {
+      return (
+        inputManager.isMouseButtonReleased(0) &&
+        !this._isMovingView &&
+        !this._wasMovingView
       );
     }
 
@@ -2707,6 +2717,16 @@ namespace gdjs {
     }
 
     /**
+     * Check if the left mouse button was just released, unless it was used to
+     * move the view (Space + drag, two fingers).
+     */
+    isCapturedLeftMouseButtonReleased(): boolean {
+      return this._capturedLeftMouseButton.isReleased(
+        this._runtimeGame.getInputManager()
+      );
+    }
+
+    /**
      * Show a toolbar for a tool of an extension, below the editor toolbar and
      * looking like it, during the next frame: call it at every frame while
      * it must be shown.
@@ -2947,12 +2967,25 @@ namespace gdjs {
       if (!editedInstanceContainer) return null;
       let newObjectUnderCursor: gdjs.RuntimeObject | null = null;
       const addedObjects: Array<gdjs.RuntimeObject> = [];
+      const addedObjectsSourceInstances = new Map<
+        gdjs.RuntimeObject,
+        InstanceData
+      >();
       for (const selectedObject of this._selection.getSelectedObjects()) {
         const newObject = editedInstanceContainer.createObject(
           selectedObject.getName()
         );
         if (!newObject) return null;
         newObject.persistentUuid = gdjs.makeUuid();
+        // Copy what is not read from the object (flipping, opacity, animation, variables...).
+        const sourceInstance = this._getInstanceData(
+          selectedObject.persistentUuid
+        );
+        if (sourceInstance) {
+          newObject.extraInitializationFromInitialInstance(sourceInstance);
+          gdjs.RuntimeObject.applyInGameEditorMinimumOpacity(newObject);
+          addedObjectsSourceInstances.set(newObject, sourceInstance);
+        }
         newObject.setLayer(selectedObject.getLayer());
         newObject.setZOrder(selectedObject.getZOrder());
         newObject.setX(selectedObject.getX());
@@ -2980,6 +3013,7 @@ namespace gdjs {
       this._selection.addAll(addedObjects);
       this._sendSelectionUpdate({
         addedObjects,
+        addedObjectsSourceInstances,
       });
       return newObjectUnderCursor;
     }
@@ -3450,6 +3484,8 @@ namespace gdjs {
       hasSelectedObjectBeenModified?: boolean;
       isSendingBackSelectionForDefaultSize?: boolean;
       addedObjects?: Array<gdjs.RuntimeObject>;
+      /** The instances that the added objects are copies of. */
+      addedObjectsSourceInstances?: Map<gdjs.RuntimeObject, InstanceData>;
       removedObjects?: Array<gdjs.RuntimeObject>;
       objectToEdit?: gdjs.RuntimeObject | null;
     }) {
@@ -3494,10 +3530,19 @@ namespace gdjs {
               .filter(isDefined)
           : [];
 
+      const addedObjectsSourceInstances =
+        options && options.addedObjectsSourceInstances;
       const addedInstances =
         options && options.addedObjects
           ? options.addedObjects
-              .map((object) => this.getInstanceDataFromRuntimeObject(object))
+              .map((object) =>
+                this.getInstanceDataFromRuntimeObject(
+                  object,
+                  addedObjectsSourceInstances
+                    ? addedObjectsSourceInstances.get(object)
+                    : undefined
+                )
+              )
               .filter(isDefined)
           : [];
 
@@ -3526,7 +3571,8 @@ namespace gdjs {
     }
 
     private getInstanceDataFromRuntimeObject(
-      runtimeObject: gdjs.RuntimeObject
+      runtimeObject: gdjs.RuntimeObject,
+      sourceInstance?: InstanceData
     ): InstanceData | null {
       if (!runtimeObject.persistentUuid) return null;
 
@@ -3539,7 +3585,8 @@ namespace gdjs {
         ? undefined
         : runtimeObject.getOriginalDepth();
 
-      const oldData = this._getInstanceData(runtimeObject.persistentUuid);
+      const oldData =
+        sourceInstance || this._getInstanceData(runtimeObject.persistentUuid);
       const instanceData: InstanceData = {
         name: runtimeObject.getName(),
         zOrder: runtimeObject.getZOrder(),
@@ -3574,8 +3621,8 @@ namespace gdjs {
         flippedX: oldData ? oldData.flippedX : undefined,
         flippedY: oldData ? oldData.flippedY : undefined,
         flippedZ: oldData ? oldData.flippedZ : undefined,
-        // TODO: how to transmit/should we transmit other properties?
-        numberProperties: [],
+        // Only known for a copy (from its source instance): the editor does not read them from the object.
+        numberProperties: sourceInstance ? sourceInstance.numberProperties : [],
         //@ts-ignore
         stringProperties: runtimeObject.getStringProperties
           ? //@ts-ignore
@@ -3583,7 +3630,7 @@ namespace gdjs {
           : [],
         behaviorOverridings:
           this.getBehaviorOverridingsFromRuntimeObject(runtimeObject),
-        initialVariables: [],
+        initialVariables: sourceInstance ? sourceInstance.initialVariables : [],
         // @ts-ignore
         defaultWidth,
         defaultHeight,

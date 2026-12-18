@@ -87,7 +87,11 @@ type Props = {|
  * The renderer, the scene and the camera are shared with the viewers displayed
  * before and after this one (see Model3DRendererProvider).
  */
-const Model3DViewer = ({ project, resourceName, modelUrl }: Props) => {
+const Model3DViewer = ({
+  project,
+  resourceName,
+  modelUrl,
+}: Props): React.Node => {
   const sharedRenderer = React.useContext(Model3DRendererContext);
   const viewerContainerRef = React.useRef<?HTMLDivElement>(null);
   const [isContainerVisible, setIsContainerVisible] = React.useState(false);
@@ -137,8 +141,9 @@ const Model3DViewer = ({ project, resourceName, modelUrl }: Props) => {
       };
 
       const displayModel = () => {
-        if (!gltf) return;
-        const model = gltf.scene;
+        const displayedGltf = gltf;
+        if (!displayedGltf) return;
+        const model = displayedGltf.scene;
         const { renderer, scene, camera } = sharedRenderer.attach(
           viewerContainer,
           model,
@@ -164,7 +169,7 @@ const Model3DViewer = ({ project, resourceName, modelUrl }: Props) => {
 
         updateSize();
         frameModel(model, camera, newControls);
-        uploadTexturesAndFreeImages(renderer, model, gltf.scenes);
+        uploadTexturesAndFreeImages(renderer, model, displayedGltf.scenes);
         render();
         setModelStatus('displayed');
 

@@ -52,6 +52,7 @@ import SortableVirtualizedItemList from '../UI/SortableVirtualizedItemList';
 import { type ItemSelectionEvent } from '../UI/SortableVirtualizedItemList/ItemRow';
 import optionalRequire from '../Utils/OptionalRequire';
 import { copyTextToClipboard } from '../Utils/Clipboard';
+import { type HTMLDataset } from '../Utils/HTMLDataset';
 
 const fs = optionalRequire('fs');
 const path = optionalRequire('path');
@@ -68,9 +69,9 @@ const styles = {
 
 const EMPTY_FOLDER_TREE = createEmptyResourceFolderTree();
 const getResourceName = (resource: gdResource) => resource.getName();
-const getResourceData = (resource: gdResource) =>
+const getResourceData = (resource: gdResource): HTMLDataset =>
   resource.getKind() === 'model3D' ? { modelName: resource.getName() } : {};
-const getTreeItemData = (item: ResourceTreeViewItem) =>
+const getTreeItemData = (item: ResourceTreeViewItem): HTMLDataset =>
   item.kind === 'resource' ? getResourceData(item.resource) : {};
 const getTreeItemId = (item: ResourceTreeViewItem): string => item.id;
 const getTreeItemName = (item: ResourceTreeViewItem): string => item.name;

@@ -458,6 +458,55 @@ describe('gdjs.InGameEditor selection', function () {
     );
   });
 
+  describe('with the mouse released outside of the canvas', () => {
+    /** @param {gdjs.InGameEditor} inGameEditor */
+    const bindMouseEvents = (inGameEditor) => {
+      const runtimeGame = inGameEditor.getRuntimeGame();
+      runtimeGame
+        .getRenderer()
+        .bindStandardEvents(runtimeGame.getInputManager(), window, document);
+    };
+
+    /** @param {string} type */
+    const dispatchMouseEventOnPageButton = (type) => {
+      const pageButton = document.createElement('button');
+      document.body.appendChild(pageButton);
+      pageButton.dispatchEvent(
+        new MouseEvent(type, { bubbles: true, button: 0 })
+      );
+      pageButton.remove();
+    };
+
+    it('keeps the selection when a button outside of the canvas is clicked', async () => {
+      const inGameEditor = await createInGameEditor([
+        createInstanceDataAtCenter('Cube'),
+      ]);
+      bindMouseEvents(inGameEditor);
+      clickAtCenter(inGameEditor);
+      const inputManager = inGameEditor.getRuntimeGame().getInputManager();
+      inputManager.onMouseMove(10, 10);
+      runFrame(inGameEditor);
+
+      dispatchMouseEventOnPageButton('mousedown');
+      dispatchMouseEventOnPageButton('mouseup');
+      runFrame(inGameEditor);
+
+      expect(getSelectedObjectNames(inGameEditor)).to.eql(['Cube']);
+    });
+
+    it('ends a drag released outside of the canvas', async () => {
+      const inGameEditor = await createInGameEditor([]);
+      bindMouseEvents(inGameEditor);
+      const inputManager = inGameEditor.getRuntimeGame().getInputManager();
+      inputManager.onMouseButtonPressed(0);
+      runFrame(inGameEditor);
+
+      dispatchMouseEventOnPageButton('mouseup');
+
+      expect(inputManager.isMouseButtonPressed(0)).to.be(false);
+    });
+  });
+
   describe('with fingers', () => {
     /** @type {any} */
     let clock = null;

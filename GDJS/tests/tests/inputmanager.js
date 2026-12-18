@@ -533,6 +533,14 @@ describe('gdjs.RuntimeGamePixiRenderer keyboard events', () => {
     });
   });
 
+  it('ignores a repeated "keydown" event of a key that is not Shift, Ctrl or Alt, even if the key is not considered as pressed', () => {
+    const { inputManager, sendKeyEvent } = bindKeyboardEvents();
+    const aKeyCode = 65;
+
+    sendKeyEvent('keydown', aKeyCode, 0, false, true);
+    expect(inputManager.isKeyPressed(aKeyCode)).to.be(false);
+  });
+
   it('does not consider a Shift key as just pressed again when its "keydown" event is repeated', () => {
     const { inputManager, sendShiftKeyEvent } = bindKeyboardEvents();
 

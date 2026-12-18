@@ -34,6 +34,9 @@ import {
   makeGridFromFrameCounts,
   makeGridFromFrameSize,
   areGridsEqual,
+  findGridSpritesheetResourceName,
+  getUsedGridFrameIndexes,
+  getNonEmptyGridRows,
   getFrameSizeFromImageName,
 } from './SpritesheetData';
 import {
@@ -48,6 +51,8 @@ const gd: libGDevelop = global.gd;
 const MIN_FRAME_SIZE_TO_DISPLAY_ORDER = 18;
 // Outside of theme: the selection must be visible on any image.
 const selectionColor = '#ffd23f';
+// Tint of the frames already used by an animation of the object.
+const usedFrameColor = 'rgba(76, 175, 80, 0.22)';
 
 const styles = {
   emptyCanvas: {
@@ -310,19 +315,30 @@ const SpritesheetSlicerDialog = ({
           ? currentImageSize
           : { width, height }
       );
+      // The frame size can be written in the name of the resource, or in the
+      // name of its file (when the resource was renamed).
+      const resourcesManager = project.getResourcesManager();
+      const imageFile =
+        imageResourceName && resourcesManager.hasResource(imageResourceName)
+          ? resourcesManager.getResource(imageResourceName).getFile()
+          : '';
+      const nameWithFrameSize = [imageResourceName || '', imageFile].find(
+        name => !!getFrameSizeFromImageName(name, width, height)
+      );
       setGrid(
         currentGrid =>
           currentGrid ||
-          guessGridForImage(width, height, imageResourceName || '')
+          guessGridForImage(
+            width,
+            height,
+            nameWithFrameSize || imageResourceName || ''
+          )
       );
       // A frame size read in the name (or edited) is kept when the spacing is changed.
-      if (
-        frameEdition ||
-        getFrameSizeFromImageName(imageResourceName || '', width, height)
-      )
+      if (frameEdition || nameWithFrameSize)
         setLastEditedDimension('frame-size');
     },
-    [imageResourceName, frameEdition]
+    [project, imageResourceName, frameEdition]
   );
 
   // Read the image pixels (if the browser allows it) to find empty frames.
@@ -551,7 +567,8 @@ const SpritesheetSlicerDialog = ({
     targetAnimationIndex >= 0 &&
     targetAnimationIndex < animations.getAnimationsCount();
 
-  const addAnimation = () => {
+  /** Add an empty animation to the object, and return its index. */
+  const addEmptyAnimation = (): number => {
     if (animationListRef.current) {
       animationListRef.current.addAnimation();
     } else {
@@ -563,9 +580,44 @@ const SpritesheetSlicerDialog = ({
     }
     const newAnimationIndex = animations.getAnimationsCount() - 1;
     setTargetAnimationIndex(newAnimationIndex);
+    return newAnimationIndex;
+  };
+
+  const addAnimation = () => {
+    const newAnimationIndex = addEmptyAnimation();
     // The selected frames go in the new animation.
     if (selectedFrameIndexes.length) addSelectionToAnimation(newAnimationIndex);
   };
+
+  // Most sheets have an animation per row: create them all at once.
+  const createAnimationPerRow = () => {
+    if (!grid || !imageResourceName) return;
+    for (const rowFrameIndexes of getNonEmptyGridRows(
+      grid,
+      emptyFrameIndexes
+    )) {
+      const newAnimationIndex = addEmptyAnimation();
+      onAddFrames({
+        imageResourceName,
+        grid,
+        frameNames: rowFrameIndexes.map(index => frames[index].frameName),
+        animationIndex: newAnimationIndex,
+        shouldReplaceFrames: false,
+      });
+    }
+    setSelectedFrameIndexes([]);
+    lastClickedFrameIndexRef.current = null;
+    if (animationListRef.current) animationListRef.current.forceUpdate();
+  };
+
+  // The frames of the sheet already used by the animations of the object.
+  const usedSpritesheetResourceName =
+    grid && imageResourceName
+      ? findGridSpritesheetResourceName(project, imageResourceName, grid)
+      : null;
+  const usedFrameIndexes = usedSpritesheetResourceName
+    ? getUsedGridFrameIndexes(animations, usedSpritesheetResourceName)
+    : new Set<number>();
 
   const addSelectionToAnimation = (animationIndex: number) => {
     if (!grid || !imageResourceName || !selectedFrameIndexes.length) return;
@@ -772,6 +824,7 @@ const SpritesheetSlicerDialog = ({
           const selectionOrder = selectedFrameIndexes.indexOf(frame.index);
           const isSelected = selectionOrder !== -1;
           const isEmpty = emptyFrameIndexes.has(frame.index);
+          const isUsed = usedFrameIndexes.has(frame.index);
           const x = frame.x * zoom;
           const y = frame.y * zoom;
           const width = frame.width * zoom;
@@ -790,7 +843,13 @@ const SpritesheetSlicerDialog = ({
                 y={y + 0.5}
                 width={Math.max(0, width - 1)}
                 height={Math.max(0, height - 1)}
-                fill={isEmpty ? 'url(#spritesheet-empty-frame)' : 'transparent'}
+                fill={
+                  isEmpty
+                    ? 'url(#spritesheet-empty-frame)'
+                    : isUsed && !isSelected
+                    ? usedFrameColor
+                    : 'transparent'
+                }
                 stroke="rgba(255, 255, 255, 0.7)"
                 strokeWidth={1}
               />
@@ -949,6 +1008,14 @@ const SpritesheetSlicerDialog = ({
                     />
                   </Line>
                   <LineStackLayout noMargin>
+                    {!frameEdition && (
+                      <FlatButton
+                        id="spritesheet-slicer-animation-per-row"
+                        label={<Trans>One animation per row</Trans>}
+                        onClick={createAnimationPerRow}
+                        disabled={!grid || !imageResourceName}
+                      />
+                    )}
                     <FlatButton
                       label={<Trans>Select all</Trans>}
                       onClick={selectAllFrames}

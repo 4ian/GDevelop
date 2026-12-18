@@ -177,6 +177,30 @@ export const makeGridFromFrameCounts = ({
   };
 };
 
+/**
+ * The number of frames fitting on an axis of the image. A last frame cut by
+ * the edge of the image is counted if at least half of it is in the image
+ * (sheets are often a few pixels too small).
+ */
+const countFramesOnAxis = (
+  imageSize: number,
+  offset: number,
+  frameSize: number,
+  separation: number
+): number => {
+  const availableSize = imageSize - offset;
+  // The last frame has no separation after it.
+  const completeFramesCount = Math.floor(
+    (availableSize + separation) / (frameSize + separation)
+  );
+  const remainingSize =
+    availableSize - completeFramesCount * (frameSize + separation);
+  return Math.max(
+    1,
+    completeFramesCount + (remainingSize >= frameSize / 2 ? 1 : 0)
+  );
+};
+
 /** Build a grid from the size of a frame (number of frames deduced from the image size). */
 export const makeGridFromFrameSize = ({
   imageWidth,
@@ -201,15 +225,8 @@ export const makeGridFromFrameSize = ({
     ...spacing,
   });
   return {
-    // The last frame has no separation after it.
-    columns: toInteger(
-      (imageWidth - offsetX + separationX) / (width + separationX),
-      1
-    ),
-    rows: toInteger(
-      (imageHeight - offsetY + separationY) / (height + separationY),
-      1
-    ),
+    columns: countFramesOnAxis(imageWidth, offsetX, width, separationX),
+    rows: countFramesOnAxis(imageHeight, offsetY, height, separationY),
     frameWidth: width,
     frameHeight: height,
     offsetX,
@@ -224,17 +241,18 @@ const MIN_FRAME_SIZE_FROM_SINGLE_NUMBER = 8;
 
 /**
  * Read the frame size from the name of an image, like "cat 16x16.png",
- * "hero_32X48.png" or "tiles-32.png" (square frames). A single number is
- * only used if it divides both dimensions of the image, so that a number
- * that is not a size (like "list2") is ignored.
+ * "hero_32X48.png" or "tiles-32.png" (square frames). A single number
+ * smaller than 8 (like in "list2") is not a frame size.
  */
 export const getFrameSizeFromImageName = (
   imageName: string,
   imageWidth: number,
   imageHeight: number
 ): ?{| frameWidth: number, frameHeight: number |} => {
-  // Ignore the extension, which can contain a number (like ".mp4" or ".x3d").
-  const baseName = imageName.replace(/\.[^.]*$/, '');
+  // Ignore the folders (an imported file is named by its path) and the
+  // extension, which can contain numbers (like "assets/2024/" or ".mp4").
+  const fileName = imageName.split(/[\\/]/).pop() || '';
+  const baseName = fileName.replace(/\.[^.]*$/, '');
 
   const sizeMatch = baseName.match(/(\d+)\s*[x×]\s*(\d+)/i);
   if (sizeMatch) {
@@ -253,13 +271,18 @@ export const getFrameSizeFromImageName = (
   const numbers = (baseName.match(/\d+/g) || []).map(number =>
     parseInt(number, 10)
   );
-  const squareFrameSize = numbers.find(
-    number =>
-      number >= MIN_FRAME_SIZE_FROM_SINGLE_NUMBER &&
-      number <= Math.min(imageWidth, imageHeight) &&
-      imageWidth % number === 0 &&
-      imageHeight % number === 0
-  );
+  const canBeFrameSize = number =>
+    number >= MIN_FRAME_SIZE_FROM_SINGLE_NUMBER &&
+    number <= Math.min(imageWidth, imageHeight);
+  // Prefer a number dividing the image, then any number that can be a frame
+  // size (the sheet can be a few pixels too small, or have a margin).
+  const squareFrameSize =
+    numbers.find(
+      number =>
+        canBeFrameSize(number) &&
+        imageWidth % number === 0 &&
+        imageHeight % number === 0
+    ) || numbers.find(canBeFrameSize);
   return squareFrameSize
     ? { frameWidth: squareFrameSize, frameHeight: squareFrameSize }
     : null;
@@ -306,26 +329,31 @@ export const guessGridForImage = (
   });
 };
 
+/**
+ * The frames of the grid in the format of `PIXI.Spritesheet`. A frame cut by
+ * the edge of the image (given its size) keeps the size of the other frames:
+ * its part outside of the image is transparent (it's "trimmed").
+ */
 export const makePixiSpritesheetDataFromGrid = (
   grid: SpritesheetGrid,
-  imageName: string
+  imageName: string,
+  imageSize?: ?{| width: number, height: number |}
 ): PixiSpritesheetData => {
   const frames = {};
   for (const gridFrame of getGridFrames(grid)) {
+    const width = imageSize
+      ? Math.min(gridFrame.width, imageSize.width - gridFrame.x)
+      : gridFrame.width;
+    const height = imageSize
+      ? Math.min(gridFrame.height, imageSize.height - gridFrame.y)
+      : gridFrame.height;
+    // A frame entirely outside of the image can't be displayed.
+    if (width <= 0 || height <= 0) continue;
     frames[gridFrame.frameName] = {
-      frame: {
-        x: gridFrame.x,
-        y: gridFrame.y,
-        w: gridFrame.width,
-        h: gridFrame.height,
-      },
+      frame: { x: gridFrame.x, y: gridFrame.y, w: width, h: height },
       sourceSize: { w: gridFrame.width, h: gridFrame.height },
-      spriteSourceSize: {
-        x: 0,
-        y: 0,
-        w: gridFrame.width,
-        h: gridFrame.height,
-      },
+      spriteSourceSize: { x: 0, y: 0, w: width, h: height },
+      trimmed: width < gridFrame.width || height < gridFrame.height,
     };
   }
   return { frames, meta: { image: imageName, scale: '1' } };
@@ -496,11 +524,12 @@ export const areGridsEqual = (
  * An existing resource is never changed: the sprites using it would
  * otherwise display other parts of the image.
  */
-export const getOrCreateGridSpritesheetResource = (
+/** The name of the grid spritesheet resource slicing the image with this grid, if any. */
+export const findGridSpritesheetResourceName = (
   project: gdProject,
   imageResourceName: string,
   grid: SpritesheetGrid
-): {| resourceName: string, isNew: boolean |} => {
+): ?string => {
   const resourcesManager = project.getResourcesManager();
   const sanitizedGrid = sanitizeGrid(grid);
   const resourceNames = resourcesManager.getAllResourceNames().toJSArray();
@@ -513,9 +542,87 @@ export const getOrCreateGridSpritesheetResource = (
       readSpritesheetGridImageResourceName(resource) === imageResourceName &&
       areGridsEqual(existingGrid, sanitizedGrid)
     ) {
-      return { resourceName, isNew: false };
+      return resourceName;
     }
   }
+  return null;
+};
+
+/**
+ * The frames of the grid used by the animations (all directions) of an
+ * object, read from the names of the frames (their index in the grid).
+ */
+export const getUsedGridFrameIndexes = (
+  animations: gdSpriteAnimationList,
+  spritesheetResourceName: string
+): Set<number> => {
+  const usedFrameIndexes = new Set<number>();
+  for (
+    let animationIndex = 0;
+    animationIndex < animations.getAnimationsCount();
+    animationIndex++
+  ) {
+    const animation = animations.getAnimation(animationIndex);
+    for (
+      let directionIndex = 0;
+      directionIndex < animation.getDirectionsCount();
+      directionIndex++
+    ) {
+      const direction = animation.getDirection(directionIndex);
+      for (
+        let spriteIndex = 0;
+        spriteIndex < direction.getSpritesCount();
+        spriteIndex++
+      ) {
+        const sprite = direction.getSprite(spriteIndex);
+        if (
+          sprite.usesSpritesheetFrame() &&
+          sprite.getSpritesheetResourceName() === spritesheetResourceName
+        ) {
+          const frameIndex = parseInt(sprite.getSpritesheetFrameName(), 10);
+          if (Number.isFinite(frameIndex)) usedFrameIndexes.add(frameIndex);
+        }
+      }
+    }
+  }
+  return usedFrameIndexes;
+};
+
+/**
+ * The frames of each row of the grid, without the empty ones: most sheets
+ * have an animation per row.
+ */
+export const getNonEmptyGridRows = (
+  grid: SpritesheetGrid,
+  emptyFrameIndexes: Set<number>
+): Array<Array<number>> => {
+  const { columns, rows } = sanitizeGrid(grid);
+  const nonEmptyRows = [];
+  for (let row = 0; row < rows; row++) {
+    const rowFrameIndexes = [];
+    for (let column = 0; column < columns; column++) {
+      const frameIndex = row * columns + column;
+      if (!emptyFrameIndexes.has(frameIndex)) rowFrameIndexes.push(frameIndex);
+    }
+    if (rowFrameIndexes.length) nonEmptyRows.push(rowFrameIndexes);
+  }
+  return nonEmptyRows;
+};
+
+export const getOrCreateGridSpritesheetResource = (
+  project: gdProject,
+  imageResourceName: string,
+  grid: SpritesheetGrid
+): {| resourceName: string, isNew: boolean |} => {
+  const resourcesManager = project.getResourcesManager();
+  const sanitizedGrid = sanitizeGrid(grid);
+  const existingResourceName = findGridSpritesheetResourceName(
+    project,
+    imageResourceName,
+    grid
+  );
+  if (existingResourceName)
+    return { resourceName: existingResourceName, isNew: false };
 
   const baseName = `${imageResourceName} (${sanitizedGrid.columns}x${
     sanitizedGrid.rows

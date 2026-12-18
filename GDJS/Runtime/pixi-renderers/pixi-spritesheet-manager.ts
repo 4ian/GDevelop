@@ -72,7 +72,9 @@ namespace gdjs {
    * (`newIDE/app/src/ObjectEditor/Editors/Spritesheet/SpritesheetData.js`).
    */
   const makeSpritesheetDataFromGrid = (
-    grid: SpritesheetGrid
+    grid: SpritesheetGrid,
+    imageWidth: float,
+    imageHeight: float
   ): SpritesheetJsonData => {
     const frames: PIXI.utils.Dict<PIXI.ISpritesheetFrameData> = {};
     for (let row = 0; row < grid.rows; row++) {
@@ -80,15 +82,16 @@ namespace gdjs {
         const index = row * grid.columns + column;
         const x = grid.offsetX + column * (grid.frameWidth + grid.separationX);
         const y = grid.offsetY + row * (grid.frameHeight + grid.separationY);
+        // A frame cut by the edge of the image keeps the size of the other
+        // frames: its part outside of the image is transparent ("trimmed").
+        const w = Math.min(grid.frameWidth, imageWidth - x);
+        const h = Math.min(grid.frameHeight, imageHeight - y);
+        if (w <= 0 || h <= 0) continue;
         frames[String(index)] = {
-          frame: { x, y, w: grid.frameWidth, h: grid.frameHeight },
+          frame: { x, y, w, h },
           sourceSize: { w: grid.frameWidth, h: grid.frameHeight },
-          spriteSourceSize: {
-            x: 0,
-            y: 0,
-            w: grid.frameWidth,
-            h: grid.frameHeight,
-          },
+          spriteSourceSize: { x: 0, y: 0, w, h },
+          trimmed: w < grid.frameWidth || h < grid.frameHeight,
         };
       }
     }
@@ -227,7 +230,11 @@ namespace gdjs {
         // A grid slicing an image is stored in the resource metadata, without file.
         const spritesheetGrid = readSpritesheetGrid(resource);
         if (spritesheetGrid) {
-          jsonData = makeSpritesheetDataFromGrid(spritesheetGrid);
+          // The frames are built once the size of the image is known (below).
+          jsonData = {
+            frames: {},
+            meta: { image: spritesheetGridImageKey, scale: '1' },
+          };
         } else {
           const url = this._resourceLoader.getFullUrl(resource.file);
           const response = await fetch(url, {
@@ -270,6 +277,16 @@ namespace gdjs {
           throw new Error(
             `Failed to load atlas texture '${imageResourceName}' for spritesheet '${resource.name}'.`
           );
+        }
+
+        if (spritesheetGrid) {
+          // Frames cut by the edge of the image must be clamped to it.
+          jsonData = makeSpritesheetDataFromGrid(
+            spritesheetGrid,
+            baseTexture.baseTexture.realWidth,
+            baseTexture.baseTexture.realHeight
+          );
+          this._loadedSpritesheetData.set(resource, jsonData);
         }
 
         // Create the PIXI.Spritesheet and parse it to generate frame `PIXI.Texture`s.

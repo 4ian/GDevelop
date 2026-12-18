@@ -1426,6 +1426,17 @@ export default class PixiResourcesLoader {
             baseTexture.once('error', reject);
           });
         }
+        if (spritesheetGrid) {
+          // Frames cut by the edge of the image must be clamped to it.
+          spritesheetJsonData = makePixiSpritesheetDataFromGrid(
+            spritesheetGrid,
+            spritesheetGridImageKey,
+            {
+              width: baseTexture.realWidth,
+              height: baseTexture.realHeight,
+            }
+          );
+        }
         const spritesheet = new PIXI.Spritesheet(
           baseTexture,
           // $FlowFixMe[incompatible-type] - Pixi types are stricter than the JSON formats accepted.

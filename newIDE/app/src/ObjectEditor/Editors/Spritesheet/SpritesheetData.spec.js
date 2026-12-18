@@ -1,6 +1,7 @@
 // @flow
 import {
   getGridFrames,
+  makePixiSpritesheetDataFromGrid,
   makeGridFromFrameCounts,
   makeGridFromFrameSize,
   guessGridForImage,
@@ -79,10 +80,59 @@ describe('SpritesheetData', () => {
       rows: 2,
       frameWidth: 32,
     });
+    // A number is used even if it doesn't divide the image: a last row cut
+    // by the edge of the image is counted if half of it is in the image.
+    expect(guessGridForImage(432, 1696, 'cat 32.png')).toMatchObject({
+      columns: 14,
+      rows: 53,
+      frameWidth: 32,
+      frameHeight: 32,
+    });
+    expect(guessGridForImage(352, 1696, 'cat44.png')).toMatchObject({
+      columns: 8,
+      rows: 39,
+      frameWidth: 44,
+      frameHeight: 44,
+    });
+    // The folders of an imported file are ignored.
+    expect(
+      guessGridForImage(128, 64, 'assets/sheets 64/hero 32x32.png')
+    ).toMatchObject({ columns: 4, rows: 2, frameWidth: 32 });
+    expect(guessGridForImage(128, 64, 'assets/64/hero.png')).toMatchObject({
+      columns: 2,
+      rows: 1,
+      frameWidth: 64,
+    });
     expect(guessGridForImage(128, 64, 'hero_2.png')).toMatchObject({
       columns: 2,
       rows: 1,
       frameWidth: 64,
+    });
+  });
+
+  it('clamps the frames cut by the edge of the image, keeping their size', () => {
+    // A last row 6 pixels too small (32 + 26 pixels high).
+    const spritesheetData = makePixiSpritesheetDataFromGrid(
+      makeGridFromFrameSize({
+        imageWidth: 64,
+        imageHeight: 58,
+        frameWidth: 32,
+        frameHeight: 32,
+        offsetX: 0,
+        offsetY: 0,
+        separationX: 0,
+        separationY: 0,
+      }),
+      'image',
+      { width: 64, height: 58 }
+    );
+
+    expect(Object.keys(spritesheetData.frames)).toEqual(['0', '1', '2', '3']);
+    expect(spritesheetData.frames['2']).toEqual({
+      frame: { x: 0, y: 32, w: 32, h: 26 },
+      sourceSize: { w: 32, h: 32 },
+      spriteSourceSize: { x: 0, y: 0, w: 32, h: 26 },
+      trimmed: true,
     });
   });
 

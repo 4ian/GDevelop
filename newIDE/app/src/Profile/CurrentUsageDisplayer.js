@@ -163,7 +163,7 @@ const CurrentUsageDisplayer = ({
             }
             label={<Trans>Upgrade your subscription</Trans>}
             payWithCreditsOptions={
-              hidePurchaseWithCredits
+              isFeatureLocked || hidePurchaseWithCredits
                 ? undefined
                 : {
                     label: (

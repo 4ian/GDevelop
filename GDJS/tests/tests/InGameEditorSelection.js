@@ -458,6 +458,98 @@ describe('gdjs.InGameEditor selection', function () {
     );
   });
 
+  /**
+   * @param {gdjs.InGameEditor} inGameEditor
+   * @returns {Array<unknown>} The context menus opened by the editor.
+   */
+  const recordOpenedContextMenus = (inGameEditor) => {
+    /** @type {Array<unknown>} */
+    const openedContextMenus = [];
+    class TestDebuggerClient extends gdjs.AbstractDebuggerClient {
+      /** @param {string} message */
+      _sendMessage(message) {
+        const parsedMessage = JSON.parse(message);
+        if (parsedMessage.command === 'openContextMenu') {
+          openedContextMenus.push(parsedMessage.payload);
+        }
+      }
+    }
+    const runtimeGame = inGameEditor.getRuntimeGame();
+    // Not loaded in the tests: the client creates one.
+    const InGameDebugger = gdjs.InGameDebugger;
+    // @ts-ignore
+    gdjs.InGameDebugger = class {};
+    runtimeGame._debuggerClient = new TestDebuggerClient(runtimeGame);
+    gdjs.InGameDebugger = InGameDebugger;
+    return openedContextMenus;
+  };
+
+  /**
+   * @param {gdjs.InGameEditor} inGameEditor
+   * @param {() => void} whilePressed
+   */
+  const rightClickAtCenter = (inGameEditor, whilePressed) => {
+    const runtimeGame = inGameEditor.getRuntimeGame();
+    const inputManager = runtimeGame.getInputManager();
+    inputManager.onMouseMove(
+      runtimeGame.getGameResolutionWidth() / 2,
+      runtimeGame.getGameResolutionHeight() / 2
+    );
+    runFrame(inGameEditor);
+    inputManager.onMouseButtonPressed(1);
+    runFrame(inGameEditor);
+    whilePressed();
+    inputManager.onMouseButtonReleased(1);
+    runFrame(inGameEditor);
+  };
+
+  for (const editorMode of /** @type {const} */ (['2d-editor', '3d-editor'])) {
+    it(`opens the context menu on a right click (${editorMode})`, async () => {
+      const inGameEditor = await createInGameEditor([], { editorMode });
+      const openedContextMenus = recordOpenedContextMenus(inGameEditor);
+
+      rightClickAtCenter(inGameEditor, () => {});
+
+      expect(openedContextMenus.length).to.be(1);
+    });
+  }
+
+  it('does not open the context menu after rotating the camera back to where it was with the right button', async () => {
+    const inGameEditor = await createInGameEditor([], {
+      editorMode: '3d-editor',
+    });
+    const openedContextMenus = recordOpenedContextMenus(inGameEditor);
+    const runtimeGame = inGameEditor.getRuntimeGame();
+    const inputManager = runtimeGame.getInputManager();
+    const centerX = runtimeGame.getGameResolutionWidth() / 2;
+    const centerY = runtimeGame.getGameResolutionHeight() / 2;
+
+    rightClickAtCenter(inGameEditor, () => {
+      for (const offsetX of [50, 100, 150, 100, 50, 0]) {
+        inputManager.onMouseMove(centerX + offsetX, centerY);
+        runFrame(inGameEditor);
+      }
+    });
+
+    expect(openedContextMenus.length).to.be(0);
+  });
+
+  it('does not open the context menu after the camera moved while the right button was held', async () => {
+    const inGameEditor = await createInGameEditor([], {
+      editorMode: '3d-editor',
+    });
+    const openedContextMenus = recordOpenedContextMenus(inGameEditor);
+    const inputManager = inGameEditor.getRuntimeGame().getInputManager();
+
+    rightClickAtCenter(inGameEditor, () => {
+      // Like flying with the keyboard: the camera moves, not the cursor.
+      inputManager.onMouseWheel(-100, 0, 0);
+      runFrame(inGameEditor);
+    });
+
+    expect(openedContextMenus.length).to.be(0);
+  });
+
   describe('with fingers', () => {
     /** @type {any} */
     let clock = null;

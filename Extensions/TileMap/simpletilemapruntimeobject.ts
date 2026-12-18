@@ -239,6 +239,11 @@ namespace gdjs {
           this._initialTileMapAsJsObject = JSON.parse(property.value);
         }
       }
+      // In the editor, the painting tool offsets the object when it expands the map.
+      if (this.getInstanceContainer().getGame().isInGameEdition()) {
+        this.setX(initialInstanceData.x);
+        this.setY(initialInstanceData.y);
+      }
 
       // 2. Update the renderer so that it updates the tilemap object
       // (used for width and position calculations).

@@ -1381,8 +1381,9 @@ namespace gdjs {
     ) {
       for (const selectedInstance of selectedObjects) {
         if (this.editor.isInstanceLocked(selectedInstance)) {
-          return;
+          continue;
         }
+        this._changeHappened = true;
         const initialInstanceOriginPosition =
           this._getOrCreateInstanceOriginPosition(selectedInstance);
         const initialInstanceOriginX = initialInstanceOriginPosition[0];
@@ -1394,7 +1395,6 @@ namespace gdjs {
         selectedInstance.setX(Math.round(newX));
         selectedInstance.setY(Math.round(newY));
       }
-      this._changeHappened = true;
     }
 
     rotate(
@@ -1405,8 +1405,9 @@ namespace gdjs {
     ) {
       for (const selectedInstance of selectedObjects) {
         if (this.editor.isInstanceLocked(selectedInstance)) {
-          return;
+          continue;
         }
+        this._changeHappened = true;
         const initialAABB = this._getOrCreateInstanceAABB(selectedInstance);
         const initialCenterX = (initialAABB.min[0] + initialAABB.max[0]) / 2;
         const initialCenterY = (initialAABB.min[1] + initialAABB.max[1]) / 2;
@@ -1447,7 +1448,6 @@ namespace gdjs {
         selectedInstance.setX(newX);
         selectedInstance.setY(newY);
       }
-      this._changeHappened = true;
     }
 
     resize(
@@ -1464,8 +1464,9 @@ namespace gdjs {
 
       for (const selectedInstance of selectedObjects) {
         if (this.editor.isInstanceLocked(selectedInstance)) {
-          return;
+          continue;
         }
+        this._changeHappened = true;
         const initialUnrotatedInstanceAABB =
           this._getOrCreateUnrotatedInstanceAABB(selectedInstance);
         const initialUnrotatedInstanceWidth =
@@ -1560,7 +1561,6 @@ namespace gdjs {
           selectedInstance.setDepth(Math.round(newDepth));
         }
       }
-      this._changeHappened = true;
     }
 
     _getOrCreateUnrotatedInstanceAABB(instance: gdjs.RuntimeObject): AABB3D {
@@ -3182,9 +3182,11 @@ namespace gdjs {
         }
       }
 
+      // Keep the selection during a drag, so that the move is applied.
       if (
         inputManager.wasKeyJustPressed(ESC_KEY) &&
-        !this._isCustomEditorCapturingInputs
+        !this._isCustomEditorCapturingInputs &&
+        !inputManager.isMouseButtonPressed(0)
       ) {
         this._selection.clear();
         this._sendSelectionUpdate();

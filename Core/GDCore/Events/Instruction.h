@@ -143,6 +143,27 @@ class GD_CORE_API Instruction {
   }
 
   /**
+   * \brief Get the parameters removed by the last switch between variable
+   * instruction types (see gd::VariableInstructionSwitcher), so that switching
+   * back restores them.
+   *
+   * They are not serialized: the saved instruction only has the parameters
+   * of its type.
+   */
+  inline const std::vector<gd::Expression>& GetSwitchedOutParameters() const {
+    return switchedOutParameters;
+  }
+
+  /**
+   * \brief Set the parameters removed by a switch between variable
+   * instruction types.
+   */
+  inline void SetSwitchedOutParameters(
+      const std::vector<gd::Expression>& switchedOutParameters_) {
+    switchedOutParameters = switchedOutParameters_;
+  }
+
+  /**
    * \brief Return a reference to the vector containing sub instructions
    */
   inline const gd::InstructionsList& GetSubInstructions() const {
@@ -177,6 +198,9 @@ class GD_CORE_API Instruction {
   mutable std::vector<gd::Expression>
       parameters;                        ///< Vector containing the parameters
   gd::InstructionsList subInstructions;  ///< Sub instructions, if applicable.
+  std::vector<gd::Expression>
+      switchedOutParameters;  ///< Parameters removed by the last switch between
+                              ///< variable instruction types. Not serialized.
 
   std::weak_ptr<Instruction>
       originalInstruction;  ///< Pointer used to remember which gd::Instruction

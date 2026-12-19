@@ -8,6 +8,7 @@ import { type ResourceManagementProps } from '../ResourcesList/ResourceSource';
 import { type EventsScope } from '../InstructionOrExpression/EventsScope';
 import { setupInstructionParameters } from '../InstructionOrExpression/SetupInstructionParameters';
 import { getObjectParameterIndex } from '../InstructionOrExpression/EnumerateInstructions';
+import { getInstructionMetadata } from './InstructionEditor/InstructionEditor';
 import { type ParameterFieldInterface } from './ParameterFields/ParameterFieldCommons';
 import Drawer from '@material-ui/core/Drawer';
 import { Column, Line } from '../UI/Grid';
@@ -139,26 +140,35 @@ const InlineParameterEditor = ({
       // When the parameter is done being edited, ensure the instruction parameters
       // are properly set up. For example, it's possible that the object name was
       // changed, and so the associated behavior should be updated.
-      if (instruction && instructionMetadata) {
-        const objectParameterIndex = getObjectParameterIndex(
-          instructionMetadata
-        );
-        setupInstructionParameters(
+      if (instruction) {
+        // The instruction type can have changed while editing (a variable
+        // instruction is switched according to the variable type).
+        const currentInstructionMetadata = getInstructionMetadata({
+          instructionType: instruction.getType(),
+          isCondition,
           project,
-          projectScopedContainersAccessor,
-          instruction,
-          instructionMetadata,
-          objectParameterIndex !== -1
-            ? instruction.getParameter(objectParameterIndex).getPlainString()
-            : null
-        );
+        });
+        if (currentInstructionMetadata) {
+          const objectParameterIndex = getObjectParameterIndex(
+            currentInstructionMetadata
+          );
+          setupInstructionParameters(
+            project,
+            projectScopedContainersAccessor,
+            instruction,
+            currentInstructionMetadata,
+            objectParameterIndex !== -1
+              ? instruction.getParameter(objectParameterIndex).getPlainString()
+              : null
+          );
+        }
       }
 
       onApply();
     },
     [
       instruction,
-      instructionMetadata,
+      isCondition,
       onApply,
       project,
       projectScopedContainersAccessor,

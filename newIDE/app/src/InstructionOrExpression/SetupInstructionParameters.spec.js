@@ -355,4 +355,98 @@ describe('setupInstructionParameters', () => {
       'OtherPlatformerObject'
     );
   });
+
+  describe('parameters left by a previous instruction type', () => {
+    const setUpInstruction = ({
+      isCondition,
+      type,
+      parameters,
+    }: {|
+      isCondition: boolean,
+      type: string,
+      parameters: Array<string>,
+    |}): gdInstruction => {
+      // $FlowFixMe[invalid-constructor]
+      const project = new gd.ProjectHelper.createNewGDJSProject();
+      const layout = project.insertNewLayout('Scene', 0);
+      layout.getVariables().insertNew('MyVariable', 0);
+      const projectScopedContainersAccessor = new ProjectScopedContainersAccessor(
+        { project, layout }
+      );
+      const instructionMetadata = isCondition
+        ? gd.MetadataProvider.getConditionMetadata(
+            project.getCurrentPlatform(),
+            type
+          )
+        : gd.MetadataProvider.getActionMetadata(
+            project.getCurrentPlatform(),
+            type
+          );
+
+      const instruction = new gd.Instruction();
+      instruction.setType(type);
+      instruction.setParametersCount(parameters.length);
+      parameters.forEach((parameter, index) =>
+        instruction.setParameter(index, parameter)
+      );
+      setupInstructionParameters(
+        project,
+        projectScopedContainersAccessor,
+        instruction,
+        instructionMetadata
+      );
+      return instruction;
+    };
+
+    it('replaces an operator where a true/false value is expected by false', () => {
+      const instruction = setUpInstruction({
+        isCondition: true,
+        type: 'BooleanVariable',
+        parameters: ['MyVariable', '='],
+      });
+
+      expect(instruction.getParameter(1).getPlainString()).toBe('False');
+    });
+
+    it('keeps true/false values', () => {
+      const instruction = setUpInstruction({
+        isCondition: true,
+        type: 'BooleanVariable',
+        parameters: ['MyVariable', 'True'],
+      });
+
+      expect(instruction.getParameter(1).getPlainString()).toBe('True');
+    });
+
+    it('replaces an operator not supported by the value type', () => {
+      const instruction = setUpInstruction({
+        isCondition: false,
+        type: 'SetStringVariable',
+        parameters: ['MyVariable', '-', '"Hello"'],
+      });
+
+      expect(instruction.getParameter(1).getPlainString()).toBe('=');
+      expect(instruction.getParameter(2).getPlainString()).toBe('"Hello"');
+    });
+
+    it('replaces a true/false value where a relational operator is expected', () => {
+      const instruction = setUpInstruction({
+        isCondition: true,
+        type: 'StringVariable',
+        parameters: ['MyVariable', 'True', '"Hello"'],
+      });
+
+      expect(instruction.getParameter(1).getPlainString()).toBe('=');
+    });
+
+    it('keeps a relational operator not offered for the value type', () => {
+      const instruction = setUpInstruction({
+        isCondition: true,
+        type: 'StringVariable',
+        parameters: ['MyVariable', '<', '"Hello"'],
+      });
+
+      expect(instruction.getParameter(1).getPlainString()).toBe('<');
+    });
+  });
 });

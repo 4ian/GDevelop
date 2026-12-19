@@ -1,0 +1,157 @@
+npm warn Unknown global config "python". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> GDJS-tests@0.0.0 test:chromeHeadlessNoSandbox
+> karma start --browsers ChromeHeadlessNoSandbox --single-run --grep gdjs.TextRuntimeObject
+
+[32m12 12 2026 23:04:30.210:INFO [karma]: [39mKarma v1.7.1 server started at http://0.0.0.0:9876/
+[32m12 12 2026 23:04:30.212:INFO [launcher]: [39mLaunching browser ChromeHeadlessNoSandbox with unlimited concurrency
+[32m12 12 2026 23:04:30.227:INFO [launcher]: [39mStarting browser ChromeHeadless
+(node:568852) [DEP0044] DeprecationWarning: The `util.isArray` API is deprecated. Please use `Array.isArray()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[32m12 12 2026 23:04:30.564:INFO [HeadlessChrome 127.0.6533 (Linux 0.0.0)]: [39mConnected on socket BD3sCnq9J8vzsgPdAAAA with id 64053617
+HeadlessChrome 127.0.6533 (Linux 0.0.0) INFO: [36m'Box2D wasm file is being loaded from path "Box2D_v2.3.1_min.wasm.wasm" with prefix "http://localhost:9876/base/newIDE/app/resources/GDJS/Runtime/Extensions/Physics2Behavior/". Resolved URL: "http://localhost:9876/base/newIDE/app/resources/GDJS/Runtime/Extensions/Physics2Behavior/Box2D_v2.3.1_min.wasm.wasm".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 0 of 13[32m SUCCESS[39m (0 secs / 0 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 1 of 13[32m SUCCESS[39m (0 secs / 0.016 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 2 of 13[32m SUCCESS[39m (0 secs / 0.026 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 3 of 13[32m SUCCESS[39m (0 secs / 0.032 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 4 of 13[32m SUCCESS[39m (0 secs / 0.043 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 5 of 13[32m SUCCESS[39m (0 secs / 0.047 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 6 of 13[32m SUCCESS[39m (0 secs / 0.051 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 7 of 13[32m SUCCESS[39m (0 secs / 0.059 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 8 of 13[32m SUCCESS[39m (0 secs / 0.062 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 9 of 13[32m SUCCESS[39m (0 secs / 0.077 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 10 of 13[32m SUCCESS[39m (0 secs / 0.101 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 11 of 13[32m SUCCESS[39m (0 secs / 0.116 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 12 of 13[32m SUCCESS[39m (0 secs / 0.131 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 13 of 13[32m SUCCESS[39m (0 secs / 0.136 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 13 of 13[32m SUCCESS[39m (0.154 secs / 0.136 secs)

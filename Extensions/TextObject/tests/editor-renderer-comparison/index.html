@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>EDITOR-HARNESS-PENDING</title>
+  </head>
+  <body>
+    <script>
+      window.global = window;
+      window.gd = {
+        asTextObjectConfiguration: function (configuration) {
+          return configuration;
+        },
+      };
+    </script>
+    <script src="../../../../newIDE/app/resources/GDJS/Runtime/pixi-renderers/pixi.js"></script>
+    <script>
+      if (!window.PIXI) {
+        document.title = 'PIXI-MISSING';
+      }
+    </script>
+    <script src="./bundle.js"></script>
+  </body>
+</html>

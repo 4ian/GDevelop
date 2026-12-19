@@ -1,0 +1,806 @@
+{
+  "allOk": false,
+  "failureCount": 105,
+  "failures": [
+    {
+      "name": "issue position.x",
+      "ok": false,
+      "message": "expected 150, got 186.5"
+    },
+    {
+      "name": "issue position.y",
+      "ok": false,
+      "message": "expected 110, got 122"
+    },
+    {
+      "name": "issue anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "issue anchor.y",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "issue editor center.x",
+      "ok": false,
+      "message": "expected 0, got 36.5"
+    },
+    {
+      "name": "issue editor pivot.x",
+      "ok": false,
+      "message": "expected 150, got 186.5"
+    },
+    {
+      "name": "issue editor pivot.y",
+      "ok": false,
+      "message": "expected 110, got 122"
+    },
+    {
+      "name": "issue scene left",
+      "ok": false,
+      "message": "expected 126, got 174.5"
+    },
+    {
+      "name": "issue scene top",
+      "ok": false,
+      "message": "expected 110, got 85.5"
+    },
+    {
+      "name": "issue scene right",
+      "ok": false,
+      "message": "expected 150, got 198.5"
+    },
+    {
+      "name": "issue scene bottom",
+      "ok": false,
+      "message": "expected 183, got 158.5"
+    },
+    {
+      "name": "issue+1 position.x",
+      "ok": false,
+      "message": "expected 150, got 192"
+    },
+    {
+      "name": "issue+1 position.y",
+      "ok": false,
+      "message": "expected 110, got 122"
+    },
+    {
+      "name": "issue+1 anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "issue+1 anchor.y",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "issue+1 editor center.x",
+      "ok": false,
+      "message": "expected 0, got 42"
+    },
+    {
+      "name": "issue+1 editor pivot.x",
+      "ok": false,
+      "message": "expected 150, got 192"
+    },
+    {
+      "name": "issue+1 editor pivot.y",
+      "ok": false,
+      "message": "expected 110, got 122"
+    },
+    {
+      "name": "issue+1 scene left",
+      "ok": false,
+      "message": "expected 126, got 180"
+    },
+    {
+      "name": "issue+1 scene top",
+      "ok": false,
+      "message": "expected 110, got 80"
+    },
+    {
+      "name": "issue+1 scene right",
+      "ok": false,
+      "message": "expected 150, got 204"
+    },
+    {
+      "name": "issue+1 scene bottom",
+      "ok": false,
+      "message": "expected 194, got 164"
+    },
+    {
+      "name": "issue+1 scene left stable",
+      "ok": false,
+      "message": "expected 174.5, got 180"
+    },
+    {
+      "name": "issue+1 scene top stable",
+      "ok": false,
+      "message": "expected 85.5, got 80"
+    },
+    {
+      "name": "unrotated top position.x",
+      "ok": false,
+      "message": "expected 30, got 99"
+    },
+    {
+      "name": "unrotated top position.y",
+      "ok": false,
+      "message": "expected 40, got 52"
+    },
+    {
+      "name": "unrotated top anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "unrotated top anchor.y",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "unrotated top editor center.x",
+      "ok": false,
+      "message": "expected 0, got 69"
+    },
+    {
+      "name": "unrotated top editor pivot.x",
+      "ok": false,
+      "message": "expected 30, got 99"
+    },
+    {
+      "name": "unrotated top editor pivot.y",
+      "ok": false,
+      "message": "expected 40, got 52"
+    },
+    {
+      "name": "unrotated center position.x",
+      "ok": false,
+      "message": "expected 130, got 213"
+    },
+    {
+      "name": "unrotated center anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "unrotated center editor center.x",
+      "ok": false,
+      "message": "expected 0, got 83"
+    },
+    {
+      "name": "unrotated center editor pivot.x",
+      "ok": false,
+      "message": "expected 130, got 213"
+    },
+    {
+      "name": "unrotated bottom position.x",
+      "ok": false,
+      "message": "expected 230, got 318.5"
+    },
+    {
+      "name": "unrotated bottom position.y",
+      "ok": false,
+      "message": "expected 40, got 28"
+    },
+    {
+      "name": "unrotated bottom anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "unrotated bottom anchor.y",
+      "ok": false,
+      "message": "expected 1, got 0.5"
+    },
+    {
+      "name": "unrotated bottom editor center.x",
+      "ok": false,
+      "message": "expected 0, got 88.5"
+    },
+    {
+      "name": "unrotated bottom editor pivot.x",
+      "ok": false,
+      "message": "expected 230, got 318.5"
+    },
+    {
+      "name": "unrotated bottom editor pivot.y",
+      "ok": false,
+      "message": "expected 40, got 28"
+    },
+    {
+      "name": "wrapped position.x",
+      "ok": false,
+      "message": "expected 40, got 120"
+    },
+    {
+      "name": "wrapped position.y",
+      "ok": false,
+      "message": "expected 120, got 108"
+    },
+    {
+      "name": "wrapped anchor.y",
+      "ok": false,
+      "message": "expected 1, got 0.5"
+    },
+    {
+      "name": "wrapped anchor.x",
+      "ok": false,
+      "message": "expected -0.4090909090909091, got 0.5"
+    },
+    {
+      "name": "wrapped editor center.x",
+      "ok": false,
+      "message": "expected 0, got 80"
+    },
+    {
+      "name": "wrapped editor pivot.x",
+      "ok": false,
+      "message": "expected 40, got 120"
+    },
+    {
+      "name": "wrapped editor pivot.y",
+      "ok": false,
+      "message": "expected 120, got 100"
+    },
+    {
+      "name": "angle 0 position.x",
+      "ok": false,
+      "message": "expected 50, got 55.5"
+    },
+    {
+      "name": "angle 0 position.y",
+      "ok": false,
+      "message": "expected 200, got 212"
+    },
+    {
+      "name": "angle 0 anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 0 anchor.y",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 0 grown position.x",
+      "ok": false,
+      "message": "expected 50, got 99.5"
+    },
+    {
+      "name": "angle 0 grown position.y",
+      "ok": false,
+      "message": "expected 200, got 212"
+    },
+    {
+      "name": "angle 0 grown anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 0 grown anchor.y",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 30 position.x",
+      "ok": false,
+      "message": "expected 140, got 145.5"
+    },
+    {
+      "name": "angle 30 position.y",
+      "ok": false,
+      "message": "expected 200, got 212"
+    },
+    {
+      "name": "angle 30 anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 30 anchor.y",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 30 grown position.x",
+      "ok": false,
+      "message": "expected 140, got 189.5"
+    },
+    {
+      "name": "angle 30 grown position.y",
+      "ok": false,
+      "message": "expected 200, got 212"
+    },
+    {
+      "name": "angle 30 grown anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 30 grown anchor.y",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 30 grown scene left",
+      "ok": false,
+      "message": "expected 128, got 140.63174438476562"
+    },
+    {
+      "name": "angle 30 grown scene top",
+      "ok": false,
+      "message": "expected 200, got 176.85769653320312"
+    },
+    {
+      "name": "angle 30 grown scene right",
+      "ok": false,
+      "message": "expected 225.73651497465943, got 238.36825561523438"
+    },
+    {
+      "name": "angle 30 grown scene bottom",
+      "ok": false,
+      "message": "expected 270.2846096908265, got 247.14230346679688"
+    },
+    {
+      "name": "angle 90 position.x",
+      "ok": false,
+      "message": "expected 230, got 235.5"
+    },
+    {
+      "name": "angle 90 position.y",
+      "ok": false,
+      "message": "expected 200, got 212"
+    },
+    {
+      "name": "angle 90 anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 90 anchor.y",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 90 grown position.x",
+      "ok": false,
+      "message": "expected 230, got 279.5"
+    },
+    {
+      "name": "angle 90 grown position.y",
+      "ok": false,
+      "message": "expected 200, got 212"
+    },
+    {
+      "name": "angle 90 grown anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 90 grown anchor.y",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 90 grown scene left",
+      "ok": false,
+      "message": "expected 206, got 267.5"
+    },
+    {
+      "name": "angle 90 grown scene top",
+      "ok": false,
+      "message": "expected 200, got 162.5"
+    },
+    {
+      "name": "angle 90 grown scene right",
+      "ok": false,
+      "message": "expected 230, got 291.5"
+    },
+    {
+      "name": "angle 90 grown scene bottom",
+      "ok": false,
+      "message": "expected 299, got 261.5"
+    },
+    {
+      "name": "angle 135 position.x",
+      "ok": false,
+      "message": "expected 320, got 325.5"
+    },
+    {
+      "name": "angle 135 position.y",
+      "ok": false,
+      "message": "expected 200, got 212"
+    },
+    {
+      "name": "angle 135 anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 135 anchor.y",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 135 grown position.x",
+      "ok": false,
+      "message": "expected 320, got 369.5"
+    },
+    {
+      "name": "angle 135 grown position.y",
+      "ok": false,
+      "message": "expected 200, got 212"
+    },
+    {
+      "name": "angle 135 grown anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 135 grown anchor.y",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle 135 grown scene left",
+      "ok": false,
+      "message": "expected 233.02586591405466, got 326.012939453125"
+    },
+    {
+      "name": "angle 135 grown scene top",
+      "ok": false,
+      "message": "expected 183.02943725152286, got 168.512939453125"
+    },
+    {
+      "name": "angle 135 grown scene right",
+      "ok": false,
+      "message": "expected 320, got 412.987060546875"
+    },
+    {
+      "name": "angle 135 grown scene bottom",
+      "ok": false,
+      "message": "expected 270.0035713374682, got 255.487060546875"
+    },
+    {
+      "name": "angle -45 position.x",
+      "ok": false,
+      "message": "expected 410, got 415.5"
+    },
+    {
+      "name": "angle -45 position.y",
+      "ok": false,
+      "message": "expected 200, got 212"
+    },
+    {
+      "name": "angle -45 anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle -45 anchor.y",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle -45 grown position.x",
+      "ok": false,
+      "message": "expected 410, got 459.5"
+    },
+    {
+      "name": "angle -45 grown position.y",
+      "ok": false,
+      "message": "expected 200, got 212"
+    },
+    {
+      "name": "angle -45 grown anchor.x",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle -45 grown anchor.y",
+      "ok": false,
+      "message": "expected 0, got 0.5"
+    },
+    {
+      "name": "angle -45 grown scene left",
+      "ok": false,
+      "message": "expected 410, got 416.012939453125"
+    },
+    {
+      "name": "angle -45 grown scene top",
+      "ok": false,
+      "message": "expected 129.9964286625318, got 168.512939453125"
+    },
+    {
+      "name": "angle -45 grown scene right",
+      "ok": false,
+      "message": "expected 496.97413408594537, got 502.987060546875"
+    },
+    {
+      "name": "angle -45 grown scene bottom",
+      "ok": false,
+      "message": "expected 216.97056274847714, got 255.487060546875"
+    }
+  ],
+  "checks": 148,
+  "geometries": {
+    "issue/Score: 9": {
+      "positionX": 186.5,
+      "positionY": 122,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 90,
+      "width": 73,
+      "height": 24,
+      "left": 150,
+      "top": 110,
+      "sceneBounds": {
+        "left": 174.5,
+        "top": 85.5,
+        "right": 198.5,
+        "bottom": 158.5
+      }
+    },
+    "issue/Score: 10": {
+      "positionX": 192,
+      "positionY": 122,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 90,
+      "width": 84,
+      "height": 24,
+      "left": 150,
+      "top": 110,
+      "sceneBounds": {
+        "left": 180,
+        "top": 80,
+        "right": 204,
+        "bottom": 164
+      }
+    },
+    "unrotated/top": {
+      "positionX": 99,
+      "positionY": 52,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 0,
+      "width": 138,
+      "height": 24,
+      "left": 30,
+      "top": 40,
+      "sceneBounds": {
+        "left": 30,
+        "top": 40,
+        "right": 168,
+        "bottom": 64
+      }
+    },
+    "unrotated/center": {
+      "positionX": 213,
+      "positionY": 40,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 0,
+      "width": 166,
+      "height": 24,
+      "left": 130,
+      "top": 28,
+      "sceneBounds": {
+        "left": 130,
+        "top": 28,
+        "right": 296,
+        "bottom": 52
+      }
+    },
+    "unrotated/bottom": {
+      "positionX": 318.5,
+      "positionY": 28,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 0,
+      "width": 177,
+      "height": 24,
+      "left": 230,
+      "top": 16,
+      "sceneBounds": {
+        "left": 230,
+        "top": 16,
+        "right": 407,
+        "bottom": 40
+      }
+    },
+    "wrapped/center-bottom": {
+      "positionX": 120,
+      "positionY": 108,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 0,
+      "width": 88,
+      "height": 24,
+      "left": 76,
+      "top": 96,
+      "sceneBounds": {
+        "left": 76,
+        "top": 96,
+        "right": 164,
+        "bottom": 120
+      }
+    },
+    "angle/0": {
+      "positionX": 55.5,
+      "positionY": 212,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 0,
+      "width": 11,
+      "height": 24,
+      "left": 50,
+      "top": 200,
+      "sceneBounds": {
+        "left": 50,
+        "top": 200,
+        "right": 61,
+        "bottom": 224
+      }
+    },
+    "angle/0/grown": {
+      "positionX": 99.5,
+      "positionY": 212,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 0,
+      "width": 99,
+      "height": 24,
+      "left": 50,
+      "top": 200,
+      "sceneBounds": {
+        "left": 50,
+        "top": 200,
+        "right": 149,
+        "bottom": 224
+      }
+    },
+    "angle/30": {
+      "positionX": 145.5,
+      "positionY": 212,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 29.999999999999996,
+      "width": 11,
+      "height": 24,
+      "left": 140,
+      "top": 200,
+      "sceneBounds": {
+        "left": 134.7368621826172,
+        "top": 198.85769653320312,
+        "right": 156.2631378173828,
+        "bottom": 225.14230346679688
+      }
+    },
+    "angle/30/grown": {
+      "positionX": 189.5,
+      "positionY": 212,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 29.999999999999996,
+      "width": 99,
+      "height": 24,
+      "left": 140,
+      "top": 200,
+      "sceneBounds": {
+        "left": 140.63174438476562,
+        "top": 176.85769653320312,
+        "right": 238.36825561523438,
+        "bottom": 247.14230346679688
+      }
+    },
+    "angle/90": {
+      "positionX": 235.5,
+      "positionY": 212,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 90,
+      "width": 11,
+      "height": 24,
+      "left": 230,
+      "top": 200,
+      "sceneBounds": {
+        "left": 223.5,
+        "top": 206.5,
+        "right": 247.5,
+        "bottom": 217.5
+      }
+    },
+    "angle/90/grown": {
+      "positionX": 279.5,
+      "positionY": 212,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 90,
+      "width": 99,
+      "height": 24,
+      "left": 230,
+      "top": 200,
+      "sceneBounds": {
+        "left": 267.5,
+        "top": 162.5,
+        "right": 291.5,
+        "bottom": 261.5
+      }
+    },
+    "angle/135": {
+      "positionX": 325.5,
+      "positionY": 212,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 135,
+      "width": 11,
+      "height": 24,
+      "left": 320,
+      "top": 200,
+      "sceneBounds": {
+        "left": 313.1256408691406,
+        "top": 199.62562561035156,
+        "right": 337.8743591308594,
+        "bottom": 224.37437438964844
+      }
+    },
+    "angle/135/grown": {
+      "positionX": 369.5,
+      "positionY": 212,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": 135,
+      "width": 99,
+      "height": 24,
+      "left": 320,
+      "top": 200,
+      "sceneBounds": {
+        "left": 326.012939453125,
+        "top": 168.512939453125,
+        "right": 412.987060546875,
+        "bottom": 255.487060546875
+      }
+    },
+    "angle/-45": {
+      "positionX": 415.5,
+      "positionY": 212,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": -45,
+      "width": 11,
+      "height": 24,
+      "left": 410,
+      "top": 200,
+      "sceneBounds": {
+        "left": 403.1256408691406,
+        "top": 199.62562561035156,
+        "right": 427.8743591308594,
+        "bottom": 224.37437438964844
+      }
+    },
+    "angle/-45/grown": {
+      "positionX": 459.5,
+      "positionY": 212,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "rotationDegrees": -45,
+      "width": 99,
+      "height": 24,
+      "left": 410,
+      "top": 200,
+      "sceneBounds": {
+        "left": 416.012939453125,
+        "top": 168.512939453125,
+        "right": 502.987060546875,
+        "bottom": 255.487060546875
+      }
+    }
+  }
+}

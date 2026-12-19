@@ -328,9 +328,14 @@ bool ExporterHelper::ExportProjectForPixiPreview(
   }
 
   if (options.shouldReloadLibraries || options.shouldClearExportFolder) {
-    includesFiles.push_back(codeOutputDir + "/data.js");
+    // data.js is loaded by the index file, but it's not in `includesFiles`:
+    // these are the scripts given to hot-reloads, which receive the project
+    // data with their message and must not run the data.js of the launch.
+    std::vector<gd::String> includesFilesWithProjectData = includesFiles;
+    includesFilesWithProjectData.push_back(codeOutputDir + "/data.js");
     // Copy all the dependencies and their source maps
-    ExportIncludesAndLibs(includesFiles, options.exportPath, true);
+    ExportIncludesAndLibs(
+        includesFilesWithProjectData, options.exportPath, true);
     ExportIncludesAndLibs(resourcesFiles, options.exportPath, true);
 
     // TODO Build a full includesFiles list without actually doing export or
@@ -338,7 +343,8 @@ bool ExporterHelper::ExportProjectForPixiPreview(
     if (options.shouldGenerateScenesEventsCode || options.shouldClearExportFolder) {
       // Create the index file
       if (!ExportIndexFile(exportedProject, gdjsRoot + "/Runtime/index.html",
-                           options.exportPath, includesFiles, usedSourceFiles,
+                           options.exportPath, includesFilesWithProjectData,
+                           usedSourceFiles,
                            options.nonRuntimeScriptsCacheBurst,
                            "gdjs.runtimeGameOptions")) {
         return false;

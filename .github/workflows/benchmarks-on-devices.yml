@@ -54,7 +54,8 @@ jobs:
 
       - name: Download the games
         run: |
-          git clone --depth 1 --filter=blob:none --sparse https://github.com/GDevelopApp/GDevelop-examples.git
+          # TODO: remove the branch once the "benchmark-2d-lights" example is on the main branch of GDevelop-examples.
+          git clone --depth 1 --filter=blob:none --sparse --branch claude/pensive-ramanujan-em86e6 https://github.com/GDevelopApp/GDevelop-examples.git
           git -C GDevelop-examples sparse-checkout set $(printf 'examples/%s ' $BENCHMARK_GAMES)
 
       # The export does not keep the gameplay tests: the project file is

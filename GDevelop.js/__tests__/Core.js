@@ -4353,6 +4353,102 @@ describe('libGD.js', function () {
       project.delete();
       fs.delete();
     });
+
+    it('gives a hot-reload the same script files as the launched preview', function () {
+      let fs = new gd.AbstractFileSystemJS();
+      let project = new gd.ProjectHelper.createNewGDJSProject();
+      project.insertNewLayout('Scene', 0);
+
+      fs.mkDir = fs.clearDir = fs.copyFile = function () {};
+      fs.getTempDir = function (path) {
+        return '/tmp/';
+      };
+      fs.fileNameFrom = function (fullpath) {
+        return path.basename(fullpath);
+      };
+      fs.dirNameFrom = function (fullpath) {
+        return path.dirname(fullpath);
+      };
+      fs.readDir = function () {
+        return new gd.VectorString();
+      };
+      fs.readFile = function () {
+        return '<!-- GDJS_CODE_FILES -->';
+      };
+      fs.fileExists = fs.dirExists = function () {
+        return true;
+      };
+      fs.isAbsolute = function () {
+        return true;
+      };
+      fs.makeAbsolute = fs.makeRelative = function (path) {
+        return path;
+      };
+      const writtenFiles = {};
+      fs.writeToFile = function (path, content) {
+        writtenFiles[path] = content;
+        return true;
+      };
+      /** @param {any} runtimeGameOptions */
+      const getScriptPaths = (runtimeGameOptions) =>
+        runtimeGameOptions.scriptFiles.map((scriptFile) => scriptFile.path);
+
+      const exporter = new gd.Exporter(fs, 'fake-gdjs-root');
+      const launchOptions = new gd.PreviewExportOptions(
+        project,
+        '/path/for/export/'
+      );
+      launchOptions.setLayoutName('Scene');
+      exporter.exportProjectForPixiPreview(launchOptions);
+      launchOptions.delete();
+      const dataJs = Object.keys(writtenFiles).find((path) =>
+        path.endsWith('data.js')
+      );
+      const launchScriptPaths = getScriptPaths(
+        JSON.parse(
+          writtenFiles[dataJs].match(/gdjs\.runtimeGameOptions = (.*);/)[1]
+        )
+      );
+
+      // Like a hot-reload: the project data are sent with the message,
+      // data.js is not written again.
+      const hotReloadOptions = new gd.PreviewExportOptions(
+        project,
+        '/path/for/export/'
+      );
+      hotReloadOptions.setLayoutName('Scene');
+      hotReloadOptions.setShouldClearExportFolder(false);
+      hotReloadOptions.setShouldReloadProjectData(false);
+      hotReloadOptions.setShouldReloadLibraries(true);
+      hotReloadOptions.setShouldGenerateScenesEventsCode(true);
+      exporter.exportProjectForPixiPreview(hotReloadOptions);
+      const runtimeGameOptionsElement = new gd.SerializerElement();
+      exporter.serializeRuntimeGameOptions(
+        hotReloadOptions,
+        runtimeGameOptionsElement
+      );
+      const hotReloadScriptPaths = getScriptPaths(
+        JSON.parse(gd.Serializer.toJSON(runtimeGameOptionsElement))
+      );
+      runtimeGameOptionsElement.delete();
+      hotReloadOptions.delete();
+
+      // Otherwise, the hot-reload would run the data.js of the launch again,
+      // and give its old project data to the game.
+      expect(hotReloadScriptPaths).toEqual(launchScriptPaths);
+      expect(
+        hotReloadScriptPaths.some((path) => path.endsWith('data.js'))
+      ).toBe(false);
+      // The index file still loads the project data.
+      const indexHtml = Object.keys(writtenFiles).find((path) =>
+        path.endsWith('index.html')
+      );
+      expect(writtenFiles[indexHtml]).toMatch('data.js');
+
+      exporter.delete();
+      project.delete();
+      fs.delete();
+    });
   });
 
   describe('gd.EventsRemover', function () {

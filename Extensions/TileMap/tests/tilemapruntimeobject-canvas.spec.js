@@ -1,6 +1,8 @@
 // @ts-check
 describe('gdjs.TileMapRuntimeObjectPixiRenderer with the canvas renderer', function () {
-  it('renders a tile map when WebGL is not available', function () {
+  // The canvas renderer is only supported on a best effort basis: this only
+  // checks that tile maps don't crash it, not what they look like.
+  it("doesn't crash when rendering a tile map without WebGL", function () {
     const runtimeGame = gdjs.getPixiRuntimeGame();
     // @ts-ignore - CanvasRenderer is in the PixiJS bundle, not in the typings.
     const canvasRenderer = new PIXI.CanvasRenderer({ width: 64, height: 64 });

@@ -35,8 +35,11 @@ namespace gdjs {
       // This setting allows tile maps with more than 16K tiles.
       PIXI.tilemap.settings.use32bitIndex = true;
 
+      // Best effort support of the canvas renderer, used when WebGL is not
+      // available: avoid crashing, without guaranteeing that tile maps are
+      // rendered like with WebGL.
       // pixi-tilemap only registers its WebGL renderer plugin: the canvas
-      // renderer (used when WebGL is not available) needs its canvas plugin.
+      // renderer needs its canvas plugin.
       const pixiRenderer = instanceContainer
         .getGame()
         .getRenderer()

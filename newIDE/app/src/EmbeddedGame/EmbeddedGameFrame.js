@@ -702,6 +702,15 @@ export const EmbeddedGameFrame = ({
         onConnectionOpened: () => {},
         onConnectionErrored: () => {},
         onHandleParsedMessage: ({ id, parsedMessage }) => {
+          if (
+            id === 'embedded-game-frame' &&
+            parsedMessage.command === 'status'
+          ) {
+            // The visible area sent before the game could receive it was lost:
+            // the editor would use the whole frame, including the parts hidden
+            // by the panels.
+            sendVisibleScreenArea('setVisibleScreenArea');
+          }
           // Any status from the game proves it is running - but only if it comes from
           // the load being waited for, and not from one that is being replaced.
           if (
@@ -715,7 +724,7 @@ export const EmbeddedGameFrame = ({
         },
       });
     },
-    [previewDebuggerServer, gameFrameLoadId]
+    [previewDebuggerServer, gameFrameLoadId, sendVisibleScreenArea]
   );
 
   React.useEffect(

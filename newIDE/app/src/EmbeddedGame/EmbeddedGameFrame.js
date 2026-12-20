@@ -699,18 +699,16 @@ export const EmbeddedGameFrame = ({
           // it must announce itself again before the frame can be used.
           if (id === 'embedded-game-frame') setIsGameFrameStarted(false);
         },
-        onConnectionOpened: () => {},
-        onConnectionErrored: () => {},
-        onHandleParsedMessage: ({ id, parsedMessage }) => {
-          if (
-            id === 'embedded-game-frame' &&
-            parsedMessage.command === 'status'
-          ) {
-            // The visible area sent before the game could receive it was lost:
-            // the editor would use the whole frame, including the parts hidden
-            // by the panels.
+        onConnectionOpened: ({ id }) => {
+          // The visible area sent before the game was ready (while it was loading
+          // or reloading) was lost: the editor would use the whole frame, including
+          // the parts hidden by the panels.
+          if (id === 'embedded-game-frame') {
             sendVisibleScreenArea('setVisibleScreenArea');
           }
+        },
+        onConnectionErrored: () => {},
+        onHandleParsedMessage: ({ id, parsedMessage }) => {
           // Any status from the game proves it is running - but only if it comes from
           // the load being waited for, and not from one that is being replaced.
           if (

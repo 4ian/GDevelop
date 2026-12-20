@@ -216,6 +216,50 @@ module.exports = {
       .getCodeExtraInformation()
       .setFunctionName('setColor');
 
+    const globalIlluminationEffect = extension
+      .addEffect('GlobalIllumination')
+      .setFullName(_('Global illumination'))
+      .setDescription(
+        _(
+          'Render the lights of a lighting layer with soft shadows, computed for the whole screen at once: the cost does not depend on the number of lights and obstacles. The light is stopped by the hit boxes of the objects having the Light Obstacle behavior. The textures of the lights are not used. Needs WebGL 2: otherwise, lights are rendered as usual.'
+        )
+      )
+      .markAsNotWorkingForObjects()
+      .markAsOnlyWorkingFor2D()
+      .addIncludeFile('Extensions/Lighting/lightobstacleruntimebehavior.js')
+      .addIncludeFile('Extensions/Lighting/lightruntimeobject.js')
+      .addIncludeFile(
+        'Extensions/Lighting/lightruntimeobject-pixi-renderer.js'
+      );
+    const globalIlluminationProperties =
+      globalIlluminationEffect.getProperties();
+    globalIlluminationProperties
+      .getOrCreate('intensity')
+      .setValue('1')
+      .setLabel(_('Intensity'))
+      .setType('number');
+    globalIlluminationProperties
+      .getOrCreate('lightSourceSize')
+      .setValue('0.1')
+      .setLabel(_('Size of the light sources'))
+      .setType('number')
+      .setDescription(
+        _(
+          'The radius of the disc emitting the light of a light object, relative to its radius (between 0 and 1). Larger sources give softer shadows. Smaller sources give sharper shadows, but rings can appear around the lights.'
+        )
+      );
+    globalIlluminationProperties
+      .getOrCreate('resolution')
+      .setValue('0.5')
+      .setLabel(_('Resolution'))
+      .setType('number')
+      .setDescription(
+        _(
+          'The resolution of the lighting, relative to the screen (between 0.05 and 1). Lower is faster, with blurrier shadows.'
+        )
+      )
+      .setAdvanced(true);
+
     return extension;
   },
 

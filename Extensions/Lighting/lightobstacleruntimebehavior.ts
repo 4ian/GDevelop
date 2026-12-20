@@ -81,6 +81,32 @@ namespace gdjs {
       }
       result.length = nearbyObstacles.length;
     }
+
+    /**
+     * Returns all the light obstacles whose bounding box intersects an area.
+     * @param result An array with all obstacles in the area.
+     */
+    getAllObstaclesInArea(
+      minX: float,
+      minY: float,
+      maxX: float,
+      maxY: float,
+      result: gdjs.LightObstacleRuntimeBehavior[]
+    ): void {
+      const searchArea = gdjs.staticObject(
+        LightObstaclesManager.prototype.getAllObstaclesInArea
+      ) as { minX: float; minY: float; maxX: float; maxY: float };
+      searchArea.minX = minX;
+      searchArea.minY = minY;
+      searchArea.maxX = maxX;
+      searchArea.maxY = maxY;
+      const obstaclesInArea: gdjs.BehaviorRBushAABB<gdjs.LightObstacleRuntimeBehavior>[] =
+        this._obstacleRBush.search(searchArea);
+      for (let i = 0; i < obstaclesInArea.length; i++) {
+        result[i] = obstaclesInArea[i].behavior;
+      }
+      result.length = obstaclesInArea.length;
+    }
   }
 
   /**

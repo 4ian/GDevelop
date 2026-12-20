@@ -1,7 +1,7 @@
 # GitHub Action to run the benchmarks of complete games (the "Benchmark: …"
-# gameplay tests of the "benchmark-3d-house-horror" and "benchmark-2d-isometric"
-# examples) in Chrome on real Android devices of AWS Device Farm, compared to
-# the base branch (see `compare-benchmarks.js --device`).
+# gameplay tests of the "benchmark-3d-house-horror", "benchmark-2d-isometric"
+# and "benchmark-2d-lights" examples) in Chrome on real Android devices of AWS
+# Device Farm, compared to the base branch (see `compare-benchmarks.js --device`).
 # Runs on master, and on the pull requests labeled "Benchmark on devices".
 # Needs the DEVICE_FARM_AWS_ACCESS_KEY_ID and DEVICE_FARM_AWS_ACCESS_KEY_SECRET
 # secrets (an AWS user allowed to use Device Farm only).
@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  BENCHMARK_GAMES: "benchmark-3d-house-horror benchmark-2d-isometric"
+  BENCHMARK_GAMES: "benchmark-3d-house-horror benchmark-2d-isometric benchmark-2d-lights"
 
 jobs:
   # Export the games with the latest GDevelop of master. Their events code and

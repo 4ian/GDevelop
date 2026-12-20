@@ -280,3 +280,131 @@ describe('Light with an obstacle turning around it', function () {
     expect(light._renderer._computeLightVertices().length).to.be(0);
   });
 });
+
+describe('Lights with the global illumination effect', function () {
+  let gameContainer = null;
+  afterEach(() => {
+    if (gameContainer) gameContainer.remove();
+    gameContainer = null;
+  });
+
+  /**
+   * Render a white floor lit by a light, with an obstacle on its right, on a
+   * lighting layer with a black ambient color.
+   * @param {Array<EffectData>} lightingLayerEffects
+   */
+  const renderLitFloor = (lightingLayerEffects) => {
+    const runtimeGame = gdjs.getPixiRuntimeGame({
+      propertiesOverrides: { antialiasingMode: 'none' },
+    });
+    gameContainer = document.createElement('div');
+    document.body.appendChild(gameContainer);
+    runtimeGame.getRenderer().createStandardCanvas(gameContainer);
+    const runtimeScene = new gdjs.RuntimeScene(runtimeGame);
+    runtimeScene.loadFromScene({
+      sceneData: {
+        layers: [
+          { name: '', visibility: true, effects: [] },
+          {
+            name: 'Lighting',
+            visibility: true,
+            effects: lightingLayerEffects,
+            cameras: [],
+            ambientLightColorR: 0,
+            ambientLightColorG: 0,
+            ambientLightColorB: 0,
+            isLightingLayer: true,
+            followBaseLayerCamera: true,
+          },
+        ],
+        variables: [],
+        behaviorsSharedData: [],
+        objects: [],
+        instances: [],
+      },
+      usedExtensionsWithVariablesData: [],
+    });
+    const floor = new PIXI.Graphics();
+    floor.beginFill(0xffffff);
+    floor.drawRect(0, 0, 800, 600);
+    floor.endFill();
+    runtimeScene.getLayer('').getRenderer().getRendererObject().addChild(floor);
+
+    const light = addLightObject(runtimeScene, 400);
+    light.setColor('255;255;255');
+    light.setLayer('Lighting');
+    light.setPosition(200, 300);
+    const obstacle = addLightObstacle(runtimeScene, 20, 200);
+    obstacle.setPosition(260, 200);
+
+    runtimeScene.onGameResolutionResized();
+    // The obstacle is registered at the first step.
+    runtimeScene.renderAndStep(1000 / 60);
+    runtimeScene.renderAndStep(1000 / 60);
+    return { runtimeGame, runtimeScene, light };
+  };
+
+  const readRed = (runtimeGame, x, y) => {
+    const gl = runtimeGame.getRenderer().getPIXIRenderer().gl;
+    const pixel = new Uint8Array(4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(
+      x,
+      gl.drawingBufferHeight - 1 - y,
+      1,
+      1,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      pixel
+    );
+    return pixel[0];
+  };
+
+  const globalIlluminationEffectData = {
+    name: 'GlobalIllumination',
+    effectType: 'Lighting::GlobalIllumination',
+    stringParameters: {},
+    booleanParameters: {},
+    doubleParameters: { intensity: 1, lightSourceSize: 0.1, resolution: 0.5 },
+  };
+
+  it('lights the floor like the light without the effect, with the shadow of the obstacle', function () {
+    const withoutEffect = renderLitFloor([]);
+    // 150 pixels from the light: (1 - 150 / 400)^2 = 0.39 of the light.
+    const litWithoutEffect = readRed(withoutEffect.runtimeGame, 200, 450);
+    withoutEffect.runtimeGame.dispose(true);
+    gameContainer.remove();
+
+    const { runtimeGame, light } = renderLitFloor([
+      globalIlluminationEffectData,
+    ]);
+    const globalIllumination =
+      gdjs.LightingGlobalIllumination.getActiveForLayer(
+        light.getInstanceContainer().getLayer('Lighting')
+      );
+    expect(globalIllumination).not.to.be(null);
+    // The light is drawn by the global illumination.
+    expect(light.getRendererObject().renderable).to.be(false);
+
+    const lit = readRed(runtimeGame, 200, 450);
+    expect(lit).to.be.within(litWithoutEffect - 25, litWithoutEffect + 25);
+    // Behind the obstacle, at the same distance from the light.
+    expect(readRed(runtimeGame, 350, 300)).to.be.below(15);
+    // Out of the radius of the light.
+    expect(readRed(runtimeGame, 700, 300)).to.be.below(5);
+    runtimeGame.dispose(true);
+  });
+
+  it('lets the lights be drawn as usual when it is disabled', function () {
+    const { runtimeGame, runtimeScene, light } = renderLitFloor([
+      globalIlluminationEffectData,
+    ]);
+    runtimeScene
+      .getLayer('Lighting')
+      .enableEffect(globalIlluminationEffectData.name, false);
+    runtimeScene.renderAndStep(1000 / 60);
+    expect(light.getRendererObject().renderable).to.be(true);
+    expect(readRed(runtimeGame, 200, 450)).to.be.above(50);
+    runtimeGame.dispose(true);
+  });
+});

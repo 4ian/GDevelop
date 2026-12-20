@@ -21,6 +21,11 @@ namespace gdjs {
     variant: string;
     childrenContent?: { [objectName: string]: ObjectConfiguration & any };
     isInnerAreaFollowingParentSize: boolean;
+    /**
+     * Set for the object whose variant is edited in the in-game editor: its
+     * children are the edited instances.
+     */
+    isFakeObjectForVariantEditor?: boolean;
   };
 
   /**
@@ -140,6 +145,10 @@ namespace gdjs {
       this._initializeFromObjectData(objectData);
 
       if (parent.getGame().isInGameEdition()) {
+        // The events of the object whose variant is edited don't run: they
+        // would move, resize or delete the instances being edited.
+        const isFakeObjectForVariantEditor =
+          !!objectData.isFakeObjectForVariantEditor;
         // In the in-game editor, an error thrown by the events of the object
         // is reported, and the editor goes on. The method is read at each
         // call: the code of the object can be hot-reloaded.
@@ -151,6 +160,7 @@ namespace gdjs {
           'onDestroy',
         ]) {
           (this as any)[methodName] = (...args: any[]) => {
+            if (isFakeObjectForVariantEditor) return;
             try {
               return Object.getPrototypeOf(this)[methodName].apply(this, args);
             } catch (error) {

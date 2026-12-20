@@ -53,6 +53,10 @@ if (!isComparingRenderingSnapshots) {
     const plankTextureResourceName = 'wood-32x128';
     // For the boxes of a single color (their tint).
     const whiteTextureResourceName = 'white-16x16';
+    // A ramp made of a blue and a white material.
+    const rampModelResourceName = 'ramp';
+    // A triangle with a texture.
+    const texturedTriangleModelResourceName = 'textured-triangle';
     /** @type {ResourcesData} */
     const resources = {
       resources: [
@@ -75,6 +79,20 @@ if (!isComparingRenderingSnapshots) {
           name: whiteTextureResourceName,
           metadata: '',
           file: 'base/GDJS/tests/tests-utils/assets/white-16x16.jpg',
+          userAdded: true,
+        },
+        {
+          kind: 'model3D',
+          name: rampModelResourceName,
+          metadata: '',
+          file: 'base/GDJS/tests/tests-utils/assets/ramp.glb',
+          userAdded: true,
+        },
+        {
+          kind: 'model3D',
+          name: texturedTriangleModelResourceName,
+          metadata: '',
+          file: 'base/GDJS/tests/tests-utils/assets/textured-triangle-blue.glb',
           userAdded: true,
         },
       ],
@@ -191,6 +209,40 @@ if (!isComparingRenderingSnapshots) {
 
     /**
      * @param {string} name
+     * @param {string} modelResourceName
+     * @param {{materialType?: 'Basic' | 'StandardWithoutMetalness' | 'KeepOriginal', tint?: string, rotationX?: number}} appearance
+     * @returns {ObjectData}
+     */
+    const createModel3DObjectData = (name, modelResourceName, appearance) => ({
+      name,
+      type: 'Scene3D::Model3DObject',
+      variables: [],
+      behaviors: [],
+      effects: [],
+      // @ts-ignore - the content is not fully typed.
+      content: {
+        width: 150,
+        height: 150,
+        depth: 150,
+        modelResourceName,
+        rotationX:
+          appearance.rotationX === undefined ? 90 : appearance.rotationX,
+        rotationY: 0,
+        rotationZ: 90,
+        keepAspectRatio: true,
+        materialType: appearance.materialType || 'StandardWithoutMetalness',
+        originLocation: 'ModelOrigin',
+        centerLocation: 'CenteredOnZ',
+        animations: [],
+        crossfadeDuration: 0,
+        isCastingShadow: true,
+        isReceivingShadow: true,
+        tint: appearance.tint,
+      },
+    });
+
+    /**
+     * @param {string} name
      * @param {string} imageResourceName
      * @param {EffectData[]} effects
      * @returns {ObjectData}
@@ -255,7 +307,7 @@ if (!isComparingRenderingSnapshots) {
 
     /**
      * @param {string} name
-     * @param {{x: number, y: number, z?: number, layer?: string, angle?: number, width?: number, height?: number, zOrder?: number}} placement
+     * @param {{x: number, y: number, z?: number, layer?: string, angle?: number, width?: number, height?: number, zOrder?: number, opacity?: number}} placement
      * @returns {InstanceData}
      */
     const createInstanceData = (name, placement) => ({
@@ -275,6 +327,7 @@ if (!isComparingRenderingSnapshots) {
       width: placement.width || 0,
       height: placement.height || 0,
       locked: false,
+      opacity: placement.opacity,
       numberProperties: [],
       stringProperties: [],
       initialVariables: [],
@@ -302,6 +355,8 @@ if (!isComparingRenderingSnapshots) {
           { name: woodTextureResourceName },
           { name: plankTextureResourceName },
           { name: whiteTextureResourceName },
+          { name: rampModelResourceName },
+          { name: texturedTriangleModelResourceName },
         ],
         objectsGroups: [],
         layers,
@@ -726,6 +781,92 @@ if (!isComparingRenderingSnapshots) {
           mixedBox.setFaceVisibility('front', false);
           await harness.stepFrames(1);
           ${takeScreenshotSource('3d-boxes-faces-changed')}
+        `,
+        });
+      });
+
+      it('draws 3D models with a tint and a dithered fade', async () => {
+        const modelInstances = [
+          createInstanceData('Ramp', { x: -320, y: -60 }),
+          createInstanceData('FlatRamp', { x: -80, y: -200 }),
+          createInstanceData('OriginalRamp', { x: 160, y: -120 }),
+          createInstanceData('Triangle', { x: -300, y: 200, z: 60 }),
+          createInstanceData('Ramp', { x: 60, y: 120 }),
+        ];
+        const modelObjects = [
+          groundAndBoxesObjects[0],
+          createModel3DObjectData('Ramp', rampModelResourceName, {}),
+          createModel3DObjectData('FlatRamp', rampModelResourceName, {
+            materialType: 'Basic',
+          }),
+          createModel3DObjectData('OriginalRamp', rampModelResourceName, {
+            materialType: 'KeepOriginal',
+          }),
+          createModel3DObjectData(
+            'Triangle',
+            texturedTriangleModelResourceName,
+            { rotationX: 0 }
+          ),
+        ];
+        await expectScreenshotsToMatchSnapshots({
+          scene: createSceneData(
+            [createLayerData('', '3d', lights)],
+            [
+              ...modelObjects,
+              // The same objects with a default tint, and instances with an
+              // opacity.
+              ...modelObjects.slice(1).map((objectData) =>
+                createModel3DObjectData(
+                  `Tinted${objectData.name}`,
+                  // @ts-ignore - the content is not fully typed.
+                  objectData.content.modelResourceName,
+                  {
+                    // @ts-ignore
+                    materialType: objectData.content.materialType,
+                    // @ts-ignore
+                    rotationX: objectData.content.rotationX,
+                    tint: '255;80;80',
+                  }
+                )
+              ),
+            ],
+            [
+              createInstanceData('Ground', { x: -800, y: -800, z: -20 }),
+              ...modelInstances,
+              createInstanceData('TintedRamp', { x: -120, y: 330 }),
+              createInstanceData('TintedTriangle', {
+                x: 250,
+                y: 300,
+                z: 60,
+                opacity: 128,
+              }),
+            ]
+          ),
+          source: `
+          ${lookAtBoxesSource}
+          ${takeScreenshotSource('3d-models')}
+          // A hit flash, a team color, a fade and a ghost.
+          const [ramp, otherRamp] = harness
+            .getObjects('Ramp')
+            .map((instance) => harness.getRuntimeObject(instance.id));
+          ramp.setColor('255;0;0');
+          otherRamp.setOpacity(128);
+          const flatRamp = harness.getRuntimeObject('FlatRamp');
+          flatRamp.setColor('#40c040');
+          flatRamp.setOpacity(64);
+          harness.getRuntimeObject('OriginalRamp').setColor('80;80;255');
+          harness.getRuntimeObject('Triangle').setOpacity(0);
+          await harness.stepFrames(1);
+          ${takeScreenshotSource('3d-models-tinted-and-faded')}
+          // Back to the defaults, the models are drawn as before.
+          ramp.setColor('255;255;255');
+          otherRamp.setOpacity(255);
+          flatRamp.setColor('255;255;255');
+          flatRamp.setOpacity(255);
+          harness.getRuntimeObject('OriginalRamp').setColor('255;255;255');
+          harness.getRuntimeObject('Triangle').setOpacity(255);
+          await harness.stepFrames(1);
+          ${takeScreenshotSource('3d-models')}
         `,
         });
       });

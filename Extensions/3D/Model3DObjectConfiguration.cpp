@@ -23,6 +23,7 @@ Model3DObjectConfiguration::Model3DObjectConfiguration()
     : width(100), height(100), depth(100), rotationX(90), rotationY(0),
       rotationZ(90), modelResourceName(""), materialType("StandardWithoutMetalness"),
       originLocation("ModelOrigin"), centerLocation("CenteredOnZ"),
+      tint("255;255;255"),
       keepAspectRatio(true), crossfadeDuration(0.1f), isCastingShadow(true), isReceivingShadow(true) {}
 
 bool Model3DObjectConfiguration::UpdateProperty(const gd::String &propertyName,
@@ -97,6 +98,10 @@ bool Model3DObjectConfiguration::UpdateProperty(const gd::String &propertyName,
       centerLocation = "BottomCenterY";
     else
       return false;
+    return true;
+  }
+  if (propertyName == "tint") {
+    tint = newValue;
     return true;
   }
   if (propertyName == "keepAspectRatio") {
@@ -181,6 +186,14 @@ Model3DObjectConfiguration::GetProperties() const {
       .SetType("resource")
       .AddExtraInfo("model3D")
       .SetLabel(_("3D model"));
+
+  objectProperties["tint"]
+      .SetValue(tint)
+      .SetType("color")
+      .SetLabel(_("Tint"))
+      .SetDescription(_("Color multiplied with the colors of the model, for "
+                        "team colors or variants. White keeps the original "
+                        "colors."));
 
   objectProperties["materialType"]
       .SetValue(materialType.empty() ? "Basic" : materialType)
@@ -278,6 +291,7 @@ void Model3DObjectConfiguration::DoUnserializeFrom(
   crossfadeDuration = content.GetDoubleAttribute("crossfadeDuration");
   isCastingShadow = content.GetBoolAttribute("isCastingShadow");
   isReceivingShadow = content.GetBoolAttribute("isReceivingShadow");
+  tint = content.GetStringAttribute("tint", "255;255;255");
 
   RemoveAllAnimations();
   auto &animationsElement = content.GetChild("animations");
@@ -309,6 +323,9 @@ void Model3DObjectConfiguration::DoSerializeTo(
   content.SetAttribute("crossfadeDuration", crossfadeDuration);
   content.SetAttribute("isCastingShadow", isCastingShadow);
   content.SetAttribute("isReceivingShadow", isReceivingShadow);
+  // Only stored when changed, so that projects without a tint stay the same
+  // when saved.
+  if (tint != "255;255;255") content.SetAttribute("tint", tint);
 
   auto &animationsElement = content.AddChild("animations");
   animationsElement.ConsiderAsArrayOf("animation");

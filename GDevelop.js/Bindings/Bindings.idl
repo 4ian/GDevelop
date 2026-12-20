@@ -4332,6 +4332,7 @@ interface Model3DObjectConfiguration {
     [Const, Ref] DOMString GetMaterialType();
     [Const, Ref] DOMString GetOriginLocation();
     [Const, Ref] DOMString GetCenterLocation();
+    [Const, Ref] DOMString GetTint();
 
     boolean shouldKeepAspectRatio();
 };

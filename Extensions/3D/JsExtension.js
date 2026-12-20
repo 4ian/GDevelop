@@ -407,6 +407,7 @@ module.exports = {
         .addDefaultBehavior('ScalableCapability::ScalableBehavior')
         .addDefaultBehavior('FlippableCapability::FlippableBehavior')
         .addDefaultBehavior('AnimatableCapability::AnimatableBehavior')
+        .addDefaultBehavior('OpacityCapability::OpacityBehavior')
         .addDefaultBehavior('Scene3D::Base3DBehavior')
         .markAsRenderedIn3D()
         .setIncludeFile('Extensions/3D/A_RuntimeObject3D.js')
@@ -983,6 +984,36 @@ module.exports = {
         .addParameter('object', _('3D model'), 'Model3DObject', false)
         .addParameter('number', _('Crossfade duration (in seconds)'), '', false)
         .setFunctionName('setCrossfadeDuration');
+
+      object
+        .addScopedAction(
+          'SetTint',
+          _('Tint color'),
+          _(
+            'Change the tint of the 3D model: its colors are multiplied by this color. Useful for a hit flash (red), team colors or a selection highlight. White ("255;255;255") gives back the original colors. To fade the model out (transparency, ghost), change its opacity.'
+          ),
+          _('Change the tint of _PARAM0_ to _PARAM1_'),
+          _('Effects'),
+          'res/actions/color24.png',
+          'res/actions/color.png'
+        )
+        .addParameter('object', _('3D model'), 'Model3DObject', false)
+        .addParameter('color', _('Tint'), '', false)
+        .setFunctionName('setColor');
+
+      object
+        .addExpressionAndCondition(
+          'string',
+          'Tint',
+          _('Tint color'),
+          _('the tint of the 3D model, as "R;G;B" ("255;255;255" is no tint)'),
+          _('the tint'),
+          _('Effects'),
+          'res/actions/color24.png'
+        )
+        .addParameter('object', _('3D model'), 'Model3DObject', false)
+        .useStandardParameters('string', gd.ParameterOptions.makeNewOptions())
+        .setFunctionName('getColor');
     }
 
     const Cube3DObject = new gd.ObjectJsImplementation();
@@ -1858,6 +1889,20 @@ module.exports = {
       .addParameter('color', _('Tint'), '', false)
       .getCodeExtraInformation()
       .setFunctionName('setColor');
+
+    object
+      .addExpressionAndCondition(
+        'string',
+        'Tint',
+        _('Tint color'),
+        _('the tint of the cube, as "R;G;B" ("255;255;255" is no tint)'),
+        _('the tint'),
+        _('Effects'),
+        'res/actions/color24.png'
+      )
+      .addParameter('object', _('3D Cube'), 'Cube3DObject', false)
+      .useStandardParameters('string', gd.ParameterOptions.makeNewOptions())
+      .setFunctionName('getColor');
 
     extension
       .addExpressionAndConditionAndAction(
@@ -4032,6 +4077,17 @@ module.exports = {
       /** @type {THREE.Object3D | null} */
       _clonedModel3D = null;
 
+      _tint = '255;255;255';
+      _displayedOpacity = 255;
+      /**
+       * The materials cloned for this instance to show its tint and opacity,
+       * without changing the materials of the model shared by the other instances.
+       * @type {Array<{material: THREE.Material & {color?: THREE.Color}, originalColor: THREE.Color | null, originalOpacity: number}>}
+       */
+      _instanceMaterials = [];
+      /** @type {Array<{mesh: THREE.Mesh, material: THREE.Material | Array<THREE.Material>}>} */
+      _replacedMeshMaterials = [];
+
       constructor(
         project,
         instance,
@@ -4284,6 +4340,96 @@ module.exports = {
         this._threeObject.add(threeModelGroup);
       }
 
+      _disposeInstanceMaterials() {
+        for (const { material } of this._instanceMaterials) {
+          material.dispose();
+        }
+        this._instanceMaterials = [];
+        this._replacedMeshMaterials = [];
+      }
+
+      _restoreModelMaterials() {
+        for (const { mesh, material } of this._replacedMeshMaterials) {
+          mesh.material = material;
+        }
+        this._disposeInstanceMaterials();
+      }
+
+      _cloneMaterials() {
+        const clonedModel3D = this._clonedModel3D;
+        if (!clonedModel3D) return;
+        /** @type {Map<THREE.Material, THREE.Material>} */
+        const clonedMaterials = new Map();
+        /** @param {THREE.Material} material */
+        const getClonedMaterial = (material) => {
+          let clonedMaterial = clonedMaterials.get(material);
+          if (!clonedMaterial) {
+            /** @type {THREE.Material & {color?: THREE.Color}} */
+            const instanceMaterial = material.clone();
+            clonedMaterial = instanceMaterial;
+            clonedMaterials.set(material, instanceMaterial);
+            this._instanceMaterials.push({
+              material: instanceMaterial,
+              originalColor:
+                instanceMaterial.color && instanceMaterial.color.isColor
+                  ? instanceMaterial.color.clone()
+                  : null,
+              originalOpacity: instanceMaterial.opacity,
+            });
+          }
+          return clonedMaterial;
+        };
+        clonedModel3D.traverse((node) => {
+          /** @type {THREE.Mesh} */
+          // @ts-ignore - only meshes are used.
+          const mesh = node;
+          if (!mesh.isMesh || !mesh.material) return;
+          this._replacedMeshMaterials.push({ mesh, material: mesh.material });
+          mesh.material = Array.isArray(mesh.material)
+            ? mesh.material.map(getClonedMaterial)
+            : getClonedMaterial(mesh.material);
+        });
+      }
+
+      /**
+       * Show the tint and the opacity like the game does (see
+       * gdjs.Model3DRuntimeObject3DRenderer.updateTintAndOpacity), with a
+       * minimum opacity so that the instance stays visible in the editor.
+       */
+      _updateTintAndOpacity() {
+        const tintComponents = objectsRenderingService
+          .hexNumberToRGBArray(
+            objectsRenderingService.rgbOrHexToHexNumber(this._tint)
+          )
+          .map((component) => component / 255);
+        const isWhite = tintComponents.every((component) => component === 1);
+        if (isWhite && this._displayedOpacity >= 255) {
+          this._restoreModelMaterials();
+          return;
+        }
+        if (this._instanceMaterials.length === 0) this._cloneMaterials();
+
+        const tint = new THREE.Color().setRGB(
+          tintComponents[0],
+          tintComponents[1],
+          tintComponents[2],
+          THREE.SRGBColorSpace
+        );
+        const isFading = this._displayedOpacity < 255;
+        for (const instanceMaterial of this._instanceMaterials) {
+          const { material, originalColor, originalOpacity } = instanceMaterial;
+          if (material.color && originalColor) {
+            material.color.copy(originalColor).multiply(tint);
+          }
+          material.opacity = (originalOpacity * this._displayedOpacity) / 255;
+          const shouldUseAlphaHash = isFading && !material.transparent;
+          if (material.alphaHash !== shouldUseAlphaHash) {
+            material.alphaHash = shouldUseAlphaHash;
+            material.needsUpdate = true;
+          }
+        }
+      }
+
       updateThreeObject() {
         const object = gd.castObject(
           this._associatedObjectConfiguration,
@@ -4291,6 +4437,18 @@ module.exports = {
         );
 
         let defaultTransformationDirty = false;
+        let tintAndOpacityDirty = false;
+
+        const tint = object.getTint();
+        if (this._tint !== tint) {
+          this._tint = tint;
+          tintAndOpacityDirty = true;
+        }
+        const displayedOpacity = Math.max(this._instance.getOpacity(), 255 / 2);
+        if (this._displayedOpacity !== displayedOpacity) {
+          this._displayedOpacity = displayedOpacity;
+          tintAndOpacityDirty = true;
+        }
 
         const originalWidth = object.getWidth();
         const originalHeight = object.getHeight();
@@ -4348,13 +4506,17 @@ module.exports = {
             .get3DModel(this._project, modelResourceName)
             .then((model3d) => {
               if (this._wasDestroyed) return;
+              // The instance materials were used by the previous model.
+              this._disposeInstanceMaterials();
               this._clonedModel3D = THREE_ADDONS.SkeletonUtils.clone(
                 model3d.scene
               );
 
               this._updateDefaultTransformation();
+              this._updateTintAndOpacity();
             });
         }
+        if (tintAndOpacityDirty) this._updateTintAndOpacity();
 
         this._updateThreeObjectPosition();
       }
@@ -4422,6 +4584,11 @@ module.exports = {
       update() {
         this.updatePixiObject();
         this.updateThreeObject();
+      }
+
+      onRemovedFromScene() {
+        super.onRemovedFromScene();
+        this._restoreModelMaterials();
       }
 
       getDefaultWidth() {

@@ -102,6 +102,16 @@ export const useRefreshLimits = (
 // reverting it is the flip-back (every past version stays served).
 export const AI_ORCHESTRATOR_TOOLS_VERSION: string = 'v24';
 
+// The version of the API surface of the built-in extensions (their actions,
+// conditions, expressions, properties and objects' default behaviors) that
+// this editor has. The prompts are built from GDevelop master: generation-api
+// hides from an editor what was added to the built-in extensions after its
+// version. Bump it in the change adding one of these to a built-in extension,
+// and list it at the bumped value in `scripts/llm-files/builtin-extensions-api-versions.json`
+// of GDevelop-ai-prompts (its CI fails if one of the two is missing).
+// Unlike the tools version, it needs no change in generation-api.
+export const BUILTIN_EXTENSIONS_API_VERSION: number = 1;
+
 /**
  * A pending request for the user to approve (or refuse) a project-modifying
  * edit, surfaced inline in the chat when auto-edit is off.

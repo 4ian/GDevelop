@@ -206,7 +206,13 @@ namespace gdjs {
 
       this._isInnerAreaFollowingParentSize =
         eventsBasedObjectData.isInnerAreaFollowingParentSize;
-      if (usedVariantData.instances.length > 0) {
+      if (
+        usedVariantData.instances.length > 0 ||
+        // The in-game editor creates it without instances and adds them after.
+        // Without the area, its size would follow its children, which anchors
+        // would move again and again.
+        customObjectData.isFakeObjectForVariantEditor
+      ) {
         if (!this._innerArea) {
           this._innerArea = {
             min: [0, 0, 0],

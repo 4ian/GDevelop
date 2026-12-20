@@ -161,6 +161,51 @@ describe('Events of custom objects in the in-game editor', function () {
       globalVariables: [],
       sceneVariables: [],
     });
+    // Like in exported projects: the anchor behavior runs in the editor.
+    projectData.activatedByDefaultInEditorBehaviors = [
+      'AnchorBehavior::AnchorBehavior',
+    ];
+    projectData.eventsFunctionsExtensions[0].eventsBasedObjects.push({
+      name: 'MyAnchoredChildrenObject',
+      variables: [],
+      instances: [
+        { ...createInstanceData('Child', 'child-1'), x: 10 },
+        // Out of the area, so that the children bounds differ from the area.
+        { ...createInstanceData('Other', 'other-1'), y: -40 },
+      ],
+      objects: [
+        {
+          ...createChildObjectData(),
+          behaviors: [
+            {
+              name: 'Anchor',
+              type: 'AnchorBehavior::AnchorBehavior',
+              // @ts-ignore - The properties of the anchor behavior.
+              leftEdgeAnchor: 1,
+              rightEdgeAnchor: 0,
+              topEdgeAnchor: 1,
+              bottomEdgeAnchor: 0,
+              relativeToOriginalWindowSize: true,
+              useLegacyBottomAndRightAnchors: false,
+            },
+          ],
+        },
+        { ...createChildObjectData(), name: 'Other' },
+      ],
+      objectsGroups: [],
+      layers: [baseLayer],
+      areaMinX: 0,
+      areaMinY: 0,
+      areaMinZ: 0,
+      areaMaxX: 100,
+      areaMaxY: 100,
+      areaMaxZ: 100,
+      _initialInnerArea: null,
+      isInnerAreaFollowingParentSize: false,
+      variants: [],
+      usedResources: [],
+      editionSettings,
+    });
     return projectData;
   };
 
@@ -169,6 +214,10 @@ describe('Events of custom objects in the in-game editor', function () {
     gdjs.registerObject(
       'MyExtension::MyMovingChildrenObject',
       MovingChildrenCustomObject
+    );
+    gdjs.registerObject(
+      'MyExtension::MyAnchoredChildrenObject',
+      gdjs.CustomRuntimeObject2D
     );
     runtimeGame = new gdjs.RuntimeGame(createProjectData(), {
       initialRuntimeGameStatus: {
@@ -209,6 +258,25 @@ describe('Events of custom objects in the in-game editor', function () {
       null,
       null,
       'MyExtension::MyMovingChildrenObject',
+      '',
+      null
+    );
+    const variantInstanceContainer = inGameEditor.getEditedInstanceContainer();
+    if (!variantInstanceContainer) throw new Error('No variant is edited.');
+
+    inGameEditor.updateAndRender();
+    inGameEditor.updateAndRender();
+
+    expect(getChildY(variantInstanceContainer)).to.be(50);
+  });
+
+  it("doesn't move anchored instances of the edited variant", async () => {
+    const inGameEditor = await createInGameEditor();
+    await inGameEditor.switchToSceneOrVariant(
+      'variant-editor',
+      null,
+      null,
+      'MyExtension::MyAnchoredChildrenObject',
       '',
       null
     );

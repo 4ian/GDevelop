@@ -33,15 +33,15 @@ type Props = {|
   secondaryActionIcon?: React.Node,
   onSecondaryAction?: () => void,
   /**
-   * An action next to the main one. When set, the secondary action is
-   * displayed below them.
+   * An action next to the main one, with a split menu listing the ways to do
+   * it. When set, the secondary action is displayed below them.
    */
   extraActionLabel?: React.Node,
   extraActionIcon?: React.Node,
+  onExtraAction?: () => void,
   extraActionBuildSplitMenuTemplate?: (
     i18n: I18nType
   ) => Array<MenuItemTemplate>,
-  onExtraAction?: () => void,
 |};
 
 const DefaultHelpButton = ({
@@ -146,8 +146,7 @@ export const EmptyPlaceholder = (props: Props): React.Node => (
                 id={props.actionButtonId}
               />
             )}
-            {hasExtraAction(props) &&
-              props.extraActionLabel &&
+            {props.extraActionLabel &&
               props.onExtraAction &&
               (props.extraActionBuildSplitMenuTemplate ? (
                 <RaisedButtonWithSplitMenu

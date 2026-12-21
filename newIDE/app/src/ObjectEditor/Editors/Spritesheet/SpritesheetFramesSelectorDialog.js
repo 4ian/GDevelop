@@ -355,7 +355,7 @@ const SpritesheetFramesSelectorDialog = ({
       switch (loadingErrorReason) {
         case 'invalid-spritesheet-resource':
           errorMessage = (
-            <Trans>The spritesheet resource could not be found.</Trans>
+            <Trans>The sprite sheet resource could not be found.</Trans>
           );
           break;
         case 'spritesheet-json-loading-error':
@@ -369,12 +369,14 @@ const SpritesheetFramesSelectorDialog = ({
           break;
         case 'missing-spritesheet-image-field':
           errorMessage = (
-            <Trans>The spritesheet JSON is missing the image reference.</Trans>
+            <Trans>
+              The sprite sheet file is missing the reference to its image.
+            </Trans>
           );
           break;
         case 'invalid-spritesheet-image-resource':
           errorMessage = (
-            <Trans>The spritesheet image could not be loaded.</Trans>
+            <Trans>The sprite sheet image could not be loaded.</Trans>
           );
           break;
         case 'spritesheet-pixi-loading-error':
@@ -400,7 +402,7 @@ const SpritesheetFramesSelectorDialog = ({
 
   return (
     <Dialog
-      title={<Trans>Add frames from a spritesheet</Trans>}
+      title={<Trans>Add frames from a sprite sheet</Trans>}
       subtitle={spritesheetResourceName}
       open
       maxWidth="md"
@@ -441,7 +443,7 @@ const SpritesheetFramesSelectorDialog = ({
       <ColumnStackLayout noMargin expand>
         {isLoading && (
           <Text>
-            <Trans>Loading spritesheet...</Trans>
+            <Trans>Loading the sprite sheet...</Trans>
           </Text>
         )}
         {!isLoading && renderError()}

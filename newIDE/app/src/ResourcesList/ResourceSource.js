@@ -110,7 +110,7 @@ export const allResourceKindsAndMetadata = [
   },
   {
     kind: 'spritesheet',
-    displayName: (t`Spritesheet`: any),
+    displayName: (t`Sprite sheet`: any),
     fileExtensions: ['json'],
     createNewResource: (): gdSpritesheetResource => {
       return new gd.SpritesheetResource();

@@ -18,6 +18,45 @@ import {
   getOrCreateGridSpritesheetResource,
   type SpritesheetSheet,
 } from './SpritesheetData';
+import { t } from '@lingui/macro';
+import { type I18n as I18nType } from '@lingui/core';
+import { type MenuItemTemplate } from '../../../UI/Menu/Menu.flow';
+
+/**
+ * The ways to import frames from a sprite sheet, as menu items. Used everywhere
+ * an import from a sprite sheet is proposed, so that the choices are the same.
+ * Without `onSliceImage` (when a button next to the menu already slices an
+ * image), only the import from a sprite sheet file is listed.
+ */
+export const buildSpritesheetImportMenuTemplate = (
+  i18n: I18nType,
+  {
+    onSliceImage,
+    canSliceImage,
+    onChooseSpritesheetFile,
+    canChooseSpritesheetFile,
+  }: {|
+    onSliceImage?: () => void,
+    canSliceImage?: boolean,
+    onChooseSpritesheetFile: () => void,
+    canChooseSpritesheetFile: boolean,
+  |}
+): Array<MenuItemTemplate> => [
+  ...(onSliceImage
+    ? [
+        {
+          label: i18n._(t`From an image to slice in a grid...`),
+          click: onSliceImage,
+          enabled: !!canSliceImage,
+        },
+      ]
+    : []),
+  {
+    label: i18n._(t`From a sprite sheet file (TexturePacker, Aseprite)...`),
+    click: onChooseSpritesheetFile,
+    enabled: canChooseSpritesheetFile,
+  },
+];
 
 type SpritesheetDialogState =
   | {|

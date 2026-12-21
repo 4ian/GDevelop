@@ -59,7 +59,10 @@ import MountOnFirstVisible from '../../../UI/MountOnFirstVisible';
 import { renameObjectAnimationReferences } from '../../../Utils/ObjectAnimationsRefactoring';
 import { removeExtensionFromFileName } from '../../../Utils/Filename';
 import { type SpritesheetAnimation } from '../Spritesheet/SpritesheetData';
-import { useSpritesheetImport } from '../Spritesheet/UseSpritesheetImport';
+import {
+  useSpritesheetImport,
+  buildSpritesheetImportMenuTemplate,
+} from '../Spritesheet/UseSpritesheetImport';
 import { findAnimationsGridSheet } from '../Spritesheet/SpritesheetData';
 import {
   SpritesheetAnimationListContext,
@@ -247,7 +250,7 @@ const AnimationItemRow = React.memo<AnimationItemRowProps>(
                           // buttons and fields of the row keep their own action.
                           <IconButton
                             size="small"
-                            tooltip={t`Select the frames of this animation in the sheet`}
+                            tooltip={t`Select the frames of this animation in the sprite sheet`}
                             onClick={() => onSelect(animationIndex)}
                           >
                             {isSelected ? (
@@ -1307,26 +1310,21 @@ const AnimationList: React.ComponentType<{
                         imageResourceExternalEditors[0]
                       );
                     }}
-                    extraActionLabel={<Trans>Import a sprite sheet</Trans>}
-                    onExtraAction={() => {
-                      openSpritesheetSlicer();
-                    }}
+                    extraActionLabel={<Trans>Import from a sprite sheet</Trans>}
+                    onExtraAction={() => openSpritesheetSlicer()}
                     extraActionBuildSplitMenuTemplate={i18n => {
                       const spritesheetResourceSources = getSpritesheetImportResourceSources(
                         'spritesheet'
                       );
-                      return [
-                        {
-                          label: i18n._(
-                            t`From a spritesheet file (TexturePacker, Aseprite)...`
+                      // Slicing an image is the action of the button itself.
+                      return buildSpritesheetImportMenuTemplate(i18n, {
+                        onChooseSpritesheetFile: () =>
+                          openSpritesheetFileFramesSelector(
+                            spritesheetResourceSources[0]
                           ),
-                          click: () =>
-                            openSpritesheetFileFramesSelector(
-                              spritesheetResourceSources[0]
-                            ),
-                          enabled: spritesheetResourceSources.length > 0,
-                        },
-                      ];
+                        canChooseSpritesheetFile:
+                          spritesheetResourceSources.length > 0,
+                      });
                     }}
                   />
                 </Column>

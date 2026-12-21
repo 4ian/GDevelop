@@ -9,7 +9,10 @@ import SpriteThumbnail from '../../../ResourcesList/ResourceThumbnail/SpriteThum
 import { type SpritesheetSelectionResult } from '../Spritesheet/SpritesheetFramesSelectorDialog';
 import { type SpritesheetSlicerResult } from '../Spritesheet/SpritesheetSlicerDialog';
 import { type SpritesheetAnimation } from '../Spritesheet/SpritesheetData';
-import { useSpritesheetImport } from '../Spritesheet/UseSpritesheetImport';
+import {
+  useSpritesheetImport,
+  buildSpritesheetImportMenuTemplate,
+} from '../Spritesheet/UseSpritesheetImport';
 import { SpritesheetAnimationListContext } from '../Spritesheet/SpritesheetAnimationListContext';
 import {
   copySpritePoints,
@@ -1078,14 +1081,22 @@ const SpritesList = ({
                 );
                 return [
                   {
-                    label: i18n._(t`Import images from a sheet`),
-                    // Opened from the animation list when possible: the
-                    // dialog stays opened if this animation is removed in it.
-                    click: () =>
-                      spritesheetAnimationListContext
-                        ? spritesheetAnimationListContext.openSpritesheetSlicer()
-                        : openSpritesheetSlicer(),
-                    enabled: resourceSources.length > 0,
+                    label: i18n._(t`Import from a sprite sheet`),
+                    submenu: buildSpritesheetImportMenuTemplate(i18n, {
+                      // Opened from the animation list when possible: the
+                      // dialog stays opened if this animation is removed in it.
+                      onSliceImage: () =>
+                        spritesheetAnimationListContext
+                          ? spritesheetAnimationListContext.openSpritesheetSlicer()
+                          : openSpritesheetSlicer(),
+                      canSliceImage: resourceSources.length > 0,
+                      onChooseSpritesheetFile: () =>
+                        openSpritesheetFileFramesSelector(
+                          spritesheetResourceSources[0]
+                        ),
+                      canChooseSpritesheetFile:
+                        spritesheetResourceSources.length > 0,
+                    }),
                   },
                   { type: 'separator' },
                   ...resourceManagementProps.resourceSources
@@ -1099,17 +1110,6 @@ const SpritesList = ({
                       label: i18n._(source.displayName),
                       click: () => onAddSprite(source),
                     })),
-                  { type: 'separator' },
-                  {
-                    label: i18n._(
-                      t`Add frames from a spritesheet file (TexturePacker, Aseprite)...`
-                    ),
-                    click: () =>
-                      openSpritesheetFileFramesSelector(
-                        spritesheetResourceSources[0]
-                      ),
-                    enabled: spritesheetResourceSources.length > 0,
-                  },
                 ];
               }}
             />

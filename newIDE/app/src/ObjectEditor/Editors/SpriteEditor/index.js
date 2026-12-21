@@ -174,7 +174,7 @@ export default function SpriteEditor({
                   {!isChildObject && (
                     <FlatButton
                       id="sprite-editor-edit-from-sheet"
-                      label={<Trans>Edit from sheet</Trans>}
+                      label={<Trans>Edit from a sprite sheet</Trans>}
                       onClick={openSpritesheetSlicer}
                     />
                   )}
@@ -208,7 +208,7 @@ export default function SpriteEditor({
                         : null,
                       !isChildObject
                         ? {
-                            label: i18n._(t`Edit from sheet`),
+                            label: i18n._(t`Edit from a sprite sheet`),
                             click: openSpritesheetSlicer,
                           }
                         : null,

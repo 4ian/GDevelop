@@ -604,6 +604,20 @@ const readResourceMetadata = (resource: gdResource): Object => {
   }
 };
 
+/**
+ * The frames of a spritesheet stored in the metadata of its resource (which
+ * then has no file), like the atlases of the Sprite objects generated when a
+ * game is exported.
+ * Keep in sync with `readSpritesheetEmbeddedData` in the game engine
+ * (`GDJS/Runtime/pixi-renderers/pixi-spritesheet-manager.ts`).
+ */
+export const readSpritesheetEmbeddedData = (resource: gdResource): ?Object => {
+  const { spritesheetData } = readResourceMetadata(resource);
+  return spritesheetData && typeof spritesheetData === 'object'
+    ? normalizeSpritesheetJsonData(spritesheetData)
+    : null;
+};
+
 export const readSpritesheetGrid = (resource: gdResource): ?SpritesheetGrid => {
   const { spritesheetGrid } = readResourceMetadata(resource);
   if (!spritesheetGrid || typeof spritesheetGrid !== 'object') return null;

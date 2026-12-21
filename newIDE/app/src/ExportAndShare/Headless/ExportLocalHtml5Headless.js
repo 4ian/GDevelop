@@ -2,6 +2,7 @@
 import { type I18n as I18nType } from '@lingui/core';
 import optionalRequire from '../../Utils/OptionalRequire';
 import { localHTML5ExportPipeline } from '../LocalExporters/LocalHTML5Export';
+import { makeProjectWithSpriteAtlases } from '../SpriteAtlases/ProjectWithSpriteAtlases';
 
 const path = optionalRequire('path');
 
@@ -42,29 +43,39 @@ export const exportLocalHtml5Headless = async ({
   const resolvedOutputDir = outputDir || resolveHtml5OutputDir(project);
   project.setLastCompilationDirectory(resolvedOutputDir);
 
-  const context = {
+  const updateStepProgress = (count: number, total: number) => {};
+  // The exported game reads the frames of each Sprite object from an atlas.
+  const projectWithSpriteAtlases = await makeProjectWithSpriteAtlases(
     project,
-    exportState: { outputDir: resolvedOutputDir },
-    updateStepProgress: (count: number, total: number) => {},
-    i18n,
-  };
+    updateStepProgress
+  );
+  try {
+    const context = {
+      project: projectWithSpriteAtlases.project,
+      exportState: { outputDir: resolvedOutputDir },
+      updateStepProgress,
+      i18n,
+    };
 
-  const preparedExporter = await localHTML5ExportPipeline.prepareExporter(
-    context
-  );
-  const exportOutput = await localHTML5ExportPipeline.launchExport(
-    context,
-    preparedExporter,
-    null
-  );
-  const resourcesDownloadOutput = await localHTML5ExportPipeline.launchResourcesDownload(
-    context,
-    exportOutput
-  );
-  await localHTML5ExportPipeline.launchCompression(
-    context,
-    resourcesDownloadOutput
-  );
+    const preparedExporter = await localHTML5ExportPipeline.prepareExporter(
+      context
+    );
+    const exportOutput = await localHTML5ExportPipeline.launchExport(
+      context,
+      preparedExporter,
+      null
+    );
+    const resourcesDownloadOutput = await localHTML5ExportPipeline.launchResourcesDownload(
+      context,
+      exportOutput
+    );
+    await localHTML5ExportPipeline.launchCompression(
+      context,
+      resourcesDownloadOutput
+    );
+  } finally {
+    projectWithSpriteAtlases.dispose();
+  }
 
   return { outputDir: resolvedOutputDir };
 };

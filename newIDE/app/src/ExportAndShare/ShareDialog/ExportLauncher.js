@@ -32,6 +32,10 @@ import inc from 'semver/functions/inc';
 import Toggle from '../../UI/Toggle';
 import AlertMessage from '../../UI/AlertMessage';
 import { type GameAndBuildsManager } from '../../Utils/UseGameAndBuildsManager';
+import {
+  makeProjectWithSpriteAtlases,
+  type ProjectWithSpriteAtlases,
+} from '../SpriteAtlases/ProjectWithSpriteAtlases';
 
 type State = {|
   exportStep: BuildStep,
@@ -265,8 +269,9 @@ export default class ExportLauncher extends Component<Props, State> {
       }
     }
 
+    let projectWithSpriteAtlases: ?ProjectWithSpriteAtlases = null;
     try {
-      const exportPipelineContext = {
+      let exportPipelineContext = {
         project,
         updateStepProgress: this._updateStepProgress,
         exportState: this.state.exportState,
@@ -301,6 +306,16 @@ export default class ExportLauncher extends Component<Props, State> {
         : undefined;
 
       await eventsFunctionsExtensionsState.ensureLoadFinished();
+
+      // The exported game reads the frames of each Sprite object from an atlas.
+      projectWithSpriteAtlases = await makeProjectWithSpriteAtlases(
+        project,
+        this._updateStepProgress
+      );
+      exportPipelineContext = {
+        ...exportPipelineContext,
+        project: projectWithSpriteAtlases.project,
+      };
 
       const exportOutput = await exportPipeline.launchExport(
         exportPipelineContext,
@@ -376,6 +391,8 @@ export default class ExportLauncher extends Component<Props, State> {
         });
       }
       if (this.props.onExportErrored) this.props.onExportErrored();
+    } finally {
+      if (projectWithSpriteAtlases) projectWithSpriteAtlases.dispose();
     }
   };
 

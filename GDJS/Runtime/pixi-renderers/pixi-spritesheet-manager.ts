@@ -43,16 +43,34 @@ namespace gdjs {
       ? Math.max(minimum, Math.floor(value))
       : minimum;
 
-  const readSpritesheetGrid = (
-    resource: ResourceData
-  ): SpritesheetGrid | null => {
+  const readResourceMetadata = (resource: ResourceData): any => {
     if (!resource.metadata) return null;
-    let metadata: any = null;
     try {
-      metadata = JSON.parse(resource.metadata);
+      return JSON.parse(resource.metadata);
     } catch (error) {
       return null;
     }
+  };
+
+  /**
+   * The frames of a spritesheet stored in the metadata of its resource (which
+   * then has no file), like the atlases of the Sprite objects generated when
+   * a game is exported.
+   */
+  const readSpritesheetEmbeddedData = (
+    resource: ResourceData
+  ): SpritesheetJsonData | null => {
+    const metadata = readResourceMetadata(resource);
+    const spritesheetData = metadata && metadata.spritesheetData;
+    return spritesheetData && typeof spritesheetData === 'object'
+      ? normalizeSpritesheetJsonData(spritesheetData)
+      : null;
+  };
+
+  const readSpritesheetGrid = (
+    resource: ResourceData
+  ): SpritesheetGrid | null => {
+    const metadata = readResourceMetadata(resource);
     const grid = metadata && metadata.spritesheetGrid;
     if (!grid || typeof grid !== 'object') return null;
     return {
@@ -351,9 +369,13 @@ namespace gdjs {
     ): Promise<PIXI.Spritesheet> {
       try {
         let jsonData: SpritesheetJsonData;
-        // A grid slicing an image is stored in the resource metadata, without file.
+        // A grid slicing an image, or the frames of an atlas, can be stored
+        // in the resource metadata, without file.
         const spritesheetGrid = readSpritesheetGrid(resource);
-        if (spritesheetGrid) {
+        const embeddedSpritesheetData = readSpritesheetEmbeddedData(resource);
+        if (embeddedSpritesheetData) {
+          jsonData = embeddedSpritesheetData;
+        } else if (spritesheetGrid) {
           // The frames are built once the size of the image is known (below).
           jsonData = {
             frames: {},
@@ -403,7 +425,7 @@ namespace gdjs {
           );
         }
 
-        if (spritesheetGrid) {
+        if (spritesheetGrid && !embeddedSpritesheetData) {
           // Frames cut by the edge of the image must be clamped to it.
           jsonData = makeSpritesheetDataFromGrid(
             spritesheetGrid,

@@ -29,6 +29,9 @@ namespace gdjs {
         return existingContent;
       }
       // When several assets use the same file, it avoids to download it again.
+      // Resources without file (like spritesheets described by their metadata)
+      // never share their content.
+      if (!resource.file) return null;
       existingContent = this._fileToContent.get(resource.file);
       if (existingContent) {
         this._nameToContent.set(resource.name, existingContent);
@@ -39,12 +42,12 @@ namespace gdjs {
 
     set(resource: ResourceData, content: C) {
       this._nameToContent.set(resource.name, content);
-      this._fileToContent.set(resource.file, content);
+      if (resource.file) this._fileToContent.set(resource.file, content);
     }
 
     delete(resource: ResourceData) {
       this._nameToContent.delete(resource.name);
-      this._fileToContent.delete(resource.file);
+      if (resource.file) this._fileToContent.delete(resource.file);
     }
 
     clear() {

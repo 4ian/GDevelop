@@ -40,6 +40,20 @@ const isURL = (filename: string) => {
 const pathPosix = path.posix || path;
 
 /**
+ * The names of the files to export for blob URLs (like generated images),
+ * which have no name of their own.
+ */
+const blobUrlFileNames = new Map<string, string>();
+
+export const setBlobUrlFileName = (blobUrl: string, fileName: string) => {
+  blobUrlFileNames.set(blobUrl, fileName);
+};
+
+export const removeBlobUrlFileName = (blobUrl: string) => {
+  blobUrlFileNames.delete(blobUrl);
+};
+
+/**
  * An in-memory "file system" that can be used for GDevelop exports.
  */
 export default class BrowserFileSystem {
@@ -120,6 +134,9 @@ export default class BrowserFileSystem {
     // a mobile app, where the WebView decodes the requested URL path before
     // looking up the file).
     if (isURL(fullpath)) {
+      const blobUrlFileName = blobUrlFileNames.get(fullpath);
+      if (blobUrlFileName) return blobUrlFileName;
+
       return decodePercentEncodedFileName(pathPosix.basename(fullpath));
     }
 

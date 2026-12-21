@@ -15,6 +15,7 @@ import {
   type PixiSpritesheetData,
   makePixiSpritesheetDataFromGrid,
   normalizeSpritesheetJsonData,
+  readSpritesheetEmbeddedData,
   readSpritesheetGrid,
   spritesheetGridImageKey,
 } from '../ObjectEditor/Editors/Spritesheet/SpritesheetData';
@@ -1336,9 +1337,15 @@ export default class PixiResourcesLoader {
       }
 
       let spritesheetJsonData: ?PixiSpritesheetData = null;
-      // A grid slicing an image is stored in the resource metadata, without file.
-      const spritesheetGrid = readSpritesheetGrid(resource);
-      if (spritesheetGrid) {
+      // A grid slicing an image, or the frames of an atlas, can be stored in
+      // the resource metadata, without file.
+      const embeddedSpritesheetData = readSpritesheetEmbeddedData(resource);
+      const spritesheetGrid = embeddedSpritesheetData
+        ? null
+        : readSpritesheetGrid(resource);
+      if (embeddedSpritesheetData) {
+        spritesheetJsonData = embeddedSpritesheetData;
+      } else if (spritesheetGrid) {
         spritesheetJsonData = makePixiSpritesheetDataFromGrid(
           spritesheetGrid,
           spritesheetGridImageKey

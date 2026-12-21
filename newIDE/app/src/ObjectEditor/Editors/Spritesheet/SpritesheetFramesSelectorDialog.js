@@ -12,6 +12,7 @@ import SearchBar from '../../../UI/SearchBar';
 import PixiResourcesLoader from '../../../ObjectsRendering/PixiResourcesLoader';
 import { type SpritesheetOrLoadingError } from '../../../ObjectsRendering/PixiResourcesLoader';
 import { CorsAwareImage } from '../../../UI/CorsAwareImage';
+import { useTheme } from '@material-ui/core/styles';
 import GDevelopThemeContext from '../../../UI/Theme/GDevelopThemeContext';
 import CheckeredBackground from '../../../ResourcesList/CheckeredBackground';
 import ScrollView from '../../../UI/ScrollView';
@@ -86,9 +87,8 @@ const styles = {
     padding: '0 4px',
     borderRadius: 9,
     fontSize: 11,
-    fontWeight: 'bold',
+    fontWeight: 600,
     lineHeight: '18px',
-    color: '#fff',
     boxSizing: 'border-box',
   },
 };
@@ -110,6 +110,7 @@ const FrameThumbnail = ({
   onSelect,
 }: FrameThumbnailProps) => {
   const theme = React.useContext(GDevelopThemeContext);
+  const muiTheme = useTheme();
   const selected = selectionOrder !== -1;
   const borderColor = selected
     ? theme.palette.secondary
@@ -188,6 +189,8 @@ const FrameThumbnail = ({
             style={{
               ...styles.selectionOrderBadge,
               backgroundColor: theme.palette.secondary,
+              color: theme.palette.canvasColor,
+              fontFamily: muiTheme.typography.fontFamily,
             }}
           >
             {selectionOrder + 1}

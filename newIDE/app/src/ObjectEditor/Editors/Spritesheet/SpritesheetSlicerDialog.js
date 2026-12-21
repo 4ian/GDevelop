@@ -12,6 +12,7 @@ import { Column, Line } from '../../../UI/Grid';
 import Paper from '../../../UI/Paper';
 import CheckeredBackground from '../../../ResourcesList/CheckeredBackground';
 import ScrollView, { type ScrollViewInterface } from '../../../UI/ScrollView';
+import { useTheme } from '@material-ui/core/styles';
 import GDevelopThemeContext from '../../../UI/Theme/GDevelopThemeContext';
 import EditorMosaic, {
   type Editor,
@@ -273,6 +274,7 @@ const SpritesheetSlicerDialog = ({
     SpritesheetAnimationListContext
   );
   const gdevelopTheme = React.useContext(GDevelopThemeContext);
+  const muiTheme = useTheme();
   const animationListRef = React.useRef<?{
     +addAnimation: () => void,
     +forceUpdate: () => void,
@@ -1141,23 +1143,27 @@ const SpritesheetSlicerDialog = ({
               />
               {isSelected && (
                 <>
-                  {/* Two outlines, visible on any color of the image. */}
+                  {/* Same selection color as the frame thumbnails of the sprite editor,
+                  with a light tint and a soft dark edge to stay visible on any image. */}
                   <rect
-                    x={x + 1.5}
-                    y={y + 1.5}
-                    width={Math.max(0, width - 3)}
-                    height={Math.max(0, height - 3)}
-                    fill="none"
-                    stroke="#000000"
-                    strokeWidth={3}
+                    x={x + 1}
+                    y={y + 1}
+                    width={Math.max(0, width - 2)}
+                    height={Math.max(0, height - 2)}
+                    rx={2}
+                    fill={gdevelopTheme.palette.secondary}
+                    fillOpacity={0.12}
+                    stroke="rgba(0, 0, 0, 0.45)"
+                    strokeWidth={1}
                   />
                   <rect
-                    x={x + 2.5}
-                    y={y + 2.5}
-                    width={Math.max(0, width - 5)}
-                    height={Math.max(0, height - 5)}
+                    x={x + 2}
+                    y={y + 2}
+                    width={Math.max(0, width - 4)}
+                    height={Math.max(0, height - 4)}
+                    rx={2}
                     fill="none"
-                    stroke={gdevelopTheme.iconButton.selectedBackgroundColor}
+                    stroke={gdevelopTheme.palette.secondary}
                     strokeWidth={2}
                   />
                 </>
@@ -1170,8 +1176,8 @@ const SpritesheetSlicerDialog = ({
                     width={badgeWidth}
                     height={badgeHeight}
                     rx={badgeHeight / 2}
-                    fill={gdevelopTheme.iconButton.selectedBackgroundColor}
-                    stroke="#000000"
+                    fill={gdevelopTheme.palette.secondary}
+                    stroke="rgba(0, 0, 0, 0.25)"
                     strokeWidth={1}
                   />
                   <text
@@ -1179,9 +1185,10 @@ const SpritesheetSlicerDialog = ({
                     y={y + 4 + badgeHeight / 2}
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fontSize={badgeHeight * 0.65}
-                    fontWeight="bold"
-                    fill={gdevelopTheme.iconButton.selectedColor}
+                    fontFamily={muiTheme.typography.fontFamily}
+                    fontSize={badgeHeight * 0.6}
+                    fontWeight={600}
+                    fill={gdevelopTheme.palette.canvasColor}
                     pointerEvents="none"
                   >
                     {badgeText}

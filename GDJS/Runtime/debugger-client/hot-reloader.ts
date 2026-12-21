@@ -35,6 +35,9 @@ namespace gdjs {
     'Physics3DBehavior/Physics3DRuntimeBehavior.js',
     'NavMeshPathfinding/A_recast-navigation-generators.js',
     'NavMeshPathfinding/NavMeshCharacterRuntimeBehavior.js',
+    // Running it again would reset the Recast module set by
+    // NavMeshCharacterRuntimeBehavior.js, which doesn't run again.
+    'NavMeshPathfinding/NavMeshTileBuilder.js',
     // Running these again would register their PixiJS extensions twice.
     'TileMap/pixi-tilemap/dist/pixi-tilemap.umd.js',
     'Spine/spine-pixi-v7/A_spine-pixi-v7-pre.js',

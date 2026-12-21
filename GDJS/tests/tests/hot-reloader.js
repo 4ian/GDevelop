@@ -1895,6 +1895,7 @@ describe('gdjs.HotReloader script files', () => {
     'Extensions/Physics3DBehavior/Physics3DRuntimeBehavior.js',
     'Extensions/NavMeshPathfinding/A_recast-navigation-generators.js',
     'Extensions/NavMeshPathfinding/NavMeshCharacterRuntimeBehavior.js',
+    'Extensions/NavMeshPathfinding/NavMeshTileBuilder.js',
     'Extensions/Spine/spine-pixi-v7/B_spine-pixi-v7.js',
     'Extensions/TileMap/pako/dist/pako.min.js',
   ].forEach((path) => {

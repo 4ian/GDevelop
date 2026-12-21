@@ -4626,7 +4626,7 @@ namespace gdjs {
       // by the editor: the meshes of custom objects are only updated by their
       // events, and their position before being rendered. Frames are not
       // rendered while the editor is hidden.
-      this._currentScene._updateObjectsForInGameEditor();
+      editedInstanceContainer._updateObjectsForInGameEditor();
       this._currentScene._updateObjectsPreRender();
       const includedObjectNames = request.includedObjectNames
         ? new Set(request.includedObjectNames)
@@ -5106,8 +5106,12 @@ namespace gdjs {
       this._isLeftMouseButtonCaptured = false;
       this._isCustomEditorCapturingInputs = false;
 
-      if (this._currentScene) {
-        this._currentScene._updateObjectsForInGameEditor();
+      const editedInstanceContainer = this.getEditedInstanceContainer();
+      if (this._currentScene && editedInstanceContainer) {
+        // Only the edited container: when a variant is edited, updating the
+        // scene would update its custom object, which steps the behaviors of
+        // the edited instances (like anchors) and moves them.
+        editedInstanceContainer._updateObjectsForInGameEditor();
         for (let i = 0; i < gdjs.callbacksInGameEditorPostStep.length; ++i) {
           try {
             gdjs.callbacksInGameEditorPostStep[i](this);

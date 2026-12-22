@@ -2559,6 +2559,19 @@ const MainFrame = (props: Props): React.MixedElement => {
     [notifyChangesToInGameEditor]
   );
 
+  const onProjectPropertiesChanged = React.useCallback(
+    () => {
+      notifyChangesToInGameEditor({
+        shouldReloadProjectData: true,
+        shouldReloadLibraries: false,
+        shouldReloadResources: false,
+        shouldHardReload: false,
+        reasons: ['project-properties-changed'],
+      });
+    },
+    [notifyChangesToInGameEditor]
+  );
+
   const onExternalLayoutAdded = React.useCallback(
     () => {
       notifyChangesToInGameEditor({
@@ -6643,6 +6656,7 @@ const MainFrame = (props: Props): React.MixedElement => {
             onExtensionInstalled={onExtensionInstalled}
             onSceneAdded={onSceneAdded}
             onExternalLayoutAdded={onExternalLayoutAdded}
+            onProjectPropertiesChanged={onProjectPropertiesChanged}
             onShareProject={() => {
               openShareDialog();
             }}

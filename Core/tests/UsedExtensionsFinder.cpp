@@ -107,4 +107,33 @@ TEST_CASE("UsedExtensionsFinder", "[common]") {
     REQUIRE(usedExtensions[0] == "BuiltinObject");
     REQUIRE(usedExtensions[1] == "MyExtension");
   }
+
+  SECTION("It deduplicates source files when an extension is used multiple times") {
+    gd::Project project;
+    gd::Platform platform;
+    SetupProjectWithDummyPlatform(project, platform);
+    platform.GetExtension("MyExtension")
+        ->AddSourceFile()
+        .SetResourceName("myLib.js")
+        .SetIncludePosition("first");
+
+    auto &scene = project.InsertNewLayout("MyScene", 0);
+    scene.GetObjects().InsertNewObject(
+        project, "MyExtension::Sprite", "MySprite1", 0);
+    scene.GetObjects().InsertNewObject(
+        project, "MyExtension::Sprite", "MySprite2", 1);
+
+    gd::StandardEvent event;
+    gd::Instruction instruction;
+    instruction.SetType("MyExtension::DoSomething");
+    instruction.SetParametersCount(1);
+    instruction.SetParameter(0, gd::Expression("0"));
+    event.GetActions().Insert(instruction);
+    scene.GetEvents().InsertEvent(event);
+
+    auto results = gd::UsedExtensionsFinder::ScanProject(project);
+    REQUIRE(results.GetUsedSourceFiles().size() == 1);
+    REQUIRE(results.GetUsedSourceFiles()[0].GetResourceName() == "myLib.js");
+    REQUIRE(results.GetUsedSourceFiles()[0].GetIncludePosition() == "first");
+  }
 }

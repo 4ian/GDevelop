@@ -75,9 +75,12 @@ static void InsertUnique(std::vector<gd::String> &container, gd::String str) {
     container.push_back(str);
 }
 
-static void InsertUniqueFirst(std::vector<gd::String> &container, gd::String str) {
-  if (std::find(container.begin(), container.end(), str) == container.end())
-    container.insert(container.begin(), str);
+static gd::String AddSearchParameterToUrl(
+    const gd::String &url,
+    const gd::String &urlEncodedParameterName,
+    const gd::String &urlEncodedValue) {
+  const gd::String separator = url.find("?") == gd::String::npos ? "?" : "&";
+  return url + separator + urlEncodedParameterName + "=" + urlEncodedValue;
 }
 
 static gd::String CleanProjectName(gd::String projectName) {
@@ -110,7 +113,8 @@ ExporterHelper::ExporterHelper(gd::AbstractFileSystem &fileSystem,
 
 bool ExporterHelper::ExportProjectForPixiPreview(
     const PreviewExportOptions &options,
-    std::vector<gd::String> &includesFiles) {
+    std::vector<gd::String> &includesFiles,
+    ExportedExtensionSourceFiles &exportedSourceFiles) {
 
   if (options.isInGameEdition && !options.shouldReloadProjectData &&
       !options.shouldReloadLibraries && !options.shouldGenerateScenesEventsCode &&
@@ -125,6 +129,7 @@ bool ExporterHelper::ExportProjectForPixiPreview(
     fs.ClearDir(options.exportPath);
   }
   includesFiles.clear();
+  exportedSourceFiles.Clear();
   std::vector<gd::String> resourcesFiles;
 
   // TODO Try to remove side effects to avoid the copy
@@ -167,12 +172,11 @@ bool ExporterHelper::ExportProjectForPixiPreview(
     // end of compatibility code
   }
 
-  std::vector<gd::SourceFileMetadata> noUsedSourceFiles;
-  std::vector<gd::SourceFileMetadata> &usedSourceFiles = noUsedSourceFiles;
   if (options.shouldReloadLibraries || options.shouldClearExportFolder) {
     auto usedExtensionsResult =
         gd::UsedExtensionsFinder::ScanProject(exportedProject);
-    usedSourceFiles = usedExtensionsResult.GetUsedSourceFiles();
+    std::vector<gd::SourceFileMetadata> usedSourceFiles =
+        usedExtensionsResult.GetUsedSourceFiles();
 
     // Export engine libraries
     AddLibsInclude(/*pixiRenderers=*/true,
@@ -237,6 +241,16 @@ bool ExporterHelper::ExportProjectForPixiPreview(
         auto &eventsFunctionsExtension =
             exportedProject.GetEventsFunctionsExtension(e);
 
+        if (!eventsFunctionsExtension.GetEventsBasedObjects()
+                 .GetInternalVector()
+                 .empty()) {
+          const auto &extensionSourceFiles =
+              eventsFunctionsExtension.GetAllSourceFiles();
+          usedSourceFiles.insert(usedSourceFiles.end(),
+                                 extensionSourceFiles.begin(),
+                                 extensionSourceFiles.end());
+        }
+
         for (auto &&eventsBasedObjectUniquePtr :
              eventsFunctionsExtension.GetEventsBasedObjects()
                  .GetInternalVector()) {
@@ -267,6 +281,13 @@ bool ExporterHelper::ExportProjectForPixiPreview(
     // Export effects (after engine libraries as they auto-register themselves to
     // the engine)
     ExportEffectIncludes(exportedProject, includesFiles);
+
+    exportedSourceFiles = ExtensionSourceFilesExporter::ExportSourceFiles(
+        immutableProject,
+        fs,
+        options.exportPath,
+        usedSourceFiles,
+        /*computeContentHashes=*/true);
 
     previousTime = LogTimeSpent("Include files export", previousTime);
   }
@@ -316,8 +337,12 @@ bool ExporterHelper::ExportProjectForPixiPreview(
     }
 
     gd::SerializerElement runtimeGameOptions;
-    ExporterHelper::SerializeRuntimeGameOptions(fs, gdjsRoot, options,
-                                                    includesFiles, runtimeGameOptions);
+    ExporterHelper::SerializeRuntimeGameOptions(fs,
+                                                gdjsRoot,
+                                                options,
+                                                includesFiles,
+                                                exportedSourceFiles,
+                                                runtimeGameOptions);
     ExportProjectData(fs, gdjsRoot, exportedProject, codeOutputDir + "/data.js",
                       runtimeGameOptions, options.isInGameEdition);
 
@@ -342,9 +367,10 @@ bool ExporterHelper::ExportProjectForPixiPreview(
     // generation.
     if (options.shouldGenerateScenesEventsCode || options.shouldClearExportFolder) {
       // Create the index file
-      if (!ExportIndexFile(exportedProject, gdjsRoot + "/Runtime/index.html",
-                           options.exportPath, includesFilesWithProjectData,
-                           usedSourceFiles,
+      if (!ExportIndexFile(gdjsRoot + "/Runtime/index.html",
+                           options.exportPath,
+                           includesFilesWithProjectData,
+                           exportedSourceFiles,
                            options.nonRuntimeScriptsCacheBurst,
                            "gdjs.runtimeGameOptions")) {
         return false;
@@ -387,8 +413,11 @@ gd::String ExporterHelper::ExportProjectData(
 }
 
 void ExporterHelper::SerializeRuntimeGameOptions(
-    gd::AbstractFileSystem &fs, const gd::String &gdjsRoot,
-    const PreviewExportOptions &options, std::vector<gd::String> &includesFiles,
+    gd::AbstractFileSystem &fs,
+    const gd::String &gdjsRoot,
+    const PreviewExportOptions &options,
+    std::vector<gd::String> &includesFiles,
+    const ExportedExtensionSourceFiles &exportedSourceFiles,
     gd::SerializerElement &runtimeGameOptions) {
   // Create the setup options passed to the gdjs.RuntimeGame
   runtimeGameOptions.AddChild("isPreview").SetBoolValue(true);
@@ -532,9 +561,20 @@ void ExporterHelper::SerializeRuntimeGameOptions(
   // If includeFiles is empty, it means that the include files have not been
   // generated, so do not even add them to the runtime game options, so the
   // hot-reloader will not try to reload them.
-  if (!includesFiles.empty()) {
+  if (!includesFiles.empty() || !exportedSourceFiles.IsEmpty()) {
     auto &scriptFilesElement = runtimeGameOptions.AddChild("scriptFiles");
     scriptFilesElement.ConsiderAsArrayOf("scriptFile");
+
+    auto addSourceFileEntry =
+        [&](const ExportedExtensionSourceFile &sourceFile) {
+          scriptFilesElement.AddChild("scriptFile")
+              .SetStringAttribute("path", sourceFile.scriptSrc)
+              .SetIntAttribute("hash", sourceFile.hash);
+        };
+
+    for (const auto &sourceFile : exportedSourceFiles.firstFiles) {
+      addSourceFileEntry(sourceFile);
+    }
 
     for (const auto &includeFile : includesFiles) {
       auto hashIt = options.includeFileHashes.find(includeFile);
@@ -544,6 +584,10 @@ void ExporterHelper::SerializeRuntimeGameOptions(
           .SetIntAttribute(
               "hash",
               hashIt != options.includeFileHashes.end() ? hashIt->second : 0);
+    }
+
+    for (const auto &sourceFile : exportedSourceFiles.lastFiles) {
+      addSourceFileEntry(sourceFile);
     }
   }
 }
@@ -578,6 +622,7 @@ void ExporterHelper::SerializeProjectData(gd::AbstractFileSystem &fs,
   } else {
     resourcesMergingHelper.PreserveDirectoriesStructure(false);
     resourcesMergingHelper.PreserveAbsoluteFilenames(false);
+    resourcesMergingHelper.IgnoreResourceKind("javascript");
   }
 
   if (!options.fullLoadingScreen) {
@@ -808,39 +853,19 @@ void ExporterHelper::SerializeUsedResourcesForInGameEditor(
 }
 
 bool ExporterHelper::ExportIndexFile(
-    const gd::Project &project,
-    gd::String source,
+    const gd::String &source,
     gd::String exportDir,
     const std::vector<gd::String> &includesFiles,
-    const std::vector<gd::SourceFileMetadata> &sourceFiles,
+    const ExportedExtensionSourceFiles &exportedSourceFiles,
     unsigned int nonRuntimeScriptsCacheBurst,
     gd::String additionalSpec) {
   gd::String str = fs.ReadFile(source);
 
-  // Add a reference to all files to include, as weel as the source files
-  // required by the project.
-  std::vector<gd::String> finalIncludesFiles = includesFiles;
-  auto addSourceFileToIncludeFiles = [&](const gd::SourceFileMetadata& sourceFile) {
-    const auto& resourcesManager = project.GetResourcesManager();
-    if (!resourcesManager.HasResource(sourceFile.GetResourceName()))
-      return;
-
-    const gd::String& sourceFileFilename = resourcesManager.GetResource(sourceFile.GetResourceName()).GetFile();
-
-    if (sourceFile.GetIncludePosition() == "first") {
-      InsertUniqueFirst(finalIncludesFiles, sourceFileFilename);
-    } else if (sourceFile.GetIncludePosition() == "last") {
-      InsertUnique(finalIncludesFiles, sourceFileFilename);
-    }
-  };
-  for (const auto& sourceFile : sourceFiles) {
-    addSourceFileToIncludeFiles(sourceFile);
-  }
-
   // Generate the file
   if (!CompleteIndexFile(str,
                          exportDir,
-                         finalIncludesFiles,
+                         includesFiles,
+                         exportedSourceFiles,
                          nonRuntimeScriptsCacheBurst,
                          additionalSpec))
     return false;
@@ -1213,11 +1238,42 @@ bool ExporterHelper::CompleteIndexFile(
     gd::String &str,
     gd::String exportDir,
     const std::vector<gd::String> &includesFiles,
+    const ExportedExtensionSourceFiles &exportedSourceFiles,
     unsigned int nonRuntimeScriptsCacheBurst,
     gd::String additionalSpec) {
   if (additionalSpec.empty()) additionalSpec = "{}";
 
   gd::String codeFilesIncludes;
+  auto appendExtensionSourceFileScript =
+      [&](const ExportedExtensionSourceFile &sourceFile) {
+        if (!sourceFile.isExternalUrl) {
+          gd::String absoluteFilename = sourceFile.relativeFilePath;
+          fs.MakeAbsolute(absoluteFilename, exportDir);
+          if (!fs.FileExists(absoluteFilename)) {
+            std::cout << "Warning: Unable to find " << absoluteFilename << "."
+                      << std::endl;
+            return;
+          }
+        }
+
+        gd::String scriptSrc = sourceFile.scriptSrc;
+        if (nonRuntimeScriptsCacheBurst != 0) {
+          scriptSrc = AddSearchParameterToUrl(
+              scriptSrc,
+              "gdCacheBurst",
+              gd::String::From(nonRuntimeScriptsCacheBurst));
+        }
+
+        codeFilesIncludes +=
+            "\t<script src=\"" +
+            gd::Serializer::ToEscapedXMLString(scriptSrc) +
+            "\" crossorigin=\"anonymous\"></script>\n";
+      };
+
+  for (const auto &sourceFile : exportedSourceFiles.firstFiles) {
+    appendExtensionSourceFileScript(sourceFile);
+  }
+
   for (auto &include : includesFiles) {
     gd::String scriptSrc =
         GetExportedIncludeFilename(fs, gdjsRoot, include, nonRuntimeScriptsCacheBurst);
@@ -1234,6 +1290,10 @@ bool ExporterHelper::CompleteIndexFile(
 
     codeFilesIncludes += "\t<script src=\"" + scriptSrc +
                          "\" crossorigin=\"anonymous\"></script>\n";
+  }
+
+  for (const auto &sourceFile : exportedSourceFiles.lastFiles) {
+    appendExtensionSourceFileScript(sourceFile);
   }
 
   str = str.FindAndReplace("/* GDJS_CUSTOM_STYLE */", "")
@@ -1495,13 +1555,6 @@ gd::String ExporterHelper::GetExportedRuntimeFilesBaseUrl(
 gd::String ExporterHelper::GetExportedIncludeFilename(
     gd::AbstractFileSystem &fs, const gd::String &gdjsRoot,
     const gd::String &include, unsigned int nonRuntimeScriptsCacheBurst) {
-  auto addSearchParameterToUrl = [](const gd::String &url,
-                                    const gd::String &urlEncodedParameterName,
-                                    const gd::String &urlEncodedValue) {
-    gd::String separator = url.find("?") == gd::String::npos ? "?" : "&";
-    return url + separator + urlEncodedParameterName + "=" + urlEncodedValue;
-  };
-
   if (!fs.IsAbsolute(include)) {
     // By convention, an include file that is relative is relative to
     // the "<GDJS Root>/Runtime" folder, and will have the same relative
@@ -1525,7 +1578,7 @@ gd::String ExporterHelper::GetExportedIncludeFilename(
     // Add the parameter to force the browser to reload the code - useful
     // for cases where the browser is caching files that are getting
     // overwritten.
-    return addSearchParameterToUrl(
+    return AddSearchParameterToUrl(
         resolvedInclude,
         "gdCacheBurst",
         gd::String::From(nonRuntimeScriptsCacheBurst));
@@ -1575,7 +1628,7 @@ void ExporterHelper::ExportResources(gd::AbstractFileSystem &fs,
                                      gd::Project &project,
                                      gd::String exportDir) {
   gd::ProjectResourcesCopier::CopyAllResourcesTo(
-      project, fs, exportDir, true, false, false);
+      project, fs, exportDir, true, false, false, {"javascript"});
 }
 
 void ExporterHelper::AddDeprecatedFontFilesToFontResources(

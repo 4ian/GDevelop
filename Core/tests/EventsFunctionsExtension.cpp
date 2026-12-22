@@ -95,4 +95,32 @@ TEST_CASE("EventsFunctionsExtension", "[common]") {
     gd::EventsFunctionsExtension copiedExtension = readExtension;
     REQUIRE(copiedExtension.GetSearchPhrases().size() == 1);
   }
+
+  SECTION("Copying preserves dependencies and source files") {
+    gd::EventsFunctionsExtension extension;
+    extension.AddDependency()
+        .SetName("MyDep")
+        .SetExportName("my-dep")
+        .SetVersion("1.0.0")
+        .SetDependencyType("npm");
+    extension.AddSourceFile()
+        .SetResourceName("scripts/first.js")
+        .SetIncludePosition("first");
+    extension.AddSourceFile()
+        .SetResourceName("scripts/last.js")
+        .SetIncludePosition("last");
+
+    gd::EventsFunctionsExtension copiedExtension = extension;
+    REQUIRE(copiedExtension.GetAllDependencies().size() == 1);
+    REQUIRE(copiedExtension.GetAllDependencies()[0].GetName() == "MyDep");
+    REQUIRE(copiedExtension.GetAllSourceFiles().size() == 2);
+    REQUIRE(copiedExtension.GetAllSourceFiles()[0].GetResourceName() ==
+            "scripts/first.js");
+    REQUIRE(copiedExtension.GetAllSourceFiles()[0].GetIncludePosition() ==
+            "first");
+    REQUIRE(copiedExtension.GetAllSourceFiles()[1].GetResourceName() ==
+            "scripts/last.js");
+    REQUIRE(copiedExtension.GetAllSourceFiles()[1].GetIncludePosition() ==
+            "last");
+  }
 }

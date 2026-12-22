@@ -21,6 +21,11 @@ import {
 } from '../../EmbeddedGame/EmbeddedGameFrame';
 import type { EventPath } from '../../Utils/EventPath';
 import type { SearchFilterParams } from '../../Utils/Search';
+import {
+  getExtensionSourceFilesSignature,
+  getExtensionEditorReloadMode,
+  type ExtensionEditorReloadMode,
+} from './ExtensionEditorReloadMode';
 
 const styles = {
   container: {
@@ -37,6 +42,13 @@ const styles = {
 export class EventsFunctionsExtensionEditorContainer extends React.Component<RenderEditorContainerProps> {
   editor: ?EventsFunctionsExtensionEditor;
   _blurTimeOutId: any = null;
+  _lastKnownSourceFilesSignature: string = '';
+
+  componentDidMount() {
+    this._lastKnownSourceFilesSignature = getExtensionSourceFilesSignature(
+      this.getEventsFunctionsExtension()
+    );
+  }
 
   getProject(): ?gdProject {
     return this.props.project;
@@ -184,15 +196,20 @@ export class EventsFunctionsExtensionEditorContainer extends React.Component<Ren
 
   // $FlowFixMe[unsupported-syntax]
   componentDidUpdate(prevProps: *) {
+    if (!prevProps.isActive && this.props.isActive) {
+      this._lastKnownSourceFilesSignature = getExtensionSourceFilesSignature(
+        this.getEventsFunctionsExtension()
+      );
+      return;
+    }
+
     // Ensure that the editor will trigger the
     // reload/regeneration of extensions when the user
     // is focusing another editor
     if (prevProps.isActive && !this.props.isActive) {
-      this.props.onLoadEventsFunctionsExtensions({
-        // Extensions without any events-based object are unlikely to have any
-        // impact on the editor.
-        shouldHotReloadEditor: this.hasAnyEventBasedObject(),
-      });
+      this.props.onLoadEventsFunctionsExtensions(
+        this._consumeEditorReloadMode()
+      );
     }
   }
 
@@ -201,15 +218,22 @@ export class EventsFunctionsExtensionEditorContainer extends React.Component<Ren
     // reload/regeneration of extensions, as changes can have
     // been made inside before it's closed.
     if (this.props.isActive) {
-      this.props.onLoadEventsFunctionsExtensions({
-        shouldHotReloadEditor: this.hasAnyEventBasedObject(),
-      });
+      this.props.onLoadEventsFunctionsExtensions(
+        this._consumeEditorReloadMode()
+      );
     }
   }
 
-  hasAnyEventBasedObject(): any {
+  _consumeEditorReloadMode(): ExtensionEditorReloadMode {
     const extension = this.getEventsFunctionsExtension();
-    return extension ? extension.getEventsBasedObjects().getCount() > 0 : false;
+    const reloadMode = getExtensionEditorReloadMode({
+      extension,
+      previousSourceFilesSignature: this._lastKnownSourceFilesSignature,
+    });
+    this._lastKnownSourceFilesSignature = getExtensionSourceFilesSignature(
+      extension
+    );
+    return reloadMode;
   }
 
   _reloadExtensionMetadata = () => {
@@ -237,6 +261,7 @@ export class EventsFunctionsExtensionEditorContainer extends React.Component<Ren
     if (this.props.isActive) {
       this.props.onLoadEventsFunctionsExtensions({
         shouldHotReloadEditor: false,
+        shouldHardReloadEditor: false,
       });
     }
   };

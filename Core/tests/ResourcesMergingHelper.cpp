@@ -115,4 +115,25 @@ TEST_CASE("ResourcesMergingHelper", "[common]") {
     REQUIRE(resourcesFilenames["MakeAbsolute(subfolder/image3.png)"] ==
             "MakeRelative(MakeAbsolute(subfolder/image3.png))");
   }
+  SECTION("Can ignore specified resource kinds") {
+    gd::Project project;
+    MockFileSystem fs;
+    gd::ResourcesMergingHelper resourcesMerger(project.GetResourcesManager(), fs);
+    resourcesMerger.SetBaseDirectory("/game/base/folder/");
+    resourcesMerger.IgnoreResourceKind("javascript");
+
+    project.GetResourcesManager().AddResource("Image1", "image1.png", "image");
+    project.GetResourcesManager().AddResource(
+        "Script1", "scripts/data.js", "javascript");
+
+    gd::ResourceExposer::ExposeWholeProjectResources(project, resourcesMerger);
+
+    auto resourcesFilenames =
+        resourcesMerger.GetAllResourcesOldAndNewFilename();
+    REQUIRE(resourcesFilenames.size() == 1);
+    REQUIRE(resourcesFilenames["MakeAbsolute(image1.png)"] ==
+            "FileNameFrom(MakeAbsolute(image1.png))");
+    REQUIRE(project.GetResourcesManager().GetResource("Script1").GetFile() ==
+            "scripts/data.js");
+  }
 }

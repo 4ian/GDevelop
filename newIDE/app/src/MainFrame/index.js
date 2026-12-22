@@ -4132,19 +4132,25 @@ const MainFrame = (props: Props): React.MixedElement => {
    * not unloaded first.
    */
   const onLoadEventsFunctionsExtensions = React.useCallback(
-    async ({ shouldHotReloadEditor }: {| shouldHotReloadEditor: boolean |}) => {
+    async ({
+      shouldHotReloadEditor,
+      shouldHardReloadEditor,
+    }: {|
+      shouldHotReloadEditor: boolean,
+      shouldHardReloadEditor: boolean,
+    |}) => {
       if (isProjectClosedSoAvoidReloadingExtensions) {
         return;
       }
       await eventsFunctionsExtensionsState.loadProjectEventsFunctionsExtensions(
         currentProject
       );
-      if (shouldHotReloadEditor) {
+      if (shouldHotReloadEditor || shouldHardReloadEditor) {
         notifyChangesToInGameEditor({
           shouldReloadProjectData: false,
           shouldReloadLibraries: true,
           shouldReloadResources: false,
-          shouldHardReload: false,
+          shouldHardReload: !!shouldHardReloadEditor,
           reasons: ['loaded-extensions'],
         });
       }

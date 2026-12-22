@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "GDCore/String.h"
+#include "GDJS/IDE/ExtensionSourceFilesExporter.h"
 namespace gd {
 class Project;
 class Layout;
@@ -101,6 +102,8 @@ private:
                              ///< be then copied to the final output directory.
   std::vector<gd::String>
       includesFiles; ///< The list of scripts files - useful for hot-reloading
+  ExportedExtensionSourceFiles
+      exportedSourceFiles; ///< Exported extension JS source files for hot-reloading
 };
 
 }  // namespace gdjs

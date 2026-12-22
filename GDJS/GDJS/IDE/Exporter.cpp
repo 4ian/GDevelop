@@ -51,7 +51,8 @@ Exporter::~Exporter() {}
 bool Exporter::ExportProjectForPixiPreview(
     const PreviewExportOptions &options) {
   ExporterHelper helper(fs, gdjsRoot, codeOutputDir);
-  return helper.ExportProjectForPixiPreview(options, includesFiles);
+  return helper.ExportProjectForPixiPreview(
+      options, includesFiles, exportedSourceFiles);
 }
 
 bool Exporter::ExportWholePixiProject(const ExportOptions &options) {
@@ -149,19 +150,26 @@ bool Exporter::ExportWholePixiProject(const ExportOptions &options) {
     helper.ExportIncludesAndLibs(includesFiles, exportDir, false);
     helper.ExportIncludesAndLibs(resourcesFiles, exportDir, false);
 
+    ExportedExtensionSourceFiles exportedSourceFiles =
+        ExtensionSourceFilesExporter::ExportSourceFiles(
+            options.project,
+            fs,
+            exportDir,
+            usedExtensionsResult.GetUsedSourceFiles(),
+            /*computeContentHashes=*/false);
+
     gd::String source = gdjsRoot + "/Runtime/index.html";
     if (options.target == "cordova")
       source = gdjsRoot + "/Runtime/Cordova/www/index.html";
     else if (options.target == "facebookInstantGames")
       source = gdjsRoot + "/Runtime/FacebookInstantGames/index.html";
 
-    if (!helper.ExportIndexFile(exportedProject,
-                                    source,
-                                    exportDir,
-                                    includesFiles,
-                                    usedExtensionsResult.GetUsedSourceFiles(),
-                                    /*nonRuntimeScriptsCacheBurst=*/0,
-                                    "gdjs.runtimeGameOptions")) {
+    if (!helper.ExportIndexFile(source,
+                                exportDir,
+                                includesFiles,
+                                exportedSourceFiles,
+                                /*nonRuntimeScriptsCacheBurst=*/0,
+                                "gdjs.runtimeGameOptions")) {
       gd::LogError(_("Error during export:\n") + lastError);
       return false;
     }
@@ -215,8 +223,12 @@ void Exporter::SerializeProjectData(const gd::Project &project,
 void Exporter::SerializeRuntimeGameOptions(
     const PreviewExportOptions &options,
     gd::SerializerElement &runtimeGameOptionsElement) {
-  ExporterHelper::SerializeRuntimeGameOptions(
-      fs, gdjsRoot, options, includesFiles, runtimeGameOptionsElement);
+  ExporterHelper::SerializeRuntimeGameOptions(fs,
+                                              gdjsRoot,
+                                              options,
+                                              includesFiles,
+                                              exportedSourceFiles,
+                                              runtimeGameOptionsElement);
 }
 
 }  // namespace gdjs

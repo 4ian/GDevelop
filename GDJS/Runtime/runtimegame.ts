@@ -414,6 +414,12 @@ namespace gdjs {
         projectData.layouts
       );
       this._namedEasingsManager = new gdjs.NamedEasingsManager(projectData);
+      if (this._isInGameEdition) {
+        // The editor shows the game area with the size of the game, which can
+        // be changed in the project properties. Games keep their initial size.
+        this._originalWidth = projectData.properties.windowWidth;
+        this._originalHeight = projectData.properties.windowHeight;
+      }
     }
 
     private _updateSceneAndExtensionsData(): void {

@@ -237,10 +237,7 @@ public:
     {
         static_assert(!std::is_same<T, std::string>::value, "Can't use gd::String::To with std::string.");
 
-        T value;
-        std::istringstream oss(m_string);
-        oss >> value;
-        return value;
+        return ToWithStream<T>();
     }
 
 /**
@@ -683,9 +680,29 @@ public:
  */
 
 private:
+    template<typename T>
+    T ToWithStream() const
+    {
+        T value;
+        std::istringstream oss(m_string);
+        oss >> value;
+        return value;
+    }
+
     std::string m_string; ///< Internal std::string container
 
 };
+
+// Conversions of the most used number types, giving the same result as the
+// generic ones but without the creation of a stream (which is slow).
+template<> String GD_CORE_API String::From<int>(int value);
+template<> String GD_CORE_API String::From<unsigned int>(unsigned int value);
+template<> String GD_CORE_API String::From<long>(long value);
+template<> String GD_CORE_API String::From<unsigned long>(unsigned long value);
+template<> String GD_CORE_API String::From<double>(double value);
+template<> int GD_CORE_API String::To<int>() const;
+template<> float GD_CORE_API String::To<float>() const;
+template<> double GD_CORE_API String::To<double>() const;
 
 /**
  * \name Non-member operators

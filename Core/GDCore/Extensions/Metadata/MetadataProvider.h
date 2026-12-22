@@ -67,19 +67,19 @@ class GD_CORE_API MetadataProvider {
    * Get the metadata about a behavior, and its associated extension.
    */
   static ExtensionAndMetadata<BehaviorMetadata> GetExtensionAndBehaviorMetadata(
-      const gd::Platform& platform, gd::String behaviorType);
+      const gd::Platform& platform, const gd::String& behaviorType);
 
   /**
    * Get the metadata about an object, and its associated extension.
    */
   static ExtensionAndMetadata<ObjectMetadata> GetExtensionAndObjectMetadata(
-      const gd::Platform& platform, gd::String type);
+      const gd::Platform& platform, const gd::String& type);
 
   /**
    * Get the metadata about an effect, and its associated extension.
    */
   static ExtensionAndMetadata<EffectMetadata> GetExtensionAndEffectMetadata(
-      const gd::Platform& platform, gd::String type);
+      const gd::Platform& platform, const gd::String& type);
 
   /**
    * Get the metadata of an action, and its associated extension.
@@ -87,7 +87,7 @@ class GD_CORE_API MetadataProvider {
    */
   static ExtensionAndMetadata<InstructionMetadata>
   GetExtensionAndActionMetadata(const gd::Platform& platform,
-                                gd::String actionType);
+                                const gd::String& actionType);
 
   /**
    * Get the metadata of a condition, and its associated extension.
@@ -95,7 +95,7 @@ class GD_CORE_API MetadataProvider {
    */
   static ExtensionAndMetadata<InstructionMetadata>
   GetExtensionAndConditionMetadata(const gd::Platform& platform,
-                                   gd::String conditionType);
+                                   const gd::String& conditionType);
 
   /**
    * Get information about an expression, and its associated extension.
@@ -103,7 +103,7 @@ class GD_CORE_API MetadataProvider {
    */
   static ExtensionAndMetadata<ExpressionMetadata>
   GetExtensionAndExpressionMetadata(const gd::Platform& platform,
-                                    gd::String exprType);
+                                    const gd::String& exprType);
 
   /**
    * Get information about an expression, and its associated extension.
@@ -111,8 +111,8 @@ class GD_CORE_API MetadataProvider {
    */
   static ExtensionAndMetadata<ExpressionMetadata>
   GetExtensionAndObjectExpressionMetadata(const gd::Platform& platform,
-                                          gd::String objectType,
-                                          gd::String exprType);
+                                          const gd::String& objectType,
+                                          const gd::String& exprType);
 
   /**
    * Get information about an expression, and its associated extension.
@@ -120,8 +120,8 @@ class GD_CORE_API MetadataProvider {
    */
   static ExtensionAndMetadata<ExpressionMetadata>
   GetExtensionAndBehaviorExpressionMetadata(const gd::Platform& platform,
-                                            gd::String autoType,
-                                            gd::String exprType);
+                                            const gd::String& autoType,
+                                            const gd::String& exprType);
 
   /**
    * Get information about a string expression, and its associated extension.
@@ -129,7 +129,7 @@ class GD_CORE_API MetadataProvider {
    */
   static ExtensionAndMetadata<ExpressionMetadata>
   GetExtensionAndStrExpressionMetadata(const gd::Platform& platform,
-                                       gd::String exprType);
+                                       const gd::String& exprType);
 
   /**
    * Get information about a string expression, and its associated extension.
@@ -137,8 +137,8 @@ class GD_CORE_API MetadataProvider {
    */
   static ExtensionAndMetadata<ExpressionMetadata>
   GetExtensionAndObjectStrExpressionMetadata(const gd::Platform& platform,
-                                             gd::String objectType,
-                                             gd::String exprType);
+                                             const gd::String& objectType,
+                                             const gd::String& exprType);
 
   /**
    * Get information about a string expression, and its associated extension.
@@ -146,96 +146,101 @@ class GD_CORE_API MetadataProvider {
    */
   static ExtensionAndMetadata<ExpressionMetadata>
   GetExtensionAndBehaviorStrExpressionMetadata(const gd::Platform& platform,
-                                               gd::String autoType,
-                                               gd::String exprType);
+                                               const gd::String& autoType,
+                                               const gd::String& exprType);
 
   /**
    * Get the metadata about a behavior.
    */
   static const BehaviorMetadata& GetBehaviorMetadata(
-      const gd::Platform& platform, gd::String behaviorType);
+      const gd::Platform& platform, const gd::String& behaviorType);
 
   /**
    * Get the metadata about an object.
    */
   static const ObjectMetadata& GetObjectMetadata(const gd::Platform& platform,
-                                                 gd::String type);
+                                                 const gd::String& type);
 
   /**
    * Get the metadata about an effect.
    */
   static const EffectMetadata& GetEffectMetadata(const gd::Platform& platform,
-                                                 gd::String type);
+                                                 const gd::String& type);
 
   /**
    * Get the metadata of an action.
    * Works for object, behaviors and static actions.
    */
   static const gd::InstructionMetadata& GetActionMetadata(
-      const gd::Platform& platform, gd::String actionType);
+      const gd::Platform& platform, const gd::String& actionType);
 
   /**
    * Get the metadata of a condition.
    * Works for object, behaviors and static conditions.
    */
   static const gd::InstructionMetadata& GetConditionMetadata(
-      const gd::Platform& platform, gd::String conditionType);
+      const gd::Platform& platform, const gd::String& conditionType);
 
   /**
    * Get information about an expression from its type
    * Works for free expressions.
    */
   static const gd::ExpressionMetadata& GetExpressionMetadata(
-      const gd::Platform& platform, gd::String exprType);
+      const gd::Platform& platform, const gd::String& exprType);
 
   /**
    * Get information about an expression from its type
    * Works for object expressions.
    */
   static const gd::ExpressionMetadata& GetObjectExpressionMetadata(
-      const gd::Platform& platform, gd::String objectType, gd::String exprType);
+      const gd::Platform& platform, const gd::String& objectType,
+      const gd::String& exprType);
 
   /**
    * Get information about an expression from its type
    * Works for behavior expressions.
    */
   static const gd::ExpressionMetadata& GetBehaviorExpressionMetadata(
-      const gd::Platform& platform, gd::String autoType, gd::String exprType);
+      const gd::Platform& platform, const gd::String& autoType,
+      const gd::String& exprType);
 
   /**
    * Get information about a string expression from its type
    * Works for free expressions.
    */
   static const gd::ExpressionMetadata& GetStrExpressionMetadata(
-      const gd::Platform& platform, gd::String exprType);
+      const gd::Platform& platform, const gd::String& exprType);
 
   /**
    * Get information about a string expression from its type
    * Works for object expressions.
    */
   static const gd::ExpressionMetadata& GetObjectStrExpressionMetadata(
-      const gd::Platform& platform, gd::String objectType, gd::String exprType);
+      const gd::Platform& platform, const gd::String& objectType,
+      const gd::String& exprType);
 
   /**
    * Get information about a string expression from its type
    * Works for behavior expressions.
    */
   static const gd::ExpressionMetadata& GetBehaviorStrExpressionMetadata(
-      const gd::Platform& platform, gd::String autoType, gd::String exprType);
+      const gd::Platform& platform, const gd::String& autoType,
+      const gd::String& exprType);
 
   /**
    * Get information about an expression from its type.
    * Works for free expressions.
    */
   static const gd::ExpressionMetadata& GetAnyExpressionMetadata(
-      const gd::Platform& platform, gd::String exprType);
+      const gd::Platform& platform, const gd::String& exprType);
 
   /**
    * Get information about an expression from its type.
    * Works for object expressions.
    */
   static const gd::ExpressionMetadata& GetObjectAnyExpressionMetadata(
-      const gd::Platform& platform, gd::String objectType, gd::String exprType);
+      const gd::Platform& platform, const gd::String& objectType,
+      const gd::String& exprType);
 
   static const gd::ExpressionMetadata& GetFunctionCallMetadata(
     const gd::Platform& platform,
@@ -259,7 +264,8 @@ class GD_CORE_API MetadataProvider {
    * Works for behavior expressions.
    */
   static const gd::ExpressionMetadata& GetBehaviorAnyExpressionMetadata(
-      const gd::Platform& platform, gd::String autoType, gd::String exprType);
+      const gd::Platform& platform, const gd::String& autoType,
+      const gd::String& exprType);
 
   static bool IsBadExpressionMetadata(const gd::ExpressionMetadata& metadata) {
     return &metadata == &badExpressionMetadata;
@@ -282,6 +288,33 @@ class GD_CORE_API MetadataProvider {
   }
 
   virtual ~MetadataProvider();
+
+  /**
+   * \brief While an instance of this class exists, the results of the searches
+   * of metadata in the extensions are remembered (as these searches go through
+   * all the extensions, they are slow when done for all the events of a
+   * project).
+   *
+   * \warning The extensions of the platform must not be modified during the
+   * lifetime of the instance: only create it on the stack of a function that
+   * reads the metadata, like an export.
+   */
+  class GD_CORE_API SearchCache {
+   public:
+    SearchCache();
+    ~SearchCache();
+    SearchCache(const SearchCache&) = delete;
+    SearchCache& operator=(const SearchCache&) = delete;
+
+    /**
+     * \brief Forget everything and stop remembering results.
+     *
+     * Called when the extensions of a platform change. This should not happen
+     * during the lifetime of an instance, but destructors are not run when a
+     * JavaScript exception goes through the C++ code.
+     */
+    static void Discard();
+  };
 
  private:
   MetadataProvider();

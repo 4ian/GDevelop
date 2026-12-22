@@ -2,6 +2,10 @@
 import LocalFileSystem from './LocalFileSystem';
 // $FlowFixMe[cannot-resolve-module]
 import path from 'path';
+// $FlowFixMe[cannot-resolve-module]
+import fs from 'fs';
+// $FlowFixMe[cannot-resolve-module]
+import os from 'os';
 
 describe('LocalFileSystem', () => {
   describe('file content storing and reading', () => {
@@ -92,6 +96,63 @@ describe('LocalFileSystem', () => {
       expect(localFileSystem.makeAbsolute('/folder/file2', '/')).toBe(
         path.resolve('/', '/folder/file2').replace(/\\/g, '/')
       );
+    });
+  });
+
+  describe('copyFile', () => {
+    let tempDir = '';
+    beforeEach(() => {
+      tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-file-system-'));
+      fs.writeFileSync(path.join(tempDir, 'source.txt'), 'Source content');
+      fs.chmodSync(path.join(tempDir, 'source.txt'), 0o755);
+    });
+    afterEach(() => {
+      fs.rmSync(tempDir, { recursive: true });
+    });
+
+    test('it copies a file, creating the missing folders', () => {
+      const localFileSystem = new LocalFileSystem();
+      const source = path.join(tempDir, 'source.txt');
+      ['a/b/copy1.txt', 'a/b/copy2.txt'].forEach(name => {
+        const dest = path.join(tempDir, name);
+        expect(localFileSystem.copyFile(source, dest)).toBe(true);
+        expect(fs.readFileSync(dest, 'utf8')).toBe('Source content');
+        expect(fs.statSync(dest).mode).toBe(fs.statSync(source).mode);
+      });
+    });
+    test('it overwrites an existing file', () => {
+      const localFileSystem = new LocalFileSystem();
+      const dest = path.join(tempDir, 'dest.txt');
+      fs.writeFileSync(dest, 'A longer content that must be replaced');
+      expect(
+        localFileSystem.copyFile(path.join(tempDir, 'source.txt'), dest)
+      ).toBe(true);
+      expect(fs.readFileSync(dest, 'utf8')).toBe('Source content');
+    });
+    test('it copies a folder', () => {
+      const localFileSystem = new LocalFileSystem();
+      const source = path.join(tempDir, 'folder');
+      fs.mkdirSync(source);
+      fs.writeFileSync(path.join(source, 'file.txt'), 'Content');
+      const dest = path.join(tempDir, 'copied-folder');
+      expect(localFileSystem.copyFile(source, dest)).toBe(true);
+      expect(fs.readFileSync(path.join(dest, 'file.txt'), 'utf8')).toBe(
+        'Content'
+      );
+    });
+    test('it fails when the source does not exist', () => {
+      const consoleError = jest
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+      const localFileSystem = new LocalFileSystem();
+      expect(
+        localFileSystem.copyFile(
+          path.join(tempDir, 'missing.txt'),
+          path.join(tempDir, 'dest.txt')
+        )
+      ).toBe(false);
+      expect(fs.existsSync(path.join(tempDir, 'dest.txt'))).toBe(false);
+      consoleError.mockRestore();
     });
   });
 });

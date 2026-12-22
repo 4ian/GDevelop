@@ -14,6 +14,7 @@
 #include "GDCore/CommonTools.h"
 #include "GDCore/Events/CodeGeneration/DiagnosticReport.h"
 #include "GDCore/Extensions/Metadata/InGameEditorResourceMetadata.h"
+#include "GDCore/Extensions/Metadata/MetadataProvider.h"
 #include "GDCore/IDE/AbstractFileSystem.h"
 #include "GDCore/IDE/Events/UsedExtensionsFinder.h"
 #include "GDCore/IDE/Project/ProjectResourcesCopier.h"
@@ -50,11 +51,13 @@ Exporter::~Exporter() {}
 
 bool Exporter::ExportProjectForPixiPreview(
     const PreviewExportOptions &options) {
+  gd::MetadataProvider::SearchCache metadataSearchCache;
   ExporterHelper helper(fs, gdjsRoot, codeOutputDir);
   return helper.ExportProjectForPixiPreview(options, includesFiles);
 }
 
 bool Exporter::ExportWholePixiProject(const ExportOptions &options) {
+  gd::MetadataProvider::SearchCache metadataSearchCache;
   ExporterHelper helper(fs, gdjsRoot, codeOutputDir);
   gd::Project exportedProject = options.project;
 
@@ -209,6 +212,7 @@ bool Exporter::ExportWholePixiProject(const ExportOptions &options) {
 void Exporter::SerializeProjectData(const gd::Project &project,
                                     const PreviewExportOptions &options,
                                     gd::SerializerElement &projectDataElement) {
+  gd::MetadataProvider::SearchCache metadataSearchCache;
   ExporterHelper::SerializeProjectData(fs, gdjsRoot, project, options, projectDataElement);
 }
 

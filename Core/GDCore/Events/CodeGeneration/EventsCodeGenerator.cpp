@@ -1110,25 +1110,22 @@ gd::String EventsCodeGenerator::GenerateEventsListCode(
           event.GetVariables());
     }
 
-    // Each event has its own context : Objects picked in an event are totally
-    // different than the one picked in another.
-    gd::EventsCodeGenerationContext newContext;
-    newContext.InheritsFrom(
-        parentContext);  // Events in the same "level" share
-                         // the same context as their parent.
-
     //*Optimization*: when the event is the last of a list, we can use the
     // same lists of objects as the parent (as they will be discarded just
     // after). This avoids a copy of the lists of objects which is an expensive
     // operation.
-    bool reuseParentContext =
+    const bool reuseParentContext =
         parentContext.CanReuse() && eId == events.size() - 1;
 
-    // TODO: avoid creating if useless.
-    gd::EventsCodeGenerationContext reusedContext;
-    reusedContext.Reuse(parentContext);
-
-    auto& context = reuseParentContext ? reusedContext : newContext;
+    // Each event has its own context : Objects picked in an event are totally
+    // different than the one picked in another.
+    gd::EventsCodeGenerationContext context;
+    if (reuseParentContext) {
+      context.Reuse(parentContext);
+    } else {
+      // Events in the same "level" share the same context as their parent.
+      context.InheritsFrom(parentContext);
+    }
 
     const bool isStandardEvent =
         event.GetType() == "BuiltinCommonInstructions::Standard";

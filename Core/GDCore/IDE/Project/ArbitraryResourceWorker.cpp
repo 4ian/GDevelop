@@ -217,6 +217,16 @@ void ArbitraryResourceWorker::ExposeResource(gd::Resource& resource) {
 
 ArbitraryResourceWorker::~ArbitraryResourceWorker() {}
 
+namespace {
+bool HasResourceParameter(const gd::ParameterMetadataContainer& parameters) {
+  for (std::size_t i = 0; i < parameters.GetParametersCount(); ++i) {
+    if (parameters.GetParameter(i).GetValueTypeMetadata().IsResource())
+      return true;
+  }
+  return false;
+}
+}  // namespace
+
 bool ResourceWorkerInEventsWorker::DoVisitInstruction(gd::Instruction& instruction, bool isCondition) {
   const auto& platform = project.GetCurrentPlatform();
   const auto& metadata = isCondition
@@ -224,6 +234,10 @@ bool ResourceWorkerInEventsWorker::DoVisitInstruction(gd::Instruction& instructi
                                     platform, instruction.GetType())
                               : gd::MetadataProvider::GetActionMetadata(
                                     platform, instruction.GetType());
+
+  // Most of the instructions don't have any resource parameter: skip them
+  // early.
+  if (!HasResourceParameter(metadata.GetParameters())) return false;
 
   auto& resourcesContainersList = GetProjectScopedContainers().GetResourcesContainersList();
 

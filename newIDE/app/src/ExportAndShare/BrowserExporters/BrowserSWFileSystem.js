@@ -2,7 +2,7 @@
 import path from 'path-browserify';
 import {
   deleteFilesWithPrefix,
-  putFile,
+  putFiles,
 } from './BrowserSWPreviewLauncher/BrowserSWPreviewIndexedDB';
 const gd: libGDevelop = global.gd;
 
@@ -103,17 +103,19 @@ export default class BrowserSWFileSystem {
       );
 
       let totalBytes = 0;
-      const uploadPromises = this._pendingFiles.map(async file => {
-        const fullPath = `/${file.path}`;
-        const encoder = new TextEncoder();
+      const encoder = new TextEncoder();
+      const files = this._pendingFiles.map(file => {
         const bytes = encoder.encode(file.content).buffer;
-
         totalBytes += bytes.byteLength;
 
-        await putFile(fullPath, bytes, file.contentType);
+        return {
+          path: `/${file.path}`,
+          bytes,
+          contentType: file.contentType,
+        };
       });
 
-      await Promise.all(uploadPromises);
+      await putFiles(files);
 
       console.log(
         `[BrowserSWFileSystem] Successfully stored all ${

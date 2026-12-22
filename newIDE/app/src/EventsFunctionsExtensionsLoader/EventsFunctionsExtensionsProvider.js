@@ -20,7 +20,7 @@ import {
 import { showErrorBox } from '../UI/Messages/MessageBox';
 import { t } from '@lingui/macro';
 import { type I18n as I18nType } from '@lingui/core';
-import xxhashjs from 'xxhashjs';
+import { computeXxHash32 } from '../Utils/XxHash';
 
 type Props = {|
   children: React.Node,
@@ -52,9 +52,7 @@ export const EventsFunctionsExtensionsProvider = ({
 
   const onWriteFile = React.useCallback(
     ({ includeFile, content }: IncludeFileContent) => {
-      includeFileHashs.current[includeFile] = xxhashjs
-        .h32(content, 0xabcd)
-        .toNumber();
+      includeFileHashs.current[includeFile] = computeXxHash32(content, 0xabcd);
     },
     []
   );

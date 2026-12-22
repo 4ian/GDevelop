@@ -69,11 +69,14 @@ var adaptNamingConventions = function (gd) {
     //Offer a delete method that does what gd.destroy does.
     proto.delete = function () {
       // Capture destruction context before the pointer is invalidated.
-      // This is only done once per deletion, so the cost of capturing a
-      // stack trace is negligible.
+      // The stack trace is captured now, but only formatted if it's read (which
+      // is slow, and numerous objects are deleted when loading extensions).
+      const error = new Error('Object destroyed here');
       this._jsDestructionContext = {
         source: 'js',
-        stack: new Error('Object destroyed here').stack,
+        get stack() {
+          return error.stack;
+        },
         time: Date.now(),
       };
       gd.destroy(this);

@@ -255,6 +255,69 @@ describe('libGD.js - GDJS related tests', function () {
 }`
       );
     });
+
+    it('uses the new version of an extension after an export stopped by an error', () => {
+      const platform = gd.JsPlatform.get();
+      const actionType = 'ChangingExtension::DoSomething';
+      const addExtension = (version) => {
+        const extension = new gd.PlatformExtension();
+        extension.setExtensionInformation('ChangingExtension', '', '', '', '');
+        extension
+          .addAction('DoSomething', version, '', '', '', '', '')
+          .setFunctionName(`gdjs.changingExtension.${version}`)
+          .addIncludeFile(`${version}.js`);
+        platform.addNewExtension(extension);
+        extension.delete();
+      };
+      const getActionFullName = () =>
+        gd.MetadataProvider.getActionMetadata(
+          platform,
+          actionType
+        ).getFullName();
+
+      const project = gd.ProjectHelper.createNewGDJSProject();
+      const event = project
+        .insertNewLayout('Scene', 0)
+        .getEvents()
+        .insertNewEvent(project, 'BuiltinCommonInstructions::Standard', 0);
+      const action = new gd.Instruction();
+      action.setType(actionType);
+      gd.asStandardEvent(event).getActions().insert(action, 0);
+      action.delete();
+
+      const fs = makeFakeAbstractFileSystem(gd, {
+        '/fake-gdjs-root/Runtime/index.html': fakeIndexHtmlContent,
+        '/fake-gdjs-root/Runtime/Electron/LICENSE.GDevelop.txt': '',
+      });
+      const exportProject = () => {
+        fs.writeToFile.mockClear();
+        const exporter = new gd.Exporter(fs, '/fake-gdjs-root');
+        const exportOptions = new gd.ExportOptions(project, '/fake-export-dir');
+        expect(exporter.exportWholePixiProject(exportOptions)).toBe(true);
+        exportOptions.delete();
+        exporter.delete();
+        return fs.writeToFile.mock.calls
+          .map(([, content]) => content)
+          .join('\n');
+      };
+
+      addExtension('version1');
+      fs.writeToFile.mockImplementationOnce(() => {
+        throw new Error('Fake error while writing a file.');
+      });
+      expect(exportProject).toThrow('Fake error while writing a file.');
+
+      addExtension('version2');
+      expect(getActionFullName()).toBe('version2');
+      const writtenContent = exportProject();
+      expect(writtenContent).toMatch('version2.js');
+      expect(writtenContent).toMatch('gdjs.changingExtension.version2');
+      expect(writtenContent).not.toMatch('version1');
+
+      platform.removeExtension('ChangingExtension');
+      expect(getActionFullName()).toBe('');
+      project.delete();
+    });
   });
 
   describe('LayoutCodeGenerator', () => {

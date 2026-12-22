@@ -25,6 +25,7 @@
 namespace gd {
 class Instruction;
 class InstructionMetadata;
+class MetadataProvider;
 class MultipleInstructionMetadata;
 class ExpressionMetadata;
 class ObjectMetadata;
@@ -638,49 +639,49 @@ class GD_CORE_API PlatformExtension {
    * related to the object type, and the metadata associated with.
    */
   std::map<gd::String, gd::InstructionMetadata>& GetAllActionsForObject(
-      gd::String objectType);
+      const gd::String& objectType);
 
   /**
    * \see gd::PlatformExtension::GetAllActionsForObject
    */
   std::map<gd::String, gd::InstructionMetadata>& GetAllConditionsForObject(
-      gd::String objectType);
+      const gd::String& objectType);
 
   /**
    * \see gd::PlatformExtension::GetAllActionsForObject
    */
   std::map<gd::String, gd::ExpressionMetadata>& GetAllExpressionsForObject(
-      gd::String objectType);
+      const gd::String& objectType);
 
   /**
    * \see gd::PlatformExtension::GetAllActionsForObject
    */
   std::map<gd::String, gd::ExpressionMetadata>& GetAllStrExpressionsForObject(
-      gd::String objectType);
+      const gd::String& objectType);
 
   /**
    * \see gd::PlatformExtension::GetAllActionsForObject
    */
   std::map<gd::String, gd::InstructionMetadata>& GetAllActionsForBehavior(
-      gd::String autoType);
+      const gd::String& autoType);
 
   /**
    * \see gd::PlatformExtension::GetAllActionsForObject
    */
   std::map<gd::String, gd::InstructionMetadata>& GetAllConditionsForBehavior(
-      gd::String autoType);
+      const gd::String& autoType);
 
   /**
    * \see gd::PlatformExtension::GetAllActionsForObject
    */
   std::map<gd::String, gd::ExpressionMetadata>& GetAllExpressionsForBehavior(
-      gd::String autoType);
+      const gd::String& autoType);
 
   /**
    * \see gd::PlatformExtension::GetAllActionsForObject
    */
   std::map<gd::String, gd::ExpressionMetadata>& GetAllStrExpressionsForBehavior(
-      gd::String autoType);
+      const gd::String& autoType);
 
   /**
    * \brief Get all the properties of the extension. Properties
@@ -752,6 +753,8 @@ static gd::String GetVariantFullType(const gd::String& extensionName,
   static gd::String GetInstructionNameFromFullType(const gd::String& type);
 
  private:
+  friend class gd::MetadataProvider;
+
   /**
    * Set the namespace (the string all actions/conditions/expressions start
    * with).

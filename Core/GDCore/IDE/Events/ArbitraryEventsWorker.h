@@ -5,11 +5,13 @@
  */
 #pragma once
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <vector>
-#include "GDCore/Events/InstructionsList.h"
+
 #include "GDCore/Events/EventVisitor.h"
+#include "GDCore/Events/InstructionsList.h"
 #include "GDCore/Project/ProjectScopedContainers.h"
 #include "GDCore/String.h"
 
@@ -132,6 +134,49 @@ private:
 };
 
 /**
+ * \brief The scope of the events being visited by a worker, giving access to
+ * the containers (objects, variables, properties, parameters...) of this scope.
+ *
+ * The containers are only created if they are used. Creating the ones of the
+ * functions of the extensions is slow (compared to visiting their events), and
+ * most of the workers seldom need them.
+ *
+ * \see gd::ArbitraryEventsWorkerWithContext
+ * \see gd::ReadOnlyArbitraryEventsWorkerWithContext
+ *
+ * \ingroup IDE
+ */
+class GD_CORE_API EventsWorkerScope {
+ public:
+  using ContainersFactory = std::function<gd::ProjectScopedContainers()>;
+
+  /** \brief The scope of an events list, with containers already created. */
+  EventsWorkerScope(const gd::ProjectScopedContainers& containers_)
+      : containers(&containers_){};
+
+  /** \brief The scope of an events list, with containers created if needed. */
+  EventsWorkerScope(const ContainersFactory& makeContainers_)
+      : makeContainers(&makeContainers_){};
+
+  /** \brief The scope of an event having local variables. */
+  EventsWorkerScope(EventsWorkerScope& parentScope_,
+                    const gd::BaseEvent& eventWithVariables_)
+      : parentScope(&parentScope_), eventWithVariables(&eventWithVariables_){};
+
+  EventsWorkerScope(const EventsWorkerScope&) = delete;
+  EventsWorkerScope& operator=(const EventsWorkerScope&) = delete;
+
+  const gd::ProjectScopedContainers& GetProjectScopedContainers();
+
+ private:
+  EventsWorkerScope* parentScope = nullptr;
+  const gd::BaseEvent* eventWithVariables = nullptr;
+  const ContainersFactory* makeContainers = nullptr;
+  std::unique_ptr<gd::ProjectScopedContainers> ownedContainers;
+  const gd::ProjectScopedContainers* containers = nullptr;
+};
+
+/**
  * \brief An events worker that will know about the context (the objects
  * container). Useful for workers working on expressions notably.
  *
@@ -142,8 +187,7 @@ private:
 class GD_CORE_API ArbitraryEventsWorkerWithContext
     : public AbstractArbitraryEventsWorker {
  public:
-  ArbitraryEventsWorkerWithContext()
-      : currentProjectScopedContainers(nullptr){};
+  ArbitraryEventsWorkerWithContext() : currentScope(nullptr){};
   virtual ~ArbitraryEventsWorkerWithContext();
 
   /**
@@ -152,26 +196,35 @@ class GD_CORE_API ArbitraryEventsWorkerWithContext
    */
   void Launch(gd::EventsList& events,
               const gd::ProjectScopedContainers& projectScopedContainers) {
-    currentProjectScopedContainers = &projectScopedContainers;
-    AbstractArbitraryEventsWorker::VisitEventList(events);
+    gd::EventsWorkerScope scope(projectScopedContainers);
+    LaunchInScope(events, scope);
+  };
+
+  /**
+   * \brief Launch the worker on the specified events list, giving a function
+   * creating the containers. It's only called if the worker needs them.
+   */
+  void Launch(gd::EventsList& events,
+              const gd::EventsWorkerScope::ContainersFactory& makeContainers) {
+    gd::EventsWorkerScope scope(makeContainers);
+    LaunchInScope(events, scope);
   };
 
 protected:
   const gd::ProjectScopedContainers& GetProjectScopedContainers() {
-    // Pointers are guaranteed to be not nullptr after
-    // Launch was called.
-    return *currentProjectScopedContainers;
+    // The pointer is guaranteed to be not nullptr while events are visited.
+    return currentScope->GetProjectScopedContainers();
   };
   const gd::ObjectsContainersList& GetObjectsContainersList() {
-    // Pointers are guaranteed to be not nullptr after
-    // Launch was called.
-    return currentProjectScopedContainers->GetObjectsContainersList();
+    return GetProjectScopedContainers().GetObjectsContainersList();
   };
 
  private:
   bool VisitEvent(gd::BaseEvent& event) override;
 
-  const gd::ProjectScopedContainers* currentProjectScopedContainers;
+  void LaunchInScope(gd::EventsList& events, gd::EventsWorkerScope& scope);
+
+  gd::EventsWorkerScope* currentScope;
 };
 
 /**
@@ -283,8 +336,7 @@ private:
 class GD_CORE_API ReadOnlyArbitraryEventsWorkerWithContext
     : public AbstractReadOnlyArbitraryEventsWorker {
  public:
-  ReadOnlyArbitraryEventsWorkerWithContext()
-      : currentProjectScopedContainers(nullptr){};
+  ReadOnlyArbitraryEventsWorkerWithContext() : currentScope(nullptr){};
   virtual ~ReadOnlyArbitraryEventsWorkerWithContext();
 
   /**
@@ -293,16 +345,24 @@ class GD_CORE_API ReadOnlyArbitraryEventsWorkerWithContext
    */
   void Launch(const gd::EventsList& events,
               const gd::ProjectScopedContainers& projectScopedContainers) {
-    currentProjectScopedContainers = &projectScopedContainers;
-    DoOnLaunch(events);
-    AbstractReadOnlyArbitraryEventsWorker::VisitEventList(events);
+    gd::EventsWorkerScope scope(projectScopedContainers);
+    LaunchInScope(events, scope);
+  };
+
+  /**
+   * \brief Launch the worker on the specified events list, giving a function
+   * creating the containers. It's only called if the worker needs them.
+   */
+  void Launch(const gd::EventsList& events,
+              const gd::EventsWorkerScope::ContainersFactory& makeContainers) {
+    gd::EventsWorkerScope scope(makeContainers);
+    LaunchInScope(events, scope);
   };
 
 protected:
   const gd::ProjectScopedContainers& GetProjectScopedContainers() {
-    // Pointers are guaranteed to be not nullptr after
-    // Launch was called.
-    return *currentProjectScopedContainers;
+    // The pointer is guaranteed to be not nullptr while events are visited.
+    return currentScope->GetProjectScopedContainers();
   };
 
   /**
@@ -314,7 +374,10 @@ protected:
  private:
   void VisitEvent(const gd::BaseEvent& event) override;
 
-  const gd::ProjectScopedContainers* currentProjectScopedContainers;
+  void LaunchInScope(const gd::EventsList& events,
+                     gd::EventsWorkerScope& scope);
+
+  gd::EventsWorkerScope* currentScope;
 };
 
 }  // namespace gd

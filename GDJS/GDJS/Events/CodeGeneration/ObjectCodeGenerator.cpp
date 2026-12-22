@@ -6,6 +6,7 @@
 #include "ObjectCodeGenerator.h"
 
 #include "EventsCodeGenerator.h"
+#include "GDCore/Extensions/Metadata/MetadataProvider.h"
 #include "GDCore/Project/EventsBasedObject.h"
 #include "GDCore/Project/EventsFunctionsExtension.h"
 
@@ -24,6 +25,7 @@ gd::String ObjectCodeGenerator::GenerateRuntimeObjectCompleteCode(
     const std::map<gd::String, gd::String>& objectMethodMangledNames,
     std::set<gd::String>& includeFiles,
     bool compilationForRuntime) {
+  gd::MetadataProvider::SearchCache metadataSearchCache;
   auto& eventsFunctionsVector =
       eventsBasedObject.GetEventsFunctions().GetInternalVector();
 

@@ -181,6 +181,31 @@ describe('Use-after-free detection (MemoryTracked)', function () {
       expect(typeof count).toBe('number');
     });
 
+    it('finds dead objects from a class handle', function () {
+      const { MemoryTrackedRegistry } = gd;
+      const layoutHandle = MemoryTrackedRegistry.getClassHandle('Layout');
+      const projectHandle = MemoryTrackedRegistry.getClassHandle('Project');
+      expect(layoutHandle).not.toBe(projectHandle);
+
+      const layout = new gd.Layout();
+      const ptr = layout.ptr;
+      expect(
+        MemoryTrackedRegistry.isDeadForClassHandle(ptr, layoutHandle)
+      ).toBe(false);
+      layout.delete();
+      expect(
+        MemoryTrackedRegistry.isDeadForClassHandle(ptr, layoutHandle)
+      ).toBe(true);
+      expect(MemoryTrackedRegistry.isDead(ptr, 'Layout')).toBe(true);
+
+      // The handle is still valid after dead objects are forgotten.
+      MemoryTrackedRegistry.pruneDead(0);
+      expect(
+        MemoryTrackedRegistry.isDeadForClassHandle(ptr, layoutHandle)
+      ).toBe(false);
+      expect(MemoryTrackedRegistry.getClassHandle('Layout')).toBe(layoutHandle);
+    });
+
     it('pruneDead clears dead set when over limit', function () {
       const countBefore = gd.MemoryTrackedRegistry.getDeadCount();
       // Pruning with a high limit should not clear.

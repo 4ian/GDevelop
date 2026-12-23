@@ -958,6 +958,8 @@ typedef std::vector<gd::PropertyDescriptorChoice> VectorPropertyDescriptorChoice
 #define STATIC_add add
 #define STATIC_remove remove
 #define STATIC_isDead isDead
+#define STATIC_getClassHandle getClassHandle
+#define STATIC_isDeadForClassHandle isDeadForClassHandle
 #define STATIC_getDeadCount getDeadCount
 #define STATIC_pruneDead pruneDead
 #define STATIC_getAliveCount getAliveCount

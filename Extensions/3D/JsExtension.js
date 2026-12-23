@@ -2787,9 +2787,21 @@ module.exports = {
         .setType('number')
         .setDescription(
           _(
-            'Percentage of the width and height of the game. Use the same value as the minimum for a fixed resolution.'
+            'Percentage of the width and height of the game. Use the same value as the minimum for a fixed resolution, for example chosen by the player in the settings of the game (with the action to change an effect property).'
           )
         );
+      properties
+        .getOrCreate('retryDelay')
+        .setValue('30')
+        .setLabel(_('Delay before trying again'))
+        .setType('number')
+        .setMeasurementUnit(gd.MeasurementUnit.getSecond())
+        .setDescription(
+          _(
+            'When a lower resolution does not make the game faster, the full resolution is used again during this time before another try. It is doubled after each useless try, up to 10 minutes.'
+          )
+        )
+        .setAdvanced(true);
     }
     {
       const effect = extension

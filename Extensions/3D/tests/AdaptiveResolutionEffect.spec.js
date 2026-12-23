@@ -117,6 +117,45 @@ describe('Scene3D::AdaptiveResolution', () => {
     expect(getScale(layer)).to.be(1);
   });
 
+  it('waits longer and longer after trying a lower resolution for nothing', () => {
+    const layer = make3DLayerWithAdaptiveResolution();
+    // A screen limited to 30 Hz.
+    const getRenderingDuration = () => 1000 / 30;
+    /** @param {number[]} scales */
+    const countTries = (scales) =>
+      scales.filter((scale, index) => index > 0 && scale === 1).length;
+    expect(countTries(play(layer, 5 * 60, getRenderingDuration))).to.be.within(
+      3,
+      4
+    );
+    // Then at most every 10 minutes.
+    play(layer, 30 * 60, getRenderingDuration);
+    expect(countTries(play(layer, 30 * 60, getRenderingDuration))).to.be.within(
+      2,
+      3
+    );
+
+    // The resolution is still lowered when it's useful.
+    layer.setEffectDoubleParameter('Resolution', 'retryDelay', 20);
+    play(layer, 10, (scale) => 30 * scale * scale);
+    expect(getScale(layer)).to.be.within(0.65, 0.76);
+  });
+
+  it('can be forced to a resolution during the game, then be adaptive again', () => {
+    const layer = make3DLayerWithAdaptiveResolution();
+    play(layer, 20, () => 40);
+    expect(getScale(layer)).to.be(1);
+
+    layer.setEffectDoubleParameter('Resolution', 'minimumResolution', 75);
+    layer.setEffectDoubleParameter('Resolution', 'maximumResolution', 75);
+    expect(play(layer, 60, () => 40)).to.eql([0.75]);
+
+    layer.setEffectDoubleParameter('Resolution', 'minimumResolution', 50);
+    layer.setEffectDoubleParameter('Resolution', 'maximumResolution', 100);
+    play(layer, 60, () => 10);
+    expect(getScale(layer)).to.be(1);
+  });
+
   it('never goes below the minimum, nor over the maximum', () => {
     const layer = make3DLayerWithAdaptiveResolution({
       minimumResolution: 70,

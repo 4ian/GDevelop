@@ -24,29 +24,20 @@ namespace gdjs {
    *
    * Distant shadows are the shadow map of a black light, placed just before the
    * light it completes. It's identified by its negative shadow intensity.
+   *
+   * The changes depend on each other: if a Three.js update changed any part of
+   * this code, nothing is changed. Shadows are then cut, without distant ones.
+   *
+   * @returns true if the shaders support fading and distant shadows.
    */
-  const patchShadowShaders = () => {
+  const patchShadowShaders = (): boolean => {
     const shaderChunk = THREE.ShaderChunk;
-    const replaceIn = (
-      chunkName:
-        | 'shadowmap_pars_fragment'
-        | 'lights_fragment_begin'
-        | 'shadowmask_pars_fragment',
-      original: string,
-      replacement: string
-    ): boolean => {
-      if (!shaderChunk[chunkName].includes(original)) {
-        console.error(
-          `Unable to find the shadow code to change in "${chunkName}".`
-        );
-        return false;
-      }
-      shaderChunk[chunkName] = shaderChunk[chunkName].replace(
-        original,
-        () => replacement
-      );
+    // Already done, if this file was loaded again by a hot reload.
+    if (
+      shaderChunk.shadowmap_pars_fragment.includes('applyDirectionalShadow')
+    ) {
       return true;
-    };
+    }
 
     const uniformDeclaration =
       'uniform DirectionalLightShadow directionalLightShadows[ NUM_DIR_LIGHT_SHADOWS ];';
@@ -55,10 +46,18 @@ namespace gdjs {
     const getFadedShadowCall = (lightName: string) =>
       `applyDirectionalShadow( getShadow( directionalShadowMap[ i ], ${lightName}.shadowMapSize, 1.0, ${lightName}.shadowBias, ${lightName}.shadowRadius, vDirectionalShadowCoord[ i ] ), ${lightName}.shadowIntensity, vDirectionalShadowCoord[ i ].xyz )`;
 
-    replaceIn(
-      'shadowmap_pars_fragment',
-      uniformDeclaration,
-      `${uniformDeclaration}
+    const changes: Array<{
+      chunkName:
+        | 'shadowmap_pars_fragment'
+        | 'lights_fragment_begin'
+        | 'shadowmask_pars_fragment';
+      original: string;
+      replacement: string;
+    }> = [
+      {
+        chunkName: 'shadowmap_pars_fragment',
+        original: uniformDeclaration,
+        replacement: `${uniformDeclaration}
 		float distantDirectionalShadow = 1.0;
 		float applyDirectionalShadow( float shadow, float shadowIntensity, vec3 shadowCoord ) {
 			vec2 distanceToEdge = 0.5 - abs( shadowCoord.xy - 0.5 );
@@ -72,22 +71,38 @@ namespace gdjs {
 			}
 			distantDirectionalShadow = 1.0;
 			return mix( 1.0, fadedShadow, shadowIntensity );
-		}`
-    );
-    replaceIn(
-      'lights_fragment_begin',
-      getShadowCall('directionalLightShadow'),
-      getFadedShadowCall('directionalLightShadow')
-    );
-    replaceIn(
-      'shadowmask_pars_fragment',
-      getShadowCall('directionalLight'),
-      getFadedShadowCall('directionalLight')
-    );
+		}`,
+      },
+      {
+        chunkName: 'lights_fragment_begin',
+        original: getShadowCall('directionalLightShadow'),
+        replacement: getFadedShadowCall('directionalLightShadow'),
+      },
+      {
+        chunkName: 'shadowmask_pars_fragment',
+        original: getShadowCall('directionalLight'),
+        replacement: getFadedShadowCall('directionalLight'),
+      },
+    ];
+    for (const { chunkName, original } of changes) {
+      if (!shaderChunk[chunkName].includes(original)) {
+        console.error(
+          `Unable to find the shadow code to change in "${chunkName}": shadows won't fade and distant shadows are disabled.`
+        );
+        return false;
+      }
+    }
+    for (const { chunkName, original, replacement } of changes) {
+      shaderChunk[chunkName] = shaderChunk[chunkName].replace(
+        original,
+        () => replacement
+      );
+    }
+    return true;
   };
-  if (typeof THREE !== 'undefined') {
-    patchShadowShaders();
-  }
+  const areDistantShadowsSupported =
+    typeof THREE !== 'undefined' && patchShadowShaders();
+
   gdjs.PixiFiltersTools.registerFilterCreator(
     'Scene3D::DirectionalLight',
     new (class implements gdjs.PixiFiltersTools.FilterCreator {
@@ -197,6 +212,7 @@ namespace gdjs {
 
           private _hasDistantShadow(): boolean {
             return (
+              areDistantShadowsSupported &&
               this._light.castShadow &&
               this._isShadowFittedToCamera &&
               this._distantShadowDistance > this._shadowDistance

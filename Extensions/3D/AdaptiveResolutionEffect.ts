@@ -3,6 +3,7 @@ namespace gdjs {
     f: number;
     min: number;
     max: number;
+    r?: number;
   }
 
   // Frames are measured by groups, long enough to not react to a single slow frame.
@@ -20,8 +21,10 @@ namespace gdjs {
   // A higher resolution was too slow if the game slows down within this time.
   const raiseTrialDuration = 3000;
   // When a lower resolution doesn't make the game faster (it's slowed down by
-  // something else, like its events), time to wait before trying again.
-  const uselessLoweringDelay = 30000;
+  // something else, like its events or the framerate of the screen), the time
+  // to wait before trying again is multiplied by this, up to a maximum.
+  const retryDelayFactor = 2;
+  const maximumRetryDelay = 600000;
 
   /**
    * Choose the resolution of the 3D rendering from the duration of the frames.
@@ -33,6 +36,11 @@ namespace gdjs {
     targetFramerate: float = 60;
     minimumScale: float = 0.6;
     maximumScale: float = 1;
+    /**
+     * Time to wait, in milliseconds, before lowering the resolution again after
+     * it was useless for the first time.
+     */
+    initialRetryDelay: float = 30000;
 
     private _scale: float = 1;
     private _lastFrameTime: float | null = null;
@@ -47,12 +55,25 @@ namespace gdjs {
     private _beforeLowering: { scale: float; frameDuration: float } | null =
       null;
     private _loweringPauseDuration: float = 0;
+    private _uselessLoweringsCount: integer = 0;
 
     getScale(): float {
       return Math.max(
         Math.min(this._scale, this.maximumScale),
         Math.min(this.minimumScale, this.maximumScale)
       );
+    }
+
+    /**
+     * Forget the previous attempts, so that settings changed during the game
+     * are used right away.
+     */
+    resetDelays(): void {
+      this._raiseDelay = initialRaiseDelay;
+      this._timeSinceRaise = Infinity;
+      this._beforeLowering = null;
+      this._loweringPauseDuration = 0;
+      this._uselessLoweringsCount = 0;
     }
 
     /**
@@ -145,7 +166,14 @@ namespace gdjs {
             // Lowering the resolution was useless: the game is not slowed down
             // by the number of pixels.
             this._setScale(this._beforeLowering.scale);
-            this._loweringPauseDuration = uselessLoweringDelay;
+            this._loweringPauseDuration = Math.min(
+              this.initialRetryDelay *
+                Math.pow(retryDelayFactor, this._uselessLoweringsCount),
+              Math.max(maximumRetryDelay, this.initialRetryDelay)
+            );
+            this._uselessLoweringsCount++;
+          } else {
+            this._uselessLoweringsCount = 0;
           }
           this._beforeLowering = null;
         }
@@ -153,7 +181,11 @@ namespace gdjs {
       }
 
       this._slowMeasuresCount = 0;
-      this._beforeLowering = null;
+      if (this._beforeLowering) {
+        // Lowering the resolution made the game fast enough.
+        this._beforeLowering = null;
+        this._uselessLoweringsCount = 0;
+      }
       this._fastDuration += measuredDuration;
       if (scale < this.maximumScale && this._fastDuration >= this._raiseDelay) {
         this._setScale(scale + resolutionStep);
@@ -234,6 +266,8 @@ namespace gdjs {
               .set3DResolutionScale(this._adaptiveResolution.getScale());
           }
           updateDoubleParameter(parameterName: string, value: number): void {
+            // Events can set the same value at each frame.
+            const previousValue = this.getDoubleParameter(parameterName);
             if (parameterName === 'targetFramerate') {
               this._adaptiveResolution.targetFramerate = value;
             } else if (parameterName === 'minimumResolution') {
@@ -242,6 +276,12 @@ namespace gdjs {
             } else if (parameterName === 'maximumResolution') {
               this._adaptiveResolution.maximumScale =
                 gdjs.evtTools.common.clamp(value / 100, 0.1, 1);
+            } else if (parameterName === 'retryDelay') {
+              this._adaptiveResolution.initialRetryDelay =
+                Math.max(1, value) * 1000;
+            }
+            if (this.getDoubleParameter(parameterName) !== previousValue) {
+              this._adaptiveResolution.resetDelays();
             }
           }
           getDoubleParameter(parameterName: string): number {
@@ -251,6 +291,8 @@ namespace gdjs {
               return this._adaptiveResolution.minimumScale * 100;
             } else if (parameterName === 'maximumResolution') {
               return this._adaptiveResolution.maximumScale * 100;
+            } else if (parameterName === 'retryDelay') {
+              return this._adaptiveResolution.initialRetryDelay / 1000;
             }
             return 0;
           }
@@ -265,12 +307,16 @@ namespace gdjs {
               f: this._adaptiveResolution.targetFramerate,
               min: this._adaptiveResolution.minimumScale,
               max: this._adaptiveResolution.maximumScale,
+              r: this._adaptiveResolution.initialRetryDelay,
             };
           }
           updateFromNetworkSyncData(data: AdaptiveResolutionNetworkSyncData) {
             this._adaptiveResolution.targetFramerate = data.f;
             this._adaptiveResolution.minimumScale = data.min;
             this._adaptiveResolution.maximumScale = data.max;
+            if (data.r !== undefined) {
+              this._adaptiveResolution.initialRetryDelay = data.r;
+            }
           }
         })();
       }

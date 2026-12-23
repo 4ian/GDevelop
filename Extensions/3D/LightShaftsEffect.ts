@@ -25,6 +25,7 @@ namespace gdjs {
       clipToWorld: { value: null },
       worldToShadow: { value: null },
       cameraPositionInWorld: { value: null },
+      isLayerCameraOrthographic: { value: false },
       directionToLight: { value: null },
       maxDistance: { value: 1 },
       hazeDensity: { value: 1 },
@@ -38,6 +39,7 @@ namespace gdjs {
       uniform mat4 clipToWorld;
       uniform mat4 worldToShadow;
       uniform vec3 cameraPositionInWorld;
+      uniform bool isLayerCameraOrthographic;
       uniform vec3 directionToLight;
       uniform float maxDistance;
       uniform float hazeDensity;
@@ -49,7 +51,12 @@ namespace gdjs {
       void main() {
         float depth = texture2D(tDepth, vUv).r;
         vec4 surface = clipToWorld * vec4(vec3(vUv, depth) * 2.0 - 1.0, 1.0);
-        vec3 toSurface = surface.xyz / surface.w - cameraPositionInWorld;
+        // With an orthographic camera, what is seen by each pixel is on parallel
+        // lines, starting from the near plane instead of the camera position.
+        vec3 origin = isLayerCameraOrthographic
+          ? (clipToWorld * vec4(vUv * 2.0 - 1.0, -1.0, 1.0)).xyz
+          : cameraPositionInWorld;
+        vec3 toSurface = surface.xyz / surface.w - origin;
         float surfaceDistance = length(toSurface);
         vec3 direction = toSurface / max(surfaceDistance, 0.000001);
         float reach = min(surfaceDistance, maxDistance);
@@ -57,7 +64,7 @@ namespace gdjs {
         // The noise replaces the visible slices made by the steps with grain,
         // which is blurred when the shafts are added to the image.
         float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        vec3 shadowOrigin = (worldToShadow * vec4(cameraPositionInWorld, 1.0)).xyz;
+        vec3 shadowOrigin = (worldToShadow * vec4(origin, 1.0)).xyz;
         vec3 shadowStride = (worldToShadow * vec4(direction * reach, 0.0)).xyz / float(STEP_COUNT);
         vec3 shadowPosition = shadowOrigin + shadowStride * noise;
         float light = 0.0;
@@ -248,6 +255,8 @@ namespace gdjs {
             uniforms.cameraPositionInWorld.value.setFromMatrixPosition(
               camera.matrixWorld
             );
+            uniforms.isLayerCameraOrthographic.value =
+              camera instanceof THREE.OrthographicCamera;
             uniforms.directionToLight.value
               .subVectors(
                 this._lightPosition.setFromMatrixPosition(light.matrixWorld),

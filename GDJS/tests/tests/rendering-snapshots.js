@@ -134,9 +134,15 @@ if (!isComparingRenderingSnapshots) {
      * @param {string} name
      * @param {'' | '2d' | '3d' | '2d+3d'} renderingType
      * @param {EffectData[]} effects
+     * @param {'perspective' | 'orthographic'} cameraType
      * @returns {LayerData}
      */
-    const createLayerData = (name, renderingType, effects = []) => ({
+    const createLayerData = (
+      name,
+      renderingType,
+      effects = [],
+      cameraType = 'perspective'
+    ) => ({
       name,
       visibility: true,
       cameras: [],
@@ -150,7 +156,7 @@ if (!isComparingRenderingSnapshots) {
       camera3DNearPlaneDistance: 3,
       camera3DFarPlaneDistance: 10000,
       camera3DFieldOfView: 45,
-      cameraType: 'perspective',
+      cameraType,
     });
 
     /**
@@ -1190,6 +1196,56 @@ if (!isComparingRenderingSnapshots) {
           });
         });
       }
+
+      it('draws light shafts with an orthographic camera', async () => {
+        await expectScreenshotsToMatchSnapshots({
+          scene: createSceneData(
+            [
+              createLayerData(
+                '',
+                '3d',
+                [
+                  createLowSun({
+                    elevation: 20,
+                    shadowDistance: 2500,
+                    distantShadowDistance: 0,
+                  }),
+                  lightShafts,
+                  skyLight,
+                ],
+                'orthographic'
+              ),
+            ],
+            pillarsObjects,
+            pillarsInstances
+          ),
+          source: `
+          harness.getCurrentRuntimeScene().getLayer('').setCameraZoom(0.3, 0);
+          ${lookAtPillarsFromAboveSource}
+          ${takeScreenshotSource('3d-light-shafts-orthographic')}
+        `,
+        });
+      });
+
+      it('draws film grain only on the objects of a layer above another one', async () => {
+        await expectScreenshotsToMatchSnapshots({
+          scene: createSceneData(
+            [
+              createLayerData('', '3d', lights),
+              createLayerData('Above', '3d', [skyLight, filmGrain]),
+            ],
+            groundAndBoxesObjects,
+            [
+              ...groundAndBoxesInstances,
+              createInstanceData('Box', { x: 140, y: 40, layer: 'Above' }),
+            ]
+          ),
+          source: `
+          ${lookAtBoxesSource}
+          ${takeScreenshotSource('3d-film-grain-on-layer-above')}
+        `,
+        });
+      });
     });
 
     describe('2D and 3D together', () => {

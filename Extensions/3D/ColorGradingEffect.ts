@@ -87,7 +87,8 @@ namespace gdjs {
         color *= 1.0 - vignette * smoothstep(0.1, 0.75, length(fromCenter) * 1.06);
         if (grain > 0.0) {
           float noise = fract(sin(dot(gl_FragCoord.xy + time, vec2(12.9898, 78.233))) * 43758.5453);
-          color += (noise - 0.5) * grain * 0.15;
+          // Nothing must be added where the layer is transparent.
+          color += (noise - 0.5) * grain * 0.15 * texel.a;
         }
         gl_FragColor = vec4(pow(clamp(color, 0.0, 1.0), vec3(2.2)), texel.a);
       }`,

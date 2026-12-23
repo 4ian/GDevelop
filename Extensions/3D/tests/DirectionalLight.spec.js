@@ -212,4 +212,86 @@ describe('Scene3D::DirectionalLight', () => {
     renderLayer(layer);
     expect(light.shadow.camera.right).to.be(1000 / 2 / 100);
   });
+
+  describe('distant shadows', () => {
+    /**
+     * @param {gdjs.RuntimeLayer} layer
+     */
+    const getShadowCastingLights = (layer) => {
+      const threeScene = layer.getRenderer().getThreeScene();
+      if (!threeScene) throw new Error('The layer has no 3D scene.');
+      /** @type {THREE.DirectionalLight[]} */
+      const lights = [];
+      for (const child of threeScene.children) {
+        if (child instanceof THREE.DirectionalLight && child.castShadow) {
+          lights.push(child);
+        }
+      }
+      return lights;
+    };
+
+    const makeLayerWithDistantShadows = () => {
+      const effectData = makeDirectionalLightEffectData(
+        'Z+',
+        'fittedToCameraView'
+      );
+      effectData.doubleParameters.shadowDistance = 300;
+      effectData.doubleParameters.distantShadowDistance = 9000;
+      return make3DLayerWithEffect(effectData);
+    };
+
+    it('adds a black light before the main one, only when needed', () => {
+      const layer = makeLayerWithDistantShadows();
+      renderLayer(layer);
+      const lights = getShadowCastingLights(layer);
+      expect(lights.length).to.be(2);
+      expect(lights[0].color.getHex()).to.be(0);
+      expect(lights[1].color.getHex()).not.to.be(0);
+      expect(lights[0].shadow.camera.right).to.be.above(
+        lights[1].shadow.camera.right * 3
+      );
+
+      layer.setEffectDoubleParameter('Sun', 'distantShadowDistance', 0);
+      renderLayer(layer);
+      expect(getShadowCastingLights(layer).length).to.be(1);
+
+      layer.setEffectDoubleParameter('Sun', 'distantShadowDistance', 9000);
+      layer.setEffectStringParameter(
+        'Sun',
+        'shadowRenderingMode',
+        'centeredAroundCamera'
+      );
+      renderLayer(layer);
+      expect(getShadowCastingLights(layer).length).to.be(1);
+    });
+
+    it('only draws the shadow map again when the camera moved or after some frames', () => {
+      const layer = makeLayerWithDistantShadows();
+      renderLayer(layer);
+      const { shadow } = getShadowCastingLights(layer)[0];
+      let drawingsCount = 0;
+      const updateMatrices = shadow.updateMatrices.bind(shadow);
+      shadow.updateMatrices = (light) => {
+        drawingsCount++;
+        updateMatrices(light);
+      };
+
+      for (let i = 0; i < 10; i++) {
+        layer.setCameraX(layer.getCameraX() + 5, 0);
+        renderLayer(layer);
+      }
+      expect(drawingsCount).to.be(0);
+
+      layer.setCameraX(layer.getCameraX() + 3000, 0);
+      renderLayer(layer);
+      expect(drawingsCount).to.be(1);
+
+      for (let i = 0; i < 30; i++) renderLayer(layer);
+      expect(drawingsCount).to.be(3);
+
+      layer.setEffectDoubleParameter('Sun', 'rotation', 90);
+      renderLayer(layer);
+      expect(drawingsCount).to.be(4);
+    });
+  });
 });

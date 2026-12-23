@@ -322,6 +322,8 @@ module.exports = function (config) {
       `${gdjsRuntimePath}/Extensions/3D/ExposureEffect.js`,
       `${gdjsRuntimePath}/Extensions/3D/HueAndSaturationEffect.js`,
       `${gdjsRuntimePath}/Extensions/3D/ToneMappingEffect.js`,
+      `${gdjsRuntimePath}/Extensions/3D/ColorGradingEffect.js`,
+      `${gdjsRuntimePath}/Extensions/3D/LightShaftsEffect.js`,
       `${gdjsRuntimePath}/Extensions/3D/Scene3DTools.js`,
       `${gdjsRuntimePath}/InGameEditor/InGameEditor.js`,
       {

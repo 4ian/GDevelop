@@ -2411,6 +2411,18 @@ module.exports = {
         .setMeasurementUnit(gd.MeasurementUnit.getPixel())
         .setGroup(_('Shadows'));
       properties
+        .getOrCreate('distantShadowDistance')
+        .setValue('0')
+        .setLabel(_('Distant shadows distance'))
+        .setDescription(
+          _(
+            'Farther than the shadow distance, draw less precise shadows up to this distance from the camera, so that shadows do not appear when the camera comes closer. Use 0 to disable them. Not used by the legacy rendering mode.'
+          )
+        )
+        .setType('number')
+        .setMeasurementUnit(gd.MeasurementUnit.getPixel())
+        .setGroup(_('Shadows'));
+      properties
         .getOrCreate('shadowIntensity')
         .setValue('1')
         .setLabel(_('Shadow intensity'))
@@ -2639,6 +2651,101 @@ module.exports = {
         .setLabel(_('Saturation'))
         .setType('number')
         .setDescription(_('Between -1 and 1'));
+    }
+    {
+      const effect = extension
+        .addEffect('ColorGrading')
+        .setFullName(_('Color grading'))
+        .setDescription(
+          _(
+            'Give a mood to the image: contrast, tint of the dark and bright parts, sharpness, vignette and film grain. Put it after the tone mapping, if any.'
+          )
+        )
+        .markAsNotWorkingForObjects()
+        .markAsOnlyWorkingFor3D()
+        .addIncludeFile('Extensions/3D/ColorGradingEffect.js');
+      const properties = effect.getProperties();
+      properties
+        .getOrCreate('contrast')
+        .setValue('0.3')
+        .setLabel(_('Contrast'))
+        .setType('number')
+        .setDescription(_('Between 0 and 1'));
+      properties
+        .getOrCreate('shadowsColor')
+        .setValue('128;128;128')
+        .setLabel(_('Tint of the dark parts'))
+        .setType('color')
+        .setDescription(_('A grey does not change the colors.'));
+      properties
+        .getOrCreate('highlightsColor')
+        .setValue('128;128;128')
+        .setLabel(_('Tint of the bright parts'))
+        .setType('color')
+        .setDescription(_('A grey does not change the colors.'));
+      properties
+        .getOrCreate('sharpness')
+        .setValue('0')
+        .setLabel(_('Sharpness'))
+        .setType('number')
+        .setDescription(_('Between 0 and 1'));
+      properties
+        .getOrCreate('vignette')
+        .setValue('0.2')
+        .setLabel(_('Vignette'))
+        .setType('number')
+        .setDescription(_('How dark the corners are, between 0 and 1'));
+      properties
+        .getOrCreate('grain')
+        .setValue('0')
+        .setLabel(_('Film grain'))
+        .setType('number')
+        .setDescription(_('Between 0 and 1'));
+    }
+    {
+      const effect = extension
+        .addEffect('LightShafts')
+        .setFullName(_('Light shafts'))
+        .setDescription(
+          _(
+            'Rays of sun in the haze, cut by the shadows of objects. It needs a directional light with shadows, fitted to the camera view. Put it before the tone mapping, if any.'
+          )
+        )
+        .markAsNotWorkingForObjects()
+        .markAsOnlyWorkingFor3D()
+        .addIncludeFile('Extensions/3D/LightShaftsEffect.js');
+      const properties = effect.getProperties();
+      properties
+        .getOrCreate('intensity')
+        .setValue('1')
+        .setLabel(_('Intensity'))
+        .setType('number')
+        .setDescription(_('Positive value'));
+      properties
+        .getOrCreate('color')
+        .setValue('255;255;255')
+        .setLabel(_('Color'))
+        .setType('color')
+        .setDescription(_('Multiplied by the color of the light.'));
+      properties
+        .getOrCreate('distance')
+        .setValue('1500')
+        .setLabel(_('Distance'))
+        .setType('number')
+        .setMeasurementUnit(gd.MeasurementUnit.getPixel())
+        .setDescription(
+          _(
+            'Distance from the camera up to which the haze is lit. It should not be larger than the shadow distance of the light.'
+          )
+        );
+      properties
+        .getOrCreate('hazeDensity')
+        .setValue('1')
+        .setLabel(_('Haze density'))
+        .setType('number')
+        .setDescription(
+          _('Higher values make shafts visible closer to the camera.')
+        );
     }
     {
       const effect = extension

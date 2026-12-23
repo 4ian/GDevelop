@@ -492,6 +492,99 @@ if (!isComparingRenderingSnapshots) {
       toneMapping,
     ];
 
+    // A low sun, in front of the camera, with the shadows of the rendering mode
+    // supporting distant shadows and light shafts.
+    /** @param {{elevation: number, shadowDistance: number, distantShadowDistance: number}} parameters */
+    const createLowSun = ({
+      elevation,
+      shadowDistance,
+      distantShadowDistance,
+    }) =>
+      createEffectData('Sun', 'Scene3D::DirectionalLight', {
+        doubleParameters: {
+          intensity: 2,
+          elevation,
+          rotation: 280,
+          distanceFromCamera: 1500,
+          shadowDistance,
+          distantShadowDistance,
+        },
+        stringParameters: {
+          color: '255;225;180',
+          top: 'Z+',
+          shadowQuality: 'high',
+          shadowRenderingMode: 'fittedToCameraView',
+        },
+        booleanParameters: { isCastingShadow: true },
+      });
+    const lightShafts = createEffectData(
+      'Light shafts',
+      'Scene3D::LightShafts',
+      {
+        doubleParameters: { intensity: 0.8, distance: 2500, hazeDensity: 2 },
+        stringParameters: { color: '255;235;200' },
+      }
+    );
+    const colorGrading = createEffectData(
+      'Color grading',
+      'Scene3D::ColorGrading',
+      {
+        doubleParameters: {
+          contrast: 0.6,
+          sharpness: 0.8,
+          vignette: 0.6,
+          grain: 0,
+        },
+        stringParameters: {
+          shadowsColor: '90;120;170',
+          highlightsColor: '170;130;90',
+        },
+      }
+    );
+    const filmGrain = createEffectData('Film grain', 'Scene3D::ColorGrading', {
+      doubleParameters: { contrast: 0, sharpness: 0, vignette: 0, grain: 1 },
+    });
+
+    // Pillars in rows going away from the camera, on a long ground.
+    const pillarsObjects = [
+      createCubeObjectData(
+        'LongGround',
+        { width: 3000, height: 6000, depth: 20 },
+        { textureResourceName: whiteTextureResourceName, tint: '170;200;140' }
+      ),
+      createCubeObjectData(
+        'Pillar',
+        { width: 80, height: 80, depth: 350 },
+        { textureResourceName: woodTextureResourceName }
+      ),
+    ];
+    const pillarsInstances = [
+      createInstanceData('LongGround', { x: -1500, y: -5000, z: -20 }),
+    ];
+    for (let row = 0; row < 8; row++) {
+      for (const x of [-420, -140, 140, 420]) {
+        pillarsInstances.push(
+          createInstanceData('Pillar', { x: x - 40, y: -row * 500 })
+        );
+      }
+    }
+    // Looking at the rows from above, to see the shadows far from the camera.
+    const lookAtPillarsFromAboveSource = `
+    harness.lookAt({
+      from: { x: 0, y: 800, z: 700 },
+      to: { x: 0, y: -600, z: 0 },
+      keepAfterScreenshot: true,
+    });
+  `;
+    // Looking at the sun from the ground, between the pillars.
+    const lookAtSunSource = `
+    harness.lookAt({
+      from: { x: 0, y: 700, z: 120 },
+      to: { x: 0, y: -800, z: 330 },
+      keepAfterScreenshot: true,
+    });
+  `;
+
     // Looking at the boxes from above, from the front left of the ground.
     const lookAtBoxesSource = `
     harness.lookAt({
@@ -1003,6 +1096,100 @@ if (!isComparingRenderingSnapshots) {
         `,
         });
       });
+    });
+
+    describe('3D outdoor lighting', () => {
+      /** @type {Array<[string, string, EffectData[]]>} */
+      const outdoorCases = [
+        [
+          '3d-shadows-faded-at-distance',
+          lookAtPillarsFromAboveSource,
+          [
+            createLowSun({
+              elevation: 20,
+              shadowDistance: 900,
+              distantShadowDistance: 0,
+            }),
+          ],
+        ],
+        [
+          '3d-distant-shadows',
+          lookAtPillarsFromAboveSource,
+          [
+            createLowSun({
+              elevation: 20,
+              shadowDistance: 900,
+              distantShadowDistance: 7000,
+            }),
+          ],
+        ],
+        [
+          '3d-light-shafts',
+          lookAtSunSource,
+          [
+            createLowSun({
+              elevation: 9,
+              shadowDistance: 2500,
+              distantShadowDistance: 0,
+            }),
+            lightShafts,
+          ],
+        ],
+        [
+          '3d-color-grading',
+          lookAtPillarsFromAboveSource,
+          [
+            createLowSun({
+              elevation: 20,
+              shadowDistance: 2500,
+              distantShadowDistance: 0,
+            }),
+            colorGrading,
+          ],
+        ],
+        [
+          '3d-film-grain',
+          lookAtPillarsFromAboveSource,
+          [
+            createLowSun({
+              elevation: 20,
+              shadowDistance: 2500,
+              distantShadowDistance: 0,
+            }),
+            filmGrain,
+          ],
+        ],
+        // Light shafts must use the shadows of the sun, not the distant ones.
+        [
+          '3d-outdoor-effects',
+          lookAtSunSource,
+          [
+            createLowSun({
+              elevation: 9,
+              shadowDistance: 2500,
+              distantShadowDistance: 7000,
+            }),
+            lightShafts,
+            toneMapping,
+            colorGrading,
+          ],
+        ],
+      ];
+      for (const [snapshotName, lookAtSource, effects] of outdoorCases) {
+        it(`draws ${snapshotName}`, async () => {
+          await expectScreenshotsToMatchSnapshots({
+            scene: createSceneData(
+              [createLayerData('', '3d', [...effects, skyLight])],
+              pillarsObjects,
+              pillarsInstances
+            ),
+            source: `
+            ${lookAtSource}
+            ${takeScreenshotSource(snapshotName)}
+          `,
+          });
+        });
+      }
     });
 
     describe('2D and 3D together', () => {

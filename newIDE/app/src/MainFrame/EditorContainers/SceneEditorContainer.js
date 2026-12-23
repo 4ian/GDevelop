@@ -323,7 +323,7 @@ export class SceneEditorContainer extends React.Component<RenderEditorContainerP
 
     return (
       <PreferencesContext.Consumer>
-        {({ getUseRealTime2DEditor }) => (
+        {({ values, getUseRealTime2DEditor }) => (
           <SceneEditor
             editorId={this.props.editorId}
             gameEditorMode={this.props.gameEditorMode}
@@ -358,6 +358,7 @@ export class SceneEditorContainer extends React.Component<RenderEditorContainerP
             }
             saveUiSettings={this.saveUiSettings}
             shouldUseRealTime2DEditor={getUseRealTime2DEditor()}
+            doubleClickBehavior={values.sceneEditorDoubleClickBehavior}
             onOpenEvents={this.props.onOpenEvents}
             isActive={isActive}
             previewDebuggerServer={this.props.previewDebuggerServer}

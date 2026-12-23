@@ -699,7 +699,14 @@ export const EmbeddedGameFrame = ({
           // it must announce itself again before the frame can be used.
           if (id === 'embedded-game-frame') setIsGameFrameStarted(false);
         },
-        onConnectionOpened: () => {},
+        onConnectionOpened: ({ id }) => {
+          // The visible area sent before the game was ready (while it was loading
+          // or reloading) was lost: the editor would use the whole frame, including
+          // the parts hidden by the panels.
+          if (id === 'embedded-game-frame') {
+            sendVisibleScreenArea('setVisibleScreenArea');
+          }
+        },
         onConnectionErrored: () => {},
         onHandleParsedMessage: ({ id, parsedMessage }) => {
           // Any status from the game proves it is running - but only if it comes from
@@ -715,7 +722,7 @@ export const EmbeddedGameFrame = ({
         },
       });
     },
-    [previewDebuggerServer, gameFrameLoadId]
+    [previewDebuggerServer, gameFrameLoadId, sendVisibleScreenArea]
   );
 
   React.useEffect(

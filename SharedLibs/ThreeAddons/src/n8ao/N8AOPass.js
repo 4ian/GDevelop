@@ -65,6 +65,7 @@ class N8AOPass extends Pass {
          * denoiseSamples: number,
          * denoiseRadius: number,
          * distanceFalloff: number,
+         * brightAreasPreservation: number,
          * intensity: number,
          * denoiseIterations: number,
          * renderMode: 0 | 1 | 2 | 3 | 4,
@@ -86,6 +87,8 @@ class N8AOPass extends Pass {
             aoSamples: 16,
             aoRadius: 5.0,
             aoTones: 0.0,
+            // GDevelop: from 0 to 1, how much bright pixels are not darkened.
+            brightAreasPreservation: 0.0,
             denoiseSamples: 8,
             denoiseRadius: 12,
             distanceFalloff: 1.0,
@@ -770,6 +773,7 @@ class N8AOPass extends Pass {
             this.effectCompositerQuad.material.uniforms["sceneDiffuse"].value = this.beautyRenderTarget.texture;
             this.effectCompositerQuad.material.uniforms["sceneDepth"].value = this.beautyRenderTarget.depthTexture;
             this.effectCompositerQuad.material.uniforms["aoTones"].value = this.configuration.aoTones;
+            this.effectCompositerQuad.material.uniforms["brightAreasPreservation"].value = this.configuration.brightAreasPreservation;
             this.effectCompositerQuad.material.uniforms["near"].value = this.camera.near;
             this.effectCompositerQuad.material.uniforms["far"].value = this.camera.far;
             this.effectCompositerQuad.material.uniforms["projectionMatrixInv"].value = this.camera.projectionMatrixInverse;

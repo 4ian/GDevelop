@@ -2411,6 +2411,18 @@ module.exports = {
         .setMeasurementUnit(gd.MeasurementUnit.getPixel())
         .setGroup(_('Shadows'));
       properties
+        .getOrCreate('distantShadowDistance')
+        .setValue('0')
+        .setLabel(_('Distant shadows distance'))
+        .setDescription(
+          _(
+            'Farther than the shadow distance, draw less precise shadows up to this distance from the camera, so that shadows do not appear when the camera comes closer. Use 0 to disable them. Not used by the legacy rendering mode.'
+          )
+        )
+        .setType('number')
+        .setMeasurementUnit(gd.MeasurementUnit.getPixel())
+        .setGroup(_('Shadows'));
+      properties
         .getOrCreate('shadowIntensity')
         .setValue('1')
         .setLabel(_('Shadow intensity'))
@@ -2642,6 +2654,157 @@ module.exports = {
     }
     {
       const effect = extension
+        .addEffect('ColorGrading')
+        .setFullName(_('Color grading'))
+        .setDescription(
+          _(
+            'Give a mood to the image: contrast, tint of the dark and bright parts, sharpness, vignette and film grain. Put it after the tone mapping, if any.'
+          )
+        )
+        .markAsNotWorkingForObjects()
+        .markAsOnlyWorkingFor3D()
+        .addIncludeFile('Extensions/3D/ColorGradingEffect.js');
+      const properties = effect.getProperties();
+      properties
+        .getOrCreate('contrast')
+        .setValue('0.3')
+        .setLabel(_('Contrast'))
+        .setType('number')
+        .setDescription(_('Between 0 and 1'));
+      properties
+        .getOrCreate('shadowsColor')
+        .setValue('128;128;128')
+        .setLabel(_('Tint of the dark parts'))
+        .setType('color')
+        .setDescription(_('A grey does not change the colors.'));
+      properties
+        .getOrCreate('highlightsColor')
+        .setValue('128;128;128')
+        .setLabel(_('Tint of the bright parts'))
+        .setType('color')
+        .setDescription(_('A grey does not change the colors.'));
+      properties
+        .getOrCreate('sharpness')
+        .setValue('0')
+        .setLabel(_('Sharpness'))
+        .setType('number')
+        .setDescription(_('Between 0 and 1'));
+      properties
+        .getOrCreate('vignette')
+        .setValue('0.2')
+        .setLabel(_('Vignette'))
+        .setType('number')
+        .setDescription(_('How dark the corners are, between 0 and 1'));
+      properties
+        .getOrCreate('grain')
+        .setValue('0')
+        .setLabel(_('Film grain'))
+        .setType('number')
+        .setDescription(_('Between 0 and 1'));
+    }
+    {
+      const effect = extension
+        .addEffect('LightShafts')
+        .setFullName(_('Light shafts'))
+        .setDescription(
+          _(
+            'Rays of sun in the haze, cut by the shadows of objects. It needs a directional light with shadows, fitted to the camera view. Put it before the tone mapping, if any.'
+          )
+        )
+        .markAsNotWorkingForObjects()
+        .markAsOnlyWorkingFor3D()
+        .addIncludeFile('Extensions/3D/LightShaftsEffect.js');
+      const properties = effect.getProperties();
+      properties
+        .getOrCreate('intensity')
+        .setValue('1')
+        .setLabel(_('Intensity'))
+        .setType('number')
+        .setDescription(_('Positive value'));
+      properties
+        .getOrCreate('color')
+        .setValue('255;255;255')
+        .setLabel(_('Color'))
+        .setType('color')
+        .setDescription(_('Multiplied by the color of the light.'));
+      properties
+        .getOrCreate('distance')
+        .setValue('1500')
+        .setLabel(_('Distance'))
+        .setType('number')
+        .setMeasurementUnit(gd.MeasurementUnit.getPixel())
+        .setDescription(
+          _(
+            'Distance from the camera up to which the haze is lit. It should not be larger than the shadow distance of the light.'
+          )
+        );
+      properties
+        .getOrCreate('hazeDensity')
+        .setValue('1')
+        .setLabel(_('Haze density'))
+        .setType('number')
+        .setDescription(
+          _('Higher values make shafts visible closer to the camera.')
+        );
+    }
+    {
+      const effect = extension
+        .addEffect('AdaptiveResolution')
+        .setFullName(_('Adaptive resolution'))
+        .setDescription(
+          _(
+            'Lower the resolution of the 3D rendering when the game is too slow for the device (phones, old computers), and raise it back when possible. The other layers, like the interface, stay sharp. It has no effect in the editor.'
+          )
+        )
+        .markAsNotWorkingForObjects()
+        .markAsOnlyWorkingFor3D()
+        .addIncludeFile('Extensions/3D/AdaptiveResolutionEffect.js');
+      const properties = effect.getProperties();
+      properties
+        .getOrCreate('targetFramerate')
+        .setValue('60')
+        .setLabel(_('Target framerate'))
+        .setType('number')
+        .setDescription(
+          _(
+            'Frames per second. The resolution is lowered when the game is slower. It is limited by the maximum framerate of the game.'
+          )
+        );
+      properties
+        .getOrCreate('minimumResolution')
+        .setValue('60')
+        .setLabel(_('Minimum resolution'))
+        .setType('number')
+        .setDescription(
+          _(
+            'Percentage of the width and height of the game: with 50, the 3D is drawn with 4 times fewer pixels.'
+          )
+        );
+      properties
+        .getOrCreate('maximumResolution')
+        .setValue('100')
+        .setLabel(_('Maximum resolution'))
+        .setType('number')
+        .setDescription(
+          _(
+            'Percentage of the width and height of the game. Use the same value as the minimum for a fixed resolution, for example chosen by the player in the settings of the game (with the action to change an effect property).'
+          )
+        );
+      properties
+        .getOrCreate('retryDelay')
+        .setValue('30')
+        .setLabel(_('Delay before trying again'))
+        .setType('number')
+        .setMeasurementUnit(gd.MeasurementUnit.getSecond())
+        .setDescription(
+          _(
+            'When a lower resolution does not make the game faster, the full resolution is used again during this time before another try. It is doubled after each useless try, up to 10 minutes.'
+          )
+        )
+        .setAdvanced(true);
+    }
+    {
+      const effect = extension
         .addEffect('Exposure')
         .setFullName(_('Exposure'))
         .setDescription(
@@ -2780,13 +2943,23 @@ module.exports = {
         .setLabel(_('Intensity'))
         .setType('number');
       properties
+        .getOrCreate('brightAreasPreservation')
+        .setValue('0')
+        .setLabel(_('Preserve bright areas'))
+        .setType('number')
+        .setDescription(
+          _(
+            'Between 0 and 1. Keep the areas in the sun, or that glow, from being darkened. A value like 0.7 is good for outdoor scenes.'
+          )
+        );
+      properties
         .getOrCreate('distanceFalloff')
         .setValue('1')
         .setLabel(_('Distance falloff'))
         .setType('number')
         .setDescription(
           _(
-            'How fast the ambient occlusion fades away with distance in proportion to its radius.'
+            'How far behind or in front of a surface others can be and still darken it, in proportion to the radius. Higher values give larger shadows, for example around objects put on the ground.'
           )
         )
         .setAdvanced(true);

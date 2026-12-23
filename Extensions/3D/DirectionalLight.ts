@@ -7,6 +7,102 @@ namespace gdjs {
     t: string;
   }
   const shadowHelper = false;
+
+  // Part of the shadow map, on each side, where shadows fade out (or are
+  // progressively replaced by the distant shadows) instead of being cut.
+  const shadowFadeRatio = 0.06;
+  // Distant shadows are drawn again at least each time this number of frames
+  // is reached. In between, their shadow map is reused.
+  const distantShadowMaxAge = 15;
+  // How much the area covered by the distant shadows is larger than necessary,
+  // so that it doesn't have to be drawn again as soon as the camera moves.
+  const distantShadowMargin = 0.05;
+
+  /**
+   * Three.js cuts directional light shadows at the edge of the shadow map.
+   * Change its shaders to fade them, and to support distant shadows.
+   *
+   * Distant shadows are the shadow map of a black light, placed just before the
+   * light it completes. It's identified by its negative shadow intensity.
+   *
+   * The changes depend on each other: if a Three.js update changed any part of
+   * this code, nothing is changed. Shadows are then cut, without distant ones.
+   *
+   * @returns true if the shaders support fading and distant shadows.
+   */
+  const patchShadowShaders = (): boolean => {
+    const shaderChunk = THREE.ShaderChunk;
+    // Already done, if this file was loaded again by a hot reload.
+    if (
+      shaderChunk.shadowmap_pars_fragment.includes('applyDirectionalShadow')
+    ) {
+      return true;
+    }
+
+    const uniformDeclaration =
+      'uniform DirectionalLightShadow directionalLightShadows[ NUM_DIR_LIGHT_SHADOWS ];';
+    const getShadowCall = (lightName: string) =>
+      `getShadow( directionalShadowMap[ i ], ${lightName}.shadowMapSize, ${lightName}.shadowIntensity, ${lightName}.shadowBias, ${lightName}.shadowRadius, vDirectionalShadowCoord[ i ] )`;
+    const getFadedShadowCall = (lightName: string) =>
+      `applyDirectionalShadow( getShadow( directionalShadowMap[ i ], ${lightName}.shadowMapSize, 1.0, ${lightName}.shadowBias, ${lightName}.shadowRadius, vDirectionalShadowCoord[ i ] ), ${lightName}.shadowIntensity, vDirectionalShadowCoord[ i ].xyz )`;
+
+    const changes: Array<{
+      chunkName:
+        | 'shadowmap_pars_fragment'
+        | 'lights_fragment_begin'
+        | 'shadowmask_pars_fragment';
+      original: string;
+      replacement: string;
+    }> = [
+      {
+        chunkName: 'shadowmap_pars_fragment',
+        original: uniformDeclaration,
+        replacement: `${uniformDeclaration}
+		float distantDirectionalShadow = 1.0;
+		float applyDirectionalShadow( float shadow, float shadowIntensity, vec3 shadowCoord ) {
+			vec2 distanceToEdge = 0.5 - abs( shadowCoord.xy - 0.5 );
+			float coverage = shadowCoord.z > 1.0 ? 0.0 : smoothstep( 0.0, ${shadowFadeRatio.toFixed(
+        3
+      )}, min( distanceToEdge.x, distanceToEdge.y ) );
+			float fadedShadow = mix( distantDirectionalShadow, shadow, coverage );
+			if ( shadowIntensity < 0.0 ) {
+				distantDirectionalShadow = fadedShadow;
+				return 1.0;
+			}
+			distantDirectionalShadow = 1.0;
+			return mix( 1.0, fadedShadow, shadowIntensity );
+		}`,
+      },
+      {
+        chunkName: 'lights_fragment_begin',
+        original: getShadowCall('directionalLightShadow'),
+        replacement: getFadedShadowCall('directionalLightShadow'),
+      },
+      {
+        chunkName: 'shadowmask_pars_fragment',
+        original: getShadowCall('directionalLight'),
+        replacement: getFadedShadowCall('directionalLight'),
+      },
+    ];
+    for (const { chunkName, original } of changes) {
+      if (!shaderChunk[chunkName].includes(original)) {
+        console.error(
+          `Unable to find the shadow code to change in "${chunkName}": shadows won't fade and distant shadows are disabled.`
+        );
+        return false;
+      }
+    }
+    for (const { chunkName, original, replacement } of changes) {
+      shaderChunk[chunkName] = shaderChunk[chunkName].replace(
+        original,
+        () => replacement
+      );
+    }
+    return true;
+  };
+  const areDistantShadowsSupported =
+    typeof THREE !== 'undefined' && patchShadowShaders();
+
   gdjs.PixiFiltersTools.registerFilterCreator(
     'Scene3D::DirectionalLight',
     new (class implements gdjs.PixiFiltersTools.FilterCreator {
@@ -28,6 +124,7 @@ namespace gdjs {
           private _frustumSize: float = 4000;
           private _isShadowFittedToCamera: boolean = false;
           private _shadowDistance: float = 2000;
+          private _distantShadowDistance: float = 0;
           private _shadowCenter = new THREE.Vector3();
           private _lightOffset = new THREE.Vector3();
           private _origin = new THREE.Vector3();
@@ -39,14 +136,20 @@ namespace gdjs {
 
           private _isEnabled: boolean = false;
           private _light: THREE.DirectionalLight;
+          /** Only used for its shadow map: it's black. */
+          private _distantLight: THREE.DirectionalLight;
+          private _distantShadowAge: integer = 0;
+          private _distantShadowCenter = new THREE.Vector3(Infinity, 0, 0);
+          private _distantShadowRadius: float = 0;
+          private _distantLightDirection = new THREE.Vector3();
+          private _lightDirection = new THREE.Vector3();
           private _shadowMapDirty = true;
-          private _shadowCameraFrustumSize: float = 0;
-          private _shadowCameraLightDistance: float = 0;
-          private _shadowCameraInverseWorldScale: float = 0;
           private _shadowCameraHelper: THREE.CameraHelper | null;
 
           constructor() {
             this._light = new THREE.DirectionalLight();
+            this._distantLight = new THREE.DirectionalLight(0x000000);
+            this._distantLight.shadow.autoUpdate = false;
 
             if (shadowHelper) {
               this._shadowCameraHelper = new THREE.CameraHelper(
@@ -60,32 +163,32 @@ namespace gdjs {
           }
 
           private _updateShadowCamera(
+            light: THREE.DirectionalLight,
             frustumSize: float,
             lightDistance: float,
             inverseWorldScale: float
           ): void {
+            const halfFrustumSize = (frustumSize / 2) * inverseWorldScale;
+            const near = 1 * inverseWorldScale;
+            const far = (lightDistance + 10000) * inverseWorldScale;
+            const shadowCamera = light.shadow.camera;
             // The world scale can be changed in the editor.
             if (
-              this._shadowCameraFrustumSize === frustumSize &&
-              this._shadowCameraLightDistance === lightDistance &&
-              this._shadowCameraInverseWorldScale === inverseWorldScale
+              shadowCamera.right === halfFrustumSize &&
+              shadowCamera.near === near &&
+              shadowCamera.far === far
             ) {
               return;
             }
-            this._shadowCameraFrustumSize = frustumSize;
-            this._shadowCameraLightDistance = lightDistance;
-            this._shadowCameraInverseWorldScale = inverseWorldScale;
-            const halfFrustumSize = (frustumSize / 2) * inverseWorldScale;
 
-            this._light.shadow.camera.near = 1 * inverseWorldScale;
-            this._light.shadow.camera.far =
-              (lightDistance + 10000) * inverseWorldScale;
-            this._light.shadow.camera.right = halfFrustumSize;
-            this._light.shadow.camera.left = -halfFrustumSize;
-            this._light.shadow.camera.top = halfFrustumSize;
-            this._light.shadow.camera.bottom = -halfFrustumSize;
+            shadowCamera.near = near;
+            shadowCamera.far = far;
+            shadowCamera.right = halfFrustumSize;
+            shadowCamera.left = -halfFrustumSize;
+            shadowCamera.top = halfFrustumSize;
+            shadowCamera.bottom = -halfFrustumSize;
             // Three.js only updates it when the shadow map is created.
-            this._light.shadow.camera.updateProjectionMatrix();
+            shadowCamera.updateProjectionMatrix();
           }
 
           private _updateShadowMapSize(): void {
@@ -94,15 +197,53 @@ namespace gdjs {
             }
             this._shadowMapDirty = false;
 
-            this._light.shadow.mapSize.set(
-              this._shadowMapSize,
-              this._shadowMapSize
-            );
+            for (const light of [this._light, this._distantLight]) {
+              light.shadow.mapSize.set(
+                this._shadowMapSize,
+                this._shadowMapSize
+              );
 
-            // Force the recreation of the shadow map texture:
-            this._light.shadow.map?.dispose();
-            this._light.shadow.map = null;
-            this._light.shadow.needsUpdate = true;
+              // Force the recreation of the shadow map texture:
+              light.shadow.map?.dispose();
+              light.shadow.map = null;
+              light.shadow.needsUpdate = true;
+            }
+          }
+
+          private _hasDistantShadow(): boolean {
+            return (
+              areDistantShadowsSupported &&
+              this._light.castShadow &&
+              this._isShadowFittedToCamera &&
+              this._distantShadowDistance > this._shadowDistance
+            );
+          }
+
+          /**
+           * Add the light used for the distant shadows to the scene, or remove
+           * it, as each shadow map has a cost even when it's not used.
+           */
+          private _updateDistantLightPresence(scene: THREE.Scene): void {
+            const hasDistantShadow = this._hasDistantShadow();
+            this._distantLight.castShadow = hasDistantShadow;
+            if (hasDistantShadow === (this._distantLight.parent === scene)) {
+              return;
+            }
+            if (hasDistantShadow) {
+              // Shaders need it to be just before the light it completes.
+              scene.remove(this._light);
+              scene.add(this._distantLight);
+              scene.add(this._distantLight.target);
+              scene.add(this._light);
+              this._distantShadowAge = distantShadowMaxAge;
+            } else {
+              this._removeDistantLight(scene);
+            }
+          }
+
+          private _removeDistantLight(scene: THREE.Scene): void {
+            scene.remove(this._distantLight);
+            scene.remove(this._distantLight.target);
           }
 
           isEnabled(target: EffectsTarget): boolean {
@@ -145,6 +286,7 @@ namespace gdjs {
             }
             scene.remove(this._light);
             scene.remove(this._light.target);
+            this._removeDistantLight(scene);
             if (this._shadowCameraHelper) {
               scene.remove(this._shadowCameraHelper);
             }
@@ -174,11 +316,22 @@ namespace gdjs {
             }
             const layer = target.getRuntimeLayer();
             const threeCamera = layer.getRenderer().getThreeCamera();
+            const threeScene = target.get3DRendererObject() as
+              | THREE.Scene
+              | null
+              | undefined;
+            if (threeScene) {
+              this._updateDistantLightPresence(threeScene);
+            }
             let frustumSize = this._frustumSize;
             let lightDistance = this._distanceFromCamera;
             if (this._isShadowFittedToCamera && threeCamera) {
+              if (this._hasDistantShadow()) {
+                this._updateDistantShadow(threeCamera, inverseWorldScale);
+              }
               const radius = this._fitShadowToCamera(
                 threeCamera,
+                this._shadowDistance,
                 inverseWorldScale
               );
               // Leave a texel on each side for the snapping to texels.
@@ -197,6 +350,7 @@ namespace gdjs {
               );
             }
             this._updateShadowCamera(
+              this._light,
               frustumSize,
               lightDistance,
               inverseWorldScale
@@ -206,16 +360,78 @@ namespace gdjs {
             this._light.shadow.normalBias =
               (this._shadowNormalBias * frustumSize * inverseWorldScale) /
               this._shadowMapSize;
-            this._updateLightOffset(lightDistance);
-            this._snapShadowCenterToShadowMapTexels(frustumSize);
+            this._updateLightOffset(this._light, lightDistance);
+            this._snapShadowCenterToShadowMapTexels(this._light, frustumSize);
             this._light.target.position.copy(this._shadowCenter);
             this._light.position
               .copy(this._shadowCenter)
               .add(this._lightOffset);
           }
+
+          /**
+           * Draw the distant shadows again, but only when it's needed: most of
+           * the time, the shadow map drawn a few frames ago is still good.
+           */
+          private _updateDistantShadow(
+            threeCamera: THREE.PerspectiveCamera | THREE.OrthographicCamera,
+            inverseWorldScale: float
+          ): void {
+            const radius = this._fitShadowToCamera(
+              threeCamera,
+              this._distantShadowDistance,
+              inverseWorldScale
+            );
+            const lightDistance = this._distanceFromCamera + radius;
+            this._updateLightOffset(this._distantLight, lightDistance);
+            this._lightDirection.copy(this._lightOffset).normalize();
+
+            this._distantShadowAge++;
+            if (
+              this._distantShadowAge < distantShadowMaxAge &&
+              // What the camera sees is still covered.
+              this._distantShadowCenter.distanceTo(this._shadowCenter) +
+                radius <=
+                this._distantShadowRadius &&
+              // The light has the same direction.
+              this._distantLightDirection.distanceToSquared(
+                this._lightDirection
+              ) < 1e-10
+            ) {
+              return;
+            }
+            this._distantShadowAge = 0;
+            this._distantShadowCenter.copy(this._shadowCenter);
+            this._distantShadowRadius = radius * (1 + distantShadowMargin);
+            this._distantLightDirection.copy(this._lightDirection);
+            const frustumSize = 2 * this._distantShadowRadius;
+
+            this._updateShadowCamera(
+              this._distantLight,
+              frustumSize,
+              lightDistance,
+              inverseWorldScale
+            );
+            const shadow = this._distantLight.shadow;
+            shadow.intensity = -1;
+            shadow.radius = this._light.shadow.radius;
+            shadow.bias = this._light.shadow.bias;
+            shadow.normalBias =
+              (this._shadowNormalBias * frustumSize * inverseWorldScale) /
+              this._shadowMapSize;
+            shadow.needsUpdate = true;
+            this._snapShadowCenterToShadowMapTexels(
+              this._distantLight,
+              frustumSize
+            );
+            this._distantLight.target.position.copy(this._shadowCenter);
+            this._distantLight.position
+              .copy(this._shadowCenter)
+              .add(this._lightOffset);
+          }
+
           /**
            * Center the shadow on the part of the camera frustum closer than
-           * the shadow distance, so that the shadow map only covers what can
+           * the given distance, so that the shadow map only covers what can
            * be seen.
            *
            * The shadow covers the bounding sphere of this part of the frustum
@@ -227,6 +443,7 @@ namespace gdjs {
            */
           private _fitShadowToCamera(
             threeCamera: THREE.PerspectiveCamera | THREE.OrthographicCamera,
+            shadowDistance: float,
             inverseWorldScale: float
           ): float {
             // The frustum is symmetric, so a corner of the near and far planes
@@ -245,7 +462,7 @@ namespace gdjs {
               .length();
             const shadowFar = Math.max(
               near,
-              Math.min(far, this._shadowDistance * inverseWorldScale)
+              Math.min(far, shadowDistance * inverseWorldScale)
             );
             const shadowFarCornerDistanceToAxis =
               far > near
@@ -289,7 +506,10 @@ namespace gdjs {
             );
             return radius / inverseWorldScale;
           }
-          private _updateLightOffset(lightDistance: float): void {
+          private _updateLightOffset(
+            light: THREE.DirectionalLight,
+            lightDistance: float
+          ): void {
             if (this._top === 'Y-') {
               this._lightOffset.set(
                 lightDistance *
@@ -305,7 +525,7 @@ namespace gdjs {
               // camera orientation unstable. This horizontal axis is always
               // orthogonal to the light and gives the same shadow frustum,
               // turned by 90°.
-              this._light.shadow.camera.up.set(
+              light.shadow.camera.up.set(
                 Math.cos(gdjs.toRad(this._rotation)),
                 0,
                 -Math.sin(gdjs.toRad(this._rotation))
@@ -320,7 +540,7 @@ namespace gdjs {
                   Math.cos(gdjs.toRad(this._elevation)),
                 lightDistance * Math.sin(gdjs.toRad(this._elevation))
               );
-              this._light.shadow.camera.up.copy(THREE.Object3D.DEFAULT_UP);
+              light.shadow.camera.up.copy(THREE.Object3D.DEFAULT_UP);
             }
           }
           /**
@@ -329,7 +549,10 @@ namespace gdjs {
            * Otherwise, the edges of shadows flicker as they are rasterized
            * differently on each frame.
            */
-          private _snapShadowCenterToShadowMapTexels(frustumSize: float): void {
+          private _snapShadowCenterToShadowMapTexels(
+            light: THREE.DirectionalLight,
+            frustumSize: float
+          ): void {
             // The shadow camera axes are computed like Three.js does in
             // `LightShadow.updateMatrices`, in world coordinates, where the Y
             // axis is the opposite of the scene one (the scene is mirrored on Y).
@@ -341,7 +564,7 @@ namespace gdjs {
             this._shadowCameraRotation.lookAt(
               this._shadowCameraForward,
               this._origin,
-              this._light.shadow.camera.up
+              light.shadow.camera.up
             );
             this._shadowCameraRotation.extractBasis(
               this._shadowCameraRight,
@@ -377,6 +600,8 @@ namespace gdjs {
               this._frustumSize = value;
             } else if (parameterName === 'shadowDistance') {
               this._shadowDistance = value;
+            } else if (parameterName === 'distantShadowDistance') {
+              this._distantShadowDistance = value;
             } else if (parameterName === 'minimumShadowBias') {
               this._minimumShadowBias = value;
             } else if (parameterName === 'shadowNormalBias') {
@@ -404,6 +629,8 @@ namespace gdjs {
               return this._frustumSize;
             } else if (parameterName === 'shadowDistance') {
               return this._shadowDistance;
+            } else if (parameterName === 'distantShadowDistance') {
+              return this._distantShadowDistance;
             } else if (parameterName === 'minimumShadowBias') {
               return this._minimumShadowBias;
             } else if (parameterName === 'shadowNormalBias') {

@@ -2887,13 +2887,23 @@ module.exports = {
         .setLabel(_('Intensity'))
         .setType('number');
       properties
+        .getOrCreate('brightAreasPreservation')
+        .setValue('0')
+        .setLabel(_('Preserve bright areas'))
+        .setType('number')
+        .setDescription(
+          _(
+            'Between 0 and 1. Keep the areas in the sun, or that glow, from being darkened. A value like 0.7 is good for outdoor scenes.'
+          )
+        );
+      properties
         .getOrCreate('distanceFalloff')
         .setValue('1')
         .setLabel(_('Distance falloff'))
         .setType('number')
         .setDescription(
           _(
-            'How fast the ambient occlusion fades away with distance in proportion to its radius.'
+            'How far behind or in front of a surface others can be and still darken it, in proportion to the radius. Higher values give larger shadows, for example around objects put on the ground.'
           )
         )
         .setAdvanced(true);

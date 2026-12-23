@@ -3,7 +3,6 @@ import * as React from 'react';
 import { I18n } from '@lingui/react';
 import { Trans, t } from '@lingui/macro';
 import { type I18n as I18nType } from '@lingui/core';
-import { formatISO, subDays } from 'date-fns';
 import {
   ResponsiveContainer,
   BarChart,
@@ -23,28 +22,22 @@ import SelectField from '../../UI/SelectField';
 import SelectOption from '../../UI/SelectOption';
 import PlaceholderLoader from '../../UI/PlaceholderLoader';
 import PlaceholderError from '../../UI/PlaceholderError';
+import AlertMessage from '../../UI/AlertMessage';
+import FlatButton from '../../UI/FlatButton';
 import GDevelopThemeContext from '../../UI/Theme/GDevelopThemeContext';
 import { type GDevelopTheme } from '../../UI/Theme';
 import AuthenticatedUserContext from '../../Profile/AuthenticatedUserContext';
 import { type Game } from '../../Utils/GDevelopServices/Game';
-import {
-  getGameMetricsFrom,
-  type GameMetrics,
-} from '../../Utils/GDevelopServices/Analytics';
-import {
-  daysShownForYear,
-  type GameAnalyticsPeriod,
-} from '../GameAnalyticsEvaluator';
+import { type GameAnalyticsPeriod } from '../GameAnalyticsEvaluator';
 import {
   getAllGamesAnalytics,
-  type GameMetricsOfGame,
   type AllGamesAnalyticsGroup,
 } from '../AllGamesAnalyticsEvaluator';
+import {
+  loadAllGamesMetrics,
+  type AllGamesMetrics,
+} from '../AllGamesMetricsLoader';
 
-/** Not too many requests at once, for the users having many games. */
-const maxConcurrentRequestsCount = 4;
-/** Avoid loading all the metrics again each time the user comes back to the home page. */
-const gameMetricsCacheDurationInMs = 10 * 60 * 1000;
 const chartHeight = 220;
 // There is a known bug with recharts that causes the chart to not render if the width is 100%
 // in a flexbox component. check https://github.com/recharts/recharts/issues/172
@@ -77,17 +70,6 @@ const styles = {
   },
   tooltipContent: { padding: 10 },
 };
-
-type GameMetricsCacheEntry = {|
-  gameMetrics: ?Array<GameMetrics>,
-  loadedAt: number,
-|};
-const gameMetricsCache: Map<string, GameMetricsCacheEntry> = new Map();
-
-/** The games never played have no metrics: they are not requested. */
-const mayHaveMetrics = (game: Game): boolean =>
-  game.cachedLastYearSessionsCount === undefined ||
-  game.cachedLastYearSessionsCount > 0;
 
 const getGroupColors = (
   gdevelopTheme: GDevelopTheme,
@@ -186,77 +168,45 @@ const SummaryTile = ({
   );
 };
 
-/**
- * Loads the metrics of the last year of each game, a few games at a time.
- */
-const useGameMetricsOfGames = (
+const useAllGamesMetrics = (
   games: ?Array<Game>
 ): {|
-  gameMetricsOfGames: ?Array<GameMetricsOfGame>,
+  allGamesMetrics: ?AllGamesMetrics,
   error: ?Error,
+  isLoading: boolean,
   retry: () => void,
 |} => {
   const { getAuthorizationHeader, profile } = React.useContext(
     AuthenticatedUserContext
   );
   const [
-    gameMetricsOfGames,
-    setGameMetricsOfGames,
-  ] = React.useState<?Array<GameMetricsOfGame>>(null);
+    allGamesMetrics,
+    setAllGamesMetrics,
+  ] = React.useState<?AllGamesMetrics>(null);
   const [error, setError] = React.useState<?Error>(null);
+  const [isLoading, setIsLoading] = React.useState(false);
   const [retryCount, setRetryCount] = React.useState(0);
 
   React.useEffect(
     () => {
       if (!profile || !games) return;
       let isCancelled = false;
-      const userId = profile.id;
-      const firstDayIsoDate = formatISO(subDays(new Date(), daysShownForYear), {
-        representation: 'date',
-      });
-
-      const loadGameMetrics = async (
-        game: Game
-      ): Promise<GameMetricsOfGame> => {
-        if (!mayHaveMetrics(game)) return { game, gameMetrics: null };
-        const cacheEntry = gameMetricsCache.get(game.id);
-        if (
-          cacheEntry &&
-          Date.now() - cacheEntry.loadedAt < gameMetricsCacheDurationInMs
-        ) {
-          return { game, gameMetrics: cacheEntry.gameMetrics };
-        }
-        const gameMetrics = await getGameMetricsFrom(
-          getAuthorizationHeader,
-          userId,
-          game.id,
-          firstDayIsoDate
-        );
-        gameMetricsCache.set(game.id, { gameMetrics, loadedAt: Date.now() });
-        return { game, gameMetrics };
-      };
 
       (async () => {
         // The analytics already shown stay until the new ones are loaded (when the games list is refreshed).
         setError(null);
+        setIsLoading(true);
         try {
-          const results: Array<GameMetricsOfGame> = [];
-          for (
-            let index = 0;
-            index < games.length;
-            index += maxConcurrentRequestsCount
-          ) {
-            const batch = games.slice(
-              index,
-              index + maxConcurrentRequestsCount
-            );
-            results.push(...(await Promise.all(batch.map(loadGameMetrics))));
-            if (isCancelled) return;
-          }
-          setGameMetricsOfGames(results);
+          const newAllGamesMetrics = await loadAllGamesMetrics(
+            getAuthorizationHeader,
+            profile.id,
+            games
+          );
+          if (!isCancelled) setAllGamesMetrics(newAllGamesMetrics);
         } catch (error) {
-          console.error('Unable to load the metrics of the games:', error);
           if (!isCancelled) setError(error);
+        } finally {
+          if (!isCancelled) setIsLoading(false);
         }
       })();
 
@@ -268,7 +218,7 @@ const useGameMetricsOfGames = (
   );
 
   const retry = React.useCallback(() => setRetryCount(count => count + 1), []);
-  return { gameMetricsOfGames, error, retry };
+  return { allGamesMetrics, error, isLoading, retry };
 };
 
 type Props = {|
@@ -284,15 +234,18 @@ const AllGamesAnalyticsWidget = ({
 }: Props): React.Node => {
   const gdevelopTheme = React.useContext(GDevelopThemeContext);
   const [period, setPeriod] = React.useState<GameAnalyticsPeriod>('month');
-  const { gameMetricsOfGames, error, retry } = useGameMetricsOfGames(games);
+  const { allGamesMetrics, error, isLoading, retry } = useAllGamesMetrics(
+    games
+  );
 
   const analytics = React.useMemo(
     () =>
-      gameMetricsOfGames
-        ? getAllGamesAnalytics(gameMetricsOfGames, period)
+      allGamesMetrics
+        ? getAllGamesAnalytics(allGamesMetrics.gameMetricsOfGames, period)
         : null,
-    [gameMetricsOfGames, period]
+    [allGamesMetrics, period]
   );
+  const failedGames = allGamesMetrics ? allGamesMetrics.failedGames : [];
   const groupColors = analytics
     ? getGroupColors(gdevelopTheme, analytics.groups)
     : [];
@@ -328,6 +281,25 @@ const AllGamesAnalyticsWidget = ({
             </SelectField>
           }
         >
+          {!error && failedGames.length > 0 && (
+            <Line noMargin>
+              <AlertMessage
+                kind="warning"
+                renderRightButton={() => (
+                  <FlatButton
+                    label={<Trans>Retry</Trans>}
+                    onClick={retry}
+                    disabled={isLoading}
+                  />
+                )}
+              >
+                <Trans>
+                  These games are not included, as their analytics could not be
+                  loaded: {failedGames.map(game => game.gameName).join(', ')}.
+                </Trans>
+              </AlertMessage>
+            </Line>
+          )}
           {error ? (
             <PlaceholderError onRetry={retry}>
               <Trans>

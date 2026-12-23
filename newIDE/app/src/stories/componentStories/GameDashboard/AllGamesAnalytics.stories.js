@@ -105,6 +105,23 @@ export const NoPlayers = (): React.Node => {
 
 export const Loading = (): React.Node => <Widget games={null} />;
 
+export const ErrorLoadingOneGame = (): React.Node => {
+  const games = createGames('one-error', [
+    'Crazy Train Station',
+    'Keep Him Alive',
+    'Idiots in a Car',
+  ]);
+  const mock = new MockAdapter(analyticsApiClient, { delayResponse: 300 });
+  mock
+    .onGet(`${GDevelopAnalyticsApi.baseUrl}/game-metrics`)
+    .reply(config =>
+      config.params.gameId === games[1].id
+        ? [500, null]
+        : [200, gameRollingMetricsFor364Days]
+    );
+  return <Widget games={games} />;
+};
+
 export const ErrorLoadingAnalytics = (): React.Node => {
   const games = createGames('error', ['My Great Game']);
   const mock = new MockAdapter(analyticsApiClient);

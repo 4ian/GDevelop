@@ -184,30 +184,40 @@ void UsedExtensionsFinder::OnVisitUnaryOperatorNode(UnaryOperatorNode& node) {
 void UsedExtensionsFinder::OnVisitVariableNode(VariableNode& node) {
   result.AddUsedBuiltinExtension(project, "BuiltinVariables");
 
-  auto type = gd::ExpressionTypeFinder::GetType(
-      project.GetCurrentPlatform(), GetProjectScopedContainers(), rootType, node);
+  auto metadata = gd::MetadataProvider::GetExtensionAndObjectMetadata(
+      project.GetCurrentPlatform(), node.name);
+  // Check first if there is something to add, to avoid searching what the node
+  // refers to (which requires to create the containers of the scope).
+  if (!gd::MetadataProvider::IsBadObjectMetadata(metadata.GetMetadata())) {
+    auto type = gd::ExpressionTypeFinder::GetType(project.GetCurrentPlatform(),
+                                                  GetProjectScopedContainers(),
+                                                  rootType, node);
 
-  if (gd::ParameterMetadata::IsExpression("variable", type)) {
-    // Nothing to do (this can't reference an object)
-  } else {
-    GetProjectScopedContainers().MatchIdentifierWithName<void>(node.name,
-      [&]() {
-        // This represents an object.
-        auto metadata = gd::MetadataProvider::GetExtensionAndObjectMetadata(
-          project.GetCurrentPlatform(), node.name);
-        result.AddUsedExtension(metadata.GetExtension());
-        for (auto &&includeFile : metadata.GetMetadata().includeFiles) {
-          result.AddUsedIncludeFiles(includeFile);
-        }
-      }, [&]() {
-        // This is a variable.
-      }, [&]() {
-        // This is a property.
-      }, [&]() {
-        // This is a parameter.
-      }, [&]() {
-        // This is something else.
-      });
+    if (gd::ParameterMetadata::IsExpression("variable", type)) {
+      // Nothing to do (this can't reference an object)
+    } else {
+      GetProjectScopedContainers().MatchIdentifierWithName<void>(
+          node.name,
+          [&]() {
+            // This represents an object.
+            result.AddUsedExtension(metadata.GetExtension());
+            for (auto&& includeFile : metadata.GetMetadata().includeFiles) {
+              result.AddUsedIncludeFiles(includeFile);
+            }
+          },
+          [&]() {
+            // This is a variable.
+          },
+          [&]() {
+            // This is a property.
+          },
+          [&]() {
+            // This is a parameter.
+          },
+          [&]() {
+            // This is something else.
+          });
+    }
   }
 
   if (node.child) node.child->Visit(*this);

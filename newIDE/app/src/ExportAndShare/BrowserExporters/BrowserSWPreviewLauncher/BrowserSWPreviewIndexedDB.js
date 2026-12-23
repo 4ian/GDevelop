@@ -152,69 +152,36 @@ const openBrowserSWPreviewIndexedDB = (): Promise<IDBDatabase> => {
 };
 
 /**
- * Stores a "file" in IndexedDB.
+ * Stores "files" in IndexedDB. They are all written in a single transaction,
+ * as making a transaction for each file is slow.
+ * If a file can't be stored, none of them are.
  */
-export const putFile = async (
-  path: string,
-  bytes: ArrayBuffer,
-  contentType: string
+export const putFiles = async (
+  files: Array<{| path: string, bytes: ArrayBuffer, contentType: string |}>
 ): Promise<void> => {
+  if (!files.length) return;
+
   try {
     const db = await openBrowserSWPreviewIndexedDB();
-
-    return new Promise((resolve, reject) => {
-      try {
-        const transaction = db.transaction(STORE_NAME, 'readwrite');
-
-        transaction.onerror = () => {
-          const error = transaction.error || new Error('Transaction failed');
-          console.error(
-            '[BrowserSWIndexedDB] Transaction error while putting file:',
-            path,
-            error
-          );
-          reject(error);
-        };
-
-        transaction.onabort = () => {
-          const error = transaction.error || new Error('Transaction aborted');
-          console.error(
-            '[BrowserSWIndexedDB] Transaction aborted while putting file:',
-            path,
-            error
-          );
-          reject(error);
-        };
-
-        transaction.oncomplete = () => {
-          resolve();
-        };
-
-        const objectStore = transaction.objectStore(STORE_NAME);
+    const transaction = db.transaction(STORE_NAME, 'readwrite');
+    const transactionPromise = transactionToPromise(transaction);
+    const objectStore = transaction.objectStore(STORE_NAME);
+    try {
+      files.forEach(({ path, bytes, contentType }) => {
         const record: FileRecord = { bytes, contentType };
-
-        const request = objectStore.put(record, path);
-
-        request.onerror = () => {
-          const error = request.error || new Error('Put operation failed');
-          console.error(
-            '[BrowserSWIndexedDB] Error storing file:',
-            path,
-            error
-          );
-          reject(error);
-        };
-      } catch (error) {
-        console.error(
-          '[BrowserSWIndexedDB] Exception during put operation:',
-          path,
-          error
-        );
-        reject(error);
-      }
-    });
+        objectStore.put(record, path);
+      });
+    } catch (error) {
+      transactionPromise.catch(() => {}); // The original error is thrown instead.
+      transaction.abort();
+      throw error;
+    }
+    await transactionPromise;
   } catch (error) {
-    console.error('[BrowserSWIndexedDB] Failed to put file:', path, error);
+    console.error(
+      `[BrowserSWIndexedDB] Failed to put ${files.length} files:`,
+      error
+    );
     throw error;
   }
 };
@@ -226,61 +193,18 @@ export const putFile = async (
  */
 export const deleteFilesWithPrefix = async (
   pathPrefix: string
-): Promise<number> => {
+): Promise<void> => {
   try {
     const db = await openBrowserSWPreviewIndexedDB();
-
-    return new Promise((resolve, reject) => {
-      try {
-        const transaction = db.transaction(STORE_NAME, 'readwrite');
-        let deletedCount = 0;
-
-        transaction.onerror = () => {
-          const error = transaction.error || new Error('Transaction failed');
-          console.error(
-            '[BrowserSWIndexedDB] Transaction error while deleting files with prefix:',
-            pathPrefix,
-            error
-          );
-          reject(error);
-        };
-
-        transaction.oncomplete = () => {
-          resolve(deletedCount);
-        };
-
-        const objectStore = transaction.objectStore(STORE_NAME);
-        const request = objectStore.openCursor();
-
-        request.onsuccess = event => {
-          const cursor = event.target.result;
-          if (cursor) {
-            const key = cursor.key;
-            if (typeof key === 'string' && key.startsWith(pathPrefix)) {
-              cursor.delete();
-              deletedCount++;
-            }
-            cursor.continue();
-          }
-        };
-
-        request.onerror = () => {
-          const error = request.error || new Error('Cursor operation failed');
-          console.error(
-            '[BrowserSWIndexedDB] Error during cursor operation:',
-            error
-          );
-          reject(error);
-        };
-      } catch (error) {
-        console.error(
-          '[BrowserSWIndexedDB] Exception during delete with prefix:',
-          pathPrefix,
-          error
-        );
-        reject(error);
-      }
-    });
+    const transaction = db.transaction(STORE_NAME, 'readwrite');
+    const transactionPromise = transactionToPromise(transaction);
+    // Delete a range of keys rather than iterating on the files, as this would
+    // load the content of all the files (including the ones of other instances).
+    transaction
+      .objectStore(STORE_NAME)
+      // $FlowFixMe[cannot-resolve-name]
+      .delete(IDBKeyRange.bound(pathPrefix, pathPrefix + '\uffff'));
+    await transactionPromise;
   } catch (error) {
     console.error(
       '[BrowserSWIndexedDB] Failed to delete files with prefix:',

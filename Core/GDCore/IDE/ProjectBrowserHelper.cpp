@@ -48,14 +48,14 @@ void ExposeEventsBasedBehaviorEventsImpl(
         gd::ResourcesContainer::SourceType::Parameters);
     gd::ResourcesContainer propertyResourcesContainer(
         gd::ResourcesContainer::SourceType::Properties);
-    auto projectScopedContainers = gd::ProjectScopedContainers::
-        MakeNewProjectScopedContainersForBehaviorEventsFunction(
-            project, eventsFunctionsExtension, eventsBasedBehavior,
-            *eventsFunction, parameterObjectsContainers,
-            parameterVariablesContainer, propertyVariablesContainer,
-            parameterResourcesContainer, propertyResourcesContainer);
-
-    worker.Launch(eventsFunction->GetEvents(), projectScopedContainers);
+    worker.Launch(eventsFunction->GetEvents(), [&]() {
+      return gd::ProjectScopedContainers::
+          MakeNewProjectScopedContainersForBehaviorEventsFunction(
+              project, eventsFunctionsExtension, eventsBasedBehavior,
+              *eventsFunction, parameterObjectsContainers,
+              parameterVariablesContainer, propertyVariablesContainer,
+              parameterResourcesContainer, propertyResourcesContainer);
+    });
   }
 }
 
@@ -79,14 +79,14 @@ void ExposeEventsBasedObjectEventsImpl(
         gd::ResourcesContainer::SourceType::Parameters);
     gd::ResourcesContainer propertyResourcesContainer(
         gd::ResourcesContainer::SourceType::Properties);
-    auto projectScopedContainers = gd::ProjectScopedContainers::
-        MakeNewProjectScopedContainersForObjectEventsFunction(
-            project, eventsFunctionsExtension, eventsBasedObject,
-            *eventsFunction, parameterObjectsContainers,
-            parameterVariablesContainer, propertyVariablesContainer,
-            parameterResourcesContainer, propertyResourcesContainer);
-
-    worker.Launch(eventsFunction->GetEvents(), projectScopedContainers);
+    worker.Launch(eventsFunction->GetEvents(), [&]() {
+      return gd::ProjectScopedContainers::
+          MakeNewProjectScopedContainersForObjectEventsFunction(
+              project, eventsFunctionsExtension, eventsBasedObject,
+              *eventsFunction, parameterObjectsContainers,
+              parameterVariablesContainer, propertyVariablesContainer,
+              parameterResourcesContainer, propertyResourcesContainer);
+    });
   }
 }
 
@@ -106,13 +106,13 @@ void ExposeEventsFunctionsExtensionEventsImpl(
         gd::VariablesContainer::SourceType::Parameters);
     gd::ResourcesContainer parameterResourcesContainer(
         gd::ResourcesContainer::SourceType::Parameters);
-    auto projectScopedContainers = gd::ProjectScopedContainers::
-        MakeNewProjectScopedContainersForFreeEventsFunction(
-            project, eventsFunctionsExtension, *eventsFunction,
-            parameterObjectsContainer, parameterVariablesContainer,
-            parameterResourcesContainer);
-
-    worker.Launch(eventsFunction->GetEvents(), projectScopedContainers);
+    worker.Launch(eventsFunction->GetEvents(), [&]() {
+      return gd::ProjectScopedContainers::
+          MakeNewProjectScopedContainersForFreeEventsFunction(
+              project, eventsFunctionsExtension, *eventsFunction,
+              parameterObjectsContainer, parameterVariablesContainer,
+              parameterResourcesContainer);
+    });
   }
 
   // Add (behavior) events functions

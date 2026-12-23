@@ -13,6 +13,7 @@
 #include "GDCore/Events/Builtin/StandardEvent.h"
 #include "GDCore/Extensions/Platform.h"
 #include "GDCore/IDE/Events/UsedExtensionsFinder.h"
+#include "GDCore/Project/EventsFunctionsExtension.h"
 #include "GDCore/Project/Layout.h"
 #include "GDCore/Project/Object.h"
 #include "GDCore/Project/Project.h"
@@ -135,5 +136,51 @@ TEST_CASE("UsedExtensionsFinder", "[common]") {
     REQUIRE(results.GetUsedSourceFiles().size() == 1);
     REQUIRE(results.GetUsedSourceFiles()[0].GetResourceName() == "myLib.js");
     REQUIRE(results.GetUsedSourceFiles()[0].GetIncludePosition() == "first");
+  }
+
+  SECTION("It ignores unknown instructions, objects and behaviors") {
+    gd::Project project;
+    gd::Platform platform;
+    SetupProjectWithDummyPlatform(project, platform);
+    auto &scene = project.InsertNewLayout("MyScene", 0);
+    auto &object = scene.GetObjects().InsertNewObject(
+        project, "MissingExtension::MissingObject", "MyObject", 0);
+    object.AddNewBehavior(project, "MissingExtension::MissingBehavior",
+                          "MyBehavior");
+
+    const auto insertBrokenEvent = [&](gd::EventsList &events,
+                                       const gd::String &actionType) {
+      auto &event = dynamic_cast<gd::StandardEvent &>(events.InsertNewEvent(
+          project, "BuiltinCommonInstructions::Standard"));
+      event.GetVariables().InsertNew("MyVariable").SetValue(1);
+      gd::Instruction instruction;
+      instruction.SetType(actionType);
+      instruction.SetParametersCount(1);
+      instruction.SetParameter(
+          0, gd::Expression("MyVariable + MissingVariable + "
+                            "MyVariable[\"Child\"] + MissingVariable[\"Child\"] + "
+                            "MissingObject.MissingVariable + "
+                            "MissingExtension::MissingExpression() + "));
+      event.GetActions().Insert(instruction);
+      event.GetConditions().Insert(instruction);
+    };
+    const auto getUsedExtensions = [&]() {
+      return gd::UsedExtensionsFinder::ScanProject(project).GetUsedExtensions();
+    };
+
+    auto &extension = project.InsertNewEventsFunctionsExtension("Extension", 0);
+    auto &functionEvents = extension.GetEventsFunctions()
+                               .InsertNewEventsFunction("MyFunction", 0)
+                               .GetEvents();
+
+    insertBrokenEvent(scene.GetEvents(), "MissingExtension::MissingAction");
+    insertBrokenEvent(functionEvents, "MissingExtension::MissingAction");
+    REQUIRE(getUsedExtensions() == (std::set<gd::String>{"BuiltinObject"}));
+
+    // The parameters are only read when the instruction is known.
+    insertBrokenEvent(functionEvents, "MyExtension::DoSomething");
+    REQUIRE(getUsedExtensions() ==
+            (std::set<gd::String>{"BuiltinObject", "BuiltinVariables",
+                                  "MyExtension"}));
   }
 }

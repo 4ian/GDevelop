@@ -375,6 +375,14 @@ namespace gdjs {
           // The editor don't need to hot-reload the current scene because the
           // editor always stays in the initial state.
           this._runtimeGame.setProjectData(newProjectData);
+          // The `onFirstSceneLoaded` functions of extensions run when the scene
+          // is loaded, and read the global variables of their extension, which
+          // may have just been added to the project.
+          this._hotReloadExtensionsGlobalVariables(
+            oldProjectData,
+            newProjectData,
+            this._runtimeGame
+          );
           await this._runtimeGame.loadFirstAssetsAndStartBackgroundLoading(
             newRuntimeGameStatus.sceneName || newProjectData.firstLayout,
             () => {}
@@ -575,6 +583,41 @@ namespace gdjs {
       return Promise.all(reloadPromises);
     }
 
+    _hotReloadExtensionsGlobalVariables(
+      oldProjectData: ProjectData,
+      newProjectData: ProjectData,
+      runtimeGame: gdjs.RuntimeGame
+    ): void {
+      for (const newExtensionData of newProjectData.eventsFunctionsExtensions) {
+        const oldExtensionData = oldProjectData.eventsFunctionsExtensions.find(
+          (oldExtensionData) => oldExtensionData.name === newExtensionData.name
+        );
+
+        const oldGlobalVariables = oldExtensionData
+          ? oldExtensionData.globalVariables
+          : [];
+        const newGlobalVariables = newExtensionData.globalVariables;
+
+        if (oldGlobalVariables.length > 0 || newGlobalVariables.length > 0) {
+          const currentVariables = runtimeGame.getVariablesForExtension(
+            newExtensionData.name
+          );
+          if (currentVariables) {
+            this._hotReloadVariablesContainer(
+              oldGlobalVariables,
+              newGlobalVariables,
+              currentVariables
+            );
+          } else {
+            runtimeGame._variablesByExtensionName.set(
+              newExtensionData.name,
+              new gdjs.VariablesContainer(newGlobalVariables)
+            );
+          }
+        }
+      }
+    }
+
     async _hotReloadRuntimeGame(
       oldProjectData: ProjectData,
       newProjectData: ProjectData,
@@ -605,35 +648,11 @@ namespace gdjs {
         runtimeGame.getVariables()
       );
 
-      // Update extension's global variables.
-      for (const newExtensionData of newProjectData.eventsFunctionsExtensions) {
-        const oldExtensionData = oldProjectData.eventsFunctionsExtensions.find(
-          (oldExtensionData) => oldExtensionData.name === newExtensionData.name
-        );
-
-        const oldGlobalVariables = oldExtensionData
-          ? oldExtensionData.globalVariables
-          : [];
-        const newGlobalVariables = newExtensionData.globalVariables;
-
-        if (oldGlobalVariables.length > 0 || newGlobalVariables.length > 0) {
-          const currentVariables = runtimeGame.getVariablesForExtension(
-            newExtensionData.name
-          );
-          if (currentVariables) {
-            this._hotReloadVariablesContainer(
-              oldGlobalVariables,
-              newGlobalVariables,
-              currentVariables
-            );
-          } else {
-            runtimeGame._variablesByExtensionName.set(
-              newExtensionData.name,
-              new gdjs.VariablesContainer(newGlobalVariables)
-            );
-          }
-        }
-      }
+      this._hotReloadExtensionsGlobalVariables(
+        oldProjectData,
+        newProjectData,
+        runtimeGame
+      );
 
       const oldlayoutDataMap = HotReloader.indexByName(oldProjectData.layouts);
       const newlayoutDataMap = HotReloader.indexByName(newProjectData.layouts);

@@ -2749,6 +2749,50 @@ module.exports = {
     }
     {
       const effect = extension
+        .addEffect('AdaptiveResolution')
+        .setFullName(_('Adaptive resolution'))
+        .setDescription(
+          _(
+            'Lower the resolution of the 3D rendering when the game is too slow for the device (phones, old computers), and raise it back when possible. The other layers, like the interface, stay sharp. It has no effect in the editor.'
+          )
+        )
+        .markAsNotWorkingForObjects()
+        .markAsOnlyWorkingFor3D()
+        .addIncludeFile('Extensions/3D/AdaptiveResolutionEffect.js');
+      const properties = effect.getProperties();
+      properties
+        .getOrCreate('targetFramerate')
+        .setValue('60')
+        .setLabel(_('Target framerate'))
+        .setType('number')
+        .setDescription(
+          _(
+            'Frames per second. The resolution is lowered when the game is slower. It is limited by the maximum framerate of the game.'
+          )
+        );
+      properties
+        .getOrCreate('minimumResolution')
+        .setValue('60')
+        .setLabel(_('Minimum resolution'))
+        .setType('number')
+        .setDescription(
+          _(
+            'Percentage of the width and height of the game: with 50, the 3D is drawn with 4 times fewer pixels.'
+          )
+        );
+      properties
+        .getOrCreate('maximumResolution')
+        .setValue('100')
+        .setLabel(_('Maximum resolution'))
+        .setType('number')
+        .setDescription(
+          _(
+            'Percentage of the width and height of the game. Use the same value as the minimum for a fixed resolution.'
+          )
+        );
+    }
+    {
+      const effect = extension
         .addEffect('Exposure')
         .setFullName(_('Exposure'))
         .setDescription(

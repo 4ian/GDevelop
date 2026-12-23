@@ -263,6 +263,9 @@ namespace gdjs {
     // The multisampling of the render target in which the scene is rendered
     // with post-processing, like the canvas, so that effects keep its antialiasing.
     private _renderTargetSamples = 0;
+    // The resolution of the 3D rendering, in proportion to the game resolution.
+    // null when it's never changed.
+    private _3DResolutionScale: float | null = null;
     private _basis: Basis | null = null;
     private static matrix4: THREE.Matrix4 | null = null;
 
@@ -480,8 +483,29 @@ namespace gdjs {
       }
       return (
         this._threeEffectComposer.passes[0] !== this._threeRenderPass ||
-        this._postProcessingPasses.length > 0
+        this._postProcessingPasses.length > 0 ||
+        // The scene is drawn in a render target that is then enlarged. It's
+        // also done at full resolution, so that the layer always looks the same.
+        this._3DResolutionScale !== null
       );
+    }
+
+    /**
+     * Change the resolution at which the 3D scene and the effects are drawn,
+     * before being enlarged to the size of the game.
+     * @param scale 1 for the game resolution, 0.5 for half of its width and
+     * height. null to not use a render target, if no effect needs one.
+     */
+    set3DResolutionScale(scale: float | null) {
+      if (this._3DResolutionScale === scale) {
+        return;
+      }
+      const wasUsed = this._3DResolutionScale !== null;
+      this._3DResolutionScale = scale;
+      this.updateResolution();
+      if (wasUsed !== (scale !== null)) {
+        this._updateSceneRenderPass();
+      }
     }
 
     /**
@@ -538,7 +562,9 @@ namespace gdjs {
         this._setRenderTargetSamples(this._customRenderPass.beautyRenderTarget);
       } else if (
         this._sceneDepthTextureUsersCount > 0 ||
-        (this._renderTargetSamples > 0 && this._postProcessingPasses.length > 0)
+        (this._renderTargetSamples > 0 &&
+          (this._postProcessingPasses.length > 0 ||
+            this._3DResolutionScale !== null))
       ) {
         if (!this._sceneDepthRenderPass) {
           this._sceneDepthRenderPass = new THREE_ADDONS.SceneDepthRenderPass(
@@ -1301,9 +1327,11 @@ namespace gdjs {
     updateResolution() {
       if (this._threeEffectComposer) {
         const game = this._layer.getRuntimeScene().getGame();
+        const scale =
+          this._3DResolutionScale === null ? 1 : this._3DResolutionScale;
         this._threeEffectComposer.setSize(
-          game.getGameResolutionWidth(),
-          game.getGameResolutionHeight()
+          Math.max(1, Math.round(game.getGameResolutionWidth() * scale)),
+          Math.max(1, Math.round(game.getGameResolutionHeight() * scale))
         );
       }
     }

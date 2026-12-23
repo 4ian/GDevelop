@@ -1854,6 +1854,13 @@ namespace gdjs {
     }
 
     /**
+     * @returns The maximum FPS of the game, 0 if there is no limit.
+     */
+    getMaximumFps(): integer {
+      return this._maxFPS;
+    }
+
+    /**
      * Check if the game should call GDevelop development APIs or not.
      *
      * Unless you are contributing to GDevelop, avoid using this.

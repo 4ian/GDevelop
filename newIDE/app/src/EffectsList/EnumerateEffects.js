@@ -91,7 +91,7 @@ const parameterValuesForNewEffects: {
 } = {
   'Scene3D::DirectionalLight': {
     stringParameters: { shadowRenderingMode: 'fittedToCameraView' },
-    doubleParameters: { shadowNormalBias: 1 },
+    doubleParameters: { shadowNormalBias: 1, distantShadowDistance: 10000 },
   },
 };
 

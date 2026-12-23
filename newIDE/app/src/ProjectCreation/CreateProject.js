@@ -63,6 +63,7 @@ export const addDefaultLightToLayer = (layer: gdLayer): void => {
     'fittedToCameraView'
   );
   directionalLight.setDoubleParameter('shadowDistance', 2000);
+  directionalLight.setDoubleParameter('distantShadowDistance', 10000);
 
   const ambientLight = layer
     .getEffects()

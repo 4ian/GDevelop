@@ -259,6 +259,18 @@ module.exports = {
         )
       )
       .setAdvanced(true);
+    globalIlluminationProperties
+      .getOrCreate('margin')
+      .setValue('100')
+      .setLabel(_('Margin around the screen'))
+      .setType('number')
+      .setMeasurementUnit(gd.MeasurementUnit.getPixel())
+      .setDescription(
+        _(
+          'The lights and obstacles in this margin around the screen are taken into account. Use at least the radius of the largest light, so that lights do not appear suddenly when they get close to the screen. A larger margin is slower: the lighting is computed on a larger area.'
+        )
+      )
+      .setAdvanced(true);
 
     return extension;
   },

@@ -292,8 +292,12 @@ describe('Lights with the global illumination effect', function () {
    * Render a white floor lit by a light, with an obstacle on its right, on a
    * lighting layer with a black ambient color.
    * @param {Array<EffectData>} lightingLayerEffects
+   * @param {{x: number, y: number}} lightPosition
    */
-  const renderLitFloor = (lightingLayerEffects) => {
+  const renderLitFloor = (
+    lightingLayerEffects,
+    lightPosition = { x: 200, y: 300 }
+  ) => {
     const runtimeGame = gdjs.getPixiRuntimeGame({
       propertiesOverrides: { antialiasingMode: 'none' },
     });
@@ -333,7 +337,7 @@ describe('Lights with the global illumination effect', function () {
     const light = addLightObject(runtimeScene, 400);
     light.setColor('255;255;255');
     light.setLayer('Lighting');
-    light.setPosition(200, 300);
+    light.setPosition(lightPosition.x, lightPosition.y);
     const obstacle = addLightObstacle(runtimeScene, 20, 200);
     obstacle.setPosition(260, 200);
 
@@ -365,7 +369,12 @@ describe('Lights with the global illumination effect', function () {
     effectType: 'Lighting::GlobalIllumination',
     stringParameters: {},
     booleanParameters: {},
-    doubleParameters: { intensity: 1, lightSourceSize: 0.1, resolution: 0.5 },
+    doubleParameters: {
+      intensity: 1,
+      lightSourceSize: 0.1,
+      resolution: 0.5,
+      margin: 200,
+    },
   };
 
   it('lights the floor like the light without the effect, with the shadow of the obstacle', function () {
@@ -406,5 +415,41 @@ describe('Lights with the global illumination effect', function () {
     expect(light.getRendererObject().renderable).to.be(true);
     expect(readRed(runtimeGame, 200, 450)).to.be.above(50);
     runtimeGame.dispose(true);
+  });
+
+  it('takes into account the lights in its margin around the screen', function () {
+    // The center of the light is out of the screen, 150 pixels on the left.
+    const offScreenLight = { x: -150, y: 300 };
+    const withoutEffect = renderLitFloor([], offScreenLight);
+    const litWithoutEffect = readRed(withoutEffect.runtimeGame, 20, 300);
+    withoutEffect.runtimeGame.dispose(true);
+    gameContainer.remove();
+    expect(litWithoutEffect).to.be.above(50);
+
+    const withMargin = renderLitFloor(
+      [globalIlluminationEffectData],
+      offScreenLight
+    );
+    expect(readRed(withMargin.runtimeGame, 20, 300)).to.be.within(
+      litWithoutEffect - 25,
+      litWithoutEffect + 25
+    );
+    withMargin.runtimeGame.dispose(true);
+    gameContainer.remove();
+
+    const withoutMargin = renderLitFloor(
+      [
+        {
+          ...globalIlluminationEffectData,
+          doubleParameters: {
+            ...globalIlluminationEffectData.doubleParameters,
+            margin: 0,
+          },
+        },
+      ],
+      offScreenLight
+    );
+    expect(readRed(withoutMargin.runtimeGame, 20, 300)).to.be.below(5);
+    withoutMargin.runtimeGame.dispose(true);
   });
 });

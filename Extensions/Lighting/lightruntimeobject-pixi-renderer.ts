@@ -1279,6 +1279,7 @@ namespace gdjs {
     i: number;
     r: number;
     s: number;
+    m: number;
   }
 
   const allGlobalIlluminations = new Set<LightingGlobalIllumination>();
@@ -1299,7 +1300,9 @@ namespace gdjs {
    * At every frame, before the rendering:
    * - The source of each light (a disc at its center) and the hit boxes of
    *   the light obstacles are drawn in "scene" textures, at a fraction of the
-   *   screen resolution.
+   *   screen resolution. They cover the screen and a margin around it, so
+   *   that the lights and obstacles close to the screen are taken into
+   *   account.
    * - A jump flooding gives, for each pixel, the closest drawn pixel, so that
    *   rays skip the empty space.
    * - Cascade n has a probe every 2^n pixels, casting 4^(n+1) rays on the
@@ -1357,6 +1360,8 @@ namespace gdjs {
     private _resolution = 0.5;
     /** The radius of the source of a light, relative to the light radius. */
     private _lightSourceSize = 0.1;
+    /** The size of the area computed around the screen, in pixels. */
+    private _margin = 100;
 
     /** x, y, radius, red, green, blue of the light sources of the frame. */
     private _lightSources = new Float32Array(6 * 32);
@@ -1402,7 +1407,8 @@ namespace gdjs {
         LightingGlobalIllumination._finalFragmentShader,
         {
           uCascade: PIXI.Texture.EMPTY,
-          uScreenSize: new Float32Array(2),
+          uMargin: 0,
+          uAreaSize: new Float32Array(2),
           uSceneSize: new Float32Array(2),
           uCascadeSize: new Float32Array(2),
           uIntensity: this._intensity,
@@ -1569,11 +1575,14 @@ namespace gdjs {
         this._lightSourcesCount = 0;
         return;
       }
-      this._updateTextures(screenWidth, screenHeight);
+      const margin = this._margin;
+      const areaWidth = screenWidth + 2 * margin;
+      const areaHeight = screenHeight + 2 * margin;
+      this._updateTextures(areaWidth, areaHeight);
 
       const oldRenderTexture = pixiRenderer.renderTexture.current || undefined;
       const oldSourceFrame = pixiRenderer.renderTexture.sourceFrame;
-      this._drawScene(pixiRenderer, layer, screenWidth, screenHeight);
+      this._drawScene(pixiRenderer, layer, margin, areaWidth, areaHeight);
       const closestTexture = this._computeClosestDrawnPixels(pixiRenderer);
       const cascadeTexture = this._computeCascades(
         pixiRenderer,
@@ -1589,8 +1598,9 @@ namespace gdjs {
       const uniforms = this._filter.uniforms;
       uniforms.uEnabled = 1;
       uniforms.uCascade = cascadeTexture;
-      uniforms.uScreenSize[0] = screenWidth;
-      uniforms.uScreenSize[1] = screenHeight;
+      uniforms.uMargin = margin;
+      uniforms.uAreaSize[0] = areaWidth;
+      uniforms.uAreaSize[1] = areaHeight;
       uniforms.uSceneSize[0] = this._width;
       uniforms.uSceneSize[1] = this._height;
       uniforms.uCascadeSize[0] = 2 * this._paddedWidth;
@@ -1598,21 +1608,26 @@ namespace gdjs {
       uniforms.uIntensity = this._intensity;
     }
 
-    private _updateTextures(screenWidth: float, screenHeight: float): void {
+    /**
+     * @param areaWidth The width of the area to compute (the screen and its
+     * margins), in pixels.
+     * @param areaHeight The height of the area to compute, in pixels.
+     */
+    private _updateTextures(areaWidth: float, areaHeight: float): void {
       // Beyond this size, the cascades textures would take hundreds of MB.
       const maxSize = 1024;
       const scale = Math.min(
         this._resolution,
-        maxSize / Math.max(screenWidth, screenHeight)
+        maxSize / Math.max(areaWidth, areaHeight)
       );
-      const width = Math.max(1, Math.round(screenWidth * scale));
-      const height = Math.max(1, Math.round(screenHeight * scale));
+      const width = Math.max(1, Math.round(areaWidth * scale));
+      const height = Math.max(1, Math.round(areaHeight * scale));
       if (width === this._width && height === this._height) {
         return;
       }
       this._width = width;
       this._height = height;
-      // Enough cascades for the rays of the last one to cross the screen.
+      // Enough cascades for the rays of the last one to cross the computed area.
       const diagonal = Math.sqrt(width * width + height * height);
       this._cascadesCount = Math.max(
         1,
@@ -1683,8 +1698,9 @@ namespace gdjs {
     private _drawScene(
       pixiRenderer: PIXI.Renderer,
       layer: gdjs.RuntimeLayer,
-      screenWidth: float,
-      screenHeight: float
+      margin: float,
+      areaWidth: float,
+      areaHeight: float
     ): void {
       const sceneTexture = this._sceneTexture as PIXI.RenderTexture;
       const sceneColorTexture = this._sceneColorTexture as PIXI.RenderTexture;
@@ -1695,9 +1711,10 @@ namespace gdjs {
       const layerTransform = layerContainer.transform.localTransform;
       this._sceneTransform
         .copyFrom(layerTransform)
-        .scale(this._width / screenWidth, this._height / screenHeight);
+        .translate(margin, margin)
+        .scale(this._width / areaWidth, this._height / areaHeight);
 
-      // The area of the scene on the screen.
+      // The area of the scene on the screen and its margins.
       let minX = Number.MAX_VALUE;
       let minY = Number.MAX_VALUE;
       let maxX = -Number.MAX_VALUE;
@@ -1705,8 +1722,8 @@ namespace gdjs {
       const screenPoint = this._screenPoint;
       for (let corner = 0; corner < 4; corner++) {
         screenPoint.set(
-          corner % 2 === 0 ? 0 : screenWidth,
-          corner < 2 ? 0 : screenHeight
+          corner % 2 === 0 ? -margin : areaWidth - margin,
+          corner < 2 ? -margin : areaHeight - margin
         );
         layerTransform.applyInverse(screenPoint, screenPoint);
         minX = Math.min(minX, screenPoint.x);
@@ -2024,6 +2041,8 @@ namespace gdjs {
         this._resolution = gdjs.PixiFiltersTools.clampValue(value, 0.05, 1);
       } else if (parameterName === 'lightSourceSize') {
         this._lightSourceSize = gdjs.PixiFiltersTools.clampValue(value, 0, 1);
+      } else if (parameterName === 'margin') {
+        this._margin = Math.max(0, value);
       }
     }
 
@@ -2036,6 +2055,9 @@ namespace gdjs {
       }
       if (parameterName === 'lightSourceSize') {
         return this._lightSourceSize;
+      }
+      if (parameterName === 'margin') {
+        return this._margin;
       }
       return 0;
     }
@@ -2052,6 +2074,7 @@ namespace gdjs {
         i: this._intensity,
         r: this._resolution,
         s: this._lightSourceSize,
+        m: this._margin,
       };
     }
 
@@ -2061,6 +2084,7 @@ namespace gdjs {
       this.updateDoubleParameter('intensity', syncData.i);
       this.updateDoubleParameter('resolution', syncData.r);
       this.updateDoubleParameter('lightSourceSize', syncData.s);
+      this.updateDoubleParameter('margin', syncData.m);
     }
 
     private static _sceneVertexShader = `
@@ -2212,7 +2236,7 @@ namespace gdjs {
         position.x < 0.0 || position.y < 0.0 ||
         position.x >= uSceneSize.x || position.y >= uSceneSize.y
       ) {
-        // Nothing is drawn out of the screen.
+        // Nothing is drawn out of the computed area.
         return vec4(0.0);
       }
       vec2 uv = position / uSceneSize;
@@ -2285,7 +2309,8 @@ namespace gdjs {
   uniform vec4 inputSize;
   uniform vec4 outputFrame;
   uniform sampler2D uCascade;
-  uniform vec2 uScreenSize;
+  uniform float uMargin;
+  uniform vec2 uAreaSize;
   uniform vec2 uSceneSize;
   uniform vec2 uCascadeSize;
   uniform float uIntensity;
@@ -2298,7 +2323,7 @@ namespace gdjs {
       return;
     }
     vec2 screenPosition = vTextureCoord * inputSize.xy + outputFrame.xy;
-    vec2 scenePosition = screenPosition / uScreenSize * uSceneSize;
+    vec2 scenePosition = (screenPosition + uMargin) / uAreaSize * uSceneSize;
     // The 4 directions of the cascade 0, interpolated between its 4 closest probes.
     vec2 tileSize = 0.5 * uCascadeSize;
     vec2 probe = clamp(scenePosition - 0.5, vec2(0.0), tileSize - 1.0) + 0.5;

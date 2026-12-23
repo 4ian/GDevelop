@@ -1104,6 +1104,10 @@ namespace gdjs {
         indexedTriangleList,
         physicsMaterialList
       );
+      // Surfaces can have a lot of triangles (roads, trunks of a forest) and are
+      // created while the scene starts: this is twice as fast to create.
+      settings.mBuildQuality =
+        Jolt.MeshShapeSettings_EBuildQuality_FavorBuildSpeed;
       Jolt.destroy(float3);
       Jolt.destroy(vertexList);
       Jolt.destroy(indexedTriangle);

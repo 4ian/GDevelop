@@ -4838,47 +4838,52 @@ namespace gdjs {
     }
 
     getObjectUnderCursor(): gdjs.RuntimeObject | null {
+      const editedInstanceContainer = this.getEditedInstanceContainer();
+      if (!editedInstanceContainer) {
+        return null;
+      }
+      const getLayerIndex = (object: gdjs.RuntimeObject) =>
+        editedInstanceContainer._orderedLayers.indexOf(
+          editedInstanceContainer.getLayer(object.getLayer())
+        );
       const closestIntersect = this._getClosestIntersectionUnderCursor({
         ignoreUnselectableInstances: true,
       });
-      if (!closestIntersect) {
-        const editedInstanceContainer = this.getEditedInstanceContainer();
-        if (!editedInstanceContainer) {
-          return null;
-        }
-        // Not `_getCursorIn3D`: it would hit the unselectable 3D instances
-        // ignored above and hide the 2D objects in front of them.
-        if (!this._getProjectedCursor()) {
-          return null;
-        }
-        let topObject2D: gdjs.RuntimeObject | null = null;
-        let topVisibleLayer: gdjs.RuntimeLayer | null = null;
-        let topLayerIndex = 0;
-        for (const object of editedInstanceContainer.getAdhocListOfAllInstances()) {
-          if (
-            is3D(object) ||
-            !this._isInstanceSelectable(object) ||
-            !cursorOnObject(object)
-          ) {
-            continue;
-          }
-          const layer = editedInstanceContainer.getLayer(object.getLayer());
-          const layerIndex =
-            editedInstanceContainer._orderedLayers.indexOf(layer);
-          if (
-            !topObject2D ||
-            layerIndex > topLayerIndex ||
-            (layer === topVisibleLayer &&
-              object.getZOrder() > topObject2D.getZOrder())
-          ) {
-            topObject2D = object;
-            topVisibleLayer = layer;
-            topLayerIndex = layerIndex;
-          }
-        }
-        return topObject2D;
+      const object3D = closestIntersect
+        ? this._getObject3D(closestIntersect.object)
+        : null;
+      // Not `_getCursorIn3D`: it would hit the unselectable 3D instances
+      // ignored above and hide the 2D objects in front of them.
+      if (!this._getProjectedCursor()) {
+        return object3D;
       }
-      return this._getObject3D(closestIntersect.object);
+      let topObject2D: gdjs.RuntimeObject | null = null;
+      let topLayerIndex = 0;
+      for (const object of editedInstanceContainer.getAdhocListOfAllInstances()) {
+        if (
+          is3D(object) ||
+          !this._isInstanceSelectable(object) ||
+          !cursorOnObject(object)
+        ) {
+          continue;
+        }
+        const layerIndex = getLayerIndex(object);
+        if (
+          !topObject2D ||
+          layerIndex > topLayerIndex ||
+          (layerIndex === topLayerIndex &&
+            object.getZOrder() > topObject2D.getZOrder())
+        ) {
+          topObject2D = object;
+          topLayerIndex = layerIndex;
+        }
+      }
+      if (!object3D) return topObject2D;
+      // Each layer is drawn over the layers below it, even over their 3D
+      // objects: a 2D object of a layer above the 3D object is in front.
+      return topObject2D && topLayerIndex > getLayerIndex(object3D)
+        ? topObject2D
+        : object3D;
     }
 
     private _getObject3D(

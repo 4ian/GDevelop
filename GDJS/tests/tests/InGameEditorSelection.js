@@ -65,10 +65,10 @@ describe('gdjs.InGameEditor selection', function () {
 
   /**
    * @param {string} name An object of 100x100 pixels.
-   * @param {{sealed?: boolean}} options
+   * @param {{sealed?: boolean, layer?: string}} options
    * @returns {InstanceData}
    */
-  const createInstanceDataAtCenter = (name, { sealed } = {}) => ({
+  const createInstanceDataAtCenter = (name, { sealed, layer = '' } = {}) => ({
     name,
     persistentUuid: name + '-1',
     // Center of the default 800x600 game area.
@@ -78,7 +78,7 @@ describe('gdjs.InGameEditor selection', function () {
     angle: 0,
     rotationX: 0,
     rotationY: 0,
-    layer: '',
+    layer,
     zOrder: 0,
     customSize: false,
     width: 0,
@@ -129,6 +129,23 @@ describe('gdjs.InGameEditor selection', function () {
         camera3DFieldOfView: 45,
         cameraType: 'perspective',
         isLocked: isLayerLocked,
+      },
+      {
+        name: 'UI',
+        visibility: true,
+        cameras: [],
+        effects: [],
+        ambientLightColorR: 255,
+        ambientLightColorG: 255,
+        ambientLightColorB: 255,
+        isLightingLayer: false,
+        followBaseLayerCamera: false,
+        renderingType: '2d+3d',
+        camera3DNearPlaneDistance: 3,
+        camera3DFarPlaneDistance: 10000,
+        camera3DFieldOfView: 45,
+        cameraType: 'perspective',
+        isLocked: false,
       },
     ],
     objects: [cubeObjectData, spriteObjectData],
@@ -259,6 +276,33 @@ describe('gdjs.InGameEditor selection', function () {
 
       expect(getSelectedObjectNames(inGameEditor)).to.eql([objectName]);
     });
+  });
+
+  for (const editorMode of /** @type {const} */ (['2d-editor', '3d-editor'])) {
+    it(`selects the 2D object of a layer above a 3D object in the ${editorMode}`, async () => {
+      const inGameEditor = await createInGameEditor(
+        [
+          createInstanceDataAtCenter('Cube'),
+          createInstanceDataAtCenter('Sprite', { layer: 'UI' }),
+        ],
+        { editorMode }
+      );
+
+      clickAtCenter(inGameEditor);
+
+      expect(getSelectedObjectNames(inGameEditor)).to.eql(['Sprite']);
+    });
+  }
+
+  it('selects the 3D object over a 2D object of the same layer', async () => {
+    const inGameEditor = await createInGameEditor([
+      createInstanceDataAtCenter('Cube'),
+      createInstanceDataAtCenter('Sprite'),
+    ]);
+
+    clickAtCenter(inGameEditor);
+
+    expect(getSelectedObjectNames(inGameEditor)).to.eql(['Cube']);
   });
 
   it('selects the 2D object clicked over a sealed 3D object', async () => {

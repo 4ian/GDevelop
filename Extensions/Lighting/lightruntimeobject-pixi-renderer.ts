@@ -123,6 +123,14 @@ namespace gdjs {
     /** The angles of the vertices toward which rays are cast. */
     _vertexAngles: Float64Array = new Float64Array(0);
 
+    /**
+     * The shadow maps computing the shadows of this light on the GPU, or null
+     * if the light shadows are computed on the CPU (see `_computeLightVertices`).
+     */
+    _shadowMaps: LightShadowMaps | null = null;
+    /** True when the light is in the lights of the next shadow maps. */
+    _isWaitingForShadowMap = false;
+
     constructor(
       runtimeObject: gdjs.LightRuntimeObject,
       instanceContainer: gdjs.RuntimeInstanceContainer
@@ -203,6 +211,9 @@ namespace gdjs {
         this._light.removeFromParent();
         this._light.destroy();
         this._light = null;
+      }
+      if (this._shadowMaps) {
+        this._shadowMaps.removeLight(this);
       }
       // We dot not destroy the texture, as it is managed by the PixiImageManager.
     }
@@ -413,27 +424,74 @@ namespace gdjs {
       if (this._object.isHidden()) {
         return;
       }
-      const rendererObject = this.getRendererObject();
-      const globalIllumination = LightingGlobalIllumination.getActiveForLayer(
-        this._instanceContainer.getLayer(this._object.getLayer())
-      );
-      if (globalIllumination) {
-        // The global illumination draws the light from its source: the mesh
-        // of the light and its shadows are not needed.
-        if (rendererObject) rendererObject.renderable = false;
-        globalIllumination.addLightSource(
-          this._object.getX(),
-          this._object.getY(),
-          this._radius,
-          this._color
-        );
+      if (!this._debugMode && this._updateShadowMappedLight()) {
         return;
       }
-      if (rendererObject) rendererObject.renderable = true;
       if (this._debugGraphics) {
         this._updateDebugGraphics();
       }
       this._updateBuffers();
+    }
+
+    /**
+     * Draw the light as a square, with its shadows given by the shadow maps.
+     * @returns false if the shadow maps can't be used.
+     */
+    _updateShadowMappedLight(): boolean {
+      if (!this._light) {
+        return false;
+      }
+      if (!this._shadowMaps) {
+        this._shadowMaps = LightShadowMaps.getShadowMaps(
+          this._instanceContainer.getGame().getRenderer().getPIXIRenderer()
+        );
+        if (!this._shadowMaps) {
+          return false;
+        }
+      }
+      if (!this._shadowMaps.addLight(this)) {
+        return false;
+      }
+      this._center[0] = this._object.x;
+      this._center[1] = this._object.y;
+      const angleRad = gdjs.toRad(this._object.getAngle());
+      const uniforms = this._light.shader.uniforms;
+      uniforms.center = this._center;
+      uniforms.angle = angleRad;
+      this._computeRotatedSquareVertices(angleRad, this._defaultVertexBuffer);
+      this._light.geometry
+        .getBuffer('aVertexPosition')
+        .update(this._defaultVertexBuffer);
+      this._light.geometry
+        .getIndex()
+        .update(LightRuntimeObjectPixiRenderer._defaultIndexBuffer);
+      this._meshLightVerticesVersion = -1;
+      return true;
+    }
+
+    /**
+     * The half size of the square around the light where obstacles can cast
+     * shadows.
+     */
+    _getObstaclesSearchHalfExtent(): float {
+      // An untextured light renders as a circle (see defaultFragmentShader),
+      // which never lights anything beyond ±radius whatever the angle, so
+      // the ±radius box is an exact obstacle search area for it.
+      // A textured light's lit region is the light's square *rotated by the
+      // object's angle* (see the fallback quad in _updateBuffers and
+      // texturedFragmentShader), whose axis-aligned bounding box extends up
+      // to radius * (|cos| + |sin|) from the center. Search obstacles in
+      // that whole box — searching only ±radius would miss obstacles near
+      // the rotated square's corners and let the light shine through them.
+      // At angle 0 both are exactly ±radius, as before rotation support.
+      if (this._texture === null) {
+        return this._radius;
+      }
+      const angleRad = gdjs.toRad(this._object.getAngle());
+      return (
+        this._radius *
+        (Math.abs(Math.cos(angleRad)) + Math.abs(Math.sin(angleRad)))
+      );
     }
 
     updateMesh(): void {
@@ -456,6 +514,8 @@ namespace gdjs {
         radius: this._radius,
         color: this._color,
         angle: gdjs.toRad(this._object.getAngle()),
+        shadowMap: PIXI.Texture.WHITE,
+        shadowMapRow: -1,
       };
       if (this._texture) {
         // @ts-ignore
@@ -617,6 +677,7 @@ namespace gdjs {
       this._center[1] = this._object.y;
       const angleRad = gdjs.toRad(this._object.getAngle());
       this._light.shader.uniforms.angle = angleRad;
+      this._light.shader.uniforms.shadowMapRow = -1;
       const vertices = this._computeLightVertices();
 
       // Fallback to simple quad when there are no obstacles around: the
@@ -707,23 +768,7 @@ namespace gdjs {
      * @returns the vertices of mesh.
      */
     _computeLightVertices(): Array<FloatPoint> {
-      // An untextured light renders as a circle (see defaultFragmentShader),
-      // which never lights anything beyond ±radius whatever the angle, so
-      // the ±radius box is an exact obstacle search area for it.
-      // A textured light's lit region is the light's square *rotated by the
-      // object's angle* (see the fallback quad in _updateBuffers and
-      // texturedFragmentShader), whose axis-aligned bounding box extends up
-      // to radius * (|cos| + |sin|) from the center. Search obstacles in
-      // that whole box — searching only ±radius would miss obstacles near
-      // the rotated square's corners and let the light shine through them.
-      // At angle 0 both are exactly ±radius, as before rotation support.
-      let searchHalfExtent = this._radius;
-      if (this._texture !== null) {
-        const angleRad = gdjs.toRad(this._object.getAngle());
-        searchHalfExtent =
-          this._radius *
-          (Math.abs(Math.cos(angleRad)) + Math.abs(Math.sin(angleRad)));
-      }
+      const searchHalfExtent = this._getObstaclesSearchHalfExtent();
       const lightObstacles = this._lightObstaclesTemp;
       if (this._manager) {
         this._manager.getAllObstaclesAround(
@@ -1205,10 +1250,13 @@ namespace gdjs {
   uniform vec2 center;
   uniform float radius;
   uniform vec3 color;
+  uniform sampler2D shadowMap;
+  uniform float shadowMapRow;
   varying vec2 vPos;
 
   void main() {
-      float l = length(vPos - center);
+      vec2 relativePos = vPos - center;
+      float l = length(relativePos);
       // Discard fragments outside the light's radius rather than writing a
       // transparent color. PixiJS's stencil-based masking (used when this
       // mesh is assigned as another object's mask, e.g. via an object
@@ -1219,6 +1267,15 @@ namespace gdjs {
       // circular shape. discard removes the fragment from the pipeline
       // entirely, so only the true circle is considered "inside".
       if (l >= radius) discard;
+      if (shadowMapRow >= 0.0) {
+        // The distance to the closest obstacle in the direction of this
+        // pixel, relative to the radius (see LightShadowMaps).
+        float obstacleDistance = texture2D(
+          shadowMap,
+          vec2(atan(relativePos.y, relativePos.x) * 0.15915494 + 0.5, shadowMapRow)
+        ).r;
+        if (length(relativePos) > obstacleDistance * radius + 0.5) discard;
+      }
       float intensity = clamp((radius - l)*(radius - l)/(radius*radius), 0.0, 1.0);
       gl_FragColor = vec4(color*intensity, 1.0);
   }`;
@@ -1229,6 +1286,8 @@ namespace gdjs {
   uniform vec3 color;
   uniform float angle;
   uniform sampler2D uSampler;
+  uniform sampler2D shadowMap;
+  uniform float shadowMapRow;
   varying vec2 vPos;
 
   void main() {
@@ -1261,6 +1320,15 @@ namespace gdjs {
     if (texColor.a <= 0.0) {
       discard;
     }
+    if (shadowMapRow >= 0.0) {
+      // The distance to the closest obstacle in the direction of this
+      // pixel, relative to the radius (see LightShadowMaps).
+      float obstacleDistance = texture2D(
+        shadowMap,
+        vec2(atan(relativePos.y, relativePos.x) * 0.15915494 + 0.5, shadowMapRow)
+      ).r;
+      if (length(relativePos) > obstacleDistance * radius + 0.5) discard;
+    }
     gl_FragColor = vec4(color, 1.0) * texColor;
   }`;
   }
@@ -1275,178 +1343,57 @@ namespace gdjs {
    */
   export type LightRuntimeObjectRenderer = LightRuntimeObjectPixiRenderer;
 
-  interface LightingGlobalIlluminationNetworkSyncData {
-    i: number;
-    r: number;
-    s: number;
-    m: number;
-  }
-
-  const allGlobalIlluminations = new Set<LightingGlobalIllumination>();
-  gdjs.registerRuntimeSceneUnloadedCallback((runtimeScene) => {
-    for (const globalIllumination of allGlobalIlluminations) {
-      if (globalIllumination.getRuntimeScene() === runtimeScene) {
-        globalIllumination.destroy();
-      }
-    }
-  });
+  /** The number of directions in the shadow map of a light. */
+  const shadowMapWidth = 2048;
+  /** The distance written when there is no obstacle, relative to the radius. */
+  const noObstacleDistance = 2;
+  /** An index for the blend mode keeping the minimum, unused by PixiJS. */
+  const minimumBlendMode = 1000 as PIXI.BLEND_MODES;
 
   /**
-   * The global illumination of a lighting layer, computed with radiance
-   * cascades (Alexander Sannikov, "Radiance Cascades: A Novel Approach to
-   * Calculating Global Illumination", 2023). Its cost depends on the screen
-   * resolution, not on the number of lights or obstacles.
+   * The shadow maps of the lights, computed on the GPU.
    *
-   * At every frame, before the rendering:
-   * - The source of each light (a disc at its center) and the hit boxes of
-   *   the light obstacles are drawn in "scene" textures, at a fraction of the
-   *   screen resolution. They cover the screen and a margin around it, so
-   *   that the lights and obstacles close to the screen are taken into
-   *   account.
-   * - A jump flooding gives, for each pixel, the closest drawn pixel, so that
-   *   rays skip the empty space.
-   * - Cascade n has a probe every 2^n pixels, casting 4^(n+1) rays on the
-   *   distances [(4^n - 1) / 3, (4^(n+1) - 1) / 3]. Its texture has a tile per
-   *   direction, holding the rays of all the probes in this direction, so that
-   *   the GPU interpolates the 4 closest probes of the cascade above.
-   * - The cascades are merged from the farthest one: a ray reaching the end of
-   *   its distances without hitting anything continues with the average of the
-   *   4 rays of the cascade above in the same directions.
+   * Each light has a row of the shadow maps texture, where each pixel is a
+   * direction around the light (from -π to π) and stores the distance to the
+   * closest obstacle in this direction, relative to the light radius. They
+   * are all drawn in a single draw call: each edge of the obstacles around a
+   * light is drawn in the pixels of the directions it covers, computing its
+   * distance in this direction, and the minimum distance is kept by blending.
    *
-   * The lighting layer then adds the light received by each pixel (the
-   * average of the 4 rays of the cascade 0) to its ambient color.
-   *
-   * A ray hitting a light source gets the light attenuated like a light
-   * without global illumination at the distance from its probe to the light,
-   * divided by the part of the directions in which the source is seen from
-   * there: lights have the same radius and falloff as without global
-   * illumination, and soft shadows.
-   *
-   * It needs WebGL 2 with float render textures. Otherwise, the lights are
-   * rendered as usual.
+   * The lights add themselves when they are updated before rendering, and
+   * the shadow maps are drawn at the beginning of the next rendering.
    *
    * @category Renderers > 2D Light
    */
-  export class LightingGlobalIllumination
-    implements gdjs.PixiFiltersTools.Filter
-  {
-    private static _byLayer = new WeakMap<
-      gdjs.RuntimeLayer,
-      LightingGlobalIllumination
+  export class LightShadowMaps {
+    private static _shadowMapsByRenderer = new WeakMap<
+      PIXI.Renderer,
+      LightShadowMaps | null
     >();
 
     /**
-     * Return the global illumination rendering the lights of a layer, if it
-     * is enabled and supported.
+     * Get the shadow maps of the lights rendered by a renderer, or null if
+     * the device doesn't support them (WebGL 2 with float render textures is
+     * needed).
      */
-    static getActiveForLayer(
-      layer: gdjs.RuntimeLayer
-    ): LightingGlobalIllumination | null {
-      const globalIllumination = LightingGlobalIllumination._byLayer.get(layer);
-      return globalIllumination && globalIllumination._isActive()
-        ? globalIllumination
-        : null;
-    }
-
-    private _layer: gdjs.RuntimeLayer | null;
-    private _pixiRenderer: PIXI.Renderer | null;
-    private _isSupported: boolean;
-    private _isDestroyed = false;
-    /** Add the received light to the content of the layer. */
-    private _filter: PIXI.Filter;
-
-    private _intensity = 1;
-    /** The resolution of the computations, relative to the screen. */
-    private _resolution = 0.5;
-    /** The radius of the source of a light, relative to the light radius. */
-    private _lightSourceSize = 0.1;
-    /** The size of the area computed around the screen, in pixels. */
-    private _margin = 100;
-
-    /** x, y, radius, red, green, blue of the light sources of the frame. */
-    private _lightSources = new Float32Array(6 * 32);
-    private _lightSourcesCount = 0;
-    private _obstacles: gdjs.LightObstacleRuntimeBehavior[] = [];
-
-    private _sceneMesh: PIXI.Mesh<PIXI.Shader> | null = null;
-    private _scenePositions = new Float32Array(0);
-    private _sceneSourcePositions = new Float32Array(0);
-    private _sceneLights = new Float32Array(0);
-    private _sceneColors = new Float32Array(0);
-    private _sceneIndices = new Uint32Array(0);
-    private _sceneTransform = new PIXI.Matrix();
-    private _screenPoint = new PIXI.Point();
-
-    private _sceneShader: PIXI.Shader | null = null;
-    private _sceneColorShader: PIXI.Shader | null = null;
-    private _passMesh: PIXI.Mesh<PIXI.Shader> | null = null;
-    private _seedShader: PIXI.Shader | null = null;
-    private _jumpFloodShader: PIXI.Shader | null = null;
-    private _cascadeShader: PIXI.Shader | null = null;
-
-    /**
-     * For each pixel: the center and the radius of the light source covering
-     * it with an alpha of 1, or an alpha of -1 for an obstacle, or 0.
-     */
-    private _sceneTexture: PIXI.RenderTexture | null = null;
-    /** The color of the light source covering each pixel. */
-    private _sceneColorTexture: PIXI.RenderTexture | null = null;
-    private _closestTextures: PIXI.RenderTexture[] = [];
-    private _cascadeTextures: PIXI.RenderTexture[] = [];
-    /** The size of the scene texture. */
-    private _width = 0;
-    private _height = 0;
-    /** The size of the tiles of the cascade 0 (multiple of the probe spacing of the last cascade). */
-    private _paddedWidth = 0;
-    private _paddedHeight = 0;
-    private _cascadesCount = 0;
-
-    constructor(target: gdjs.EffectsTarget) {
-      this._filter = new PIXI.Filter(
-        undefined,
-        LightingGlobalIllumination._finalFragmentShader,
-        {
-          uCascade: PIXI.Texture.EMPTY,
-          uMargin: 0,
-          uAreaSize: new Float32Array(2),
-          uSceneSize: new Float32Array(2),
-          uCascadeSize: new Float32Array(2),
-          uIntensity: this._intensity,
-          uEnabled: 0,
-        }
-      );
-      gdjs.PixiFiltersTools.useHighPrecisionFragmentShader(this._filter);
-      // The received light is added to the ambient color of the lighting layer.
-      this._filter.blendMode = PIXI.BLEND_MODES.ADD;
-
-      this._layer =
-        target instanceof gdjs.RuntimeLayer && target.isLightingLayer()
-          ? target
+    static getShadowMaps(
+      pixiRenderer: PIXI.Renderer | null
+    ): LightShadowMaps | null {
+      if (!pixiRenderer) {
+        return null;
+      }
+      let shadowMaps = LightShadowMaps._shadowMapsByRenderer.get(pixiRenderer);
+      if (shadowMaps === undefined) {
+        shadowMaps = LightShadowMaps._isSupportedBy(pixiRenderer)
+          ? new LightShadowMaps(pixiRenderer)
           : null;
-      if (!this._layer) {
-        logger.warn(
-          'The global illumination effect only works on a lighting layer.'
-        );
+        LightShadowMaps._shadowMapsByRenderer.set(pixiRenderer, shadowMaps);
       }
-      this._pixiRenderer = target
-        .getRuntimeScene()
-        .getGame()
-        .getRenderer()
-        .getPIXIRenderer();
-      this._isSupported =
-        !!this._layer &&
-        !target.getRuntimeScene().getGame().isInGameEdition() &&
-        LightingGlobalIllumination._isSupportedBy(this._pixiRenderer);
-      if (this._layer && !this._isSupported) {
-        logger.warn(
-          'The global illumination needs WebGL 2 and float render textures: the lights are rendered without it.'
-        );
-      }
-      allGlobalIlluminations.add(this);
+      return shadowMaps;
     }
 
-    private static _isSupportedBy(pixiRenderer: PIXI.Renderer | null) {
-      if (!pixiRenderer || pixiRenderer.context.webGLVersion !== 2) {
+    private static _isSupportedBy(pixiRenderer: PIXI.Renderer): boolean {
+      if (pixiRenderer.context.webGLVersion !== 2) {
         return false;
       }
       const gl = pixiRenderer.gl;
@@ -1456,889 +1403,353 @@ namespace gdjs {
       );
     }
 
-    private _isActive(): boolean {
-      return this._isSupported && !this._isDestroyed && this._filter.enabled;
-    }
+    private _pixiRenderer: PIXI.Renderer;
+    private _maxLightsCount: integer;
+    private _lights: Array<LightRuntimeObjectPixiRenderer> = [];
+    private _isRendering = false;
+    private _texture: PIXI.RenderTexture | null = null;
+    private _mesh: PIXI.Mesh<PIXI.Shader> | null = null;
+    /** The position of each vertex in the shadow maps texture, in pixels. */
+    private _positions = new Float32Array(0);
+    /**
+     * The 2 ends of the edge of each vertex, relative to the light center
+     * and divided by the light radius.
+     */
+    private _edges = new Float32Array(0);
+    private _indices = new Uint32Array(0);
+    private _verticesCount: integer = 0;
+    private _indicesCount: integer = 0;
+    private _obstacles: gdjs.LightObstacleRuntimeBehavior[] = [];
 
-    getRuntimeScene(): gdjs.RuntimeScene | null {
-      return this._layer ? this._layer.getRuntimeScene() : null;
+    private constructor(pixiRenderer: PIXI.Renderer) {
+      this._pixiRenderer = pixiRenderer;
+      const gl = pixiRenderer.gl;
+      this._maxLightsCount = Math.min(
+        4096,
+        gl.getParameter(gl.MAX_TEXTURE_SIZE) as integer
+      );
+      // PixiJS has no blend mode keeping the minimum: add one.
+      // @ts-ignore - blendModes is protected.
+      pixiRenderer.state.blendModes[minimumBlendMode] = [
+        gl.ONE,
+        gl.ONE,
+        gl.ONE,
+        gl.ONE,
+        gl.MIN,
+        gl.MIN,
+      ];
+      pixiRenderer.runners.prerender.add(this);
     }
 
     /**
-     * Add the source of a light to the next rendering.
-     * @param color The color of the light, with components between 0 and 1.
+     * Add a light to the next shadow maps.
+     * @returns false if there are too many lights.
      */
-    addLightSource(
-      x: float,
-      y: float,
-      radius: float,
-      color: [float, float, float]
-    ): void {
-      if (this._lightSources.length < 6 * (this._lightSourcesCount + 1)) {
-        const lightSources = new Float32Array(2 * this._lightSources.length);
-        lightSources.set(this._lightSources);
-        this._lightSources = lightSources;
+    addLight(light: LightRuntimeObjectPixiRenderer): boolean {
+      if (light._isWaitingForShadowMap) {
+        return true;
       }
-      const index = 6 * this._lightSourcesCount;
-      this._lightSources[index] = x;
-      this._lightSources[index + 1] = y;
-      this._lightSources[index + 2] = radius;
-      this._lightSources[index + 3] = color[0];
-      this._lightSources[index + 4] = color[1];
-      this._lightSources[index + 5] = color[2];
-      this._lightSourcesCount++;
-    }
-
-    isEnabled(target: gdjs.EffectsTarget): boolean {
-      return this._filter.enabled;
-    }
-
-    setEnabled(target: gdjs.EffectsTarget, enabled: boolean): boolean {
-      return (this._filter.enabled = enabled);
-    }
-
-    applyEffect(target: gdjs.EffectsTarget): boolean {
-      const rendererObject = target.getRendererObject() as
-        | PIXI.DisplayObject
-        | null
-        | undefined;
-      if (!rendererObject) {
+      if (this._lights.length >= this._maxLightsCount) {
         return false;
       }
-      rendererObject.filters = (rendererObject.filters || []).concat(
-        this._filter
-      );
-      if (this._layer) {
-        LightingGlobalIllumination._byLayer.set(this._layer, this);
-      }
+      light._isWaitingForShadowMap = true;
+      this._lights.push(light);
       return true;
     }
 
-    removeEffect(target: gdjs.EffectsTarget): boolean {
-      const rendererObject = target.getRendererObject() as
-        | PIXI.DisplayObject
-        | null
-        | undefined;
-      if (!rendererObject) {
-        return false;
+    removeLight(light: LightRuntimeObjectPixiRenderer): void {
+      if (!light._isWaitingForShadowMap) {
+        return;
       }
-      rendererObject.filters = (rendererObject.filters || []).filter(
-        (pixiFilter) => pixiFilter !== this._filter
-      );
-      this.destroy();
-      return true;
+      light._isWaitingForShadowMap = false;
+      const index = this._lights.indexOf(light);
+      if (index !== -1) {
+        this._lights.splice(index, 1);
+      }
     }
 
-    destroy(): void {
-      if (this._isDestroyed) {
+    /** Called by PixiJS at the beginning of each rendering. */
+    prerender(): void {
+      if (this._isRendering || this._lights.length === 0) {
         return;
       }
-      this._isDestroyed = true;
-      allGlobalIlluminations.delete(this);
-      if (
-        this._layer &&
-        LightingGlobalIllumination._byLayer.get(this._layer) === this
-      ) {
-        LightingGlobalIllumination._byLayer.delete(this._layer);
+      this._isRendering = true;
+      // The shadow maps are rendered before the rendering that is starting:
+      // restore what it has already set.
+      const objectRenderer = this._pixiRenderer.objectRenderer;
+      const renderingToScreen = objectRenderer.renderingToScreen;
+      try {
+        this._render();
+      } finally {
+        objectRenderer.renderingToScreen = renderingToScreen;
+        this._isRendering = false;
       }
-      this._filter.uniforms.uEnabled = 0;
-      this._filter.uniforms.uCascade = PIXI.Texture.EMPTY;
-      for (const texture of [
-        this._sceneTexture,
-        this._sceneColorTexture,
-        ...this._closestTextures,
-        ...this._cascadeTextures,
-      ]) {
-        if (texture) texture.destroy(true);
-      }
-      this._sceneTexture = null;
-      this._sceneColorTexture = null;
-      this._closestTextures = [];
-      this._cascadeTextures = [];
-      if (this._sceneMesh) this._sceneMesh.destroy();
-      if (this._passMesh) this._passMesh.destroy();
-      this._sceneMesh = null;
-      this._passMesh = null;
     }
 
-    updatePreRender(target: gdjs.EffectsTarget): void {
-      const pixiRenderer = this._pixiRenderer;
-      const layer = this._layer;
-      if (!this._isActive() || !pixiRenderer || !layer) {
-        this._filter.uniforms.uEnabled = 0;
-        this._lightSourcesCount = 0;
-        return;
+    private _render(): void {
+      const lights = this._lights;
+      const lightsCount = lights.length;
+      let textureHeight = 16;
+      while (textureHeight < lightsCount) {
+        textureHeight *= 2;
       }
-      const screenWidth = pixiRenderer.screen.width;
-      const screenHeight = pixiRenderer.screen.height;
-      if (screenWidth <= 0 || screenHeight <= 0) {
-        this._lightSourcesCount = 0;
-        return;
-      }
-      const margin = this._margin;
-      const areaWidth = screenWidth + 2 * margin;
-      const areaHeight = screenHeight + 2 * margin;
-      this._updateTextures(areaWidth, areaHeight);
-
-      const oldRenderTexture = pixiRenderer.renderTexture.current || undefined;
-      const oldSourceFrame = pixiRenderer.renderTexture.sourceFrame;
-      this._drawScene(pixiRenderer, layer, margin, areaWidth, areaHeight);
-      const closestTexture = this._computeClosestDrawnPixels(pixiRenderer);
-      const cascadeTexture = this._computeCascades(
-        pixiRenderer,
-        closestTexture
-      );
-      pixiRenderer.renderTexture.bind(
-        oldRenderTexture,
-        oldSourceFrame,
-        undefined
-      );
-      this._lightSourcesCount = 0;
-
-      const uniforms = this._filter.uniforms;
-      uniforms.uEnabled = 1;
-      uniforms.uCascade = cascadeTexture;
-      uniforms.uMargin = margin;
-      uniforms.uAreaSize[0] = areaWidth;
-      uniforms.uAreaSize[1] = areaHeight;
-      uniforms.uSceneSize[0] = this._width;
-      uniforms.uSceneSize[1] = this._height;
-      uniforms.uCascadeSize[0] = 2 * this._paddedWidth;
-      uniforms.uCascadeSize[1] = 2 * this._paddedHeight;
-      uniforms.uIntensity = this._intensity;
-    }
-
-    /**
-     * @param areaWidth The width of the area to compute (the screen and its
-     * margins), in pixels.
-     * @param areaHeight The height of the area to compute, in pixels.
-     */
-    private _updateTextures(areaWidth: float, areaHeight: float): void {
-      // Beyond this size, the cascades textures would take hundreds of MB.
-      const maxSize = 1024;
-      const scale = Math.min(
-        this._resolution,
-        maxSize / Math.max(areaWidth, areaHeight)
-      );
-      const width = Math.max(1, Math.round(areaWidth * scale));
-      const height = Math.max(1, Math.round(areaHeight * scale));
-      if (width === this._width && height === this._height) {
-        return;
-      }
-      this._width = width;
-      this._height = height;
-      // Enough cascades for the rays of the last one to cross the computed area.
-      const diagonal = Math.sqrt(width * width + height * height);
-      this._cascadesCount = Math.max(
-        1,
-        Math.ceil(Math.log(3 * diagonal + 1) / Math.log(4))
-      );
-      const lastProbeSpacing = Math.pow(2, this._cascadesCount - 1);
-      this._paddedWidth =
-        Math.ceil(width / lastProbeSpacing) * lastProbeSpacing;
-      this._paddedHeight =
-        Math.ceil(height / lastProbeSpacing) * lastProbeSpacing;
-
-      const createOrResize = (
-        texture: PIXI.RenderTexture | null,
-        textureWidth: integer,
-        textureHeight: integer,
-        type: PIXI.TYPES,
-        scaleMode: PIXI.SCALE_MODES
-      ): PIXI.RenderTexture => {
-        if (texture) {
-          texture.resize(textureWidth, textureHeight);
-          return texture;
-        }
-        return PIXI.RenderTexture.create({
-          width: textureWidth,
+      if (!this._texture) {
+        this._texture = PIXI.RenderTexture.create({
+          width: shadowMapWidth,
           height: textureHeight,
           resolution: 1,
-          type,
+          type: PIXI.TYPES.HALF_FLOAT,
           format: PIXI.FORMATS.RGBA,
-          scaleMode,
+          scaleMode: PIXI.SCALE_MODES.NEAREST,
         });
-      };
-      this._sceneTexture = createOrResize(
-        this._sceneTexture,
-        width,
-        height,
-        PIXI.TYPES.HALF_FLOAT,
-        PIXI.SCALE_MODES.NEAREST
-      );
-      this._sceneColorTexture = createOrResize(
-        this._sceneColorTexture,
-        width,
-        height,
-        PIXI.TYPES.UNSIGNED_BYTE,
-        PIXI.SCALE_MODES.NEAREST
-      );
-      for (let i = 0; i < 2; i++) {
-        this._closestTextures[i] = createOrResize(
-          this._closestTextures[i] || null,
-          width,
-          height,
-          PIXI.TYPES.HALF_FLOAT,
-          PIXI.SCALE_MODES.NEAREST
-        );
-        this._cascadeTextures[i] = createOrResize(
-          this._cascadeTextures[i] || null,
-          2 * this._paddedWidth,
-          2 * this._paddedHeight,
-          PIXI.TYPES.HALF_FLOAT,
-          PIXI.SCALE_MODES.LINEAR
-        );
+      } else if (this._texture.height < textureHeight) {
+        this._texture.resize(shadowMapWidth, textureHeight);
       }
-    }
+      const texture = this._texture;
+      const rowsCount = texture.height;
 
-    /**
-     * Draw the hit boxes of the obstacles and the light sources in the scene
-     * textures.
-     */
-    private _drawScene(
-      pixiRenderer: PIXI.Renderer,
-      layer: gdjs.RuntimeLayer,
-      margin: float,
-      areaWidth: float,
-      areaHeight: float
-    ): void {
-      const sceneTexture = this._sceneTexture as PIXI.RenderTexture;
-      const sceneColorTexture = this._sceneColorTexture as PIXI.RenderTexture;
-      const layerContainer = layer
-        .getRenderer()
-        .getRendererObject() as PIXI.Container;
-      layerContainer.transform.updateLocalTransform();
-      const layerTransform = layerContainer.transform.localTransform;
-      this._sceneTransform
-        .copyFrom(layerTransform)
-        .translate(margin, margin)
-        .scale(this._width / areaWidth, this._height / areaHeight);
-
-      // The area of the scene on the screen and its margins.
-      let minX = Number.MAX_VALUE;
-      let minY = Number.MAX_VALUE;
-      let maxX = -Number.MAX_VALUE;
-      let maxY = -Number.MAX_VALUE;
-      const screenPoint = this._screenPoint;
-      for (let corner = 0; corner < 4; corner++) {
-        screenPoint.set(
-          corner % 2 === 0 ? -margin : areaWidth - margin,
-          corner < 2 ? -margin : areaHeight - margin
-        );
-        layerTransform.applyInverse(screenPoint, screenPoint);
-        minX = Math.min(minX, screenPoint.x);
-        minY = Math.min(minY, screenPoint.y);
-        maxX = Math.max(maxX, screenPoint.x);
-        maxY = Math.max(maxY, screenPoint.y);
-      }
-      const obstacles = this._obstacles;
-      gdjs.LightObstaclesManager.getManager(
-        layer.getInstanceContainer()
-      ).getAllObstaclesInArea(minX, minY, maxX, maxY, obstacles);
-
-      let verticesCount = 4 * this._lightSourcesCount;
-      let indicesCount = 6 * this._lightSourcesCount;
-      for (const obstacle of obstacles) {
-        for (const hitBox of obstacle.owner.getHitBoxes()) {
-          if (hitBox.vertices.length >= 3) {
-            verticesCount += hitBox.vertices.length;
-            indicesCount += 3 * (hitBox.vertices.length - 2);
-          }
+      this._verticesCount = 0;
+      this._indicesCount = 0;
+      for (let row = 0; row < lightsCount; row++) {
+        const light = lights[row];
+        light._isWaitingForShadowMap = false;
+        const lightMesh = light._light;
+        if (!lightMesh) {
+          continue;
         }
+        lightMesh.shader.uniforms.shadowMap = texture;
+        lightMesh.shader.uniforms.shadowMapRow = (row + 0.5) / rowsCount;
+        this._addObstacleEdges(light, row);
       }
-      this._ensureSceneBuffersCapacity(verticesCount, indicesCount);
-      const positions = this._scenePositions;
-      const sourcePositions = this._sceneSourcePositions;
-      const lights = this._sceneLights;
-      const colors = this._sceneColors;
-      const indices = this._sceneIndices;
-      let vertex = 0;
-      let index = 0;
-      // Obstacles are drawn first, so that light sources are drawn over them.
-      for (const obstacle of obstacles) {
-        for (const hitBox of obstacle.owner.getHitBoxes()) {
-          const hitBoxVertices = hitBox.vertices;
-          if (hitBoxVertices.length < 3) continue;
-          // Hit boxes are convex: they are drawn as triangle fans.
-          for (let i = 0; i < hitBoxVertices.length; i++) {
-            if (i >= 2) {
-              indices[index++] = vertex;
-              indices[index++] = vertex + i - 1;
-              indices[index++] = vertex + i;
-            }
-            positions[2 * (vertex + i)] = hitBoxVertices[i][0];
-            positions[2 * (vertex + i) + 1] = hitBoxVertices[i][1];
-            sourcePositions[2 * (vertex + i)] = 0;
-            sourcePositions[2 * (vertex + i) + 1] = 0;
-            lights[4 * (vertex + i)] = 0;
-            lights[4 * (vertex + i) + 1] = 0;
-            lights[4 * (vertex + i) + 2] = 0;
-            lights[4 * (vertex + i) + 3] = -1;
-            colors[3 * (vertex + i)] = 0;
-            colors[3 * (vertex + i) + 1] = 0;
-            colors[3 * (vertex + i) + 2] = 0;
-          }
-          vertex += hitBoxVertices.length;
-        }
-      }
-      const sceneScale = Math.sqrt(
-        this._sceneTransform.a * this._sceneTransform.a +
-          this._sceneTransform.b * this._sceneTransform.b
-      );
-      // A light source is at least 1 pixel wide in the scene texture (the
-      // cascade shader does the same).
-      const minLightSourceRadius = sceneScale > 0 ? 1 / sceneScale : 1;
-      const lightSources = this._lightSources;
-      for (let i = 0; i < this._lightSourcesCount; i++) {
-        const x = lightSources[6 * i];
-        const y = lightSources[6 * i + 1];
-        const lightRadius = lightSources[6 * i + 2] * sceneScale;
-        const screenPoint = this._screenPoint;
-        screenPoint.set(x, y);
-        this._sceneTransform.apply(screenPoint, screenPoint);
-        const radius = Math.max(
-          minLightSourceRadius,
-          lightSources[6 * i + 2] * this._lightSourceSize
-        );
-        indices[index++] = vertex;
-        indices[index++] = vertex + 1;
-        indices[index++] = vertex + 2;
-        indices[index++] = vertex;
-        indices[index++] = vertex + 2;
-        indices[index++] = vertex + 3;
-        for (let corner = 0; corner < 4; corner++) {
-          const sourceX = corner === 0 || corner === 3 ? -1 : 1;
-          const sourceY = corner < 2 ? -1 : 1;
-          positions[2 * vertex] = x + sourceX * radius;
-          positions[2 * vertex + 1] = y + sourceY * radius;
-          sourcePositions[2 * vertex] = sourceX;
-          sourcePositions[2 * vertex + 1] = sourceY;
-          lights[4 * vertex] = screenPoint.x;
-          lights[4 * vertex + 1] = screenPoint.y;
-          lights[4 * vertex + 2] = lightRadius;
-          lights[4 * vertex + 3] = 1;
-          colors[3 * vertex] = lightSources[6 * i + 3];
-          colors[3 * vertex + 1] = lightSources[6 * i + 4];
-          colors[3 * vertex + 2] = lightSources[6 * i + 5];
-          vertex++;
-        }
-      }
+      lights.length = 0;
 
-      pixiRenderer.renderTexture.bind(sceneTexture);
-      pixiRenderer.renderTexture.clear([0, 0, 0, 0]);
-      if (index === 0) {
+      const pixiRenderer = this._pixiRenderer;
+      pixiRenderer.renderTexture.bind(texture);
+      pixiRenderer.framebuffer.clear(
+        noObstacleDistance,
+        noObstacleDistance,
+        noObstacleDistance,
+        noObstacleDistance,
+        PIXI.BUFFER_BITS.COLOR
+      );
+      if (this._indicesCount === 0) {
         return;
       }
-      const sceneMesh = this._getSceneMesh();
-      const geometry = sceneMesh.geometry;
-      geometry.getBuffer('aVertexPosition').update(positions);
-      geometry.getBuffer('aSourcePosition').update(sourcePositions);
-      geometry.getBuffer('aLight').update(lights);
-      geometry.getBuffer('aColor').update(colors);
-      geometry.getIndex().update(indices);
-      sceneMesh.size = index;
-      sceneMesh.transform.setFromMatrix(this._sceneTransform);
-      sceneMesh.shader = this._sceneShader as PIXI.Shader;
-      pixiRenderer.render(sceneMesh, {
-        renderTexture: sceneTexture,
-        clear: false,
-      });
-      // Only the pixels of light sources are read in this texture: it is
-      // not cleared.
-      sceneMesh.shader = this._sceneColorShader as PIXI.Shader;
-      pixiRenderer.render(sceneMesh, {
-        renderTexture: sceneColorTexture,
-        clear: false,
-      });
+      const mesh = this._getMesh();
+      mesh.geometry.getBuffer('aPosition').update(this._positions);
+      mesh.geometry.getBuffer('aEdge').update(this._edges);
+      mesh.geometry.getIndex().update(this._indices);
+      mesh.size = this._indicesCount;
+      mesh.shader.uniforms.uTextureSize[0] = shadowMapWidth;
+      mesh.shader.uniforms.uTextureSize[1] = rowsCount;
+      pixiRenderer.render(mesh, { renderTexture: texture, clear: false });
     }
 
-    private _ensureSceneBuffersCapacity(
-      verticesCount: integer,
-      indicesCount: integer
+    private _addObstacleEdges(
+      light: LightRuntimeObjectPixiRenderer,
+      row: integer
     ): void {
-      if (this._sceneIndices.length < indicesCount) {
-        this._sceneIndices = new Uint32Array(2 * indicesCount);
+      const radius = light._radius;
+      if (radius <= 0 || !light._manager) {
+        return;
       }
-      if (this._scenePositions.length < 2 * verticesCount) {
-        this._scenePositions = new Float32Array(4 * verticesCount);
-        this._sceneSourcePositions = new Float32Array(4 * verticesCount);
-        this._sceneLights = new Float32Array(8 * verticesCount);
-        this._sceneColors = new Float32Array(6 * verticesCount);
-      }
-    }
-
-    private _getSceneMesh(): PIXI.Mesh<PIXI.Shader> {
-      if (!this._sceneMesh) {
-        const geometry = new PIXI.Geometry()
-          .addAttribute('aVertexPosition', this._scenePositions, 2)
-          .addAttribute('aSourcePosition', this._sceneSourcePositions, 2)
-          .addAttribute('aLight', this._sceneLights, 4)
-          .addAttribute('aColor', this._sceneColors, 3)
-          .addIndex(this._sceneIndices);
-        this._sceneShader = PIXI.Shader.from(
-          LightingGlobalIllumination._sceneVertexShader,
-          LightingGlobalIllumination._sceneFragmentShader
-        );
-        this._sceneColorShader = PIXI.Shader.from(
-          LightingGlobalIllumination._sceneVertexShader,
-          LightingGlobalIllumination._sceneColorFragmentShader
-        );
-        this._sceneMesh = new PIXI.Mesh(
-          geometry,
-          this._sceneShader,
-          LightingGlobalIllumination._createOpaqueState()
-        );
-      }
-      return this._sceneMesh;
-    }
-
-    private static _createOpaqueState(): PIXI.State {
-      const state = new PIXI.State();
-      state.blend = false;
-      return state;
-    }
-
-    /** Render a shader on the whole target texture. */
-    private _renderPass(
-      pixiRenderer: PIXI.Renderer,
-      shader: PIXI.Shader,
-      target: PIXI.RenderTexture
-    ): void {
-      if (!this._passMesh) {
-        const geometry = new PIXI.Geometry()
-          .addAttribute(
-            'aVertexPosition',
-            new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]),
-            2
-          )
-          .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
-        this._passMesh = new PIXI.Mesh(
-          geometry,
-          shader,
-          LightingGlobalIllumination._createOpaqueState()
-        );
-      }
-      this._passMesh.shader = shader;
-      pixiRenderer.render(this._passMesh, {
-        renderTexture: target,
-        clear: false,
-      });
-    }
-
-    /**
-     * Compute, with a jump flooding, the closest drawn pixel of each pixel of
-     * the scene texture.
-     * @returns The texture of the closest drawn pixels.
-     */
-    private _computeClosestDrawnPixels(
-      pixiRenderer: PIXI.Renderer
-    ): PIXI.RenderTexture {
-      if (!this._seedShader) {
-        this._seedShader = PIXI.Shader.from(
-          LightingGlobalIllumination._passVertexShader,
-          LightingGlobalIllumination._seedFragmentShader,
-          { uScene: PIXI.Texture.EMPTY, uSize: new Float32Array(2) }
-        );
-        this._jumpFloodShader = PIXI.Shader.from(
-          LightingGlobalIllumination._passVertexShader,
-          LightingGlobalIllumination._jumpFloodFragmentShader,
-          {
-            uClosest: PIXI.Texture.EMPTY,
-            uSize: new Float32Array(2),
-            uStep: 1,
-          }
-        );
-      }
-      const seedShader = this._seedShader;
-      const jumpFloodShader = this._jumpFloodShader as PIXI.Shader;
-      seedShader.uniforms.uScene = this._sceneTexture;
-      seedShader.uniforms.uSize[0] = this._width;
-      seedShader.uniforms.uSize[1] = this._height;
-      this._renderPass(pixiRenderer, seedShader, this._closestTextures[0]);
-
-      jumpFloodShader.uniforms.uSize[0] = this._width;
-      jumpFloodShader.uniforms.uSize[1] = this._height;
-      let current = 0;
-      for (
-        let step = Math.pow(
-          2,
-          Math.ceil(Math.log2(Math.max(this._width, this._height))) - 1
-        );
-        step >= 1;
-        step /= 2
-      ) {
-        jumpFloodShader.uniforms.uClosest = this._closestTextures[current];
-        jumpFloodShader.uniforms.uStep = step;
-        this._renderPass(
-          pixiRenderer,
-          jumpFloodShader,
-          this._closestTextures[1 - current]
-        );
-        current = 1 - current;
-      }
-      return this._closestTextures[current];
-    }
-
-    /**
-     * Compute the cascades, from the farthest to the closest one.
-     * @returns The texture of the merged cascade 0.
-     */
-    private _computeCascades(
-      pixiRenderer: PIXI.Renderer,
-      closestTexture: PIXI.RenderTexture
-    ): PIXI.RenderTexture {
-      if (!this._cascadeShader) {
-        this._cascadeShader = PIXI.Shader.from(
-          LightingGlobalIllumination._passVertexShader,
-          LightingGlobalIllumination._cascadeFragmentShader,
-          {
-            uScene: PIXI.Texture.EMPTY,
-            uSceneColor: PIXI.Texture.EMPTY,
-            uClosest: PIXI.Texture.EMPTY,
-            uUpper: PIXI.Texture.EMPTY,
-            uSceneSize: new Float32Array(2),
-            uCascadeSize: new Float32Array(2),
-            uProbeSpacing: 1,
-            uTilesPerRow: 2,
-            uIntervalStart: 0,
-            uIntervalEnd: 1,
-            uHasUpper: 0,
-            uLightSourceSize: 0.1,
-          }
-        );
-      }
-      const uniforms = this._cascadeShader.uniforms;
-      uniforms.uScene = this._sceneTexture;
-      uniforms.uSceneColor = this._sceneColorTexture;
-      uniforms.uClosest = closestTexture;
-      uniforms.uSceneSize[0] = this._width;
-      uniforms.uSceneSize[1] = this._height;
-      uniforms.uCascadeSize[0] = 2 * this._paddedWidth;
-      uniforms.uCascadeSize[1] = 2 * this._paddedHeight;
-      uniforms.uLightSourceSize = this._lightSourceSize;
-      let current = 0;
-      for (let cascade = this._cascadesCount - 1; cascade >= 0; cascade--) {
-        uniforms.uUpper = this._cascadeTextures[1 - current];
-        uniforms.uHasUpper = cascade < this._cascadesCount - 1 ? 1 : 0;
-        uniforms.uProbeSpacing = Math.pow(2, cascade);
-        uniforms.uTilesPerRow = Math.pow(2, cascade + 1);
-        uniforms.uIntervalStart = (Math.pow(4, cascade) - 1) / 3;
-        uniforms.uIntervalEnd = (Math.pow(4, cascade + 1) - 1) / 3;
-        this._renderPass(
-          pixiRenderer,
-          this._cascadeShader,
-          this._cascadeTextures[current]
-        );
-        current = 1 - current;
-      }
-      return this._cascadeTextures[1 - current];
-    }
-
-    updateDoubleParameter(parameterName: string, value: number): void {
-      if (parameterName === 'intensity') {
-        this._intensity = Math.max(0, value);
-      } else if (parameterName === 'resolution') {
-        this._resolution = gdjs.PixiFiltersTools.clampValue(value, 0.05, 1);
-      } else if (parameterName === 'lightSourceSize') {
-        this._lightSourceSize = gdjs.PixiFiltersTools.clampValue(value, 0, 1);
-      } else if (parameterName === 'margin') {
-        this._margin = Math.max(0, value);
-      }
-    }
-
-    getDoubleParameter(parameterName: string): number {
-      if (parameterName === 'intensity') {
-        return this._intensity;
-      }
-      if (parameterName === 'resolution') {
-        return this._resolution;
-      }
-      if (parameterName === 'lightSourceSize') {
-        return this._lightSourceSize;
-      }
-      if (parameterName === 'margin') {
-        return this._margin;
-      }
-      return 0;
-    }
-
-    updateStringParameter(parameterName: string, value: string): void {}
-    updateBooleanParameter(parameterName: string, value: boolean): void {}
-    updateColorParameter(parameterName: string, value: number): void {}
-    getColorParameter(parameterName: string): number {
-      return 0;
-    }
-
-    getNetworkSyncData(): LightingGlobalIlluminationNetworkSyncData {
-      return {
-        i: this._intensity,
-        r: this._resolution,
-        s: this._lightSourceSize,
-        m: this._margin,
-      };
-    }
-
-    updateFromNetworkSyncData(
-      syncData: LightingGlobalIlluminationNetworkSyncData
-    ): void {
-      this.updateDoubleParameter('intensity', syncData.i);
-      this.updateDoubleParameter('resolution', syncData.r);
-      this.updateDoubleParameter('lightSourceSize', syncData.s);
-      this.updateDoubleParameter('margin', syncData.m);
-    }
-
-    private static _sceneVertexShader = `
-  precision highp float;
-  attribute vec2 aVertexPosition;
-  attribute vec2 aSourcePosition;
-  attribute vec4 aLight;
-  attribute vec3 aColor;
-  uniform mat3 translationMatrix;
-  uniform mat3 projectionMatrix;
-  varying vec2 vSourcePosition;
-  varying vec4 vLight;
-  varying vec3 vColor;
-
-  void main() {
-    vSourcePosition = aSourcePosition;
-    vLight = aLight;
-    vColor = aColor;
-    gl_Position = vec4((projectionMatrix * translationMatrix * vec3(aVertexPosition, 1.0)).xy, 0.0, 1.0);
-  }`;
-
-    // Obstacles have a source position of (0, 0): they are fully drawn.
-    private static _sceneFragmentShader = `
-  precision highp float;
-  varying vec2 vSourcePosition;
-  varying vec4 vLight;
-
-  void main() {
-    if (dot(vSourcePosition, vSourcePosition) > 1.0) discard;
-    gl_FragColor = vLight;
-  }`;
-
-    private static _sceneColorFragmentShader = `
-  precision highp float;
-  varying vec2 vSourcePosition;
-  varying vec3 vColor;
-
-  void main() {
-    if (dot(vSourcePosition, vSourcePosition) > 1.0) discard;
-    gl_FragColor = vec4(vColor, 1.0);
-  }`;
-
-    // Covers the whole target: texture coordinates (0, 0) are the top left
-    // of the screen, as in the textures drawn by PixiJS.
-    private static _passVertexShader = `
-  precision highp float;
-  attribute vec2 aVertexPosition;
-  varying vec2 vUv;
-
-  void main() {
-    vUv = aVertexPosition;
-    gl_Position = vec4(aVertexPosition * 2.0 - 1.0, 0.0, 1.0);
-  }`;
-
-    // The closest drawn pixel is stored as (x, y, 1, 1), with integer
-    // coordinates, exact in half floats up to 2048.
-    private static _seedFragmentShader = `
-  precision highp float;
-  varying vec2 vUv;
-  uniform sampler2D uScene;
-  uniform vec2 uSize;
-
-  void main() {
-    gl_FragColor = texture2D(uScene, vUv).a != 0.0
-      ? vec4(floor(vUv * uSize), 1.0, 1.0)
-      : vec4(0.0);
-  }`;
-
-    private static _jumpFloodFragmentShader = `
-  precision highp float;
-  varying vec2 vUv;
-  uniform sampler2D uClosest;
-  uniform vec2 uSize;
-  uniform float uStep;
-
-  void main() {
-    vec2 position = floor(vUv * uSize) + 0.5;
-    vec4 best = vec4(0.0);
-    float bestSquaredDistance = 1e10;
-    for (int y = -1; y <= 1; y++) {
-      for (int x = -1; x <= 1; x++) {
-        vec4 closest = texture2D(
-          uClosest,
-          (position + vec2(float(x), float(y)) * uStep) / uSize
-        );
-        if (closest.b > 0.5) {
-          vec2 delta = closest.xy + 0.5 - position;
-          float squaredDistance = dot(delta, delta);
-          if (squaredDistance < bestSquaredDistance) {
-            bestSquaredDistance = squaredDistance;
-            best = closest;
-          }
-        }
-      }
-    }
-    gl_FragColor = best;
-  }`;
-
-    private static _cascadeFragmentShader = `
-  precision highp float;
-  varying vec2 vUv;
-  uniform sampler2D uScene;
-  uniform sampler2D uSceneColor;
-  uniform sampler2D uClosest;
-  uniform sampler2D uUpper;
-  uniform vec2 uSceneSize;
-  uniform vec2 uCascadeSize;
-  uniform float uProbeSpacing;
-  uniform float uTilesPerRow;
-  uniform float uIntervalStart;
-  uniform float uIntervalEnd;
-  uniform float uHasUpper;
-  uniform float uLightSourceSize;
-
-  const float PI = 3.141592653589793;
-  const float TAU = 6.283185307179586;
-  const int MAX_STEPS = 32;
-
-  // The light received from the interval of the ray (rgb) and, in alpha,
-  // 1 if the ray reached the end of its interval without hitting anything.
-  // The light received at origin from the light source covering the pixel
-  // at uv of the scene textures, in the directions where the source is seen.
-  vec3 getSourceLight(vec2 uv, vec2 origin, float sourceAngularSize) {
-    // The source is centered on scene.xy, with a light radius of scene.z.
-    vec4 scene = texture2D(uScene, uv);
-    float distanceToLight = length(scene.xy - origin);
-    float falloff = clamp(1.0 - distanceToLight / scene.z, 0.0, 1.0);
-    return texture2D(uSceneColor, uv).rgb * falloff * falloff / sourceAngularSize;
-  }
-
-  vec4 traceRay(vec2 origin, vec2 direction) {
-    if (uIntervalStart == 0.0) {
-      // Next to a light source, the 4 rays of the cascade 0 see it in too few
-      // directions: the probe is lit as if it was in the source.
-      vec4 closest = texture2D(uClosest, origin / uSceneSize);
-      vec2 closestUv = (closest.xy + 0.5) / uSceneSize;
-      if (
-        closest.b > 0.5 &&
-        length(closest.xy + 0.5 - origin) < 1.5 &&
-        texture2D(uScene, closestUv).a > 0.0
-      ) {
-        return vec4(getSourceLight(closestUv, origin, 1.0), 0.0);
-      }
-    }
-    float distance = uIntervalStart;
-    for (int i = 0; i < MAX_STEPS; i++) {
-      vec2 position = origin + direction * distance;
-      if (
-        position.x < 0.0 || position.y < 0.0 ||
-        position.x >= uSceneSize.x || position.y >= uSceneSize.y
-      ) {
-        // Nothing is drawn out of the computed area.
-        return vec4(0.0);
-      }
-      vec2 uv = position / uSceneSize;
-      vec4 closest = texture2D(uClosest, uv);
-      float distanceToClosest =
-        closest.b > 0.5 ? length(closest.xy + 0.5 - position) : 1e4;
-      if (distanceToClosest < 1.0) {
-        vec4 scene = texture2D(uScene, uv);
-        if (scene.a < 0.0) {
-          // An obstacle.
-          return vec4(0.0);
-        }
-        if (scene.a > 0.0) {
-          // A light source: the light is divided by the part of the
-          // directions in which the source is seen.
-          float sourceRadius = max(uLightSourceSize * scene.z, 1.0);
-          float distanceToLight = length(scene.xy - origin);
-          float sourceAngularSize = distanceToLight <= sourceRadius
-            ? 1.0
-            : asin(sourceRadius / distanceToLight) / PI;
-          return vec4(getSourceLight(uv, origin, sourceAngularSize), 0.0);
-        }
-      }
-      // 0.71 is the distance from the center of a pixel to its corners.
-      distance += max(distanceToClosest - 0.71, 0.5);
-      if (distance >= uIntervalEnd) break;
-    }
-    return vec4(0.0, 0.0, 0.0, 1.0);
-  }
-
-  void main() {
-    vec2 texel = floor(vUv * uCascadeSize);
-    vec2 tileSize = uCascadeSize / uTilesPerRow;
-    vec2 tile = floor(texel / tileSize);
-    vec2 probe = texel - tile * tileSize;
-    float directionIndex = tile.y * uTilesPerRow + tile.x;
-    float angle = (directionIndex + 0.5) * TAU / (uTilesPerRow * uTilesPerRow);
-    vec4 ray = traceRay((probe + 0.5) * uProbeSpacing, vec2(cos(angle), sin(angle)));
-    vec3 radiance = ray.rgb;
-    if (uHasUpper > 0.5 && ray.a > 0.5) {
-      // The 4 rays of the cascade above in the same directions, interpolated
-      // between its 4 closest probes.
-      float upperTilesPerRow = 2.0 * uTilesPerRow;
-      vec2 upperTileSize = 0.5 * tileSize;
-      vec2 upperProbe = clamp(
-        (probe + 0.5) * 0.5 - 0.5,
-        vec2(0.0),
-        upperTileSize - 1.0
+      const centerX = light._object.getX();
+      const centerY = light._object.getY();
+      const searchHalfExtent = light._getObstaclesSearchHalfExtent();
+      const obstacles = this._obstacles;
+      light._manager.getAllObstaclesAround(
+        light._object,
+        searchHalfExtent,
+        obstacles
       );
-      vec3 upperRadiance = vec3(0.0);
-      for (int i = 0; i < 4; i++) {
-        float upperDirectionIndex = 4.0 * directionIndex + float(i);
-        vec2 upperTile = vec2(
-          mod(upperDirectionIndex, upperTilesPerRow),
-          floor(upperDirectionIndex / upperTilesPerRow)
+      for (let i = 0; i < obstacles.length; i++) {
+        const hitBoxes = obstacles[i].owner.getHitBoxesAround(
+          centerX - searchHalfExtent,
+          centerY - searchHalfExtent,
+          centerX + searchHalfExtent,
+          centerY + searchHalfExtent
         );
-        upperRadiance += texture2D(
-          uUpper,
-          (upperTile * upperTileSize + upperProbe + 0.5) / uCascadeSize
-        ).rgb;
+        for (const hitBox of hitBoxes) {
+          const vertices = hitBox.vertices;
+          const verticesCount = vertices.length;
+          if (verticesCount < 2) {
+            continue;
+          }
+          // Seen from outside, the closest edge of a polygon in a direction
+          // always faces the light: the other ones are skipped.
+          const isLightOutside = !gdjs.Polygon.isPointInside(
+            hitBox,
+            centerX,
+            centerY
+          );
+          let doubleSignedArea = 0;
+          for (let j = 0; j < verticesCount; j++) {
+            const vertex = vertices[j];
+            const nextVertex = vertices[(j + 1) % verticesCount];
+            doubleSignedArea +=
+              vertex[0] * nextVertex[1] - nextVertex[0] * vertex[1];
+          }
+          for (let j = 0; j < verticesCount; j++) {
+            const vertex = vertices[j];
+            const nextVertex = vertices[(j + 1) % verticesCount];
+            const startX = (vertex[0] - centerX) / radius;
+            const startY = (vertex[1] - centerY) / radius;
+            const endX = (nextVertex[0] - centerX) / radius;
+            const endY = (nextVertex[1] - centerY) / radius;
+            // The cross product of the edge start (relative to the light
+            // center) and of the edge.
+            const cross = startX * (endY - startY) - startY * (endX - startX);
+            if (isLightOutside && cross * doubleSignedArea >= 0) {
+              continue;
+            }
+            this._addEdge(row, startX, startY, endX, endY);
+          }
+        }
       }
-      radiance += 0.25 * upperRadiance;
     }
-    gl_FragColor = vec4(radiance, 1.0);
-  }`;
 
-    private static _finalFragmentShader = `
-  varying vec2 vTextureCoord;
-  uniform sampler2D uSampler;
-  uniform vec4 inputSize;
-  uniform vec4 outputFrame;
-  uniform sampler2D uCascade;
-  uniform float uMargin;
-  uniform vec2 uAreaSize;
-  uniform vec2 uSceneSize;
-  uniform vec2 uCascadeSize;
-  uniform float uIntensity;
-  uniform float uEnabled;
+    /**
+     * Add the quads covering the directions of an edge, in the row of a
+     * light.
+     */
+    private _addEdge(
+      row: integer,
+      startX: float,
+      startY: float,
+      endX: float,
+      endY: float
+    ): void {
+      const startAngle = Math.atan2(startY, startX);
+      let angleDelta = Math.atan2(endY, endX) - startAngle;
+      if (angleDelta > Math.PI) {
+        angleDelta -= 2 * Math.PI;
+      } else if (angleDelta < -Math.PI) {
+        angleDelta += 2 * Math.PI;
+      }
+      const firstAngle = angleDelta >= 0 ? startAngle : startAngle + angleDelta;
+      const pixelsPerRadian = shadowMapWidth / (2 * Math.PI);
+      const left = (firstAngle + Math.PI) * pixelsPerRadian;
+      const right = left + Math.abs(angleDelta) * pixelsPerRadian;
+      if (right - left < 1e-6) {
+        return;
+      }
+      if (left < 0) {
+        this._addQuad(
+          row,
+          left + shadowMapWidth,
+          shadowMapWidth,
+          startX,
+          startY,
+          endX,
+          endY
+        );
+        this._addQuad(row, 0, right, startX, startY, endX, endY);
+      } else if (right > shadowMapWidth) {
+        this._addQuad(row, left, shadowMapWidth, startX, startY, endX, endY);
+        this._addQuad(
+          row,
+          0,
+          right - shadowMapWidth,
+          startX,
+          startY,
+          endX,
+          endY
+        );
+      } else {
+        this._addQuad(row, left, right, startX, startY, endX, endY);
+      }
+    }
+
+    private _addQuad(
+      row: integer,
+      left: float,
+      right: float,
+      startX: float,
+      startY: float,
+      endX: float,
+      endY: float
+    ): void {
+      const firstVertex = this._verticesCount;
+      if (this._positions.length < 2 * (firstVertex + 4)) {
+        const positions = new Float32Array(2 * this._positions.length + 64);
+        positions.set(this._positions);
+        this._positions = positions;
+        const edges = new Float32Array(2 * this._edges.length + 128);
+        edges.set(this._edges);
+        this._edges = edges;
+        const indices = new Uint32Array(2 * this._indices.length + 96);
+        indices.set(this._indices);
+        this._indices = indices;
+      }
+      const positions = this._positions;
+      const edges = this._edges;
+      for (let corner = 0; corner < 4; corner++) {
+        const vertex = firstVertex + corner;
+        positions[2 * vertex] = corner === 0 || corner === 3 ? left : right;
+        positions[2 * vertex + 1] = corner < 2 ? row : row + 1;
+        edges[4 * vertex] = startX;
+        edges[4 * vertex + 1] = startY;
+        edges[4 * vertex + 2] = endX;
+        edges[4 * vertex + 3] = endY;
+      }
+      const indices = this._indices;
+      const index = this._indicesCount;
+      indices[index] = firstVertex;
+      indices[index + 1] = firstVertex + 1;
+      indices[index + 2] = firstVertex + 2;
+      indices[index + 3] = firstVertex;
+      indices[index + 4] = firstVertex + 2;
+      indices[index + 5] = firstVertex + 3;
+      this._verticesCount += 4;
+      this._indicesCount += 6;
+    }
+
+    private _getMesh(): PIXI.Mesh<PIXI.Shader> {
+      if (!this._mesh) {
+        const geometry = new PIXI.Geometry()
+          .addAttribute('aPosition', this._positions, 2)
+          .addAttribute('aEdge', this._edges, 4)
+          .addIndex(this._indices);
+        const shader = PIXI.Shader.from(
+          LightShadowMaps._vertexShader,
+          LightShadowMaps._fragmentShader,
+          { uTextureSize: new Float32Array(2) }
+        );
+        const state = new PIXI.State();
+        state.blend = true;
+        state.blendMode = minimumBlendMode;
+        this._mesh = new PIXI.Mesh(geometry, shader, state);
+      }
+      return this._mesh;
+    }
+
+    private static _vertexShader = `
+  precision highp float;
+  attribute vec2 aPosition;
+  attribute vec4 aEdge;
+  uniform vec2 uTextureSize;
+  varying float vAngle;
+  varying vec4 vEdge;
 
   void main() {
-    vec4 color = texture2D(uSampler, vTextureCoord);
-    if (uEnabled < 0.5) {
-      gl_FragColor = color;
-      return;
-    }
-    vec2 screenPosition = vTextureCoord * inputSize.xy + outputFrame.xy;
-    vec2 scenePosition = (screenPosition + uMargin) / uAreaSize * uSceneSize;
-    // The 4 directions of the cascade 0, interpolated between its 4 closest probes.
-    vec2 tileSize = 0.5 * uCascadeSize;
-    vec2 probe = clamp(scenePosition - 0.5, vec2(0.0), tileSize - 1.0) + 0.5;
-    vec3 radiance =
-      texture2D(uCascade, probe / uCascadeSize).rgb +
-      texture2D(uCascade, (probe + vec2(tileSize.x, 0.0)) / uCascadeSize).rgb +
-      texture2D(uCascade, (probe + vec2(0.0, tileSize.y)) / uCascadeSize).rgb +
-      texture2D(uCascade, (probe + tileSize) / uCascadeSize).rgb;
-    gl_FragColor = vec4(color.rgb + 0.25 * uIntensity * radiance, color.a);
+    vAngle = aPosition.x / uTextureSize.x * 6.28318531 - 3.14159265;
+    vEdge = aEdge;
+    gl_Position = vec4(aPosition / uTextureSize * 2.0 - 1.0, 0.0, 1.0);
+  }`;
+
+    private static _fragmentShader = `
+  precision highp float;
+  varying float vAngle;
+  varying vec4 vEdge;
+
+  void main() {
+    // The distance from the light center to the edge in this direction.
+    vec2 direction = vec2(cos(vAngle), sin(vAngle));
+    vec2 edge = vEdge.zw - vEdge.xy;
+    float distance =
+      (vEdge.x * edge.y - vEdge.y * edge.x) /
+      (direction.x * edge.y - direction.y * edge.x);
+    gl_FragColor = vec4(clamp(distance, 0.0, ${noObstacleDistance.toFixed(1)}));
   }`;
   }
-
-  gdjs.PixiFiltersTools.registerFilterCreator('Lighting::GlobalIllumination', {
-    makeFilter(target: gdjs.EffectsTarget, effectData: EffectData) {
-      return new LightingGlobalIllumination(target);
-    },
-  });
 }

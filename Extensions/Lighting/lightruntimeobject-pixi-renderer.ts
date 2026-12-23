@@ -1496,16 +1496,13 @@ namespace gdjs {
       }
       return LightShadowMaps._lightGeometry;
     }
-    /** The position of each vertex in the shadow maps texture, in pixels. */
-    private _positions = new Float32Array(0);
     /**
-     * The 2 ends of the edge of each vertex, relative to the light center
-     * and divided by the light radius.
+     * For each obstacle edge drawn in the shadow maps, its 2 ends (relative
+     * to the light center and divided by the light radius) and the row of
+     * its light.
      */
     private _edges = new Float32Array(0);
-    private _indices = new Uint32Array(0);
-    private _verticesCount: integer = 0;
-    private _indicesCount: integer = 0;
+    private _edgesCount: integer = 0;
     private _obstacles: gdjs.LightObstacleRuntimeBehavior[] = [];
 
     private constructor(pixiRenderer: PIXI.Renderer) {
@@ -1608,8 +1605,7 @@ namespace gdjs {
       const sectorsTexture = this._sectorsTexture;
       const rowsCount = texture.height;
 
-      this._verticesCount = 0;
-      this._indicesCount = 0;
+      this._edgesCount = 0;
       for (let row = 0; row < lightsCount; row++) {
         const light = lights[row];
         light._isWaitingForShadowMap = false;
@@ -1633,12 +1629,12 @@ namespace gdjs {
         noObstacleDistance,
         PIXI.BUFFER_BITS.COLOR
       );
-      if (this._indicesCount > 0) {
+      if (this._edgesCount > 0) {
         const mesh = this._getMesh();
-        mesh.geometry.getBuffer('aPosition').update(this._positions);
-        mesh.geometry.getBuffer('aEdge').update(this._edges);
-        mesh.geometry.getIndex().update(this._indices);
-        mesh.size = this._indicesCount;
+        mesh.geometry
+          .getBuffer('aEdge')
+          .update(this._edges.subarray(0, 5 * this._edgesCount));
+        mesh.geometry.instanceCount = this._edgesCount;
         mesh.shader.uniforms.uTextureSize[0] = shadowMapWidth;
         mesh.shader.uniforms.uTextureSize[1] = rowsCount;
         pixiRenderer.render(mesh, { renderTexture: texture, clear: false });
@@ -1726,7 +1722,12 @@ namespace gdjs {
             // The cross product of the edge start (relative to the light
             // center) and of the edge.
             const cross = startX * (endY - startY) - startY * (endX - startX);
-            if (isLightOutside && cross * doubleSignedArea >= 0) {
+            // Skip the edges seen from their back, and the edges aligned
+            // with the light center, covering no direction.
+            if (
+              (isLightOutside && cross * doubleSignedArea >= 0) ||
+              Math.abs(cross) < 1e-9
+            ) {
               continue;
             }
             this._addEdge(row, startX, startY, endX, endY);
@@ -1735,10 +1736,6 @@ namespace gdjs {
       }
     }
 
-    /**
-     * Add the quads covering the directions of an edge, in the row of a
-     * light.
-     */
     private _addEdge(
       row: integer,
       startX: float,
@@ -1746,97 +1743,56 @@ namespace gdjs {
       endX: float,
       endY: float
     ): void {
-      const startAngle = Math.atan2(startY, startX);
-      let angleDelta = Math.atan2(endY, endX) - startAngle;
-      if (angleDelta > Math.PI) {
-        angleDelta -= 2 * Math.PI;
-      } else if (angleDelta < -Math.PI) {
-        angleDelta += 2 * Math.PI;
-      }
-      const firstAngle = angleDelta >= 0 ? startAngle : startAngle + angleDelta;
-      const pixelsPerRadian = shadowMapWidth / (2 * Math.PI);
-      const left = (firstAngle + Math.PI) * pixelsPerRadian;
-      const right = left + Math.abs(angleDelta) * pixelsPerRadian;
-      if (right - left < 1e-6) {
-        return;
-      }
-      if (left < 0) {
-        this._addQuad(
-          row,
-          left + shadowMapWidth,
-          shadowMapWidth,
-          startX,
-          startY,
-          endX,
-          endY
-        );
-        this._addQuad(row, 0, right, startX, startY, endX, endY);
-      } else if (right > shadowMapWidth) {
-        this._addQuad(row, left, shadowMapWidth, startX, startY, endX, endY);
-        this._addQuad(
-          row,
-          0,
-          right - shadowMapWidth,
-          startX,
-          startY,
-          endX,
-          endY
-        );
-      } else {
-        this._addQuad(row, left, right, startX, startY, endX, endY);
-      }
-    }
-
-    private _addQuad(
-      row: integer,
-      left: float,
-      right: float,
-      startX: float,
-      startY: float,
-      endX: float,
-      endY: float
-    ): void {
-      const firstVertex = this._verticesCount;
-      if (this._positions.length < 2 * (firstVertex + 4)) {
-        const positions = new Float32Array(2 * this._positions.length + 64);
-        positions.set(this._positions);
-        this._positions = positions;
-        const edges = new Float32Array(2 * this._edges.length + 128);
+      const index = 5 * this._edgesCount;
+      if (this._edges.length < index + 5) {
+        const edges = new Float32Array(2 * this._edges.length + 5 * 64);
         edges.set(this._edges);
         this._edges = edges;
-        const indices = new Uint32Array(2 * this._indices.length + 96);
-        indices.set(this._indices);
-        this._indices = indices;
       }
-      const positions = this._positions;
       const edges = this._edges;
-      for (let corner = 0; corner < 4; corner++) {
-        const vertex = firstVertex + corner;
-        positions[2 * vertex] = corner === 0 || corner === 3 ? left : right;
-        positions[2 * vertex + 1] = corner < 2 ? row : row + 1;
-        edges[4 * vertex] = startX;
-        edges[4 * vertex + 1] = startY;
-        edges[4 * vertex + 2] = endX;
-        edges[4 * vertex + 3] = endY;
-      }
-      const indices = this._indices;
-      const index = this._indicesCount;
-      indices[index] = firstVertex;
-      indices[index + 1] = firstVertex + 1;
-      indices[index + 2] = firstVertex + 2;
-      indices[index + 3] = firstVertex;
-      indices[index + 4] = firstVertex + 2;
-      indices[index + 5] = firstVertex + 3;
-      this._verticesCount += 4;
-      this._indicesCount += 6;
+      edges[index] = startX;
+      edges[index + 1] = startY;
+      edges[index + 2] = endX;
+      edges[index + 3] = endY;
+      edges[index + 4] = row;
+      this._edgesCount++;
     }
 
     private _getMesh(): PIXI.Mesh<PIXI.Shader> {
       if (!this._mesh) {
+        // An edge is drawn with an instance of 2 quads, spanning the
+        // directions it covers. The second one is only used by the edges
+        // covering the direction -π (and π), to draw the directions on the
+        // other side of the texture.
+        const corners = new Float32Array([
+          0, 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1,
+          1,
+        ]);
+        const edgesBuffer = new PIXI.Buffer(this._edges, false, false);
+        const floatBytes = 4;
         const geometry = new PIXI.Geometry()
-          .addAttribute('aPosition', this._positions, 2)
-          .addAttribute('aEdge', this._edges, 4)
-          .addIndex(this._indices);
+          .addAttribute('aCorner', corners, 3)
+          .addAttribute(
+            'aEdge',
+            edgesBuffer,
+            4,
+            false,
+            PIXI.TYPES.FLOAT,
+            5 * floatBytes,
+            0,
+            true
+          )
+          .addAttribute(
+            'aRow',
+            edgesBuffer,
+            1,
+            false,
+            PIXI.TYPES.FLOAT,
+            5 * floatBytes,
+            4 * floatBytes,
+            true
+          )
+          .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]));
         const shader = PIXI.Shader.from(
           LightShadowMaps._vertexShader,
           LightShadowMaps._fragmentShader,
@@ -1852,16 +1808,46 @@ namespace gdjs {
 
     private static _vertexShader = `
   precision highp float;
-  attribute vec2 aPosition;
+  // x: the left (0) or right (1) side, y: the top (0) or bottom (1) of the
+  // row, z: the first quad (0) or the second one (1).
+  attribute vec3 aCorner;
   attribute vec4 aEdge;
+  attribute float aRow;
   uniform vec2 uTextureSize;
   varying float vAngle;
   varying vec4 vEdge;
 
+  const float PI = 3.14159265;
+
   void main() {
-    vAngle = aPosition.x / uTextureSize.x * 6.28318531 - 3.14159265;
+    // The directions covered by the edge, from left to right in the texture.
+    float startAngle = atan(aEdge.y, aEdge.x);
+    float angleDelta = atan(aEdge.w, aEdge.z) - startAngle;
+    if (angleDelta > PI) angleDelta -= 2.0 * PI;
+    else if (angleDelta < -PI) angleDelta += 2.0 * PI;
+    float firstAngle = angleDelta >= 0.0 ? startAngle : startAngle + angleDelta;
+    float pixelsPerRadian = uTextureSize.x / (2.0 * PI);
+    float left = (firstAngle + PI) * pixelsPerRadian;
+    float right = left + abs(angleDelta) * pixelsPerRadian;
+    float x;
+    if (aCorner.z < 0.5) {
+      x = clamp(mix(left, right, aCorner.x), 0.0, uTextureSize.x);
+    } else if (left < 0.0) {
+      x = mix(left + uTextureSize.x, uTextureSize.x, aCorner.x);
+    } else if (right > uTextureSize.x) {
+      x = mix(0.0, right - uTextureSize.x, aCorner.x);
+    } else {
+      // Not crossing the direction -π: an empty quad.
+      x = 0.0;
+    }
+    vAngle = x / pixelsPerRadian - PI;
     vEdge = aEdge;
-    gl_Position = vec4(aPosition / uTextureSize * 2.0 - 1.0, 0.0, 1.0);
+    gl_Position = vec4(
+      x / uTextureSize.x * 2.0 - 1.0,
+      (aRow + aCorner.y) / uTextureSize.y * 2.0 - 1.0,
+      0.0,
+      1.0
+    );
   }`;
 
     private static _fragmentShader = `

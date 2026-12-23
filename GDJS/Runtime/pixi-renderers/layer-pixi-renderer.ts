@@ -1613,16 +1613,17 @@ namespace gdjs {
       }
       const oldRenderTexture = pixiRenderer.renderTexture.current || undefined;
       const oldSourceFrame = pixiRenderer.renderTexture.sourceFrame;
-      pixiRenderer.renderTexture.bind(this._renderTexture);
 
       // The background is the ambient color for lighting layers
       // and transparent for 2D+3D layers.
       this._clearColor[3] = this._isLightingLayer ? 1 : 0;
-      pixiRenderer.renderTexture.clear(this._clearColor);
-
+      this._renderTexture.baseTexture.clearColor = this._clearColor;
+      // Cleared by the rendering, after what objects render at its beginning
+      // (like the shadows of the lights) in other render textures: the render
+      // texture is not stored then loaded again in between by mobile GPUs.
       pixiRenderer.render(this._pixiContainer, {
         renderTexture: this._renderTexture,
-        clear: false,
+        clear: true,
       });
       pixiRenderer.renderTexture.bind(
         oldRenderTexture,

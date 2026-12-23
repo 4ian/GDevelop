@@ -71,6 +71,26 @@ class MemoryTrackedRegistry {
         className.c_str());
   }
 
+  /**
+   * Returns a handle to use with `isDeadForClassHandle`. It stays valid forever,
+   * as the data of a class is never removed.
+   */
+  static long getClassHandle(const gd::String& className) {
+    return static_cast<long>(reinterpret_cast<uintptr_t>(
+        &getOrCreateClassData(className.c_str())));
+  }
+
+  /**
+   * Same as `isDead`, but without the cost of converting the class name to a C++
+   * string and searching it. This is called before almost every call made from
+   * JavaScript.
+   */
+  static bool isDeadForClassHandle(long ptr, long classHandle) {
+    return reinterpret_cast<const ClassData*>(
+               static_cast<uintptr_t>(classHandle))
+        ->isDead(reinterpret_cast<const void*>(static_cast<uintptr_t>(ptr)));
+  }
+
   static long getDeadCount() {
     long total = 0;
     for (auto& kv : classes()) total += kv.second.getDeadCount();

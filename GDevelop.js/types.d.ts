@@ -3574,6 +3574,8 @@ export class MemoryTrackedRegistry extends EmscriptenObject {
   static add(ptr: number, className: string): void;
   static remove(ptr: number, className: string): void;
   static isDead(ptr: number, className: string): boolean;
+  static getClassHandle(className: string): number;
+  static isDeadForClassHandle(ptr: number, classHandle: number): boolean;
   static getDeadCount(): number;
   static getAliveCount(): number;
   static pruneDead(maxSize: number): void;

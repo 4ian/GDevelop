@@ -399,6 +399,31 @@ describe('Lights with shadows computed on the GPU', function () {
     });
   });
 
+  it('switches to the shadows computed on the CPU in debug mode, and back', function () {
+    const { runtimeGame, runtimeScene, light } = renderLitFloor();
+    const litColor = readRed(runtimeGame, 200, 450);
+    expect(litColor).to.be.above(50);
+
+    light._renderer._debugMode = true;
+    runtimeScene.renderAndStep(1000 / 60);
+    expect(light._renderer._isShadowMapped).to.be(false);
+    expect(readRed(runtimeGame, 200, 450)).to.be.within(
+      litColor - 2,
+      litColor + 2
+    );
+    expect(readRed(runtimeGame, 350, 300)).to.be(0);
+
+    light._renderer._debugMode = false;
+    runtimeScene.renderAndStep(1000 / 60);
+    expect(light._renderer._isShadowMapped).to.be(true);
+    expect(readRed(runtimeGame, 200, 450)).to.be.within(
+      litColor - 2,
+      litColor + 2
+    );
+    expect(readRed(runtimeGame, 350, 300)).to.be(0);
+    runtimeGame.dispose(true);
+  });
+
   it('updates the shadows when the obstacles move', function () {
     const { runtimeGame, runtimeScene, obstacle } = renderLitFloor();
     expect(readRed(runtimeGame, 350, 300)).to.be(0);

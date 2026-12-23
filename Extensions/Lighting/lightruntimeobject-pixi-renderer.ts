@@ -130,6 +130,12 @@ namespace gdjs {
     _shadowMaps: LightShadowMaps | null = null;
     /** True when the light is in the lights of the next shadow maps. */
     _isWaitingForShadowMap = false;
+    /** True when the light is drawn with the shadow maps. */
+    _isShadowMapped = false;
+    /** The shader and the geometry of the light with the shadows computed on the CPU. */
+    _cpuShader: PIXI.Shader | null = null;
+    _cpuGeometry: PIXI.Geometry | null = null;
+    _shadowMappedShader: PIXI.Shader | null = null;
 
     constructor(
       runtimeObject: gdjs.LightRuntimeObject,
@@ -214,6 +220,13 @@ namespace gdjs {
       }
       if (this._shadowMaps) {
         this._shadowMaps.removeLight(this);
+      }
+      if (this._cpuGeometry) {
+        this._cpuGeometry.refCount--;
+        if (this._cpuGeometry.refCount === 0) {
+          this._cpuGeometry.dispose();
+        }
+        this._cpuGeometry = null;
       }
       // We dot not destroy the texture, as it is managed by the PixiImageManager.
     }
@@ -452,21 +465,44 @@ namespace gdjs {
       if (!this._shadowMaps.addLight(this)) {
         return false;
       }
+      this._setShadowMapped(true);
       this._center[0] = this._object.x;
       this._center[1] = this._object.y;
-      const angleRad = gdjs.toRad(this._object.getAngle());
       const uniforms = this._light.shader.uniforms;
       uniforms.center = this._center;
-      uniforms.angle = angleRad;
-      this._computeRotatedSquareVertices(angleRad, this._defaultVertexBuffer);
-      this._light.geometry
-        .getBuffer('aVertexPosition')
-        .update(this._defaultVertexBuffer);
-      this._light.geometry
-        .getIndex()
-        .update(LightRuntimeObjectPixiRenderer._defaultIndexBuffer);
-      this._meshLightVerticesVersion = -1;
+      uniforms.angle = gdjs.toRad(this._object.getAngle());
+      // The fan of the light is scaled to the farthest distance it can light.
+      const extent =
+        this._texture === null ? this._radius : this._radius * Math.SQRT2;
+      uniforms.extent = extent;
+      this._light.position.set(this._object.x, this._object.y);
+      this._light.scale.set(extent, extent);
       return true;
+    }
+
+    /**
+     * Switch between the shadows computed on the GPU (a fan of triangles
+     * covering the lit area, given by the shadow maps) and the shadows
+     * computed on the CPU (a mesh of the lit area, in scene coordinates).
+     */
+    _setShadowMapped(isShadowMapped: boolean): void {
+      const light = this._light;
+      if (!light || this._isShadowMapped === isShadowMapped) {
+        return;
+      }
+      this._isShadowMapped = isShadowMapped;
+      if (isShadowMapped) {
+        light.shader = this._shadowMappedShader as PIXI.Shader;
+        // @ts-ignore - replacing the read-only geometry
+        light.geometry = LightShadowMaps.getLightGeometry();
+      } else {
+        light.shader = this._cpuShader as PIXI.Shader;
+        // @ts-ignore - replacing the read-only geometry
+        light.geometry = this._cpuGeometry;
+        light.position.set(0, 0);
+        light.scale.set(1, 1);
+        this._meshLightVerticesVersion = -1;
+      }
     }
 
     /**
@@ -514,22 +550,48 @@ namespace gdjs {
         radius: this._radius,
         color: this._color,
         angle: gdjs.toRad(this._object.getAngle()),
+        extent: this._radius,
+        isTextured: this._texture === null ? 0 : 1,
         shadowMap: PIXI.Texture.WHITE,
-        shadowMapRow: -1,
+        shadowSectors: PIXI.Texture.WHITE,
+        shadowMapRow: 0,
       };
       if (this._texture) {
         // @ts-ignore
         shaderUniforms.uSampler = this._texture;
       }
+      // The uniforms are shared by the shaders with and without shadow maps.
+      const uniformGroup = new PIXI.UniformGroup(shaderUniforms);
       const shader = PIXI.Shader.from(
         LightRuntimeObjectPixiRenderer.defaultVertexShader,
         fragmentShader,
-        shaderUniforms
+        uniformGroup
+      );
+      this._shadowMappedShader = PIXI.Shader.from(
+        LightShadowMaps.lightVertexShader,
+        this._texture === null
+          ? LightShadowMaps.lightFragmentShader
+          : LightShadowMaps.texturedLightFragmentShader,
+        uniformGroup
       );
       const geometry = new PIXI.Geometry();
       geometry
         .addAttribute('aVertexPosition', this._vertexBuffer, 2)
         .addIndex(this._indexBuffer);
+      const oldCpuGeometry = this._cpuGeometry;
+      if (oldCpuGeometry && this._light) {
+        if (this._light.geometry === oldCpuGeometry) {
+          // The mesh releases it when its geometry is replaced below.
+          oldCpuGeometry.refCount--;
+        } else if (--oldCpuGeometry.refCount === 0) {
+          oldCpuGeometry.dispose();
+        }
+      }
+      this._cpuShader = shader;
+      this._cpuGeometry = geometry;
+      // Kept while the light is drawn with the shadow maps.
+      geometry.refCount++;
+      this._isShadowMapped = false;
       if (!this._light) {
         this._light = new PIXI.Mesh(geometry, shader);
         this._light.blendMode = PIXI.BLEND_MODES.ADD;
@@ -537,6 +599,8 @@ namespace gdjs {
         this._light.shader = shader;
         // @ts-ignore - replacing the read-only geometry
         this._light.geometry = geometry;
+        this._light.position.set(0, 0);
+        this._light.scale.set(1, 1);
       }
       this._meshLightVerticesVersion = -1;
     }
@@ -676,8 +740,8 @@ namespace gdjs {
       this._center[0] = this._object.x;
       this._center[1] = this._object.y;
       const angleRad = gdjs.toRad(this._object.getAngle());
+      this._setShadowMapped(false);
       this._light.shader.uniforms.angle = angleRad;
-      this._light.shader.uniforms.shadowMapRow = -1;
       const vertices = this._computeLightVertices();
 
       // Fallback to simple quad when there are no obstacles around: the
@@ -1250,13 +1314,10 @@ namespace gdjs {
   uniform vec2 center;
   uniform float radius;
   uniform vec3 color;
-  uniform sampler2D shadowMap;
-  uniform float shadowMapRow;
   varying vec2 vPos;
 
   void main() {
-      vec2 relativePos = vPos - center;
-      float l = length(relativePos);
+      float l = length(vPos - center);
       // Discard fragments outside the light's radius rather than writing a
       // transparent color. PixiJS's stencil-based masking (used when this
       // mesh is assigned as another object's mask, e.g. via an object
@@ -1267,15 +1328,6 @@ namespace gdjs {
       // circular shape. discard removes the fragment from the pipeline
       // entirely, so only the true circle is considered "inside".
       if (l >= radius) discard;
-      if (shadowMapRow >= 0.0) {
-        // The distance to the closest obstacle in the direction of this
-        // pixel, relative to the radius (see LightShadowMaps).
-        float obstacleDistance = texture2D(
-          shadowMap,
-          vec2(atan(relativePos.y, relativePos.x) * 0.15915494 + 0.5, shadowMapRow)
-        ).r;
-        if (length(relativePos) > obstacleDistance * radius + 0.5) discard;
-      }
       float intensity = clamp((radius - l)*(radius - l)/(radius*radius), 0.0, 1.0);
       gl_FragColor = vec4(color*intensity, 1.0);
   }`;
@@ -1286,8 +1338,6 @@ namespace gdjs {
   uniform vec3 color;
   uniform float angle;
   uniform sampler2D uSampler;
-  uniform sampler2D shadowMap;
-  uniform float shadowMapRow;
   varying vec2 vPos;
 
   void main() {
@@ -1320,15 +1370,6 @@ namespace gdjs {
     if (texColor.a <= 0.0) {
       discard;
     }
-    if (shadowMapRow >= 0.0) {
-      // The distance to the closest obstacle in the direction of this
-      // pixel, relative to the radius (see LightShadowMaps).
-      float obstacleDistance = texture2D(
-        shadowMap,
-        vec2(atan(relativePos.y, relativePos.x) * 0.15915494 + 0.5, shadowMapRow)
-      ).r;
-      if (length(relativePos) > obstacleDistance * radius + 0.5) discard;
-    }
     gl_FragColor = vec4(color, 1.0) * texColor;
   }`;
   }
@@ -1345,6 +1386,12 @@ namespace gdjs {
 
   /** The number of directions in the shadow map of a light. */
   const shadowMapWidth = 2048;
+  /**
+   * The number of triangles of the fan drawing a light: each one is a sector
+   * of directions, as long as the farthest lit distance in these directions.
+   */
+  const lightSectorsCount = 128;
+  const directionsPerSector = shadowMapWidth / lightSectorsCount;
   /** The distance written when there is no obstacle, relative to the radius. */
   const noObstacleDistance = 2;
   /** An index for the blend mode keeping the minimum, unused by PixiJS. */
@@ -1408,7 +1455,47 @@ namespace gdjs {
     private _lights: Array<LightRuntimeObjectPixiRenderer> = [];
     private _isRendering = false;
     private _texture: PIXI.RenderTexture | null = null;
+    /** For each light and each sector of its fan, the farthest obstacle distance. */
+    private _sectorsTexture: PIXI.RenderTexture | null = null;
     private _mesh: PIXI.Mesh<PIXI.Shader> | null = null;
+    private _sectorsMesh: PIXI.Mesh<PIXI.Shader> | null = null;
+    private static _lightGeometry: PIXI.Geometry | null = null;
+
+    /**
+     * The fan of triangles drawing the lights with shadow maps: a triangle
+     * per sector, with its vertices at a distance of 1 (scaled by the mesh
+     * transform, then by the vertex shader to the farthest lit distance).
+     */
+    static getLightGeometry(): PIXI.Geometry {
+      if (!LightShadowMaps._lightGeometry) {
+        const positions = new Float32Array(6 * lightSectorsCount);
+        const sectors = new Float32Array(3 * lightSectorsCount);
+        const sides = new Float32Array(3 * lightSectorsCount);
+        const sectorAngle = (2 * Math.PI) / lightSectorsCount;
+        // Far enough for the triangle to contain the arc of its sector.
+        const distance = 1 / Math.cos(sectorAngle / 2);
+        for (let sector = 0; sector < lightSectorsCount; sector++) {
+          for (let side = 0; side < 2; side++) {
+            const vertex = 3 * sector + 1 + side;
+            const sideAngle = (sector + side) * sectorAngle - Math.PI;
+            positions[2 * vertex] = distance * Math.cos(sideAngle);
+            positions[2 * vertex + 1] = distance * Math.sin(sideAngle);
+            sides[vertex] = (sector + side) % lightSectorsCount;
+          }
+          sectors[3 * sector] = sector;
+          sectors[3 * sector + 1] = sector;
+          sectors[3 * sector + 2] = sector;
+        }
+        const geometry = new PIXI.Geometry()
+          .addAttribute('aVertexPosition', positions, 2)
+          .addAttribute('aSector', sectors, 1)
+          .addAttribute('aSide', sides, 1);
+        // Shared by all the lights: never disposed.
+        geometry.refCount++;
+        LightShadowMaps._lightGeometry = geometry;
+      }
+      return LightShadowMaps._lightGeometry;
+    }
     /** The position of each vertex in the shadow maps texture, in pixels. */
     private _positions = new Float32Array(0);
     /**
@@ -1505,7 +1592,20 @@ namespace gdjs {
       } else if (this._texture.height < textureHeight) {
         this._texture.resize(shadowMapWidth, textureHeight);
       }
+      if (!this._sectorsTexture) {
+        this._sectorsTexture = PIXI.RenderTexture.create({
+          width: lightSectorsCount,
+          height: textureHeight,
+          resolution: 1,
+          type: PIXI.TYPES.HALF_FLOAT,
+          format: PIXI.FORMATS.RGBA,
+          scaleMode: PIXI.SCALE_MODES.NEAREST,
+        });
+      } else if (this._sectorsTexture.height < textureHeight) {
+        this._sectorsTexture.resize(lightSectorsCount, textureHeight);
+      }
       const texture = this._texture;
+      const sectorsTexture = this._sectorsTexture;
       const rowsCount = texture.height;
 
       this._verticesCount = 0;
@@ -1518,6 +1618,7 @@ namespace gdjs {
           continue;
         }
         lightMesh.shader.uniforms.shadowMap = texture;
+        lightMesh.shader.uniforms.shadowSectors = sectorsTexture;
         lightMesh.shader.uniforms.shadowMapRow = (row + 0.5) / rowsCount;
         this._addObstacleEdges(light, row);
       }
@@ -1532,17 +1633,43 @@ namespace gdjs {
         noObstacleDistance,
         PIXI.BUFFER_BITS.COLOR
       );
-      if (this._indicesCount === 0) {
-        return;
+      if (this._indicesCount > 0) {
+        const mesh = this._getMesh();
+        mesh.geometry.getBuffer('aPosition').update(this._positions);
+        mesh.geometry.getBuffer('aEdge').update(this._edges);
+        mesh.geometry.getIndex().update(this._indices);
+        mesh.size = this._indicesCount;
+        mesh.shader.uniforms.uTextureSize[0] = shadowMapWidth;
+        mesh.shader.uniforms.uTextureSize[1] = rowsCount;
+        pixiRenderer.render(mesh, { renderTexture: texture, clear: false });
       }
-      const mesh = this._getMesh();
-      mesh.geometry.getBuffer('aPosition').update(this._positions);
-      mesh.geometry.getBuffer('aEdge').update(this._edges);
-      mesh.geometry.getIndex().update(this._indices);
-      mesh.size = this._indicesCount;
-      mesh.shader.uniforms.uTextureSize[0] = shadowMapWidth;
-      mesh.shader.uniforms.uTextureSize[1] = rowsCount;
-      pixiRenderer.render(mesh, { renderTexture: texture, clear: false });
+      const sectorsMesh = this._getSectorsMesh();
+      sectorsMesh.shader.uniforms.uShadowMap = texture;
+      pixiRenderer.render(sectorsMesh, {
+        renderTexture: sectorsTexture,
+        clear: false,
+      });
+    }
+
+    private _getSectorsMesh(): PIXI.Mesh<PIXI.Shader> {
+      if (!this._sectorsMesh) {
+        const geometry = new PIXI.Geometry()
+          .addAttribute(
+            'aPosition',
+            new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]),
+            2
+          )
+          .addIndex(new Uint16Array([0, 1, 2, 0, 2, 3]));
+        const shader = PIXI.Shader.from(
+          LightShadowMaps._sectorsVertexShader,
+          LightShadowMaps._sectorsFragmentShader,
+          { uShadowMap: PIXI.Texture.WHITE }
+        );
+        const state = new PIXI.State();
+        state.blend = false;
+        this._sectorsMesh = new PIXI.Mesh(geometry, shader, state);
+      }
+      return this._sectorsMesh;
     }
 
     private _addObstacleEdges(
@@ -1750,6 +1877,179 @@ namespace gdjs {
       (vEdge.x * edge.y - vEdge.y * edge.x) /
       (direction.x * edge.y - direction.y * edge.x);
     gl_FragColor = vec4(clamp(distance, 0.0, ${noObstacleDistance.toFixed(1)}));
+  }`;
+
+    private static _sectorsVertexShader = `
+  precision highp float;
+  attribute vec2 aPosition;
+  varying vec2 vTextureCoord;
+
+  void main() {
+    vTextureCoord = aPosition * 0.5 + 0.5;
+    gl_Position = vec4(aPosition, 0.0, 1.0);
+  }`;
+
+    private static _sectorsFragmentShader = `
+  precision highp float;
+  uniform sampler2D uShadowMap;
+  varying vec2 vTextureCoord;
+
+  void main() {
+    float firstDirection =
+      floor(vTextureCoord.x * ${lightSectorsCount}.0) * ${directionsPerSector}.0;
+    // The directions next to the sector are included: the angle of a pixel
+    // on a side of a triangle can be computed in the neighbor sector.
+    float maxDistance = 0.0;
+    for (int i = -1; i <= ${directionsPerSector}; i++) {
+      float direction = mod(firstDirection + float(i) + 0.5, ${shadowMapWidth}.0);
+      maxDistance = max(
+        maxDistance,
+        texture2D(uShadowMap, vec2(direction / ${shadowMapWidth}.0, vTextureCoord.y)).r
+      );
+    }
+    gl_FragColor = vec4(maxDistance);
+  }`;
+
+    static lightVertexShader = `
+  precision highp float;
+  attribute vec2 aVertexPosition;
+  attribute float aSector;
+  // The index of the side of the sector of this vertex (the side between
+  // the sectors aSide - 1 and aSide), unused for the center.
+  attribute float aSide;
+
+  uniform mat3 translationMatrix;
+  uniform mat3 projectionMatrix;
+  uniform sampler2D shadowSectors;
+  uniform float shadowMapRow;
+  uniform vec2 center;
+  uniform float radius;
+  uniform float angle;
+  uniform float extent;
+  uniform float isTextured;
+  varying vec2 vPos;
+  varying float vSectorAngle;
+  varying vec2 vSectorPos;
+
+  const float PI = 3.14159265;
+  const float SECTOR_ANGLE = 2.0 * PI / ${lightSectorsCount}.0;
+
+  float getSquareSideDistance(float direction) {
+    float relativeAngle = direction - angle;
+    return radius / max(abs(cos(relativeAngle)), abs(sin(relativeAngle)));
+  }
+
+  // The farthest lit distance in the directions of a sector.
+  float getSectorMaxDistance(float sector) {
+    float maxDistance = texture2D(
+      shadowSectors,
+      vec2((sector + 0.5) / ${lightSectorsCount}.0, shadowMapRow)
+    ).r * radius + 1.0;
+    if (isTextured < 0.5) {
+      return min(maxDistance, radius);
+    }
+    // The texture is drawn in a square rotated by the angle of the light.
+    float firstAngle = sector * SECTOR_ANGLE - PI;
+    float squareDistance = max(
+      getSquareSideDistance(firstAngle),
+      getSquareSideDistance(firstAngle + SECTOR_ANGLE)
+    );
+    float angleSinceCorner = mod(firstAngle - angle - 0.25 * PI, 0.5 * PI);
+    if (0.5 * PI - angleSinceCorner < SECTOR_ANGLE) {
+      squareDistance = radius * 1.41421356;
+    }
+    return min(maxDistance, squareDistance);
+  }
+
+  void main() {
+    vSectorAngle = (aSector + 0.5) * SECTOR_ANGLE - PI;
+    // The 2 triangles having this side share exactly the same vertex, so
+    // that their pixels along it are drawn once.
+    float maxDistance = max(
+      getSectorMaxDistance(mod(aSide - 1.0, ${lightSectorsCount}.0)),
+      getSectorMaxDistance(aSide)
+    );
+    vec2 localPosition = aVertexPosition * (maxDistance / extent);
+    vec2 relativePos = localPosition * extent;
+    vPos = center + relativePos;
+    // The position in the frame of the middle direction of the sector.
+    vec2 sectorDirection = vec2(cos(vSectorAngle), sin(vSectorAngle));
+    vSectorPos = vec2(
+      dot(relativePos, sectorDirection),
+      sectorDirection.x * relativePos.y - sectorDirection.y * relativePos.x
+    );
+    gl_Position = vec4((projectionMatrix * translationMatrix * vec3(localPosition, 1.0)).xy, 0.0, 1.0);
+  }`;
+
+    /**
+     * Get the distance to the closest obstacle in the direction of the pixel,
+     * relative to the radius. In a sector, the angle from its middle direction
+     * is small enough to be its tangent.
+     */
+    private static _getObstacleDistance = `
+  float getObstacleDistance() {
+    float direction = vSectorAngle + vSectorPos.y / max(vSectorPos.x, 0.001);
+    return texture2D(
+      shadowMap,
+      vec2(direction * 0.15915494 + 0.5, shadowMapRow)
+    ).r;
+  }`;
+
+    static lightFragmentShader = `
+  precision highp float;
+  uniform vec2 center;
+  uniform float radius;
+  uniform vec3 color;
+  uniform sampler2D shadowMap;
+  uniform float shadowMapRow;
+  varying vec2 vPos;
+  varying float vSectorAngle;
+  varying vec2 vSectorPos;
+  ${LightShadowMaps._getObstacleDistance}
+
+  void main() {
+    float obstacleDistance = getObstacleDistance();
+    float l = length(vPos - center);
+    // See LightRuntimeObjectPixiRenderer.defaultFragmentShader about discard.
+    if (l >= radius || l > obstacleDistance * radius + 0.5) discard;
+    float intensity = clamp((radius - l)*(radius - l)/(radius*radius), 0.0, 1.0);
+    gl_FragColor = vec4(color*intensity, 1.0);
+  }`;
+
+    static texturedLightFragmentShader = `
+  precision highp float;
+  uniform vec2 center;
+  uniform float radius;
+  uniform vec3 color;
+  uniform float angle;
+  uniform sampler2D uSampler;
+  uniform sampler2D shadowMap;
+  uniform float shadowMapRow;
+  varying vec2 vPos;
+  varying float vSectorAngle;
+  varying vec2 vSectorPos;
+  ${LightShadowMaps._getObstacleDistance}
+
+  void main() {
+    vec2 relativePos = vPos - center;
+    float cosA = cos(angle);
+    float sinA = sin(angle);
+    vec2 rotatedPos = vec2(
+      relativePos.x * cosA + relativePos.y * sinA,
+      -relativePos.x * sinA + relativePos.y * cosA
+    );
+    vec2 texCoord = (rotatedPos + radius)/(2.0 * radius);
+    // See LightRuntimeObjectPixiRenderer.texturedFragmentShader about
+    // sampling before any discard.
+    vec4 texColor = texture2D(uSampler, texCoord);
+    float obstacleDistance = getObstacleDistance();
+    if (texCoord.x <= 0.0 || texCoord.x >= 1.0 || texCoord.y <= 0.0 || texCoord.y >= 1.0) {
+      discard;
+    }
+    if (texColor.a <= 0.0 || length(relativePos) > obstacleDistance * radius + 0.5) {
+      discard;
+    }
+    gl_FragColor = vec4(color, 1.0) * texColor;
   }`;
   }
 }

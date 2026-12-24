@@ -411,31 +411,6 @@ export const sendGameDetailsOpened = (options: {
   recordEvent('game_details_opened', options);
 };
 
-export const sendGameFeedbacksOpened = (metadata: {|
-  gameId: string,
-  feedbacksCount: number,
-  unreadFeedbacksCount: number,
-|}) => {
-  // Sent once a day per game.
-  recordDailyAggregatedEvent(
-    'game-feedbacks-opened',
-    metadata,
-    `game-feedbacks-opened-${metadata.gameId}`
-  );
-};
-
-export const sendGameFeedbacksPreviewShown = (metadata: {|
-  gameId: string,
-  unreadFeedbacksCount: number,
-|}) => {
-  // Sent once a day per game.
-  recordDailyAggregatedEvent(
-    'game-feedbacks-preview-shown',
-    metadata,
-    `game-feedbacks-preview-shown-${metadata.gameId}`
-  );
-};
-
 export const sendExampleDetailsOpened = (slug: string) => {
   recordEvent('example-details-opened', { slug });
 };

@@ -487,8 +487,8 @@ export class LoadingScreen extends EmscriptenObject {
   setProgressBarHeight(value: number): LoadingScreen;
   getProgressBarColor(): number;
   setProgressBarColor(value: number): LoadingScreen;
-  getPrepare3DRendering(): boolean;
-  setPrepare3DRendering(value: boolean): LoadingScreen;
+  getWarmUpScenes(): boolean;
+  setWarmUpScenes(value: boolean): LoadingScreen;
   serializeTo(element: SerializerElement): void;
   unserializeFrom(element: SerializerElement): void;
 }

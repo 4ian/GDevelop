@@ -554,19 +554,20 @@ export const LoadingScreenEditor = ({
             </AlertMessage>
           ) : null}
           <Text size="block-title">
-            <Trans>3D</Trans>
+            <Trans>Scenes</Trans>
           </Text>
           <Checkbox
-            label={<Trans>Prepare 3D objects before showing a scene</Trans>}
+            label={<Trans>Warm up scenes before showing them</Trans>}
             tooltipOrHelperText={
               <Trans>
-                Avoids a freeze when a scene starts. The events of the first
-                frame are run while the loading screen is still displayed.
+                Avoids a freeze when a scene with 3D objects starts. The events
+                of the first frame are run while the loading screen is still
+                displayed.
               </Trans>
             }
-            checked={loadingScreen.getPrepare3DRendering()}
+            checked={loadingScreen.getWarmUpScenes()}
             onCheck={(e, checked) => {
-              loadingScreen.setPrepare3DRendering(checked);
+              loadingScreen.setWarmUpScenes(checked);
               onUpdate();
             }}
           />

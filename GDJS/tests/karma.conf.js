@@ -211,6 +211,7 @@ module.exports = function (config) {
       `${gdjsRuntimePath}/inputfocusmanager.js`,
       `${gdjsRuntimePath}/capturemanager.js`,
       `${gdjsRuntimePath}/named-easings-manager.js`,
+      `${gdjsRuntimePath}/scenewarmup.js`,
       `${gdjsRuntimePath}/runtimegame.js`,
       `${gdjsRuntimePath}/runtimewatermark.js`,
       `${gdjsRuntimePath}/variable.js`,

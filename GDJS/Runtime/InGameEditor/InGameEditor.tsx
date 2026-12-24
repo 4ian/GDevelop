@@ -5025,7 +5025,7 @@ namespace gdjs {
       }
     }
 
-    updateAndRender() {
+    updateAndRender(renderOptions?: gdjs.RuntimeSceneRenderOptions) {
       if (!this._unregisterContextLostListener) {
         this._setupWebGLContextLostListener();
       }
@@ -5126,7 +5126,7 @@ namespace gdjs {
             });
           }
         }
-        this._currentScene.render();
+        this._currentScene.render(renderOptions);
       }
       this._renderExtensionToolbars(domElementContainer);
 

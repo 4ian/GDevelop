@@ -143,17 +143,16 @@ class GD_CORE_API LoadingScreen {
   }
 
   /**
-   * \brief Return true if the 3D objects of a scene should be prepared (shaders
-   * compiled, textures sent to the GPU) before the scene is shown.
+   * \brief Return true if scenes should be warmed up (shaders compiled, textures
+   * sent to the GPU...) before being shown.
    */
-  bool GetPrepare3DRendering() const { return prepare3DRendering; }
+  bool GetWarmUpScenes() const { return warmUpScenes; }
 
   /**
-   * \brief Set if the 3D objects of a scene should be prepared before the scene
-   * is shown.
+   * \brief Set if scenes should be warmed up before being shown.
    */
-  LoadingScreen& SetPrepare3DRendering(bool value) {
-    prepare3DRendering = value;
+  LoadingScreen& SetWarmUpScenes(bool value) {
+    warmUpScenes = value;
     return *this;
   }
 
@@ -186,7 +185,7 @@ class GD_CORE_API LoadingScreen {
   double progressBarWidthPercent;
   double progressBarHeight; // In pixels.
   int progressBarColor;
-  bool prepare3DRendering;
+  bool warmUpScenes;
 };
 }  // namespace gd
 

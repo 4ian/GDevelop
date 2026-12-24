@@ -39,7 +39,6 @@ namespace gdjs {
     _progressPercent: float = 0;
 
     private _isWatermarkEnabled: boolean;
-    private _isFollowingLoadingScreen: boolean = false;
 
     constructor(
       runtimeGamePixiRenderer: gdjs.RuntimeGamePixiRenderer,
@@ -88,26 +87,6 @@ namespace gdjs {
 
     setPercent(percent: number) {
       this._progressPercent = percent;
-    }
-
-    /**
-     * Display everything right away, as if this was the loading screen that was
-     * just unloaded: nothing fades in, and there is no minimal duration.
-     */
-    followPreviousLoadingScreen() {
-      if (!this._pixiRenderer) return;
-      this._isFollowingLoadingScreen = true;
-      this._startLoadingScreen();
-      this._pixiRenderer.background.color =
-        this._loadingScreenData.backgroundColor;
-      this._pixiRenderer.background.alpha = 1;
-      for (const object of [
-        this._backgroundSprite,
-        this._gdevelopLogoSprite,
-        this._progressBarGraphics,
-      ]) {
-        if (object) object.alpha = 1;
-      }
     }
 
     private _startLoadingScreen() {
@@ -168,15 +147,6 @@ namespace gdjs {
 
     renderIfNeeded(): boolean {
       return this._renderIfNeeded(performance.now());
-    }
-
-    /**
-     * Render even if it was already done for this frame, because something else
-     * was drawn on the canvas since.
-     */
-    renderAgain(): void {
-      this._lastFrameTimeInMs = 0;
-      this._renderIfNeeded(performance.now());
     }
 
     private _renderIfNeeded(timeInMs: float): boolean {
@@ -316,7 +286,6 @@ namespace gdjs {
       if (
         // Intermediate loading screens can be skipped as soon as possible.
         !this._isFirstLayout ||
-        this._isFollowingLoadingScreen ||
         // Skip the 1st loading screen if nothing is too much visible yet to
         // avoid flashing users eyes.
         // This will likely only happen when the game is played a 2nd time

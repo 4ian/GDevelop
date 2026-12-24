@@ -628,7 +628,7 @@ declare interface LoadingScreenData {
   progressBarHeight: float;
   progressBarColor: integer;
   /** Prepare the 3D objects of scenes before showing them. */
-  prepare3DRendering?: boolean;
+  warmUpScenes?: boolean;
 }
 
 declare interface ResourcesData {

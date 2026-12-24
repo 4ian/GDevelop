@@ -1,27 +1,28 @@
 namespace gdjs {
-  // A group of objects to prepare is made larger or smaller to stay close to
-  // these durations, in milliseconds.
-  const shortPreparationDuration = 10;
-  const longPreparationDuration = 30;
+  // The number of objects drawn at once is adapted to stay close to these
+  // durations, in milliseconds.
+  const shortWarmUpStepDuration = 10;
+  const longWarmUpStepDuration = 30;
 
   /**
-   * Draw the 3D objects of a scene group by group, so that their shaders are
-   * compiled and their textures and geometries are sent to the GPU in several
-   * short steps rather than during the first frame of the scene.
+   * Draw all the 3D objects of a scene, even the ones out of the screen, so that
+   * their shaders are compiled and their textures and geometries are sent to the
+   * GPU.
    *
    * The scene is really drawn, with its lights, shadows and effects, because
    * shaders depend on all of them.
-   * @category Renderers > Scene
    */
-  export class Scene3DRenderingPreparation {
-    private _runtimeScene: gdjs.RuntimeScene;
+  class ThreeObjectsWarmUpTask implements gdjs.SceneWarmUpTask {
+    private _threeScenes: Array<THREE.Scene>;
+    private _draw: () => void;
     private _objects: Array<THREE.Object3D> = [];
-    private _preparedCount: integer = 0;
-    private _groupSize: integer = 1;
+    private _drawnObjectsCount: integer = 0;
+    private _objectsCountByStep: integer = 1;
 
-    constructor(runtimeScene: gdjs.RuntimeScene) {
-      this._runtimeScene = runtimeScene;
-      this._forEachThreeScene((threeScene) =>
+    constructor(threeScenes: Array<THREE.Scene>, draw: () => void) {
+      this._threeScenes = threeScenes;
+      this._draw = draw;
+      for (const threeScene of threeScenes) {
         threeScene.traverseVisible((object) => {
           if (
             object instanceof THREE.Mesh ||
@@ -31,73 +32,69 @@ namespace gdjs {
           ) {
             this._objects.push(object);
           }
-        })
-      );
-    }
-
-    private _forEachThreeScene(action: (threeScene: THREE.Scene) => void) {
-      for (const layer of this._runtimeScene._orderedLayers) {
-        const threeScene = layer.getRenderer().getThreeScene();
-        if (threeScene && layer.isVisible()) action(threeScene);
+        });
       }
     }
 
-    isFinished(): boolean {
-      return this._preparedCount >= this._objects.length;
-    }
-
-    /** @returns The progress, between 0 and 1. */
     getProgress(): float {
-      return this.isFinished() ? 1 : this._preparedCount / this._objects.length;
+      return this._objects.length === 0
+        ? 1
+        : this._drawnObjectsCount / this._objects.length;
     }
 
-    /**
-     * Draw the next group of objects on the canvas.
-     */
-    prepareNextObjects(): void {
-      if (this.isFinished()) return;
+    runStep(): void {
       const startTime = performance.now();
-      const start = this._preparedCount;
-      const end = Math.min(start + this._groupSize, this._objects.length);
+      const start = this._drawnObjectsCount;
+      const end = Math.min(
+        start + this._objectsCountByStep,
+        this._objects.length
+      );
 
       // Contrary to `visible`, `layers` has no effect on the children.
       const layersMasks = this._objects.map((object) => object.layers.mask);
       const frustumCulled = this._objects.map((object) => object.frustumCulled);
       this._objects.forEach((object, index) => {
         if (index >= start && index < end) {
-          // Objects out of the screen will be seen later.
           object.frustumCulled = false;
         } else {
           object.layers.mask = 0;
         }
       });
       try {
-        this._runtimeScene.getRenderer().render();
+        this._draw();
       } finally {
         this._objects.forEach((object, index) => {
           object.layers.mask = layersMasks[index];
           object.frustumCulled = frustumCulled[index];
         });
       }
-      this._preparedCount = end;
+      this._drawnObjectsCount = end;
 
       const duration = performance.now() - startTime;
-      if (duration < shortPreparationDuration) {
-        this._groupSize *= 2;
-      } else if (duration > longPreparationDuration) {
-        this._groupSize = Math.max(1, Math.floor(this._groupSize / 2));
+      if (duration < shortWarmUpStepDuration) {
+        this._objectsCountByStep *= 2;
+      } else if (duration > longWarmUpStepDuration) {
+        this._objectsCountByStep = Math.max(
+          1,
+          Math.floor(this._objectsCountByStep / 2)
+        );
       }
 
-      if (this.isFinished()) {
-        // Shadow maps that are not drawn at each frame only have some objects.
-        this._forEachThreeScene((threeScene) =>
-          threeScene.traverse((object) => {
-            const { shadow } = object as THREE.Object3D & {
-              shadow?: THREE.LightShadow;
-            };
-            if (shadow) shadow.needsUpdate = true;
-          })
-        );
+      if (end === this._objects.length) this._updateAllShadowMaps();
+    }
+
+    /**
+     * The shadow maps that are not drawn at each frame only have the last
+     * objects.
+     */
+    private _updateAllShadowMaps(): void {
+      for (const threeScene of this._threeScenes) {
+        threeScene.traverse((object) => {
+          const { shadow } = object as THREE.Object3D & {
+            shadow?: THREE.LightShadow;
+          };
+          if (shadow) shadow.needsUpdate = true;
+        });
       }
     }
   }
@@ -473,6 +470,68 @@ namespace gdjs {
         if (!threeCamera.parent && threeCamera.matrixWorldAutoUpdate) {
           threeCamera.updateMatrixWorld();
         }
+      }
+    }
+
+    /**
+     * @returns What to do before showing the scene, to avoid a freeze when it's
+     * drawn for the first time. The canvas is not changed by these tasks.
+     */
+    createWarmUpTasks(): Array<gdjs.SceneWarmUpTask> {
+      if (!this._threeRenderer) return [];
+      const threeScenes: Array<THREE.Scene> = [];
+      for (const runtimeLayer of this._runtimeScene._orderedLayers) {
+        const threeScene = runtimeLayer.getRenderer().getThreeScene();
+        if (threeScene && runtimeLayer.isVisible())
+          threeScenes.push(threeScene);
+      }
+      return [
+        new ThreeObjectsWarmUpTask(threeScenes, () =>
+          this._draw3DLayersOutsideCanvas()
+        ),
+      ];
+    }
+
+    /**
+     * Draw the 3D layers like `render`, except that the canvas is unchanged: a
+     * loading screen, or the previous frame, stays visible.
+     */
+    private _draw3DLayersOutsideCanvas(): void {
+      const threeRenderer = this._threeRenderer;
+      const pixiRenderer = this._runtimeGameRenderer?.getPIXIRenderer();
+      if (!threeRenderer || !pixiRenderer) return;
+
+      const previousScissor = threeRenderer.getScissor(new THREE.Vector4());
+      const previousScissorTest = threeRenderer.getScissorTest();
+      threeRenderer.resetState();
+      // It's only applied to the canvas, not to the other render targets.
+      threeRenderer.setScissor(0, 0, 0, 0);
+      threeRenderer.setScissorTest(true);
+      try {
+        for (const runtimeLayer of this._runtimeScene._orderedLayers) {
+          if (!runtimeLayer.isVisible()) continue;
+          if (!this._shouldRenderLayerIn3D(runtimeLayer)) continue;
+
+          const runtimeLayerRenderer = runtimeLayer.getRenderer();
+          const threeScene = runtimeLayerRenderer.getThreeScene();
+          const threeCamera = runtimeLayerRenderer.getThreeCamera();
+          const threeEffectComposer =
+            runtimeLayerRenderer.getThreeEffectComposer();
+          if (!threeScene || !threeCamera || !threeEffectComposer) continue;
+
+          threeRenderer.setRenderTarget(null);
+          if (runtimeLayerRenderer.hasPostProcessingPass()) {
+            threeEffectComposer.render();
+          } else {
+            threeRenderer.render(threeScene, threeCamera);
+          }
+        }
+      } finally {
+        threeRenderer.setScissor(previousScissor);
+        threeRenderer.setScissorTest(previousScissorTest);
+        // The loading screen is drawn by PixiJS.
+        threeRenderer.resetState();
+        pixiRenderer.reset();
       }
     }
 

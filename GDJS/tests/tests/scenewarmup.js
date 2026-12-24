@@ -76,7 +76,8 @@ describe('Warm-up of a scene before showing it', () => {
   });
 
   /**
-   * Start a scene creating cubes, out of the screen, in its first frame.
+   * Start a scene creating cubes, out of the screen, in its second
+   * frame: like the objects that are only complete after a first one.
    * @param {{warmUpScenes?: boolean, cubesCount: number, drawingDuration?: number}} options
    */
   const startScene = async ({ warmUpScenes, cubesCount, drawingDuration }) => {
@@ -96,7 +97,7 @@ describe('Warm-up of a scene before showing it', () => {
     const counts = { steps: 0, drawnCubes: 0 };
     scene._eventsFunction = () => {
       counts.steps++;
-      if (counts.steps > 1) return;
+      if (counts.steps !== 2) return;
       const layerRenderer = scene.getLayer('').getRenderer();
       for (let i = 0; i < cubesCount; i++) {
         const cube = new THREE.Mesh(
@@ -124,6 +125,12 @@ describe('Warm-up of a scene before showing it', () => {
     if (!game._warmUpCurrentSceneIfNeeded(16)) game.getSceneStack().step(16);
   };
 
+  /** @param {gdjs.RuntimeGame} game */
+  const playHiddenFrames = (game) => {
+    playFrame(game);
+    playFrame(game);
+  };
+
   /**
    * @param {gdjs.RuntimeGame} game
    * @returns {string} The color of the pixel at the center of the canvas.
@@ -146,14 +153,16 @@ describe('Warm-up of a scene before showing it', () => {
       warmUpScenes: true,
       cubesCount: 50,
     });
+    playHiddenFrames(game);
+    expect(counts).to.eql({ steps: 2, drawnCubes: 0 });
     playFrame(game);
-    expect(counts).to.eql({ steps: 1, drawnCubes: 50 });
+    expect(counts).to.eql({ steps: 2, drawnCubes: 50 });
     // It was fast.
     expect(game._displayedLoadingScreen).to.be(null);
 
     // The cubes are not drawn anymore as they are out of the screen.
     playFrame(game);
-    expect(counts).to.eql({ steps: 2, drawnCubes: 50 });
+    expect(counts).to.eql({ steps: 3, drawnCubes: 50 });
     for (const cube of cubes) {
       expect(cube.layers.mask).to.be(1);
       expect(cube.frustumCulled).to.be(true);
@@ -168,10 +177,11 @@ describe('Warm-up of a scene before showing it', () => {
     });
     /** @type {number[]} */
     const percents = [];
+    playHiddenFrames(game);
     // The loading screen is displayed after 100 ms, then updated for each cube.
     for (const drawnCubes of [2, 3]) {
       playFrame(game);
-      expect(counts).to.eql({ steps: 1, drawnCubes });
+      expect(counts).to.eql({ steps: 2, drawnCubes });
       const { _displayedLoadingScreen } = game;
       if (!(_displayedLoadingScreen instanceof gdjs.LoadingScreenRenderer)) {
         throw new Error('The loading screen should be displayed.');
@@ -181,11 +191,11 @@ describe('Warm-up of a scene before showing it', () => {
     expect(percents).to.eql([90, 95]);
 
     playFrame(game);
-    expect(counts).to.eql({ steps: 1, drawnCubes: 4 });
+    expect(counts).to.eql({ steps: 2, drawnCubes: 4 });
     await waitForLoadingScreenUnload();
     expect(game._displayedLoadingScreen).to.be(null);
     playFrame(game);
-    expect(counts.steps).to.be(2);
+    expect(counts.steps).to.be(3);
   });
 
   it('keeps the loading screen of the assets until the scene is warmed up', async () => {
@@ -199,6 +209,8 @@ describe('Warm-up of a scene before showing it', () => {
     if (!(loadingScreen instanceof gdjs.LoadingScreenRenderer)) {
       throw new Error('The loading screen should be displayed.');
     }
+    playHiddenFrames(game);
+    expect(game._displayedLoadingScreen).to.be(loadingScreen);
     for (let i = 0; i < 3; i++) {
       playFrame(game);
       expect(game._displayedLoadingScreen).to.be(loadingScreen);
@@ -207,7 +219,7 @@ describe('Warm-up of a scene before showing it', () => {
     playFrame(game);
     await waitForLoadingScreenUnload();
     expect(game._displayedLoadingScreen).to.be(null);
-    expect(counts).to.eql({ steps: 1, drawnCubes: 4 });
+    expect(counts).to.eql({ steps: 2, drawnCubes: 4 });
 
     // The assets are loaded again by a hot-reload: the scene is already started.
     await game.loadSceneAssets('Scene');
@@ -216,7 +228,7 @@ describe('Warm-up of a scene before showing it', () => {
     await waitForLoadingScreenUnload();
     expect(game._displayedLoadingScreen).to.be(null);
     playFrame(game);
-    expect(counts.steps).to.be(2);
+    expect(counts.steps).to.be(3);
   });
 
   it('does not change what is displayed on the canvas', async () => {
@@ -232,6 +244,7 @@ describe('Warm-up of a scene before showing it', () => {
     expect(getCanvasColor(game)).to.be('0;255;0;255');
 
     scene.setBackgroundColor(255, 0, 0);
+    scene.renderAndStep(16, { skipDrawing: true });
     scene.renderAndStep(16, { skipDrawing: true });
     const warmUp = new gdjs.SceneWarmUp(
       scene.getRenderer().createWarmUpTasks()
@@ -304,6 +317,8 @@ describe('Warm-up of a scene before showing it', () => {
     expect(
       game._displayedLoadingScreen instanceof gdjs.InGameEditor.LoadingIndicator
     ).to.be(true);
+    playHiddenFrames(game);
+    expect(drawnCubesCount).to.be(0);
     expect(game._warmUpCurrentSceneIfNeeded(16)).to.be(true);
     expect(drawnCubesCount).to.be(2);
     expect(
@@ -324,6 +339,7 @@ describe('Warm-up of a scene before showing it', () => {
       cubesCount: 4,
       drawingDuration: 60,
     });
+    playHiddenFrames(game);
     playFrame(game);
     expect(game._displayedLoadingScreen).not.to.be(null);
     game.pause(true);
@@ -332,7 +348,7 @@ describe('Warm-up of a scene before showing it', () => {
 
     game.pause(false);
     playFrame(game);
-    expect(counts).to.eql({ steps: 2, drawnCubes: 2 });
+    expect(counts).to.eql({ steps: 3, drawnCubes: 2 });
   });
 
   it('is disabled for games saved without the setting', async () => {

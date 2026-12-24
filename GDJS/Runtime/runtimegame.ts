@@ -9,6 +9,10 @@ namespace gdjs {
   // Percentage of the loading screen reached when the assets are loaded, if the
   // scene is then warmed up.
   const assetsLoadingPercent = 80;
+  // Frames run without being drawn before warming up a scene. Two are needed as
+  // some objects are only complete in the second one (for example, the collision
+  // shape of an object made by the events of the first one).
+  const hiddenFramesCount = 2;
   // Time spent, in milliseconds, warming up a scene at each frame...
   const warmUpDurationByFrame = 100;
   // ...or when the loading screen is animated.
@@ -246,7 +250,9 @@ namespace gdjs {
     private _isLoadingAssets: boolean = false;
     private _currentSceneWarmUp: {
       scene: gdjs.RuntimeScene;
-      warmUp: gdjs.SceneWarmUp;
+      hiddenFramesCount: integer;
+      /** Created once the hidden frames are done. */
+      warmUp: gdjs.SceneWarmUp | null;
     } | null = null;
     private _warmedUpScenes = new WeakSet<gdjs.RuntimeScene>();
     private _graphicsQualityManager = new gdjs.GraphicsQualityManager();
@@ -1342,7 +1348,7 @@ namespace gdjs {
 
     /**
      * Warm up the current scene if it was just started, to avoid a freeze when
-     * it's shown. Its first frame is run without being drawn, because it can
+     * it's shown. Its first frames are run without being drawn, because they can
      * create objects, and then the warm-up tasks are run. The loading screen
      * stays in the meantime, or is displayed if it's long.
      *
@@ -1369,23 +1375,30 @@ namespace gdjs {
           return !!this._displayedLoadingScreen;
         }
         this._warmedUpScenes.add(scene);
+        this._currentSceneWarmUp = {
+          scene,
+          hiddenFramesCount: 0,
+          warmUp: null,
+        };
+      }
 
+      const sceneWarmUp = this._currentSceneWarmUp;
+      if (sceneWarmUp.hiddenFramesCount < hiddenFramesCount) {
+        sceneWarmUp.hiddenFramesCount++;
         if (inGameEditor) {
           inGameEditor.updateAndRender({ skipDrawing: true });
         } else {
           this._sceneStack.step(elapsedTime, { skipDrawing: true });
         }
-        // The first frame can change the scene or pause the game.
-        if (getCurrentScene() !== scene || (!inGameEditor && this._paused)) {
-          return true;
-        }
-        this._currentSceneWarmUp = {
-          scene,
-          warmUp: new gdjs.SceneWarmUp(scene.getRenderer().createWarmUpTasks()),
-        };
+        return true;
       }
 
-      const { warmUp } = this._currentSceneWarmUp;
+      if (!sceneWarmUp.warmUp) {
+        sceneWarmUp.warmUp = new gdjs.SceneWarmUp(
+          scene.getRenderer().createWarmUpTasks()
+        );
+      }
+      const { warmUp } = sceneWarmUp;
       warmUp.run(
         this._displayedLoadingScreen && !inGameEditor
           ? warmUpDurationByLoadingScreenFrame

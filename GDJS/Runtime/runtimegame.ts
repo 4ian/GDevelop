@@ -233,6 +233,7 @@ namespace gdjs {
      */
     _renderer: RuntimeGameRenderer;
     _displayedLoadingScreen: LoadingScreen | null = null;
+    private _graphicsQualityManager = new gdjs.GraphicsQualityManager();
     _sessionId: string | null;
     _playerId: string | null;
     _watermark: watermark.RuntimeWatermark;
@@ -1433,6 +1434,10 @@ namespace gdjs {
             } else {
               // The game is not paused (and so, not edited): both the rendering
               // and game logic (a full "step") is executed.
+              this._graphicsQualityManager.update(
+                performance.now(),
+                this._maxFPS
+              );
               if (!this._sceneStack.step(elapsedTime)) {
                 return false; // Return if game asked to be stopped.
               }
@@ -1851,6 +1856,13 @@ namespace gdjs {
      */
     setMaximumFps(maximumFps: integer) {
       this._maxFPS = maximumFps;
+    }
+
+    /**
+     * Get the graphics quality, used by the automatic settings and extensions.
+     */
+    getGraphicsQualityManager(): gdjs.GraphicsQualityManager {
+      return this._graphicsQualityManager;
     }
 
     /**

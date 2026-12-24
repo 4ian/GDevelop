@@ -117,6 +117,30 @@ describe('Scene3D::AdaptiveResolution', () => {
     expect(getScale(layer)).to.be(1);
   });
 
+  it('lowers the graphics quality only when the lowest resolution is not enough', () => {
+    const layer = make3DLayerWithAdaptiveResolution();
+    const manager = layer
+      .getRuntimeScene()
+      .getGame()
+      .getGraphicsQualityManager();
+    /** @param {(scale: number) => number} getRenderingDuration */
+    const playAndGetQuality = (getRenderingDuration) => {
+      play(layer, 20, (scale) => {
+        manager.update(time, 0);
+        return getRenderingDuration(scale);
+      });
+      return manager.getQuality();
+    };
+    // Fast enough with a resolution of 60%.
+    expect(playAndGetQuality((scale) => 45 * scale * scale)).to.be('high');
+    // Too slow even at the minimum resolution (50%), except in low quality.
+    expect(
+      playAndGetQuality(
+        (scale) => (manager.isAtLeast('medium') ? 160 : 60) * scale * scale
+      )
+    ).to.be('low');
+  });
+
   it('waits longer and longer after trying a lower resolution for nothing', () => {
     const layer = make3DLayerWithAdaptiveResolution();
     // A screen limited to 30 Hz.

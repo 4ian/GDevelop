@@ -151,6 +151,12 @@ namespace gdjs {
     private _replacedMeshMaterials: Array<ReplacedMeshMaterial> = [];
 
     /**
+     * The environment reflected by this instance, null for the scene one.
+     */
+    private _environmentMap: THREE.Texture | null = null;
+    private _environmentMapIntensity: float = 1;
+
+    /**
      * The model origin evaluated according to the object configuration.
      *
      * Coordinates are between 0 and 1.
@@ -513,11 +519,12 @@ namespace gdjs {
     }
 
     /**
-     * Apply the tint and the opacity of the object to its materials.
+     * Apply the tint, the opacity and the environment map of the object to its
+     * materials.
      *
-     * Materials are cloned for this instance only when the tint is not white
-     * or the opacity is below 255. Otherwise, the meshes keep the materials of
-     * the model, shared by all instances.
+     * Materials are cloned for this instance only when the tint is not white,
+     * the opacity is below 255 or there is an environment map. Otherwise, the
+     * meshes keep the materials of the model, shared by all instances.
      */
     updateTintAndOpacity() {
       const tint = this._model3DRuntimeObject.getColor();
@@ -530,7 +537,7 @@ namespace gdjs {
       // The shadows are not faded by the alpha hash: hide the model when it's
       // fully faded, so that it doesn't keep casting its shadow.
       this._threeObject.visible = opacity > 0;
-      if (isWhite && opacity >= 255) {
+      if (isWhite && opacity >= 255 && !this._environmentMap) {
         this._restoreModelMaterials();
         return;
       }
@@ -565,6 +572,36 @@ namespace gdjs {
           // The alpha hash is a shader variant.
           material.needsUpdate = true;
         }
+      }
+      this._updateEnvironmentMap();
+    }
+
+    /**
+     * Set what is reflected by the PBR materials of this instance.
+     * @param environmentMap The environment map, or null to use the scene one.
+     */
+    setEnvironmentMap(
+      environmentMap: THREE.Texture | null,
+      intensity: float
+    ): void {
+      if (
+        this._environmentMap === environmentMap &&
+        this._environmentMapIntensity === intensity
+      ) {
+        return;
+      }
+      this._environmentMap = environmentMap;
+      this._environmentMapIntensity = intensity;
+      this.updateTintAndOpacity();
+    }
+
+    private _updateEnvironmentMap(): void {
+      for (const instanceMaterial of this._instanceMaterials) {
+        const material =
+          instanceMaterial.material as THREE.MeshStandardMaterial;
+        if (!material.isMeshStandardMaterial) continue;
+        material.envMap = this._environmentMap;
+        material.envMapIntensity = this._environmentMapIntensity;
       }
     }
 

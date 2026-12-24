@@ -6,11 +6,6 @@ namespace gdjs {
     r?: number;
   }
 
-  // Frames are measured by groups, long enough to not react to a single slow frame.
-  const measureDuration = 500;
-  const measureMinFramesCount = 8;
-  // Longer frames are not caused by the rendering: scene loading, hidden window...
-  const ignoredFrameDuration = 250;
   // Frames drawn just after a change of resolution are slower.
   const ignoredFramesCountAfterChange = 5;
   const resolutionStep = 0.05;
@@ -43,10 +38,8 @@ namespace gdjs {
     initialRetryDelay: float = 30000;
 
     private _scale: float = 1;
-    private _lastFrameTime: float | null = null;
+    private _frameDurationMeter = new gdjs.FrameDurationMeter();
     private _framesToIgnoreCount: integer = 0;
-    private _frameDurations: Array<float> = [];
-    private _measuredDuration: float = 0;
     private _slowMeasuresCount: integer = 0;
     private _fastDuration: float = 0;
     private _raiseDelay: float = initialRaiseDelay;
@@ -82,13 +75,8 @@ namespace gdjs {
      * @param maximumFramerate The framerate limit of the game, 0 for none.
      */
     update(time: float, maximumFramerate: float): void {
-      const frameDuration =
-        this._lastFrameTime === null ? Infinity : time - this._lastFrameTime;
-      this._lastFrameTime = time;
-      if (frameDuration > ignoredFrameDuration) {
-        this._resetMeasure();
-        return;
-      }
+      const frameDuration = this._frameDurationMeter.readFrameDuration(time);
+      if (frameDuration === null) return;
       this._timeSinceRaise += frameDuration;
       this._loweringPauseDuration = Math.max(
         0,
@@ -98,38 +86,27 @@ namespace gdjs {
         this._framesToIgnoreCount--;
         return;
       }
-      this._frameDurations.push(frameDuration);
-      this._measuredDuration += frameDuration;
-      if (
-        this._measuredDuration < measureDuration ||
-        this._frameDurations.length < measureMinFramesCount
-      ) {
-        return;
-      }
-
-      // Ignore the slowest frames: they are hiccups.
-      this._frameDurations.sort((a, b) => a - b);
-      const keptFramesCount = Math.ceil(this._frameDurations.length * 0.9);
-      let averageDuration = 0;
-      for (let i = 0; i < keptFramesCount; i++) {
-        averageDuration += this._frameDurations[i] / keptFramesCount;
-      }
-      const measuredDuration = this._measuredDuration;
-      this._resetMeasure();
+      const measure = this._frameDurationMeter.addFrameDuration(frameDuration);
+      if (!measure) return;
       const targetFramerate =
         maximumFramerate > 0
           ? Math.min(this.targetFramerate, maximumFramerate)
           : this.targetFramerate;
       this._adapt(
-        averageDuration,
+        measure.averageDuration,
         1000 / Math.max(targetFramerate, 1),
-        measuredDuration
+        measure.measuredDuration
       );
     }
 
-    private _resetMeasure(): void {
-      this._frameDurations.length = 0;
-      this._measuredDuration = 0;
+    /**
+     * @returns true if the resolution can still be lowered to make the game
+     * faster, when it needs to.
+     */
+    canBeLowered(): boolean {
+      return (
+        this.getScale() > this.minimumScale && this._loweringPauseDuration === 0
+      );
     }
 
     private _adapt(
@@ -261,6 +238,9 @@ namespace gdjs {
               performance.now(),
               game.getMaximumFps()
             );
+            if (this._adaptiveResolution.canBeLowered()) {
+              game.getGraphicsQualityManager().postponeLowering();
+            }
             target
               .getRenderer()
               .set3DResolutionScale(this._adaptiveResolution.getScale());

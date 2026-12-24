@@ -1742,6 +1742,7 @@ namespace gdjs {
     private _selectionControls2D: SelectionControls2D;
     private _selectionControls3D: SelectionControls3D;
     private _editorGrid: EditorGrid;
+    private _screenPixelsLinesSnapper = new ScreenPixelsLinesSnapper();
 
     private _isTransformControlsHovered = false;
 
@@ -5126,11 +5127,63 @@ namespace gdjs {
             });
           }
         }
+        this._snapLinesToScreenPixels();
         this._currentScene.render();
       }
       this._renderExtensionToolbars(domElementContainer);
 
       this._isFirstFrame = false;
+    }
+
+    /**
+     * In the 2D editor, move the lines of the editor (the frames of the game,
+     * the grid, the selection) on the pixels of the screen, so that they are
+     * sharp and all have the same thickness.
+     */
+    private _snapLinesToScreenPixels(): void {
+      const threeRenderer = this._runtimeGame.getRenderer().getThreeRenderer();
+      const topVisibleLayer = this.getTopVisibleLayer();
+      const threeCamera = topVisibleLayer
+        ? topVisibleLayer.getRenderer().getThreeCamera()
+        : null;
+      if (
+        this.getEditorMode() !== '2d-editor' ||
+        !threeRenderer ||
+        !threeCamera
+      ) {
+        this._screenPixelsLinesSnapper.restoreAll();
+        return;
+      }
+      // All the layers have the same camera in the 2D editor.
+      const rootObjects: Array<THREE.Object3D> = [];
+      if (this._threeInnerArea) {
+        rootObjects.push(this._threeInnerArea);
+      }
+      if (this._threeWindowMask) {
+        rootObjects.push(this._threeWindowMask);
+      }
+      // The lines of an isometric grid are slanted.
+      if (this._editorGrid.gridType === 'rectangular') {
+        rootObjects.push(this._editorGrid.gridGroup);
+      }
+      this._selectionBoxes.forEach((selectionBox) => {
+        if (selectionBox instanceof ObjectSelectionBoxHelper2D) {
+          rootObjects.push(selectionBox.area);
+        }
+      });
+      if (this._selectionControls.isShown()) {
+        rootObjects.push(this._selectionControls2D.getThreeObject());
+      }
+      const pixelRatio = threeRenderer.getPixelRatio();
+      this._screenPixelsLinesSnapper.snap(
+        rootObjects,
+        threeCamera,
+        // Three.js rounds the size of the viewport in pixels of the screen.
+        Math.round(this._runtimeGame.getGameResolutionWidth() * pixelRatio),
+        Math.round(this._runtimeGame.getGameResolutionHeight() * pixelRatio),
+        // The circle of the rotation handle would be distorted.
+        (object) => object instanceof ThreeCircle
+      );
     }
 
     _getEditorCamera(): EditorCamera {
@@ -5815,6 +5868,222 @@ namespace gdjs {
 
     getPressedDuration() {
       return this.pressedButtonTime ? Date.now() - this.pressedButtonTime : 0;
+    }
+  }
+
+  /**
+   * Return the number of pixels of the screen for a pixel of the game
+   * resolution (the scale factor of the screen, like 1.25 for 125%).
+   */
+  const getScreenPixelRatio = (runtimeGame: gdjs.RuntimeGame): float => {
+    const threeRenderer = runtimeGame.getRenderer().getThreeRenderer();
+    if (threeRenderer) {
+      return threeRenderer.getPixelRatio();
+    }
+    const pixiRenderer = runtimeGame.getRenderer().getPIXIRenderer();
+    return pixiRenderer ? pixiRenderer.resolution : 1;
+  };
+
+  /**
+   * Return the camera center moved by less than a pixel of the screen, so
+   * that the origin of the scene falls on a pixel of the screen (like the 2D
+   * editor of Godot). Otherwise, the pixels of the scene start between two
+   * pixels of the screen, which blurs sprites when they are shown at their size.
+   *
+   * @param cameraCenter The camera center on an axis, in the scene.
+   * @param cameraZoom The camera zoom.
+   * @param viewportSize The size of the game resolution on this axis.
+   * @param pixelRatio The number of pixels of the screen for a pixel of the
+   * game resolution.
+   */
+  const getCameraCenterOnScreenPixels = (
+    cameraCenter: float,
+    cameraZoom: float,
+    viewportSize: float,
+    pixelRatio: float
+  ): float => {
+    // Three.js rounds the size of the viewport in pixels of the screen.
+    const viewportSizeOnScreen = Math.round(viewportSize * pixelRatio);
+    if (viewportSizeOnScreen === 0 || cameraZoom === 0) {
+      return cameraCenter;
+    }
+    const screenPixelsPerScenePixel =
+      (cameraZoom * viewportSizeOnScreen) / viewportSize;
+    const sceneOriginOnScreen =
+      viewportSizeOnScreen / 2 - cameraCenter * screenPixelsPerScenePixel;
+    return (
+      (viewportSizeOnScreen / 2 - Math.round(sceneOriginOnScreen)) /
+      screenPixelsPerScenePixel
+    );
+  };
+
+  /**
+   * The distance, in pixels of the screen, under which a vertex just before
+   * the edge of a pixel is considered on this edge.
+   */
+  const pixelEdgeTolerance = 0.01;
+
+  /**
+   * Move the vertices of the lines of the editor on the centers of the pixels
+   * of the screen, like the 2D editor of Godot does for its grid and its
+   * selection. WebGL lines are one pixel wide: a line between two pixels of
+   * the screen is spread on both, fainter and blurry.
+   *
+   * Only use it for lines along the axes of the screen: the ends of a slanted
+   * line would be moved by up to half a pixel, changing its angle.
+   *
+   * The positions set by the editor are kept, to snap again from them at each
+   * frame and to restore them when the lines are not snapped anymore.
+   */
+  class ScreenPixelsLinesSnapper {
+    private _snappedLines = new Map<
+      THREE.LineSegments,
+      {
+        positionAttribute: THREE.BufferAttribute;
+        originalPositions: Float32Array;
+        snappedVersion: integer;
+      }
+    >();
+    private _linesSnappedThisFrame = new Set<THREE.LineSegments>();
+    private _vertex = new THREE.Vector3();
+    private _inverseMatrixWorld = new THREE.Matrix4();
+
+    /**
+     * Snap the lines found in the given objects (and their children), except
+     * in the objects for which `shouldSkip` returns true. Lines that were
+     * snapped at the previous call but not at this one are restored.
+     */
+    snap(
+      rootObjects: Array<THREE.Object3D>,
+      camera: THREE.Camera,
+      viewportWidthOnScreen: integer,
+      viewportHeightOnScreen: integer,
+      shouldSkip: (object: THREE.Object3D) => boolean
+    ): void {
+      camera.updateMatrixWorld();
+      this._linesSnappedThisFrame.clear();
+      const snapObject = (object: THREE.Object3D) => {
+        if (!object.visible || shouldSkip(object)) {
+          return;
+        }
+        if (object instanceof THREE.LineSegments) {
+          this._snapLines(
+            object,
+            camera,
+            viewportWidthOnScreen,
+            viewportHeightOnScreen
+          );
+        }
+        for (const child of object.children) {
+          snapObject(child);
+        }
+      };
+      for (const rootObject of rootObjects) {
+        rootObject.updateWorldMatrix(true, true);
+        snapObject(rootObject);
+      }
+      this._snappedLines.forEach((snappedLine, lines) => {
+        if (!this._linesSnappedThisFrame.has(lines)) {
+          this._restoreLines(lines);
+        }
+      });
+    }
+
+    /**
+     * Restore the positions of all the lines snapped before.
+     */
+    restoreAll(): void {
+      this._snappedLines.forEach((snappedLine, lines) => {
+        this._restoreLines(lines);
+      });
+    }
+
+    private _snapLines(
+      lines: THREE.LineSegments,
+      camera: THREE.Camera,
+      viewportWidthOnScreen: integer,
+      viewportHeightOnScreen: integer
+    ): void {
+      const positionAttribute = lines.geometry.getAttribute('position');
+      if (
+        !(positionAttribute instanceof THREE.BufferAttribute) ||
+        lines.matrixWorld.determinant() === 0
+      ) {
+        return;
+      }
+      let snappedLine = this._snappedLines.get(lines);
+      if (
+        !snappedLine ||
+        snappedLine.positionAttribute !== positionAttribute ||
+        snappedLine.snappedVersion !== positionAttribute.version
+      ) {
+        // The positions were set by the editor since the last snapping.
+        snappedLine = {
+          positionAttribute,
+          originalPositions: Float32Array.from(positionAttribute.array),
+          snappedVersion: -1,
+        };
+        this._snappedLines.set(lines, snappedLine);
+      }
+      this._linesSnappedThisFrame.add(lines);
+
+      const { originalPositions } = snappedLine;
+      const vertex = this._vertex;
+      const inverseMatrixWorld = this._inverseMatrixWorld
+        .copy(lines.matrixWorld)
+        .invert();
+      const snapOnPixelCenter = (
+        normalizedPosition: float,
+        sizeOnScreen: integer
+      ) =>
+        ((Math.floor(
+          ((normalizedPosition + 1) / 2) * sizeOnScreen +
+            // The camera puts the origin of the scene on the edge of a pixel:
+            // without this, the vertices of a line on this edge could fall on
+            // both sides because of rounding errors, drawing it twice.
+            pixelEdgeTolerance
+        ) +
+          0.5) /
+          sizeOnScreen) *
+          2 -
+        1;
+      for (
+        let vertexIndex = 0;
+        vertexIndex < originalPositions.length / 3;
+        vertexIndex++
+      ) {
+        vertex
+          .set(
+            originalPositions[vertexIndex * 3],
+            originalPositions[vertexIndex * 3 + 1],
+            originalPositions[vertexIndex * 3 + 2]
+          )
+          .applyMatrix4(lines.matrixWorld)
+          .project(camera);
+        vertex.x = snapOnPixelCenter(vertex.x, viewportWidthOnScreen);
+        vertex.y = snapOnPixelCenter(vertex.y, viewportHeightOnScreen);
+        // The depth is kept, so the vertex stays at the same distance from
+        // the camera.
+        vertex.unproject(camera).applyMatrix4(inverseMatrixWorld);
+        positionAttribute.setXYZ(vertexIndex, vertex.x, vertex.y, vertex.z);
+      }
+      positionAttribute.needsUpdate = true;
+      snappedLine.snappedVersion = positionAttribute.version;
+    }
+
+    private _restoreLines(lines: THREE.LineSegments): void {
+      const snappedLine = this._snappedLines.get(lines);
+      if (!snappedLine) {
+        return;
+      }
+      this._snappedLines.delete(lines);
+      const { positionAttribute, originalPositions } = snappedLine;
+      if (positionAttribute.version !== snappedLine.snappedVersion) {
+        // The positions were set by the editor since the last snapping.
+        return;
+      }
+      (positionAttribute.array as Float32Array).set(originalPositions);
+      positionAttribute.needsUpdate = true;
     }
   }
 
@@ -7604,8 +7873,26 @@ namespace gdjs {
 
     updateCamera(currentScene: RuntimeScene, layer: RuntimeLayer): void {
       const layerName = layer.getName();
-      layer.setCameraX(this.cameraCenterX);
-      layer.setCameraY(this.cameraCenterY);
+      // Only the camera of the layers is moved on the pixels of the screen:
+      // the camera center is kept, so that it doesn't drift when it's moved.
+      const runtimeGame = this._editorCamera.editor.getRuntimeGame();
+      const pixelRatio = getScreenPixelRatio(runtimeGame);
+      layer.setCameraX(
+        getCameraCenterOnScreenPixels(
+          this.cameraCenterX,
+          this.cameraZoom,
+          runtimeGame.getGameResolutionWidth(),
+          pixelRatio
+        )
+      );
+      layer.setCameraY(
+        getCameraCenterOnScreenPixels(
+          this.cameraCenterY,
+          this.cameraZoom,
+          runtimeGame.getGameResolutionHeight(),
+          pixelRatio
+        )
+      );
       layer.setCameraZoom(this.cameraZoom);
       setCameraRotationX(currentScene, 0, layerName, 0);
       setCameraRotationY(currentScene, 0, layerName, 0);
@@ -8802,6 +9089,13 @@ namespace gdjs {
       this.editor = editor;
       this._objectMover = objectMover2D;
       this.selectionHandle = new SelectionHandle2D(objectMover2D);
+    }
+
+    /**
+     * Return the Three.js object showing the handles of the selection.
+     */
+    getThreeObject(): THREE.Object3D {
+      return this.selectionHandle;
     }
 
     step() {

@@ -18,12 +18,36 @@ import KeyboardShortcuts from '../UI/KeyboardShortcuts';
 import { useInGameEditorSettings } from './InGameEditorSettings';
 import { startNativeAppActivity } from '../Utils/NativeAppLifecycle';
 import isUserTyping from '../KeyboardShortcuts/IsUserTyping';
+import useDevicePixelRatio from '../Utils/UseDevicePixelRatio';
 import {
   registerInGameEditorQueryHandlers,
   type InGameEditorRaycastRequest,
   type InGameEditorRaycastResult,
   type InGameEditorStatus,
 } from './InGameEditorQueries';
+
+const tabsAndToolbarHeight = 38 + 40;
+
+/**
+ * Return the position, at most a few pixels above the given one, that falls on
+ * a whole pixel of the screen. With a scale factor like 125%, 78px are 97.5
+ * pixels of the screen: the browser then draws the game frame between two
+ * rows of pixels, which blurs the lines of the editor vertically. Only whole
+ * CSS pixels are tried, as browsers round positions to 1/64 of a pixel (78.4px
+ * would not be exactly 98 pixels of the screen).
+ */
+const getTopOnWholeScreenPixel = (
+  top: number,
+  devicePixelRatio: number
+): number => {
+  for (let candidateTop = top; candidateTop >= top - 4; candidateTop--) {
+    const screenTop = candidateTop * devicePixelRatio;
+    if (Math.abs(screenTop - Math.round(screenTop)) < 0.001) {
+      return candidateTop;
+    }
+  }
+  return top;
+};
 
 type AttachToPreviewOptions = {|
   previewIndexHtmlLocation: string,
@@ -272,6 +296,7 @@ export const EmbeddedGameFrame = ({
     setHasGameFrameStartTimedOut,
   ] = React.useState(false);
   const iframeRef = React.useRef<HTMLIFrameElement | null>(null);
+  const devicePixelRatio = useDevicePixelRatio();
   // $FlowFixMe[incompatible-type]
   const hotReloadSteps = React.useRef<HotReloadSteps>(noHotReloadSteps);
   const lastPreviewContainer = React.useRef<PreviewInGameEditorTarget | null>(
@@ -873,7 +898,9 @@ export const EmbeddedGameFrame = ({
     <div
       style={{
         position: 'absolute',
-        top: 38 + 40, // Height of the tabs + toolbar.
+        // Below the tabs and the toolbar (which can hide the first pixels of
+        // the game frame).
+        top: getTopOnWholeScreenPixel(tabsAndToolbarHeight, devicePixelRatio),
         left: 0,
         right: 0,
         bottom: 0,

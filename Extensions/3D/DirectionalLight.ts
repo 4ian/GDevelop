@@ -18,6 +18,8 @@ namespace gdjs {
   // so that it doesn't have to be drawn again as soon as the camera moves.
   const distantShadowMargin = 0.05;
 
+  const shadowMapSizes = { low: 512, medium: 1024, high: 2048 };
+
   /**
    * Three.js cuts directional light shadows at the edge of the shadow map.
    * Change its shaders to fade them, and to support distant shadows.
@@ -118,6 +120,8 @@ namespace gdjs {
           private _elevation: float = 45;
           private _rotation: float = 0;
           private _shadowMapSize: float = 1024;
+          private _isShadowQualityAutomatic: boolean = false;
+          private _areDistantShadowsAllowed: boolean = true;
           private _minimumShadowBias: float = 0;
           private _shadowNormalBias: float = 0;
           private _distanceFromCamera: float = 1500;
@@ -191,6 +195,22 @@ namespace gdjs {
             shadowCamera.updateProjectionMatrix();
           }
 
+          private _setShadowMapSize(shadowMapSize: float): void {
+            if (this._shadowMapSize === shadowMapSize) return;
+            this._shadowMapSize = shadowMapSize;
+            this._shadowMapDirty = true;
+          }
+
+          private _updateAutomaticShadowQuality(game: gdjs.RuntimeGame): void {
+            if (!this._isShadowQualityAutomatic) {
+              this._areDistantShadowsAllowed = true;
+              return;
+            }
+            const quality = game.getGraphicsQualityManager().getQuality();
+            this._setShadowMapSize(shadowMapSizes[quality]);
+            this._areDistantShadowsAllowed = quality === 'high';
+          }
+
           private _updateShadowMapSize(): void {
             if (!this._shadowMapDirty) {
               return;
@@ -213,6 +233,7 @@ namespace gdjs {
           private _hasDistantShadow(): boolean {
             return (
               areDistantShadowsSupported &&
+              this._areDistantShadowsAllowed &&
               this._light.castShadow &&
               this._isShadowFittedToCamera &&
               this._distantShadowDistance > this._shadowDistance
@@ -297,6 +318,7 @@ namespace gdjs {
             const scene = target.getRuntimeScene().getScene();
             const inverseWorldScale = scene.getRenderer3DInverseWorldScale();
 
+            this._updateAutomaticShadowQuality(scene.getGame());
             this._updateShadowMapSize();
 
             // Avoid shadow acne due to depth buffer precision.
@@ -655,17 +677,9 @@ namespace gdjs {
               this._isShadowFittedToCamera = value === 'fittedToCameraView';
             }
             if (parameterName === 'shadowQuality') {
-              if (value === 'low' && this._shadowMapSize !== 512) {
-                this._shadowMapSize = 512;
-                this._shadowMapDirty = true;
-              }
-              if (value === 'medium' && this._shadowMapSize !== 1024) {
-                this._shadowMapSize = 1024;
-                this._shadowMapDirty = true;
-              }
-              if (value === 'high' && this._shadowMapSize !== 2048) {
-                this._shadowMapSize = 2048;
-                this._shadowMapDirty = true;
+              this._isShadowQualityAutomatic = value === 'auto';
+              if (value === 'low' || value === 'medium' || value === 'high') {
+                this._setShadowMapSize(shadowMapSizes[value]);
               }
             }
           }

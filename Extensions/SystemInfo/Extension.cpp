@@ -14,10 +14,11 @@ void DeclareSystemInfoExtension(gd::PlatformExtension& extension) {
           "SystemInfo",
           _("System information"),
           _("Conditions to check if the device has a touchscreen, is a mobile, "
-            "or if the game runs as a preview."),
+            "or if the game runs as a preview. Also gives the graphics quality "
+            "adapted to the device."),
           "Florian Rival",
           "Open source (MIT License)")
-      .SetShortDescription("Check touchscreen, mobile device, preview mode, native mobile app, web environment.")
+      .SetShortDescription("Check touchscreen, mobile device, preview mode, native mobile app, web environment, graphics quality.")
       .SetCategory("Advanced");
   extension.AddInstructionOrExpressionGroupMetadata(_("System information"))
       .SetIcon("CppPlatform/Extensions/systeminfoicon.png");
@@ -91,5 +92,47 @@ void DeclareSystemInfoExtension(gd::PlatformExtension& extension) {
           "CppPlatform/Extensions/systeminfoicon.png",
           "CppPlatform/Extensions/systeminfoicon.png")
 
+      .AddCodeOnlyParameter("currentScene", "");
+
+  extension
+      .AddAction(
+          "SetGraphicsQuality",
+          _("Graphics quality"),
+          _("Change the graphics quality used by the automatic settings (like "
+            "the shadow quality of lights) and by extensions, for example from "
+            "the settings of the game. By default, it is automatic: it is "
+            "adapted to the device and lowered if the game is too slow."),
+          _("Set the graphics quality to _PARAM1_"),
+          _("Graphics quality"),
+          "CppPlatform/Extensions/systeminfoicon.png",
+          "CppPlatform/Extensions/systeminfoicon.png")
+      .AddCodeOnlyParameter("currentScene", "")
+      .AddParameter("stringWithSelector",
+                    _("Quality"),
+                    "[\"auto\",\"low\",\"medium\",\"high\"]");
+
+  extension
+      .AddCondition(
+          "IsGraphicsQualityAtLeast",
+          _("Graphics quality is at least"),
+          _("Check the graphics quality, to only enable effects or show "
+            "details when it is high enough. It can change during the game. It "
+            "must not change the rules of the game."),
+          _("The graphics quality is at least _PARAM1_"),
+          _("Graphics quality"),
+          "CppPlatform/Extensions/systeminfoicon.png",
+          "CppPlatform/Extensions/systeminfoicon.png")
+      .AddCodeOnlyParameter("currentScene", "")
+      .AddParameter("stringWithSelector",
+                    _("Quality"),
+                    "[\"medium\",\"high\"]");
+
+  extension
+      .AddStrExpression("GraphicsQuality",
+                        _("Graphics quality"),
+                        _("The graphics quality being used: \"low\", "
+                          "\"medium\" or \"high\"."),
+                        _("Graphics quality"),
+                        "CppPlatform/Extensions/systeminfoicon.png")
       .AddCodeOnlyParameter("currentScene", "");
 }

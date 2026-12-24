@@ -2376,10 +2376,16 @@ module.exports = {
       properties
         .getOrCreate('shadowQuality')
         .setValue('medium')
+        .addChoice('auto', _('Automatic (graphics quality of the game)'))
         .addChoice('low', _('Low quality'))
         .addChoice('medium', _('Medium quality'))
         .addChoice('high', _('High quality'))
         .setLabel(_('Shadow quality'))
+        .setDescription(
+          _(
+            'Automatic: adapted to the device and lowered if the game is too slow. Distant shadows are then only drawn in high quality.'
+          )
+        )
         .setType('choice')
         .setGroup(_('Shadows'));
       properties

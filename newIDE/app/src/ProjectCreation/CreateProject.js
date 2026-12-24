@@ -53,7 +53,7 @@ export const addDefaultLightToLayer = (layer: gdLayer): void => {
   directionalLight.setDoubleParameter('elevation', 40);
   directionalLight.setDoubleParameter('rotation', 300);
   directionalLight.setBooleanParameter('isCastingShadow', true);
-  directionalLight.setStringParameter('shadowQuality', 'medium');
+  directionalLight.setStringParameter('shadowQuality', 'auto');
   directionalLight.setDoubleParameter('minimumShadowBias', 0);
   directionalLight.setDoubleParameter('shadowNormalBias', 1);
   directionalLight.setDoubleParameter('distanceFromCamera', 1500);

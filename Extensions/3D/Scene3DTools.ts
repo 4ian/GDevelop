@@ -5,6 +5,23 @@ namespace gdjs {
   export namespace scene3d {
     const assumedFovIn2D = 45;
 
+    export namespace graphicsQuality {
+      export const getQuality = (runtimeScene: RuntimeScene): string =>
+        runtimeScene.getGame().getGraphicsQualityManager().getQuality();
+
+      export const isAtLeast = (
+        runtimeScene: RuntimeScene,
+        quality: string
+      ): boolean =>
+        runtimeScene.getGame().getGraphicsQualityManager().isAtLeast(quality);
+
+      export const setQuality = (
+        runtimeScene: RuntimeScene,
+        quality: string
+      ): void =>
+        runtimeScene.getGame().getGraphicsQualityManager().setQuality(quality);
+    }
+
     export namespace camera {
       export const getCameraZ = (
         runtimeScene: RuntimeScene,

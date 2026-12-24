@@ -2245,6 +2245,62 @@ module.exports = {
       .setGetter('gdjs.scene3d.camera.getFov')
       .setIncludeFile('Extensions/3D/Scene3DTools.js');
 
+    extension
+      .addAction(
+        'SetGraphicsQuality',
+        _('Graphics quality'),
+        _(
+          'Change the graphics quality used by the automatic settings (like the shadow quality of lights) and by extensions, for example from the settings of the game. By default, it is automatic: it is adapted to the device and lowered if the game is too slow.'
+        ),
+        _('Set the graphics quality to _PARAM1_'),
+        _('Graphics quality'),
+        'res/conditions/3d_box.svg',
+        'res/conditions/3d_box.svg'
+      )
+      .addCodeOnlyParameter('currentScene', '')
+      .addParameter(
+        'stringWithSelector',
+        _('Quality'),
+        JSON.stringify(['auto', 'low', 'medium', 'high']),
+        false
+      )
+      .setFunctionName('gdjs.scene3d.graphicsQuality.setQuality')
+      .setIncludeFile('Extensions/3D/Scene3DTools.js');
+
+    extension
+      .addCondition(
+        'IsGraphicsQualityAtLeast',
+        _('Graphics quality is at least'),
+        _(
+          'Check the graphics quality, to only enable effects or show details when it is high enough. It can change during the game. It must not change the rules of the game.'
+        ),
+        _('The graphics quality is at least _PARAM1_'),
+        _('Graphics quality'),
+        'res/conditions/3d_box.svg',
+        'res/conditions/3d_box.svg'
+      )
+      .addCodeOnlyParameter('currentScene', '')
+      .addParameter(
+        'stringWithSelector',
+        _('Quality'),
+        JSON.stringify(['medium', 'high']),
+        false
+      )
+      .setFunctionName('gdjs.scene3d.graphicsQuality.isAtLeast')
+      .setIncludeFile('Extensions/3D/Scene3DTools.js');
+
+    extension
+      .addStrExpression(
+        'GraphicsQuality',
+        _('Graphics quality'),
+        _('The graphics quality being used: "low", "medium" or "high".'),
+        _('Graphics quality'),
+        'res/conditions/3d_box.svg'
+      )
+      .addCodeOnlyParameter('currentScene', '')
+      .setFunctionName('gdjs.scene3d.graphicsQuality.getQuality')
+      .setIncludeFile('Extensions/3D/Scene3DTools.js');
+
     {
       const effect = extension
         .addEffect('LinearFog')
@@ -2376,10 +2432,16 @@ module.exports = {
       properties
         .getOrCreate('shadowQuality')
         .setValue('medium')
+        .addChoice('auto', _('Automatic (graphics quality of the game)'))
         .addChoice('low', _('Low quality'))
         .addChoice('medium', _('Medium quality'))
         .addChoice('high', _('High quality'))
         .setLabel(_('Shadow quality'))
+        .setDescription(
+          _(
+            'Automatic: adapted to the device and lowered if the game is too slow. Distant shadows are then only drawn in high quality.'
+          )
+        )
         .setType('choice')
         .setGroup(_('Shadows'));
       properties

@@ -255,6 +255,7 @@ namespace gdjs {
       warmUp: gdjs.SceneWarmUp | null;
     } | null = null;
     private _warmedUpScenes = new WeakSet<gdjs.RuntimeScene>();
+    private _wasFirstSceneShown: boolean = false;
     private _graphicsQualityManager = new gdjs.GraphicsQualityManager();
     _sessionId: string | null;
     _playerId: string | null;
@@ -1343,7 +1344,11 @@ namespace gdjs {
     }
 
     private _isSceneWarmUpEnabled(): boolean {
-      return !!this._data.properties.loadingScreen.warmUpScenes;
+      return (
+        !!this._data.properties.loadingScreen.warmUpScenes &&
+        // Only 3D objects are warmed up: don't delay the scenes of 2D games.
+        !!this._renderer.getThreeRenderer()
+      );
     }
 
     /**
@@ -1420,6 +1425,36 @@ namespace gdjs {
       return true;
     }
 
+    /**
+     * To be called at each frame where the current scene is shown, and not
+     * hidden by a loading screen. What must start with the first scene seen by
+     * the player is done here, and not in `startGameLoop`: the scene can be
+     * warmed up in the meantime.
+     */
+    private _onSceneShown(): void {
+      // The game is also paused while it loads the assets of another scene.
+      if (this._wasFirstSceneShown || this._displayedLoadingScreen) return;
+      this._wasFirstSceneShown = true;
+
+      this._firstSceneStartTime = Date.now();
+      // Measured from the opening of the page to the first scene starting.
+      if (typeof performance !== 'undefined')
+        this._loadingDurationInSeconds =
+          Math.round(performance.now() / 100) / 10;
+
+      this._watermark.displayAtStartup();
+      if (gdjs.inAppTutorialMessage) {
+        gdjs.inAppTutorialMessage.displayInAppTutorialMessage(
+          this,
+          this._options.inAppTutorialMessageInPreview,
+          this._options.inAppTutorialMessagePositionInPreview || ''
+        );
+      }
+      if (this._captureManager) {
+        this._captureManager.setupCaptureOptions(this._isPreview);
+      }
+    }
+
     private _getFirstSceneName(): string {
       const firstSceneName =
         this._options.initialRuntimeGameStatus?.sceneName ||
@@ -1428,6 +1463,11 @@ namespace gdjs {
         ? firstSceneName
         : // There is always at least a scene
           this.getSceneAndExtensionsData()!.sceneData.name;
+    }
+
+    /** @returns true if a loading screen hides the current scene. */
+    isLoadingScreenDisplayed(): boolean {
+      return !!this._displayedLoadingScreen;
     }
 
     /**
@@ -1477,8 +1517,6 @@ namespace gdjs {
           }
         }
 
-        this._watermark.displayAtStartup();
-
         //Uncomment to profile the first x frames of the game.
         // var x = 500;
         // var startTime = Date.now();
@@ -1492,14 +1530,6 @@ namespace gdjs {
         // return;
 
         this._setupGameVisibilityEvents();
-
-        if (gdjs.inAppTutorialMessage) {
-          gdjs.inAppTutorialMessage.displayInAppTutorialMessage(
-            this,
-            this._options.inAppTutorialMessageInPreview,
-            this._options.inAppTutorialMessagePositionInPreview || ''
-          );
-        }
 
         // The standard game loop
         let lastFrameSceneName: string | null = null;
@@ -1564,6 +1594,7 @@ namespace gdjs {
                   // having renderIfNeeded called when there is some progress,
                   // and will directly call into the game renderer.
                 } else {
+                  this._onSceneShown();
                   // The game is paused for edition: the in-game editor runs and render
                   // the scene.
                   this._inGameEditor.updateAndRender();
@@ -1572,6 +1603,7 @@ namespace gdjs {
                 // The game is paused (for debugging): the rendering of the scene is done,
                 // but the game logic is not executed (no full "step").
                 // Note we might want to disable rendering if there is a loading screen?
+                this._onSceneShown();
                 this._sceneStack.renderWithoutStep();
               }
             } else {
@@ -1580,6 +1612,7 @@ namespace gdjs {
               if (this._warmUpCurrentSceneIfNeeded(elapsedTime)) {
                 // The loading screen is still displayed.
               } else {
+                this._onSceneShown();
                 this._graphicsQualityManager.update(
                   performance.now(),
                   this._maxFPS
@@ -1600,14 +1633,6 @@ namespace gdjs {
             throw e;
           }
         });
-        this._firstSceneStartTime = Date.now();
-        // Measured from the opening of the page to the first scene starting.
-        if (typeof performance !== 'undefined')
-          this._loadingDurationInSeconds =
-            Math.round(performance.now() / 100) / 10;
-        if (this._captureManager) {
-          this._captureManager.setupCaptureOptions(this._isPreview);
-        }
       } catch (e) {
         if (this._debuggerClient)
           this._debuggerClient.onUncaughtException(e as Error);

@@ -357,4 +357,85 @@ describe('Warm-up of a scene before showing it', () => {
     playFrame(game);
     expect(counts).to.eql({ steps: 2, drawnCubes: 0 });
   });
+
+  it('starts the captures and the session once the scene is shown', async () => {
+    const { game } = await startScene({
+      warmUpScenes: true,
+      cubesCount: 0,
+    });
+    /** @type {((elapsedTime: number) => boolean) | null} */
+    let gameLoop = null;
+    game.getRenderer().startGameLoop = (callback) => {
+      gameLoop = callback;
+    };
+    let captureSetupsCount = 0;
+    const captureManager = new gdjs.CaptureManager(game, {});
+    captureManager.setupCaptureOptions = () => {
+      captureSetupsCount++;
+    };
+    game._captureManager = captureManager;
+    game.startGameLoop();
+    const playGameLoopFrame = () => {
+      if (!gameLoop) throw new Error('The game loop should be started.');
+      gameLoop(16);
+    };
+
+    // 2 hidden frames, and the warm-up tasks.
+    for (let i = 0; i < 3; i++) {
+      playGameLoopFrame();
+      expect(captureSetupsCount).to.be(0);
+      expect(game._firstSceneStartTime).to.be(null);
+      expect(game._loadingDurationInSeconds).to.be(null);
+    }
+    time = 5000;
+    for (let i = 0; i < 2; i++) {
+      playGameLoopFrame();
+      expect(captureSetupsCount).to.be(1);
+      expect(game._firstSceneStartTime).not.to.be(null);
+      expect(game._loadingDurationInSeconds).to.be(5);
+    }
+  });
+
+  it('does not take a screenshot of a loading screen', async () => {
+    const { game } = await startScene({ cubesCount: 0 });
+    const captureManager = new gdjs.CaptureManager(game, {
+      screenshots: [
+        { delayTimeInSeconds: 3000, signedUrl: 'url', publicUrl: '' },
+      ],
+    });
+    let screenshotsCount = 0;
+    captureManager.takeAndUploadScreenshot = async () => {
+      screenshotsCount++;
+    };
+    const clock = sinon.useFakeTimers({ toFake: ['setTimeout'] });
+    try {
+      captureManager.setupCaptureOptions(/* isPreview= */ true);
+      game._displayedLoadingScreen = new gdjs.LoadingScreenRenderer(
+        game.getRenderer(),
+        game.getImageManager(),
+        game._data.properties.loadingScreen,
+        false,
+        false
+      );
+      clock.tick(4000);
+      expect(screenshotsCount).to.be(0);
+      game._displayedLoadingScreen = null;
+      clock.tick(100);
+      expect(screenshotsCount).to.be(1);
+      clock.tick(5000);
+      expect(screenshotsCount).to.be(1);
+    } finally {
+      clock.restore();
+    }
+  });
+
+  it('does not delay the scenes of games without a 3D renderer', async () => {
+    const { game, scene } = await startScene({
+      warmUpScenes: true,
+      cubesCount: 0,
+    });
+    game.getRenderer().getThreeRenderer = () => null;
+    expect(game._warmUpCurrentSceneIfNeeded(16)).to.be(false);
+    expect(scene.getTimeManager().getTimeFromStart()).to.be(0);
+  });
 });

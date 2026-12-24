@@ -25,6 +25,7 @@ import {
 import { type Game } from '../../Utils/GDevelopServices/Game';
 import { getBuilds, type Build } from '../../Utils/GDevelopServices/Build';
 import { type AuthenticatedUser } from '../../Profile/AuthenticatedUserContext';
+import { sendGameFeedbacksOpened } from '../../Utils/Analytics/EventSender';
 import SelectField from '../../UI/SelectField';
 import SelectOption from '../../UI/SelectOption';
 import IconButton from '../../UI/IconButton';
@@ -280,6 +281,22 @@ const GameFeedback = ({ i18n, authenticatedUser, game }: Props): React.Node => {
       loadFeedbacksAndBuilds();
     },
     [loadFeedbacksAndBuilds]
+  );
+
+  // Feedbacks are reloaded or updated while the page stays opened: only the first
+  // time they are displayed counts as an opening.
+  const openedGameIdRef = React.useRef<?string>(null);
+  React.useEffect(
+    () => {
+      if (!feedbacks || openedGameIdRef.current === game.id) return;
+      openedGameIdRef.current = game.id;
+      sendGameFeedbacksOpened({
+        gameId: game.id,
+        feedbacksCount: feedbacks.length,
+        unreadFeedbacksCount: filterUnprocessedComments(feedbacks).length,
+      });
+    },
+    [feedbacks, game.id]
   );
 
   const openOptionsContextMenu = (event: MouseEvent) => {

@@ -16,7 +16,8 @@ import { Line, Spacer } from '../../UI/Grid';
 import Text from '../../UI/Text';
 import { shortenString } from '../../Utils/StringHelpers';
 import { ColumnStackLayout } from '../../UI/Layout';
-import ScrollView from '../../UI/ScrollView';
+import ScrollView, { type ScrollViewInterface } from '../../UI/ScrollView';
+import { sendGameFeedbacksPreviewShown } from '../../Utils/Analytics/EventSender';
 import GameLinkAndShareIcons from '../GameLinkAndShareIcons';
 import NotificationDot from '../NotificationDot';
 import { CompactToggleField } from '../../UI/CompactToggleField';
@@ -39,6 +40,44 @@ const FeedbackWidget = ({
   const unprocessedFeedbacks = feedbacks
     ? feedbacks.filter(comment => !comment.processedAt)
     : null;
+
+  const unreadFeedbacksCount = unprocessedFeedbacks
+    ? unprocessedFeedbacks.length
+    : 0;
+  const previewScrollViewRef = React.useRef<?ScrollViewInterface>(null);
+  const previewShownGameIdRef = React.useRef<?string>(null);
+
+  // The widget can be below the visible part of the dashboard: wait for the preview
+  // to be really visible on screen.
+  React.useEffect(
+    () => {
+      if (!unreadFeedbacksCount || previewShownGameIdRef.current === game.id) {
+        return;
+      }
+      const previewElement = previewScrollViewRef.current
+        ? previewScrollViewRef.current.getDomElement()
+        : null;
+      if (!previewElement || typeof IntersectionObserver === 'undefined') {
+        return;
+      }
+
+      const observer: IntersectionObserver = new IntersectionObserver(
+        entries => {
+          if (!entries.some(entry => entry.isIntersecting)) return;
+          observer.disconnect();
+          previewShownGameIdRef.current = game.id;
+          sendGameFeedbacksPreviewShown({
+            gameId: game.id,
+            unreadFeedbacksCount,
+          });
+        },
+        { threshold: 0.5 }
+      );
+      observer.observe(previewElement);
+      return () => observer.disconnect();
+    },
+    [unreadFeedbacksCount, game.id]
+  );
 
   const shouldDisplayControlToCollectFeedback =
     !game.acceptsGameComments && feedbacks && feedbacks.length === 0;
@@ -85,7 +124,7 @@ const FeedbackWidget = ({
           }
         >
           {!!unprocessedFeedbacks && unprocessedFeedbacks.length > 0 ? (
-            <ScrollView>
+            <ScrollView ref={previewScrollViewRef}>
               <ColumnStackLayout noMargin>
                 {unprocessedFeedbacks.slice(0, 3).map((comment, index) => (
                   <React.Fragment key={comment.id}>

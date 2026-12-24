@@ -23,7 +23,8 @@ LoadingScreen::LoadingScreen()
       progressBarMaxWidth(200),
       progressBarWidthPercent(30),
       progressBarHeight(20),
-      progressBarColor(0xFFFFFF){};
+      progressBarColor(0xFFFFFF),
+      prepare3DRendering(true){};
 
 void LoadingScreen::SerializeTo(SerializerElement& element) const {
   element.SetAttribute("showGDevelopSplash",
@@ -44,6 +45,7 @@ void LoadingScreen::SerializeTo(SerializerElement& element) const {
   element.SetAttribute("progressBarWidthPercent", progressBarWidthPercent);
   element.SetAttribute("progressBarHeight", progressBarHeight);
   element.SetAttribute("progressBarColor", progressBarColor);
+  element.SetAttribute("prepare3DRendering", prepare3DRendering);
 }
 
 void LoadingScreen::UnserializeFrom(const SerializerElement& element) {
@@ -67,5 +69,8 @@ void LoadingScreen::UnserializeFrom(const SerializerElement& element) {
       element.GetDoubleAttribute("progressBarWidthPercent", 30);
   progressBarHeight = element.GetDoubleAttribute("progressBarHeight", 20);
   progressBarColor = element.GetIntAttribute("progressBarColor", 0xFFFFFF);
+  // Only enabled by default for new projects: the events of the first frame of
+  // scenes are run before the scene is shown.
+  prepare3DRendering = element.GetBoolAttribute("prepare3DRendering", false);
 }
 }  // namespace gd

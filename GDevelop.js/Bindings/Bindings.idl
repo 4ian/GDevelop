@@ -467,7 +467,8 @@ interface LoadingScreen {
     [Ref] LoadingScreen SetProgressBarHeight(double value);
     long GetProgressBarColor();
     [Ref] LoadingScreen SetProgressBarColor(long value);
-
+    boolean GetPrepare3DRendering();
+    [Ref] LoadingScreen SetPrepare3DRendering(boolean value);
 
     void SerializeTo([Ref] SerializerElement element);
     void UnserializeFrom([Const, Ref] SerializerElement element);

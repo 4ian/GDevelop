@@ -6,6 +6,11 @@
 namespace gdjs {
   const logger = new gdjs.Logger('Game manager');
 
+  // Time spent, in milliseconds, preparing the 3D objects of a scene before
+  // displaying a loading screen, and then between two updates of it.
+  const scenePreparationDurationWithoutLoadingScreen = 100;
+  const scenePreparationStepDuration = 30;
+
   const sleep = (ms: float) =>
     new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -233,6 +238,13 @@ namespace gdjs {
      */
     _renderer: RuntimeGameRenderer;
     _displayedLoadingScreen: LoadingScreen | null = null;
+    /** The scene whose 3D objects are being prepared, before it's shown. */
+    _scenePreparation: {
+      scene: gdjs.RuntimeScene;
+      preparation: gdjs.Scene3DRenderingPreparation;
+      loadingScreen: gdjs.LoadingScreenRenderer | null;
+    } | null = null;
+    private _wasFirstScenePrepared: boolean = false;
     _sessionId: string | null;
     _playerId: string | null;
     _watermark: watermark.RuntimeWatermark;
@@ -930,6 +942,7 @@ namespace gdjs {
       if (this._paused === enable) return;
 
       this._paused = enable;
+      if (enable) this._stopScenePreparation();
       if (this._inGameEditor) this._inGameEditor.activate(enable);
       if (this._debuggerClient) {
         this._debuggerClient.sendRuntimeGameStatus();
@@ -1279,6 +1292,100 @@ namespace gdjs {
       }
     }
 
+    /**
+     * When a scene starts, run its first frame without drawing it, then prepare
+     * its 3D objects (which can be created by the first frame) in several steps,
+     * with a loading screen if it's long.
+     *
+     * @returns true if the scene was being prepared: nothing else must be done
+     * during this frame.
+     */
+    _prepareSceneIfNeeded(elapsedTime: float): boolean {
+      if (
+        !this._data.properties.loadingScreen.prepare3DRendering ||
+        !this._renderer.getThreeRenderer()
+      ) {
+        return false;
+      }
+      const scene = this._sceneStack.getCurrentScene();
+      if (this._scenePreparation && this._scenePreparation.scene !== scene) {
+        this._stopScenePreparation();
+      }
+      if (!this._scenePreparation) {
+        if (!scene || scene.getTimeManager()._firstUpdateDone) return false;
+
+        this._sceneStack.step(elapsedTime, { skipDrawing: true });
+        // The first frame can change the scene, or be replaced by an update of
+        // the scenes coming from the network.
+        if (
+          this._sceneStack.getCurrentScene() !== scene ||
+          !scene.getTimeManager()._firstUpdateDone ||
+          this._paused
+        ) {
+          return true;
+        }
+        this._scenePreparation = {
+          scene,
+          preparation: new gdjs.Scene3DRenderingPreparation(scene),
+          loadingScreen: null,
+        };
+      }
+
+      const { preparation, loadingScreen } = this._scenePreparation;
+      const startTime = performance.now();
+      const maximumDuration = loadingScreen
+        ? scenePreparationStepDuration
+        : scenePreparationDurationWithoutLoadingScreen;
+      while (
+        !preparation.isFinished() &&
+        performance.now() - startTime < maximumDuration
+      ) {
+        preparation.prepareNextObjects();
+      }
+      if (preparation.isFinished()) {
+        this._stopScenePreparation();
+        this._sceneStack.renderWithoutStep();
+        return true;
+      }
+      this._renderScenePreparationLoadingScreen();
+      return true;
+    }
+
+    /**
+     * Hide what was drawn on the canvas to prepare the objects.
+     */
+    private _renderScenePreparationLoadingScreen(): void {
+      if (!this._scenePreparation) return;
+      // The canvas was used by Three.js.
+      const threeRenderer = this._renderer.getThreeRenderer();
+      if (threeRenderer) threeRenderer.resetState();
+      const pixiRenderer = this._renderer.getPIXIRenderer();
+      if (pixiRenderer) pixiRenderer.reset();
+
+      if (!this._scenePreparation.loadingScreen) {
+        const loadingScreen = new gdjs.LoadingScreenRenderer(
+          this.getRenderer(),
+          this._resourcesLoader.getImageManager(),
+          this._data.properties.loadingScreen,
+          this._data.properties.watermark.showWatermark,
+          /* isFirstScene= */ !this._wasFirstScenePrepared
+        );
+        loadingScreen.followPreviousLoadingScreen();
+        this._scenePreparation.loadingScreen = loadingScreen;
+      }
+      const { preparation, loadingScreen } = this._scenePreparation;
+      loadingScreen.setPercent(Math.floor(100 * preparation.getProgress()));
+      loadingScreen.renderAgain();
+    }
+
+    private _stopScenePreparation(): void {
+      if (!this._scenePreparation) return;
+      const { loadingScreen } = this._scenePreparation;
+      if (loadingScreen) loadingScreen.unload();
+      this._scenePreparation = null;
+      this._wasFirstScenePrepared = true;
+    }
+
     private _getFirstSceneName(): string {
       const firstSceneName =
         this._options.initialRuntimeGameStatus?.sceneName ||
@@ -1433,7 +1540,9 @@ namespace gdjs {
             } else {
               // The game is not paused (and so, not edited): both the rendering
               // and game logic (a full "step") is executed.
-              if (!this._sceneStack.step(elapsedTime)) {
+              if (this._prepareSceneIfNeeded(elapsedTime)) {
+                // The scene is not shown yet.
+              } else if (!this._sceneStack.step(elapsedTime)) {
                 return false; // Return if game asked to be stopped.
               }
               this._hasJustResumed = false;
@@ -1470,6 +1579,7 @@ namespace gdjs {
      * @param removeCanvas If true, the canvas will be removed from the DOM.
      */
     dispose(removeCanvas?: boolean): void {
+      this._stopScenePreparation();
       if (this._inGameEditor) {
         this._inGameEditor.dispose();
       }

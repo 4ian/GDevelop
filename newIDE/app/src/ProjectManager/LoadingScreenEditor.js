@@ -553,6 +553,23 @@ export const LoadingScreenEditor = ({
               </Trans>
             </AlertMessage>
           ) : null}
+          <Text size="block-title">
+            <Trans>3D</Trans>
+          </Text>
+          <Checkbox
+            label={<Trans>Prepare 3D objects before showing a scene</Trans>}
+            tooltipOrHelperText={
+              <Trans>
+                Avoids a freeze when a scene starts. The events of the first
+                frame are run while the loading screen is still displayed.
+              </Trans>
+            }
+            checked={loadingScreen.getPrepare3DRendering()}
+            onCheck={(e, checked) => {
+              loadingScreen.setPrepare3DRendering(checked);
+              onUpdate();
+            }}
+          />
 
           <SubscriptionChecker
             ref={subscriptionChecker}

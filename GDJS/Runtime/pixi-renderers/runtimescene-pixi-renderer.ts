@@ -1,4 +1,107 @@
 namespace gdjs {
+  // A group of objects to prepare is made larger or smaller to stay close to
+  // these durations, in milliseconds.
+  const shortPreparationDuration = 10;
+  const longPreparationDuration = 30;
+
+  /**
+   * Draw the 3D objects of a scene group by group, so that their shaders are
+   * compiled and their textures and geometries are sent to the GPU in several
+   * short steps rather than during the first frame of the scene.
+   *
+   * The scene is really drawn, with its lights, shadows and effects, because
+   * shaders depend on all of them.
+   * @category Renderers > Scene
+   */
+  export class Scene3DRenderingPreparation {
+    private _runtimeScene: gdjs.RuntimeScene;
+    private _objects: Array<THREE.Object3D> = [];
+    private _preparedCount: integer = 0;
+    private _groupSize: integer = 1;
+
+    constructor(runtimeScene: gdjs.RuntimeScene) {
+      this._runtimeScene = runtimeScene;
+      this._forEachThreeScene((threeScene) =>
+        threeScene.traverseVisible((object) => {
+          if (
+            object instanceof THREE.Mesh ||
+            object instanceof THREE.Line ||
+            object instanceof THREE.Points ||
+            object instanceof THREE.Sprite
+          ) {
+            this._objects.push(object);
+          }
+        })
+      );
+    }
+
+    private _forEachThreeScene(action: (threeScene: THREE.Scene) => void) {
+      for (const layer of this._runtimeScene._orderedLayers) {
+        const threeScene = layer.getRenderer().getThreeScene();
+        if (threeScene && layer.isVisible()) action(threeScene);
+      }
+    }
+
+    isFinished(): boolean {
+      return this._preparedCount >= this._objects.length;
+    }
+
+    /** @returns The progress, between 0 and 1. */
+    getProgress(): float {
+      return this.isFinished() ? 1 : this._preparedCount / this._objects.length;
+    }
+
+    /**
+     * Draw the next group of objects on the canvas.
+     */
+    prepareNextObjects(): void {
+      if (this.isFinished()) return;
+      const startTime = performance.now();
+      const start = this._preparedCount;
+      const end = Math.min(start + this._groupSize, this._objects.length);
+
+      // Contrary to `visible`, `layers` has no effect on the children.
+      const layersMasks = this._objects.map((object) => object.layers.mask);
+      const frustumCulled = this._objects.map((object) => object.frustumCulled);
+      this._objects.forEach((object, index) => {
+        if (index >= start && index < end) {
+          // Objects out of the screen will be seen later.
+          object.frustumCulled = false;
+        } else {
+          object.layers.mask = 0;
+        }
+      });
+      try {
+        this._runtimeScene.getRenderer().render();
+      } finally {
+        this._objects.forEach((object, index) => {
+          object.layers.mask = layersMasks[index];
+          object.frustumCulled = frustumCulled[index];
+        });
+      }
+      this._preparedCount = end;
+
+      const duration = performance.now() - startTime;
+      if (duration < shortPreparationDuration) {
+        this._groupSize *= 2;
+      } else if (duration > longPreparationDuration) {
+        this._groupSize = Math.max(1, Math.floor(this._groupSize / 2));
+      }
+
+      if (this.isFinished()) {
+        // Shadow maps that are not drawn at each frame only have some objects.
+        this._forEachThreeScene((threeScene) =>
+          threeScene.traverse((object) => {
+            const { shadow } = object as THREE.Object3D & {
+              shadow?: THREE.LightShadow;
+            };
+            if (shadow) shadow.needsUpdate = true;
+          })
+        );
+      }
+    }
+  }
+
   /**
    * The renderer for a gdjs.RuntimeScene using Pixi.js.
    * @category Renderers > Scene

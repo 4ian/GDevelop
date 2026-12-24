@@ -142,6 +142,21 @@ class GD_CORE_API LoadingScreen {
     return *this;
   }
 
+  /**
+   * \brief Return true if the 3D objects of a scene should be prepared (shaders
+   * compiled, textures sent to the GPU) before the scene is shown.
+   */
+  bool GetPrepare3DRendering() const { return prepare3DRendering; }
+
+  /**
+   * \brief Set if the 3D objects of a scene should be prepared before the scene
+   * is shown.
+   */
+  LoadingScreen& SetPrepare3DRendering(bool value) {
+    prepare3DRendering = value;
+    return *this;
+  }
+
   /** \name Saving and loading
    */
   ///@{
@@ -171,6 +186,7 @@ class GD_CORE_API LoadingScreen {
   double progressBarWidthPercent;
   double progressBarHeight; // In pixels.
   int progressBarColor;
+  bool prepare3DRendering;
 };
 }  // namespace gd
 

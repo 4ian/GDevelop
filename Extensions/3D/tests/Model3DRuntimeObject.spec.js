@@ -617,5 +617,48 @@ describe('gdjs.Model3DRuntimeObject', () => {
       expect(object.getColor()).to.be('10;20;30');
       expect(object.getOpacity()).to.be(40);
     });
+
+    it('reflects its own environment map, whatever its tint', () => {
+      const { model, object, otherObject } = makeObjectWithSeveralMeshes();
+      const environmentMap = new THREE.Texture();
+      const getEnvironmentMaps = () => {
+        /** @type {Array<THREE.Texture | null>} */
+        const environmentMaps = [];
+        for (const material of getMaterials(object.get3DRendererObject())) {
+          if (material instanceof THREE.MeshStandardMaterial) {
+            environmentMaps.push(material.envMap);
+          }
+        }
+        return environmentMaps;
+      };
+      const pbrMaterialsCount = getEnvironmentMaps().length;
+      expect(pbrMaterialsCount).to.be.greaterThan(0);
+
+      object.setEnvironmentMap(environmentMap, 0.5);
+      expect(getEnvironmentMaps()).to.eql(
+        new Array(pbrMaterialsCount).fill(environmentMap)
+      );
+      for (const material of getMaterials(object.get3DRendererObject())) {
+        expect(getMaterials(model)).not.to.contain(material);
+        if (material instanceof THREE.MeshStandardMaterial) {
+          expect(material.envMapIntensity).to.be(0.5);
+        }
+      }
+      // The other instances are not changed.
+      expect(getMaterials(otherObject.get3DRendererObject())).to.eql(
+        getMaterials(model)
+      );
+
+      object.setColor('255;0;0');
+      object.setColor('255;255;255');
+      expect(getEnvironmentMaps()).to.eql(
+        new Array(pbrMaterialsCount).fill(environmentMap)
+      );
+
+      object.setEnvironmentMap(null, 1);
+      expect(getMaterials(object.get3DRendererObject())).to.eql(
+        getMaterials(model)
+      );
+    });
   });
 });

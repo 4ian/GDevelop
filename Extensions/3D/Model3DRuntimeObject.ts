@@ -374,6 +374,17 @@ namespace gdjs {
       );
     }
 
+    /**
+     * Set what is reflected by the PBR materials of the object.
+     * @param environmentMap The environment map, or null to use the scene one.
+     */
+    setEnvironmentMap(
+      environmentMap: THREE.Texture | null,
+      intensity: float
+    ): void {
+      this._renderer.setEnvironmentMap(environmentMap, intensity);
+    }
+
     getRenderer(): RuntimeObject3DRenderer {
       return this._renderer;
     }

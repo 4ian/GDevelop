@@ -32,9 +32,20 @@ describe('gdjs.GraphicsQualityManager', () => {
     const manager = new gdjs.GraphicsQualityManager();
     expect(play(manager, 60, () => 1000 / 60)).to.eql(['high']);
     expect(play(manager, 60, () => 1000 / 50)).to.eql(['high']);
+  });
+
+  it('targets the maximum framerate of the game when it is under 60 FPS', () => {
+    const manager = new gdjs.GraphicsQualityManager();
     expect(play(manager, 60, () => 1000 / 30, { maximumFramerate: 30 })).to.eql(
       ['high']
     );
+    expect(
+      play(manager, 60, () => 1000 / 60, { maximumFramerate: 144 })
+    ).to.eql(['high']);
+    expect(play(manager, 4, () => 1000 / 20, { maximumFramerate: 30 })).to.eql([
+      'high',
+      'medium',
+    ]);
   });
 
   it('lowers the quality until the game is fast enough, without raising it', () => {
@@ -87,5 +98,19 @@ describe('gdjs.GraphicsQualityManager', () => {
     expect(manager.getQuality()).to.be('medium');
     manager.setQuality('auto');
     expect(manager.getQuality()).to.be('high');
+  });
+
+  it('can be read and changed by events', () => {
+    const runtimeScene = new gdjs.RuntimeScene(gdjs.getPixiRuntimeGame());
+    const { systemInfo } = gdjs.evtTools;
+    expect(systemInfo.getGraphicsQuality(runtimeScene)).to.be('high');
+    systemInfo.setGraphicsQuality(runtimeScene, 'medium');
+    expect(systemInfo.getGraphicsQuality(runtimeScene)).to.be('medium');
+    expect(systemInfo.isGraphicsQualityAtLeast(runtimeScene, 'medium')).to.be(
+      true
+    );
+    expect(systemInfo.isGraphicsQualityAtLeast(runtimeScene, 'high')).to.be(
+      false
+    );
   });
 });

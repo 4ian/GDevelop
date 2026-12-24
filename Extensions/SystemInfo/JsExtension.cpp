@@ -43,6 +43,16 @@ class SystemInfoJsExtension : public gd::PlatformExtension {
         .SetIncludeFile("Extensions/SystemInfo/systeminfotools.js")
         .SetFunctionName("gdjs.evtTools.systemInfo.hasTouchScreen");
 
+    GetAllActions()["SystemInfo::SetGraphicsQuality"]
+        .SetIncludeFile("Extensions/SystemInfo/systeminfotools.js")
+        .SetFunctionName("gdjs.evtTools.systemInfo.setGraphicsQuality");
+    GetAllConditions()["SystemInfo::IsGraphicsQualityAtLeast"]
+        .SetIncludeFile("Extensions/SystemInfo/systeminfotools.js")
+        .SetFunctionName("gdjs.evtTools.systemInfo.isGraphicsQualityAtLeast");
+    GetAllStrExpressions()["SystemInfo::GraphicsQuality"]
+        .SetIncludeFile("Extensions/SystemInfo/systeminfotools.js")
+        .SetFunctionName("gdjs.evtTools.systemInfo.getGraphicsQuality");
+
     StripUnimplementedInstructionsAndExpressions();
     GD_COMPLETE_EXTENSION_COMPILATION_INFORMATION();
   };

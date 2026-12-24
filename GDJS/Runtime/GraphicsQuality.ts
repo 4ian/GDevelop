@@ -70,7 +70,8 @@ namespace gdjs {
   const isGraphicsQuality = (value: string): value is GraphicsQuality =>
     (graphicsQualities as Array<string>).includes(value);
 
-  const targetFramerate = 60;
+  // Or the maximum framerate of the game, if it's lower.
+  const maximumTargetFramerate = 60;
   // The quality is lowered under 48 FPS (for 60 FPS)...
   const slowFrameFactor = 1.25;
   // ...during this number of measures: about 3 seconds.
@@ -156,12 +157,11 @@ namespace gdjs {
       const isLoweringPostponed = this._isLoweringPostponed;
       this._isLoweringPostponed = false;
       const { averageDuration } = measure;
-      const targetFrameDuration =
-        1000 /
-        (maximumFramerate > 0
-          ? Math.min(targetFramerate, maximumFramerate)
-          : targetFramerate);
-      if (averageDuration <= targetFrameDuration * slowFrameFactor) {
+      const targetFramerate =
+        maximumFramerate > 0
+          ? Math.min(maximumTargetFramerate, maximumFramerate)
+          : maximumTargetFramerate;
+      if (averageDuration <= (1000 / targetFramerate) * slowFrameFactor) {
         this._slowMeasuresCount = 0;
         this._beforeLowering = null;
         return;

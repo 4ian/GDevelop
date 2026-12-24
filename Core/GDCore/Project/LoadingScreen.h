@@ -142,6 +142,20 @@ class GD_CORE_API LoadingScreen {
     return *this;
   }
 
+  /**
+   * \brief Return true if scenes should be warmed up (shaders compiled, textures
+   * sent to the GPU...) before being shown.
+   */
+  bool GetWarmUpScenes() const { return warmUpScenes; }
+
+  /**
+   * \brief Set if scenes should be warmed up before being shown.
+   */
+  LoadingScreen& SetWarmUpScenes(bool value) {
+    warmUpScenes = value;
+    return *this;
+  }
+
   /** \name Saving and loading
    */
   ///@{
@@ -171,6 +185,7 @@ class GD_CORE_API LoadingScreen {
   double progressBarWidthPercent;
   double progressBarHeight; // In pixels.
   int progressBarColor;
+  bool warmUpScenes;
 };
 }  // namespace gd
 

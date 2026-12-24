@@ -415,6 +415,124 @@ module.exports = {
         .addIncludeFile('Extensions/3D/Model3DRuntimeObject.js')
         .addIncludeFile('Extensions/3D/Model3DRuntimeObject3DRenderer.js');
 
+      const reflectionsBehavior = new gd.BehaviorJsImplementation();
+      reflectionsBehavior.updateProperty = function (
+        behaviorContent,
+        propertyName,
+        newValue
+      ) {
+        if (propertyName === 'intensity' || propertyName === 'distance') {
+          const newValueAsNumber = parseFloat(newValue);
+          if (newValueAsNumber !== newValueAsNumber) return false;
+          behaviorContent
+            .getOrCreateChild(propertyName)
+            .setDoubleValue(Math.max(0, newValueAsNumber));
+          return true;
+        }
+        if (propertyName === 'isUpdated') {
+          behaviorContent
+            .getOrCreateChild('isUpdated')
+            .setBoolValue(newValue === '1');
+          return true;
+        }
+        return false;
+      };
+      reflectionsBehavior.getProperties = function (behaviorContent) {
+        const behaviorProperties = new gd.MapStringPropertyDescriptor();
+        behaviorProperties
+          .getOrCreate('intensity')
+          .setValue(
+            behaviorContent.getChild('intensity').getDoubleValue().toString(10)
+          )
+          .setType('number')
+          .setLabel(_('Intensity'))
+          .setDescription(_('1 is realistic, higher values are shinier.'));
+        behaviorProperties
+          .getOrCreate('distance')
+          .setValue(
+            behaviorContent.getChild('distance').getDoubleValue().toString(10)
+          )
+          .setType('number')
+          .setMeasurementUnit(gd.MeasurementUnit.getPixel())
+          .setLabel(_('Distance'))
+          .setDescription(
+            _(
+              'Objects farther than this are not reflected (the skybox always is). Lower values are faster.'
+            )
+          );
+        behaviorProperties
+          .getOrCreate('isUpdated')
+          .setValue(
+            behaviorContent.getChild('isUpdated').getBoolValue()
+              ? 'true'
+              : 'false'
+          )
+          .setType('boolean')
+          .setLabel(_('Update during the game'))
+          .setDescription(
+            _(
+              'When disabled, the surroundings are only drawn once: it is faster, for an object that does not move.'
+            )
+          );
+        return behaviorProperties;
+      };
+      reflectionsBehavior.initializeContent = function (behaviorContent) {
+        behaviorContent.addChild('intensity').setDoubleValue(1);
+        behaviorContent.addChild('distance').setDoubleValue(3000);
+        behaviorContent.addChild('isUpdated').setBoolValue(true);
+      };
+      const realTimeReflections = extension
+        .addBehavior(
+          'RealTimeReflections',
+          _('Real-time reflections'),
+          'RealTimeReflections',
+          _(
+            'The surroundings are reflected on the shiny materials of a 3D model, like the paint and the windows of a car. Materials must be set to "Keep original", and the metalness and roughness of the model are used. Use it on one or two objects, as the surroundings are drawn again for each of them. It is only visible in previews and games.'
+          ),
+          '',
+          'res/conditions/3d_box.svg',
+          'RealTimeReflections',
+          //@ts-ignore The class hierarchy is incorrect leading to a type error, but this is valid.
+          reflectionsBehavior,
+          new gd.BehaviorsSharedData()
+        )
+        .setObjectType('Scene3D::Model3DObject')
+        .setIncludeFile('Extensions/3D/RealTimeReflectionsRuntimeBehavior.js');
+
+      realTimeReflections
+        .addExpressionAndConditionAndAction(
+          'number',
+          'Intensity',
+          _('Reflections intensity'),
+          _('the intensity of the reflections'),
+          _('the intensity of the reflections'),
+          '',
+          'res/conditions/3d_box.svg'
+        )
+        .addParameter('object', _('3D model'), '', false)
+        .addParameter('behavior', _('Behavior'), 'RealTimeReflections')
+        .useStandardParameters('number', gd.ParameterOptions.makeNewOptions())
+        .setFunctionName('setIntensity')
+        .setGetter('getIntensity');
+
+      realTimeReflections
+        .addScopedAction(
+          'SetUpdated',
+          _('Update the reflections'),
+          _(
+            'Update the reflections during the game, or keep them as they are, which is faster (on mobile devices for example).'
+          ),
+          _('Update the reflections of _PARAM0_: _PARAM2_'),
+          '',
+          'res/conditions/3d_box.svg',
+          'res/conditions/3d_box.svg'
+        )
+        .addParameter('object', _('3D model'), '', false)
+        .addParameter('behavior', _('Behavior'), 'RealTimeReflections')
+        .addParameter('yesorno', _('Update the reflections'), '', false)
+        .setDefaultValue('yes')
+        .setFunctionName('setUpdated');
+
       // Properties expressions/conditions/actions:
 
       // Deprecated

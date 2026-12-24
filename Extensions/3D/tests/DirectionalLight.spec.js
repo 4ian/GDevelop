@@ -265,6 +265,40 @@ describe('Scene3D::DirectionalLight', () => {
       expect(getShadowCastingLights(layer).length).to.be(1);
     });
 
+    it('follows the graphics quality of the game when automatic', () => {
+      const layer = makeLayerWithDistantShadows();
+      layer.setEffectStringParameter('Sun', 'shadowQuality', 'auto');
+      const graphicsQualityManager = layer
+        .getRuntimeScene()
+        .getGame()
+        .getGraphicsQualityManager();
+
+      /** @type {Array<[string, number, number]>} */
+      const cases = [
+        ['high', 2, 2048],
+        ['medium', 1, 1024],
+        ['low', 1, 512],
+        ['high', 2, 2048],
+      ];
+      for (const [quality, lightsCount, shadowMapSize] of cases) {
+        graphicsQualityManager.setQuality(quality);
+        renderLayer(layer);
+        const lights = getShadowCastingLights(layer);
+        expect(lights.length).to.be(lightsCount);
+        for (const light of lights) {
+          expect(light.shadow.mapSize.x).to.be(shadowMapSize);
+        }
+      }
+
+      // A chosen quality is always used.
+      graphicsQualityManager.setQuality('low');
+      layer.setEffectStringParameter('Sun', 'shadowQuality', 'medium');
+      renderLayer(layer);
+      const lights = getShadowCastingLights(layer);
+      expect(lights.length).to.be(2);
+      expect(lights[0].shadow.mapSize.x).to.be(1024);
+    });
+
     it('only draws the shadow map again when the camera moved or after some frames', () => {
       const layer = makeLayerWithDistantShadows();
       renderLayer(layer);

@@ -249,6 +249,7 @@ namespace gdjs {
       warmUp: gdjs.SceneWarmUp;
     } | null = null;
     private _warmedUpScenes = new WeakSet<gdjs.RuntimeScene>();
+    private _graphicsQualityManager = new gdjs.GraphicsQualityManager();
     _sessionId: string | null;
     _playerId: string | null;
     _watermark: watermark.RuntimeWatermark;
@@ -1565,8 +1566,14 @@ namespace gdjs {
               // and game logic (a full "step") is executed.
               if (this._warmUpCurrentSceneIfNeeded(elapsedTime)) {
                 // The loading screen is still displayed.
-              } else if (!this._sceneStack.step(elapsedTime)) {
-                return false; // Return if game asked to be stopped.
+              } else {
+                this._graphicsQualityManager.update(
+                  performance.now(),
+                  this._maxFPS
+                );
+                if (!this._sceneStack.step(elapsedTime)) {
+                  return false; // Return if game asked to be stopped.
+                }
               }
               this._hasJustResumed = false;
             }
@@ -1983,6 +1990,13 @@ namespace gdjs {
      */
     setMaximumFps(maximumFps: integer) {
       this._maxFPS = maximumFps;
+    }
+
+    /**
+     * Get the graphics quality, used by the automatic settings and extensions.
+     */
+    getGraphicsQualityManager(): gdjs.GraphicsQualityManager {
+      return this._graphicsQualityManager;
     }
 
     /**

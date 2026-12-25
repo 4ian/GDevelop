@@ -461,4 +461,78 @@ describe('gdjs.Physics3DRuntimeBehavior', () => {
       expect(flatObject.getZ()).to.be.within(98, 102);
     });
   }
+
+  /** The box around the shape drawn by the visual helper, in the scene. */
+  const getDrawnBox = (object) => {
+    const box = new THREE.Box3();
+    class PainterSpy extends gdjs.VisualHelperPainter {
+      triangles(vertices) {
+        const point = new THREE.Vector3();
+        for (let index = 0; index < vertices.length; index += 3) {
+          point
+            .fromArray(vertices, index)
+            .applyQuaternion(object.get3DRendererObject().quaternion);
+          box.expandByPoint(
+            point.add(
+              new THREE.Vector3(
+                object.getCenterXInScene(),
+                object.getCenterYInScene(),
+                object.getCenterZInScene()
+              )
+            )
+          );
+        }
+      }
+    }
+    /** @type {gdjs.VisualHelper} */ (
+      gdjs.visualHelpers.get('Physics3D::Physics3DBehavior')
+    )(new PainterSpy(object), object, getPhysics3D(object));
+    return box;
+  };
+
+  [
+    { shape: 'Box', angle: 30, tolerance: 0.1 },
+    // The triangles of curved shapes are inside the real shape.
+    { shape: 'Sphere', angle: 0, tolerance: 3 },
+    { shape: 'Capsule', shapeOrientation: 'X', angle: 0, tolerance: 3 },
+    { shape: 'Cylinder', shapeOrientation: 'Y', angle: 90, tolerance: 3 },
+  ].forEach(({ shape, shapeOrientation, angle, tolerance }) => {
+    it(`draws the ${shape} shape at the same place as the body`, () => {
+      const runtimeScene = createScene();
+      const object = addCube(runtimeScene, 'Object', 'Static', {
+        width: 100,
+        height: 60,
+        depth: 140,
+      });
+      getPhysics3D(object).applyBehaviorOverriding({
+        name: 'Physics3D',
+        type: 'Physics3D::Physics3DBehavior',
+        // @ts-ignore - properties of the behavior.
+        shape,
+        shapeOrientation: shapeOrientation || 'Z',
+        shapeOffsetX: 15,
+        shapeOffsetZ: 30,
+        massCenterOffsetX: 7,
+        massCenterOffsetZ: -20,
+      });
+      object.setPosition(1000, 2000);
+      object.setZ(300);
+      object.setAngle(angle);
+
+      const bounds = getPhysics3D(object).getBody().GetWorldSpaceBounds();
+      const { mMin, mMax } = bounds;
+      const bodyBox = [
+        ...[mMin.GetX(), mMin.GetY(), mMin.GetZ()],
+        ...[mMax.GetX(), mMax.GetY(), mMax.GetZ()],
+      ].map((coordinate) => coordinate * 100);
+      const box = getDrawnBox(object);
+      const drawnBox = [...box.min.toArray(), ...box.max.toArray()];
+      drawnBox.forEach((coordinate, index) => {
+        expect(coordinate).to.be.within(
+          bodyBox[index] - tolerance,
+          bodyBox[index] + tolerance
+        );
+      });
+    });
+  });
 });

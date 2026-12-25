@@ -1392,6 +1392,8 @@ void ExporterHelper::AddLibsInclude(bool pixiRenderers,
     InsertUnique(includesFiles, "Extensions/3D/Base3DBehavior.js");
     InsertUnique(includesFiles, "Extensions/3D/HemisphereLight.js");
     InsertUnique(includesFiles, "InGameEditor/InGameEditor.js");
+    InsertUnique(includesFiles, "VisualHelperPainter.js");
+    InsertUnique(includesFiles, "InGameEditor/InGameEditorVisualHelpers.js");
   }
   if (includeCaptureManager) {
     InsertUnique(includesFiles, "PreviewVideoRecordingToolbar.js");

@@ -454,8 +454,7 @@ namespace gdjs {
       this.fixedRotation = behaviorData.fixedRotation;
       this._shape = behaviorData.shape;
       this.meshShapeResourceName = behaviorData.meshShapeResourceName || '';
-      this.shapeOrientation =
-        behaviorData.shape === 'Box' ? 'Z' : behaviorData.shapeOrientation;
+      this.shapeOrientation = behaviorData.shapeOrientation;
       this.shapeDimensionA = behaviorData.shapeDimensionA;
       this.shapeDimensionB = behaviorData.shapeDimensionB;
       this.shapeDimensionC = behaviorData.shapeDimensionC;
@@ -514,6 +513,39 @@ namespace gdjs {
         this.shapeDimensionB = behaviorData.shapeDimensionB;
         this._needToRecreateShape = true;
       }
+      if (behaviorData.shapeDimensionC !== undefined) {
+        this.shapeDimensionC = behaviorData.shapeDimensionC;
+        this._needToRecreateShape = true;
+      }
+      if (behaviorData.shapeOrientation !== undefined) {
+        this.shapeOrientation = behaviorData.shapeOrientation;
+        this._needToRecreateShape = true;
+      }
+      if (behaviorData.meshShapeResourceName !== undefined) {
+        this.meshShapeResourceName = behaviorData.meshShapeResourceName;
+        this._needToRecreateShape = true;
+      }
+      if (behaviorData.shapeOffsetX !== undefined) {
+        this.setShapeOffsetX(behaviorData.shapeOffsetX);
+      }
+      if (behaviorData.shapeOffsetY !== undefined) {
+        this.setShapeOffsetY(behaviorData.shapeOffsetY);
+      }
+      if (behaviorData.shapeOffsetZ !== undefined) {
+        this.setShapeOffsetZ(behaviorData.shapeOffsetZ);
+      }
+      if (behaviorData.massCenterOffsetX !== undefined) {
+        this.massCenterOffsetX = behaviorData.massCenterOffsetX;
+        this._needToRecreateShape = true;
+      }
+      if (behaviorData.massCenterOffsetY !== undefined) {
+        this.massCenterOffsetY = behaviorData.massCenterOffsetY;
+        this._needToRecreateShape = true;
+      }
+      if (behaviorData.massCenterOffsetZ !== undefined) {
+        this.massCenterOffsetZ = behaviorData.massCenterOffsetZ;
+        this._needToRecreateShape = true;
+      }
       if (behaviorData.density !== undefined) {
         this.setDensity(behaviorData.density);
       }
@@ -532,8 +564,15 @@ namespace gdjs {
       if (behaviorData.gravityScale !== undefined) {
         this.setGravityScale(behaviorData.gravityScale);
       }
+      if (behaviorData.shape !== undefined && !this._body) {
+        this._shape = behaviorData.shape;
+      }
+      if (behaviorData.bodyType !== undefined && !this._body) {
+        this.bodyType = behaviorData.bodyType;
+        this._initialBodyType = behaviorData.bodyType;
+      }
 
-      // TODO: make these properties updatable.
+      // TODO: make these properties updatable when there is a body.
       if (behaviorData.layers !== undefined) {
         return false;
       }
@@ -543,10 +582,10 @@ namespace gdjs {
       if (behaviorData.vertices !== undefined) {
         return false;
       }
-      if (behaviorData.bodyType !== undefined) {
+      if (behaviorData.bodyType !== undefined && this._body) {
         return false;
       }
-      if (behaviorData.shape !== undefined) {
+      if (behaviorData.shape !== undefined && this._body) {
         return false;
       }
       return true;
@@ -766,15 +805,81 @@ namespace gdjs {
       return shape;
     }
 
+    /**
+     * Everything the shape and its center of mass depend on, to know when to
+     * create it again without having a body.
+     */
+    _getShapeDependencies(): Array<unknown> {
+      const { owner3D } = this;
+      const surface = this.owner.getSurface();
+      const dependencies: Array<unknown> = [
+        this._shape,
+        this.bodyType,
+        this.shapeOrientation,
+        this.shapeDimensionA,
+        this.shapeDimensionB,
+        this.shapeDimensionC,
+        this.shapeOffsetX,
+        this.shapeOffsetY,
+        this.shapeOffsetZ,
+        this.massCenterOffsetX,
+        this.massCenterOffsetY,
+        this.massCenterOffsetZ,
+        this.shapeScale,
+        owner3D.getWidth(),
+        owner3D.getHeight(),
+        owner3D.getDepth(),
+        surface,
+        surface && surface.getVersion(),
+      ];
+      if (this._isMeshShape(this.owner)) {
+        const { rotationX, rotationY, rotationZ } = this.owner._data.content;
+        dependencies.push(
+          this._getMeshShapeModel(this.owner),
+          rotationX,
+          rotationY,
+          rotationZ,
+          owner3D.isFlippedX(),
+          owner3D.isFlippedY(),
+          owner3D.isFlippedZ()
+        );
+      }
+      return dependencies;
+    }
+
+    _isMeshShape(
+      owner: gdjs.RuntimeObject
+    ): owner is gdjs.Model3DRuntimeObject {
+      return (
+        this._shape === 'Mesh' && this.bodyType === 'Static' && isModel3D(owner)
+      );
+    }
+
+    _getMeshShapeModel(
+      model3DRuntimeObject: gdjs.Model3DRuntimeObject
+    ): THREE_ADDONS.GLTF {
+      return this.owner
+        .getInstanceContainer()
+        .getGame()
+        .getModel3DManager()
+        .getModel(
+          this.meshShapeResourceName ||
+            model3DRuntimeObject._modelResourceName ||
+            ''
+        );
+    }
+
     private _createNewShapeSettingsWithoutMassCenterOffset(): Jolt.RotatedTranslatedShapeSettings {
       let width = this.owner3D.getWidth() * this._sharedData.worldInvScale;
       let height = this.owner3D.getHeight() * this._sharedData.worldInvScale;
       let depth = this.owner3D.getDepth() * this._sharedData.worldInvScale;
-      if (this.shapeOrientation === 'X') {
+      const shapeOrientation =
+        this._shape === 'Box' ? 'Z' : this.shapeOrientation;
+      if (shapeOrientation === 'X') {
         const swap = depth;
         depth = width;
         width = swap;
-      } else if (this.shapeOrientation === 'Y') {
+      } else if (shapeOrientation === 'Y') {
         const swap = depth;
         depth = height;
         height = swap;
@@ -791,11 +896,7 @@ namespace gdjs {
       let shapeSettings: Jolt.ShapeSettings;
       /** This is fine only because no other Quat is used locally. */
       let quat: Jolt.Quat;
-      if (
-        this._shape === 'Mesh' &&
-        this.bodyType === 'Static' &&
-        isModel3D(this.owner)
-      ) {
+      if (this._isMeshShape(this.owner)) {
         const meshShapeSettings: Array<Jolt.MeshShapeSettings> =
           gdjs.staticArray(
             Physics3DRuntimeBehavior.prototype
@@ -1284,15 +1385,7 @@ namespace gdjs {
       depth: float,
       meshes: Array<Jolt.MeshShapeSettings>
     ): void {
-      const originalModel = this.owner
-        .getInstanceContainer()
-        .getGame()
-        .getModel3DManager()
-        .getModel(
-          this.meshShapeResourceName ||
-            model3DRuntimeObject._modelResourceName ||
-            ''
-        );
+      const originalModel = this._getMeshShapeModel(model3DRuntimeObject);
 
       const modelInCube = new THREE.Group();
       modelInCube.rotation.order = 'ZYX';
@@ -1807,6 +1900,17 @@ namespace gdjs {
      */
     _registerBodyHandlingBehavior(behavior: gdjs.RuntimeBehavior): void {
       this._bodyHandlingBehaviors.push(behavior);
+    }
+
+    /**
+     * @returns true if the object has a behavior made to handle the body, even
+     * when this behavior is deactivated.
+     */
+    _hasBodyHandlingBehavior(): boolean {
+      return this._bodyHandlingBehaviors.some(
+        // Behaviors can be removed by a hot-reload.
+        (behavior) => this.owner.getBehavior(behavior.getName()) === behavior
+      );
     }
 
     /**

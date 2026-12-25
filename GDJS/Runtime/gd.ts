@@ -30,6 +30,12 @@ namespace gdjs {
   /** @internal */
   export const behaviorsTypes = new Hashtable<typeof gdjs.RuntimeBehavior>();
 
+  /**
+   * The visual helpers, by type of behavior or custom object.
+   * @internal
+   */
+  export const visualHelpers = new Map<string, VisualHelper>();
+
   type RuntimeSceneCallback = (runtimeScene: gdjs.RuntimeScene) => void;
   type InGameEditorCallback = (editor: gdjs.InGameEditor) => void;
   type RuntimeSceneRuntimeObjectCallback = (
@@ -358,6 +364,39 @@ namespace gdjs {
     Ctor: typeof gdjs.RuntimeBehavior
   ): void {
     gdjs.behaviorsTypes.put(behaviorTypeName, Ctor);
+  };
+
+  /**
+   * Draw what a behavior or a custom object does but doesn't show, for example
+   * a collision shape or a distance of detection.
+   *
+   * @param painter Draws from the center of the object, in pixels.
+   * @param object The object to draw the helper of.
+   * @param behavior The behavior, or null for the helper of a custom object.
+   * @category Visual Helpers
+   */
+  export type VisualHelper = (
+    painter: gdjs.VisualHelperPainter,
+    object: gdjs.RuntimeObject3D,
+    behavior: gdjs.RuntimeBehavior | null
+  ) => void;
+
+  /**
+   * Register the function drawing the visual helper of a behavior or of a 3D
+   * custom object. The editor calls it at every frame for the selected objects:
+   * what is slow to compute must be kept between the calls.
+   *
+   * @param type The full type of the behavior or of the custom object, for
+   * example "MyExtension::MyBehavior". It has only one helper: a new one
+   * replaces it.
+   * @param visualHelper The function drawing the helper.
+   * @category Visual Helpers
+   */
+  export const registerVisualHelper = function (
+    type: string,
+    visualHelper: VisualHelper
+  ): void {
+    gdjs.visualHelpers.set(type, visualHelper);
   };
 
   /**

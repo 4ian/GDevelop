@@ -26,6 +26,21 @@ namespace gdjs {
     behavior: gdjs.Physics3DRuntimeBehavior;
   };
 
+  /** The size and position of the wheels, in meters. */
+  type WheelsLayout = {
+    radius: float;
+    width: float;
+    /** From the top of the suspension to the center of the wheel. */
+    suspensionMinLength: float;
+    suspensionMaxLength: float;
+    wheelBase: float;
+    /**
+     * The top of the suspensions, from the center of the object: front left,
+     * front right, back left, back right.
+     */
+    suspensionPositions: Array<[float, float, float]>;
+  };
+
   /** in m/s², used to express the cornering force limit in g. */
   const standardGravity = 9.8;
   /** The tires need a slip angle to produce their full grip. */
@@ -185,6 +200,19 @@ namespace gdjs {
       return tempVec3;
     }
 
+    _getPhysics3DBehavior(): gdjs.Physics3DRuntimeBehavior | null {
+      return this.owner.getBehavior(
+        this._physics3DBehaviorName
+      ) as gdjs.Physics3DRuntimeBehavior | null;
+    }
+
+    /** The body of a car moves: it can't be a mesh. */
+    _replaceUnsupportedShape(behavior: gdjs.Physics3DRuntimeBehavior): void {
+      if (behavior._shape === 'Mesh') {
+        behavior._shape = 'Box';
+      }
+    }
+
     getPhysics3D(): Physics3D | null {
       if (this._destroyedDuringFrameLogic) {
         return null;
@@ -203,9 +231,7 @@ namespace gdjs {
       if (!behavior.activated()) {
         return null;
       }
-      if (behavior._shape === 'Mesh') {
-        behavior._shape = 'Box';
-      }
+      this._replaceUnsupportedShape(behavior);
       const sharedData = behavior._sharedData;
 
       this._physics3D = {
@@ -1088,6 +1114,51 @@ namespace gdjs {
       return false;
     }
 
+    /**
+     * Must be called after `createShape`, as wheels are placed from the
+     * dimensions of the shape.
+     */
+    _getWheelsLayout(behavior: gdjs.Physics3DRuntimeBehavior): WheelsLayout {
+      const halfVehicleWidth = behavior._shapeHalfWidth;
+      const halfVehicleHeight = behavior._shapeHalfHeight;
+      const halfVehicleDepth = behavior._shapeHalfDepth;
+
+      const shapeScale =
+        behavior.shapeScale * behavior._sharedData.worldInvScale;
+
+      const radius = this._wheelRadius * shapeScale;
+      const width = this._wheelWidth * shapeScale;
+      const backWheelOffsetX =
+        halfVehicleWidth - radius + this._backWheelOffsetX * shapeScale;
+      const frontWheelOffsetX =
+        halfVehicleWidth - radius + this._frontWheelOffsetX * shapeScale;
+      const wheelOffsetY =
+        halfVehicleHeight - width / 2 + this._wheelOffsetY * shapeScale;
+      // Put the wheels center at the bottom of the car physics shape.
+      const wheelOffsetZ =
+        halfVehicleDepth +
+        (-behavior.shapeOffsetZ + this._wheelOffsetZ) * shapeScale;
+      const suspensionMinLength = radius;
+      const suspensionMaxLength =
+        suspensionMinLength +
+        (this._suspensionTravel > 0
+          ? this._suspensionTravel * shapeScale
+          : radius / 2);
+      return {
+        radius,
+        width,
+        suspensionMinLength,
+        suspensionMaxLength,
+        wheelBase: frontWheelOffsetX + backWheelOffsetX,
+        suspensionPositions: [
+          [frontWheelOffsetX, -wheelOffsetY, -wheelOffsetZ],
+          [frontWheelOffsetX, wheelOffsetY, -wheelOffsetZ],
+          [-backWheelOffsetX, -wheelOffsetY, -wheelOffsetZ],
+          [-backWheelOffsetX, wheelOffsetY, -wheelOffsetZ],
+        ],
+      };
+    }
+
     _updateWheels() {
       if (!this._vehicleController) {
         return;
@@ -1098,66 +1169,26 @@ namespace gdjs {
       }
       const { behavior } = physics3D;
 
-      // Retrieved the dimensions set by `createShape`.
-      const halfVehicleWidth = behavior._shapeHalfWidth;
-      const halfVehicleHeight = behavior._shapeHalfHeight;
-      const halfVehicleDepth = behavior._shapeHalfDepth;
-
-      const shapeScale =
-        behavior.shapeScale * behavior._sharedData.worldInvScale;
-
-      const wheelRadius = this._wheelRadius * shapeScale;
-      const wheelWidth = this._wheelWidth * shapeScale;
-      const backWheelOffsetX =
-        halfVehicleWidth - wheelRadius + this._backWheelOffsetX * shapeScale;
-      const frontWheelOffsetX =
-        halfVehicleWidth - wheelRadius + this._frontWheelOffsetX * shapeScale;
-      const wheelOffsetY =
-        halfVehicleHeight - wheelWidth / 2 + this._wheelOffsetY * shapeScale;
-      // Put the wheels center at the bottom of the car physics shape.
-      const wheelOffsetZ =
-        halfVehicleDepth +
-        (-behavior.shapeOffsetZ + this._wheelOffsetZ) * shapeScale;
-      this._wheelBase = frontWheelOffsetX + backWheelOffsetX;
-      const suspensionMinLength = wheelRadius;
-      const suspensionMaxLength =
-        suspensionMinLength +
-        (this._suspensionTravel > 0
-          ? this._suspensionTravel * shapeScale
-          : wheelRadius / 2);
+      const {
+        radius,
+        width,
+        suspensionMinLength,
+        suspensionMaxLength,
+        wheelBase,
+        suspensionPositions,
+      } = this._getWheelsLayout(behavior);
+      this._wheelBase = wheelBase;
 
       const constraint = this._vehicleController.GetConstraint();
-      const fl = constraint.GetWheel(0).GetSettings();
-      fl.mPosition = this.getVec3(
-        frontWheelOffsetX,
-        -wheelOffsetY,
-        -wheelOffsetZ
-      );
-      const fr = constraint.GetWheel(1).GetSettings();
-      fr.mPosition = this.getVec3(
-        frontWheelOffsetX,
-        wheelOffsetY,
-        -wheelOffsetZ
-      );
-      const bl = constraint.GetWheel(2).GetSettings();
-      bl.mPosition = this.getVec3(
-        -backWheelOffsetX,
-        -wheelOffsetY,
-        -wheelOffsetZ
-      );
-      const br = constraint.GetWheel(3).GetSettings();
-      br.mPosition = this.getVec3(
-        -backWheelOffsetX,
-        wheelOffsetY,
-        -wheelOffsetZ
-      );
       for (let index = 0; index < 4; index++) {
         const wheel = Jolt.castObject(
           constraint.GetWheel(index),
           Jolt.WheelWV
         ).GetSettings();
-        wheel.mRadius = wheelRadius;
-        wheel.mWidth = wheelWidth;
+        const [x, y, z] = suspensionPositions[index];
+        wheel.mPosition = this.getVec3(x, y, z);
+        wheel.mRadius = radius;
+        wheel.mWidth = width;
         wheel.mSuspensionMinLength = suspensionMinLength;
         wheel.mSuspensionMaxLength = suspensionMaxLength;
         wheel.mSuspensionSpring.mFrequency = this._suspensionFrequency;

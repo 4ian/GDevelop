@@ -469,4 +469,130 @@ describe('gdjs.PhysicsCar3DRuntimeBehavior', () => {
     expect(car.getZ()).to.be.below(150);
     expectToDriveForward(runtimeScene, car);
   });
+
+  it('draws the wheels at the same place as the ones of the vehicle', () => {
+    const runtimeScene = createScene();
+    addPlatform(runtimeScene);
+    const car = addCube(
+      runtimeScene,
+      'Car',
+      [
+        {
+          ...physics3DBehaviorData('Dynamic'),
+          massOverride: 1500,
+          shapeDimensionA: 90,
+          shapeDimensionB: 40,
+          shapeDimensionC: 20,
+          shapeOffsetZ: 8,
+          massCenterOffsetX: 3,
+          massCenterOffsetZ: -9,
+        },
+        {
+          ...physicsCar3DBehaviorData,
+          frontWheelOffsetX: -7,
+          backWheelOffsetX: 4,
+          wheelOffsetY: 2,
+          wheelOffsetZ: -3,
+          suspensionTravel: 12,
+        },
+      ],
+      { width: 100, height: 50, depth: 30 }
+    );
+    car.setCenterXInScene(500);
+    car.setCenterYInScene(500);
+    car.setZ(200);
+    car.setAngle(30);
+    // The physics engine updates the suspensions when it steps.
+    for (let index = 0; index < 5; index++) {
+      runtimeScene.renderAndStep(frameDuration);
+    }
+
+    /** @type {Array<{center: gdjs.VisualHelperPoint, radius: float, width: float}>} */
+    const drawnWheels = [];
+    /** @type {Array<{topZ: float, bottomZ: float}>} */
+    const drawnTravels = [];
+    class PainterSpy extends gdjs.VisualHelperPainter {
+      cylinder(center, axis, radius, width) {
+        expect(axis).to.be('Y');
+        drawnWheels.push({ center, radius, width });
+      }
+      lines(points, style) {
+        if (style !== 'range') return;
+        const allZ = points.map(([, , z]) => z);
+        drawnTravels.push({
+          topZ: Math.max(...allZ),
+          bottomZ: Math.min(...allZ),
+        });
+      }
+    }
+    const drawWheels = () => {
+      drawnWheels.length = 0;
+      drawnTravels.length = 0;
+      /** @type {gdjs.VisualHelper} */ (
+        gdjs.visualHelpers.get('Physics3D::PhysicsCar3D')
+      )(new PainterSpy(car), car, getPhysicsCar3D(car));
+    };
+
+    /** The position of a wheel in pixels, from the center of the car. */
+    const getVehicleWheelPosition = (wheelIndex) => {
+      const position = getVehicleController(car)
+        .GetConstraint()
+        .GetWheelWorldTransform(
+          wheelIndex,
+          new Jolt.Vec3(0, 1, 0),
+          new Jolt.Vec3(0, 0, 1)
+        )
+        .GetTranslation();
+      return new THREE.Vector3(
+        position.GetX(),
+        position.GetY(),
+        position.GetZ()
+      )
+        .multiplyScalar(100)
+        .sub(
+          new THREE.Vector3(
+            car.getCenterXInScene(),
+            car.getCenterYInScene(),
+            car.getCenterZInScene()
+          )
+        )
+        .applyQuaternion(car.get3DRendererObject().quaternion.clone().invert());
+    };
+
+    const expectToBeNear = (value, expected) =>
+      expect(value).to.be.within(expected - 0.05, expected + 0.05);
+
+    // In the air, the suspensions are fully extended.
+    drawWheels();
+    expect(drawnWheels.length).to.be(4);
+    for (let index = 0; index < 4; index++) {
+      const { center, radius, width } = drawnWheels[index];
+      const { topZ, bottomZ } = drawnTravels[index];
+      const wheel = getVehicleWheelPosition(index);
+      expectToBeNear(center[0], wheel.x);
+      expectToBeNear(center[1], wheel.y);
+      expectToBeNear(bottomZ, wheel.z);
+      const settings = getWheelSettings(car, index);
+      expectToBeNear(
+        topZ - bottomZ,
+        100 * (settings.mSuspensionMaxLength - settings.mSuspensionMinLength)
+      );
+      expectToBeNear(center[2], (topZ + bottomZ) / 2);
+      expectToBeNear(radius, 100 * settings.mRadius);
+      expectToBeNear(width, 100 * settings.mWidth);
+    }
+
+    // On the ground, the wheels are somewhere in the travel that is drawn.
+    stepSeconds(runtimeScene, 3);
+    expect(getPhysicsCar3D(car).isOnFloor()).to.be(true);
+    drawWheels();
+    for (let index = 0; index < 4; index++) {
+      const { center } = drawnWheels[index];
+      const { topZ, bottomZ } = drawnTravels[index];
+      const wheel = getVehicleWheelPosition(index);
+      expectToBeNear(center[0], wheel.x);
+      expectToBeNear(center[1], wheel.y);
+      expect(wheel.z).to.be.within(bottomZ + 0.1, topZ + 0.05);
+    }
+  });
 });

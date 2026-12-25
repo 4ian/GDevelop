@@ -857,6 +857,9 @@ module.exports = {
         .addIncludeFile(
           'Extensions/Physics3DBehavior/Physics3DRuntimeBehavior.js'
         )
+        .addIncludeFile(
+          'Extensions/Physics3DBehavior/Physics3DVisualHelpers.js'
+        )
         .addRequiredFile('Extensions/Physics3DBehavior/jolt-physics.wasm.js')
         .addRequiredFile('Extensions/Physics3DBehavior/jolt-physics.wasm.wasm')
         .setOpenFullEditorLabel(_('Edit shape and advanced settings'));

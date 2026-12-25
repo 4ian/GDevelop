@@ -330,6 +330,8 @@ module.exports = function (config) {
       `${gdjsRuntimePath}/Extensions/3D/AdaptiveResolutionEffect.js`,
       `${gdjsRuntimePath}/Extensions/3D/Scene3DTools.js`,
       `${gdjsRuntimePath}/InGameEditor/InGameEditor.js`,
+      `${gdjsRuntimePath}/VisualHelperPainter.js`,
+      `${gdjsRuntimePath}/InGameEditor/InGameEditorVisualHelpers.js`,
       {
         pattern: `${gdjsRuntimePath}/Extensions/Physics3DBehavior/jolt-physics.wasm.js`,
         watched: true,
@@ -348,6 +350,7 @@ module.exports = function (config) {
       `${gdjsRuntimePath}/Extensions/Physics3DBehavior/Physics3DTools.js`,
       `${gdjsRuntimePath}/Extensions/Physics3DBehavior/PhysicsCharacter3DRuntimeBehavior.js`,
       `${gdjsRuntimePath}/Extensions/Physics3DBehavior/PhysicsCar3DRuntimeBehavior.js`,
+      `${gdjsRuntimePath}/Extensions/Physics3DBehavior/Physics3DVisualHelpers.js`,
       `${gdjsRuntimePath}/Extensions/TopDownMovementBehavior/topdownmovementruntimebehavior.js`,
       `${gdjsRuntimePath}/Extensions/TweenBehavior/TweenManager.js`,
       `${gdjsRuntimePath}/Extensions/TweenBehavior/tweentools.js`,

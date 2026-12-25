@@ -110,7 +110,7 @@ export const AI_ORCHESTRATOR_TOOLS_VERSION: string = 'v24';
 // and list it at the bumped value in `scripts/llm-files/builtin-extensions-api-versions.json`
 // of GDevelop-ai-prompts (its CI fails if one of the two is missing).
 // Unlike the tools version, it needs no change in generation-api.
-export const BUILTIN_EXTENSIONS_API_VERSION: number = 1;
+export const BUILTIN_EXTENSIONS_API_VERSION: number = 2;
 
 /**
  * A pending request for the user to approve (or refuse) a project-modifying

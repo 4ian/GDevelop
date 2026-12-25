@@ -418,6 +418,43 @@ describe('Visual helpers in the in-game editor', function () {
     expect(getDrawnLines(editor).length).to.be(2);
   });
 
+  it('draws the helpers over transparent objects', async () => {
+    const editor = await createInGameEditor([[behaviorWithHelper]]);
+    gdjs.registerVisualHelper(helperType, (painter) => {
+      painter.box([0, 0, 0], [10, 20, 30], 'range');
+      painter.point([0, 0, 0], 'center');
+    });
+    editor.setSelectedObjects(['A']);
+    editor.updateAndRender();
+
+    /** @type {Array<string>} */
+    const drawnObjects = [];
+    // Like a road with soft edges or water.
+    const transparentMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1000, 1000, 1),
+      new THREE.MeshBasicMaterial({ transparent: true })
+    );
+    transparentMesh.renderOrder = 10;
+    transparentMesh.frustumCulled = false;
+    transparentMesh.onBeforeRender = () => drawnObjects.push('transparent');
+    const { parent } = getObject(editor, 'A').get3DRendererObject();
+    if (!parent) throw new Error('The object is not in the scene.');
+    parent.add(transparentMesh);
+    getDrawnLines(editor).forEach((lines) => {
+      lines.onBeforeRender = () => drawnObjects.push('lines');
+    });
+    editor.updateAndRender();
+
+    // Both styles, with their parts in front of and behind objects.
+    expect(drawnObjects).to.eql([
+      'transparent',
+      'lines',
+      'lines',
+      'lines',
+      'lines',
+    ]);
+  });
+
   it('never picks the helpers under the cursor', async () => {
     const editor = await createInGameEditor([[behaviorWithHelper]]);
     const object = getObject(editor, 'A');

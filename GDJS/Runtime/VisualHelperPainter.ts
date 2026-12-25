@@ -80,6 +80,9 @@ namespace gdjs {
         // Never picked by the cursor.
         threeObject.raycast = () => {};
         threeObject.frustumCulled = false;
+        // Drawn after transparent objects, like roads or water, which would
+        // hide the lines otherwise.
+        threeObject.renderOrder = Number.MAX_SAFE_INTEGER;
         return threeObject;
       });
     }

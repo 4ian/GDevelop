@@ -7800,6 +7800,10 @@ namespace gdjs {
       this.boxHelper.rotation.order = 'ZYX';
       this.boxHelper.material.depthTest = false;
       this.boxHelper.material.fog = false;
+      // Transparent objects are always drawn after opaque ones: the box must be
+      // one of them to be drawn last, over roads or water.
+      this.boxHelper.material.transparent = true;
+      this.boxHelper.renderOrder = Number.MAX_SAFE_INTEGER;
       this.container.add(this.boxHelper);
     }
 

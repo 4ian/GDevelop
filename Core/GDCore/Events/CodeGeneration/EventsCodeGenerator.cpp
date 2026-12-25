@@ -265,8 +265,11 @@ gd::String EventsCodeGenerator::GenerateMutatorCall(
     }
   }
 
-  // Ensure that there is at least one parameter after the operator
-  if (operatorIndex + 1 >= instrInfos.parameters.GetParametersCount()) {
+  // Ensure that there is at least one parameter after the operator (boolean
+  // mutators take no value).
+  const bool isBoolean = instrInfos.GetManipulatedType() == "boolean";
+  if (!isBoolean &&
+      operatorIndex + 1 >= instrInfos.parameters.GetParametersCount()) {
     ReportError();
     return "";
   }
@@ -285,8 +288,6 @@ gd::String EventsCodeGenerator::GenerateMutatorCall(
     return "";
   }
 
-  gd::String rhs = arguments[operatorIndex + 1];
-
   // Generate arguments for calling the mutator
   gd::String argumentsStr;
   for (std::size_t i = startFromArgument; i < arguments.size(); ++i) {
@@ -297,12 +298,12 @@ gd::String EventsCodeGenerator::GenerateMutatorCall(
       argumentsStr += arguments[i];
     }
   }
-  if (instrInfos.GetManipulatedType() == "boolean") {
+  if (isBoolean) {
     return callStartString + "(" + argumentsStr + ")." + mutator->second;
   }
 
   return callStartString + "(" + argumentsStr + ")." + mutator->second + "(" +
-         rhs + ")";
+         arguments[operatorIndex + 1] + ")";
 }
 
 gd::String EventsCodeGenerator::GenerateConditionCode(

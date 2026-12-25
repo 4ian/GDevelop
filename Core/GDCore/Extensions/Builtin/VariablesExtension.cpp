@@ -61,10 +61,7 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsVariablesExtension(
           "res/conditions/var.png")
       .AddParameter("variableOrPropertyOrParameter", _("Variable"), "primitive")
       .AddParameter("trueorfalse", _("Check if the value is"))
-      .SetDefaultValue("true")
-      // This parameter allows to keep the operand expression
-      // when the editor switch between variable instructions.
-      .AddCodeOnlyParameter("trueorfalse", "");
+      .SetDefaultValue("true");
 
   extension
       .AddAction("SetNumberVariable",
@@ -100,10 +97,7 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsVariablesExtension(
           "res/conditions/var24.png",
           "res/conditions/var.png")
       .AddParameter("variableOrProperty", _("Variable"), "primitive")
-      .AddParameter("operator", _("Value"), "boolean")
-      // This parameter allows to keep the operand expression
-      // when the editor switch between variable instructions.
-      .AddCodeOnlyParameter("trueorfalse", "");
+      .AddParameter("operator", _("Value"), "boolean");
 
   extension
       .AddCondition(

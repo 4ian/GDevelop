@@ -601,7 +601,8 @@ export type LaunchFunctionOptionsWithoutProject = {|
   // when unknown (treated as pre-v12).
   toolsVersion?: ?string,
   // When true, `run_script` exposes only non-mutating functions (explorer
-  // sub-agent scripts, which must stay read-only). Ignored by other functions.
+  // sub-agent scripts, which must stay read-only), and `call_service` only
+  // calls the operations reading the services.
   runScriptReadOnly?: boolean,
   // True for a function called by a `run_script` script: its output stays in
   // the script (only its logs reach the AI), so it can be larger.
@@ -12542,9 +12543,14 @@ const callService: EditorFunctionWithoutProject = {
       </Trans>
     ),
   }),
-  launchFunction: async ({ args, serviceFunctions }) =>
+  launchFunction: async ({ args, serviceFunctions, runScriptReadOnly }) =>
     serviceFunctions
-      ? { ...(await serviceFunctions.callService(args)) }
+      ? {
+          // A script allowed to read the project only reads the services too.
+          ...(await serviceFunctions.callService(args, {
+            onlyReads: !!runScriptReadOnly,
+          })),
+        }
       : makeGenericFailure(servicesUnavailableMessage),
   modifiesProject: false,
 };

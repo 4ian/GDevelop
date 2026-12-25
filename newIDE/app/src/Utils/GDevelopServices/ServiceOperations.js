@@ -17,7 +17,12 @@ import { extractGDevelopApiErrorStatusAndCode } from './Errors';
  * backend, which builds it from the routes themselves: an operation added or
  * changed there can be called without a new version of the editor.
  */
-export type ServiceOperationEffect = 'read' | 'write' | 'destructive' | 'spend';
+export type ServiceOperationEffect =
+  | 'read'
+  | 'write'
+  | 'publish'
+  | 'destructive'
+  | 'spend';
 
 export type ServiceOperation = {
   id: string,
@@ -32,7 +37,17 @@ export type ServiceOperation = {
   },
   returns: string,
   signature: string,
-  returnedTypeDefinitions: Array<string>,
+  // What the agent is given to call it: comments, then the signature.
+  definition: string,
+  typeDefinitions: Array<string>,
+  // The effect of a call giving a parameter, when it is not `effect`.
+  effectByParameter: { [string]: ServiceOperationEffect },
+  // Told to the agent with the result: what to do with it next.
+  resultUsage?: string,
+  // The result has text written by players or other users.
+  returnsUntrustedText: boolean,
+  // By `code` of an error response: what the agent should do next.
+  errors: { [string]: string },
   ...
 };
 
@@ -85,32 +100,61 @@ export const searchServiceOperations = async (
 
 /**
  * What an agent is given to call the operations: each one written as a
- * function, then the types they return (once each).
+ * function, then the types they use (once each).
  */
 export const describeServiceOperations = (
   serviceOperations: Array<ServiceOperation>
 ): string => {
   const typeDefinitions = new Set<string>();
   serviceOperations.forEach(serviceOperation =>
-    serviceOperation.returnedTypeDefinitions.forEach(typeDefinition =>
+    serviceOperation.typeDefinitions.forEach(typeDefinition =>
       typeDefinitions.add(typeDefinition)
     )
   );
   return [
-    ...serviceOperations.map(
-      ({ summary, effect, signature }) =>
-        `// ${summary} (${effect})\n${signature}`
-    ),
+    ...serviceOperations.map(({ definition }) => definition),
     ...typeDefinitions,
   ].join('\n');
 };
 
-/** An operation changing something that the user can't get back, or using their credits. */
+// From what asks the least care to what asks the most.
+const orderedEffects: Array<ServiceOperationEffect> = [
+  'read',
+  'write',
+  'publish',
+  'destructive',
+  'spend',
+];
+
+/**
+ * What a call changes: the effect of the operation, or of the parameters
+ * given when one of them does more (publishing a build of a game is not like
+ * changing its description).
+ */
+export const getServiceOperationCallEffect = (
+  serviceOperation: ServiceOperation,
+  parameters: { [string]: any }
+): ServiceOperationEffect =>
+  Object.keys(parameters)
+    .filter(name => parameters[name] !== undefined)
+    .map(name => serviceOperation.effectByParameter[name])
+    .filter(Boolean)
+    .reduce(
+      (strongestEffect, effect) =>
+        orderedEffects.indexOf(effect) > orderedEffects.indexOf(strongestEffect)
+          ? effect
+          : strongestEffect,
+      serviceOperation.effect
+    );
+
+/**
+ * A call showing something to other people, changing something that the user
+ * can't get back, or using their credits.
+ */
 export const needsUserConfirmation = (
-  serviceOperation: ServiceOperation
+  effect: ServiceOperationEffect
 ): boolean =>
-  serviceOperation.effect === 'destructive' ||
-  serviceOperation.effect === 'spend';
+  effect === 'publish' || effect === 'destructive' || effect === 'spend';
 
 /**
  * Call an operation with the parameters given by an agent, as the logged in
@@ -206,6 +250,12 @@ export const callServiceOperation = async ({
       : responseData
       ? JSON.stringify(responseData).slice(0, 500)
       : 'no details';
+    const whatToDo = statusAndCode.code
+      ? serviceOperation.errors[statusAndCode.code]
+      : null;
+    if (whatToDo) {
+      return { success: false, message: `Refused (${details}). ${whatToDo}` };
+    }
     return {
       success: false,
       message:

@@ -14,6 +14,7 @@ import { enumerateObjectTypes } from '../ObjectsList/EnumerateObjects';
 import AuthenticatedUserContext from '../Profile/AuthenticatedUserContext';
 import useAlertDialog from '../UI/Alert/useAlertDialog';
 import { makeServiceFunctions } from '../EditorFunctions/ServiceFunctions';
+import { getServiceOperationConfirmationMessage } from '../EditorFunctions/ServiceOperationConfirmation';
 import { t } from '@lingui/macro';
 import {
   type FileMetadata,
@@ -154,10 +155,15 @@ export const useEditorFunctionsServices = ({
           const { project } = latestRef.current;
           return project ? project.getProjectUuid() : null;
         },
-        confirmServiceOperation: serviceOperation =>
+        confirmServiceOperation: (serviceOperation, parameters, effect) =>
           latestRef.current.showConfirmation({
             title: t`Allow the AI to do this?`,
-            message: t`The AI asks to: ${serviceOperation.summary}`,
+            message: getServiceOperationConfirmationMessage({
+              serviceOperation,
+              parameters,
+              effect,
+              openedProject: latestRef.current.project,
+            }),
             confirmButtonLabel: t`Allow`,
           }),
       }),

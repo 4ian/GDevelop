@@ -18,6 +18,7 @@ import { makeProjectCreationTools } from './ProjectCreationTools';
 import { makeAiRequestTools } from './AiRequestTools';
 import { makeServiceTools } from './ServiceTools';
 import { makeServiceFunctions } from '../../EditorFunctions/ServiceFunctions';
+import { getServiceOperationConfirmationMessage } from '../../EditorFunctions/ServiceOperationConfirmation';
 import useAlertDialog from '../../UI/Alert/useAlertDialog';
 import { t } from '@lingui/macro';
 import {
@@ -207,12 +208,15 @@ export const useMcpServerTools = ({
               : null,
           getOpenedProjectGameId: () =>
             projectRef.current ? projectRef.current.getProjectUuid() : null,
-          confirmServiceOperation: serviceOperation =>
+          confirmServiceOperation: (serviceOperation, parameters, effect) =>
             showConfirmationRef.current({
-              title: t`Allow the AI agent to do this?`,
-              message: t`An AI agent connected to GDevelop asks to: ${
-                serviceOperation.summary
-              }`,
+              title: t`Allow the AI agent connected to GDevelop to do this?`,
+              message: getServiceOperationConfirmationMessage({
+                serviceOperation,
+                parameters,
+                effect,
+                openedProject: projectRef.current,
+              }),
               confirmButtonLabel: t`Allow`,
             }),
         })

@@ -4,6 +4,7 @@ import {
   type ServiceFunctions,
   searchServicesDescription,
   callServiceDescription,
+  callServiceReadOnlyDescription,
 } from '../../EditorFunctions/ServiceFunctions';
 
 /**
@@ -37,10 +38,12 @@ export const makeServiceTools = (
       return { value: output, isError: !output.success };
     },
   },
-  {
+  ...[false, true].map(isForReadOnlyAgents => ({
     definition: {
       name: 'call_service',
-      description: callServiceDescription,
+      description: isForReadOnlyAgents
+        ? callServiceReadOnlyDescription
+        : callServiceDescription,
       inputSchema: {
         type: 'object',
         properties: {
@@ -56,14 +59,16 @@ export const makeServiceTools = (
         },
         required: ['operation'],
       },
+      ...(isForReadOnlyAgents ? { annotations: { readOnlyHint: true } } : {}),
     },
-    // An agent only reading the project can still read the services, but
-    // which operations are reads is only known once they are listed: the
-    // tool is not given to it.
-    isAvailable: ({ isReadOnly }) => !isReadOnly,
+    // An agent only reading the project can read the services too (list the
+    // leaderboards, the feedback...), and nothing else.
+    isAvailable: ({ isReadOnly }) => isReadOnly === isForReadOnlyAgents,
     call: async toolArguments => {
-      const output = await serviceFunctions.callService(toolArguments);
+      const output = await serviceFunctions.callService(toolArguments, {
+        onlyReads: isForReadOnlyAgents,
+      });
       return { value: output, isError: !output.success };
     },
-  },
+  })),
 ];

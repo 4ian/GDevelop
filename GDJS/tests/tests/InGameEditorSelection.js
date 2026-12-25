@@ -423,6 +423,46 @@ describe('gdjs.InGameEditor selection', function () {
     expect(boxes2DCount).to.be(0);
   });
 
+  it('draws the 3D selection box over transparent objects', async () => {
+    const inGameEditor = await createInGameEditor([
+      createInstanceDataAtCenter('Cube'),
+    ]);
+    clickAtCenter(inGameEditor);
+    const editedInstanceContainer = inGameEditor.getEditedInstanceContainer();
+    if (!editedInstanceContainer) throw new Error('No scene is edited.');
+    const threeGroup = editedInstanceContainer
+      .getLayer('')
+      .getRenderer()
+      .getThreeGroup();
+    if (!threeGroup) throw new Error('The layer has no 3D rendering.');
+
+    /** @type {Array<string>} */
+    const drawnObjects = [];
+    // Like a road with soft edges or water.
+    const transparentMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1000, 1000, 1),
+      new THREE.MeshBasicMaterial({ transparent: true })
+    );
+    transparentMesh.renderOrder = 10;
+    transparentMesh.frustumCulled = false;
+    transparentMesh.onBeforeRender = () => drawnObjects.push('transparent');
+    threeGroup.add(transparentMesh);
+    const cube3DObject = editedInstanceContainer
+      .getObjects('Cube')[0]
+      .get3DRendererObject();
+    threeGroup.traverse((object3D) => {
+      if (
+        object3D instanceof THREE.BoxHelper &&
+        object3D.object === cube3DObject
+      ) {
+        object3D.onBeforeRender = () => drawnObjects.push('selection box');
+      }
+    });
+    runFrame(inGameEditor);
+
+    expect(drawnObjects).to.eql(['transparent', 'selection box']);
+  });
+
   it('adds no placeholder when an object unknown to the game is dragged in', async () => {
     const inGameEditor = await createInGameEditor(
       [createInstanceDataAtCenter('Sprite')],

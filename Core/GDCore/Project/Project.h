@@ -485,19 +485,16 @@ class GD_CORE_API Project {
   }
 
   /**
-   * \brief Check if the project should use the deprecated "Or" condition
-   * object-picking semantics (the pre-5.6.269 behavior, in which the Or
-   * unconditionally overwrote the parent event's picked object lists with
-   * the union of branch contributions, including when no branch actually
-   * contributed for a given object — wiping outside-Or picks).
+   * \brief Check if the "Or" conditions should unpick the objects not used by
+   * any true sub-condition (deprecated behavior from before 5.7.291).
    */
   bool GetUseDeprecatedOrConditionPicking() const {
     return useDeprecatedOrConditionPicking;
   }
 
   /**
-   * \brief Set whether the project should use the deprecated "Or" condition
-   * object-picking semantics (the pre-5.6.269 behavior).
+   * \brief Set if the "Or" conditions should unpick the objects not used by
+   * any true sub-condition (deprecated behavior from before 5.7.291).
    */
   void SetUseDeprecatedOrConditionPicking(bool enable) {
     useDeprecatedOrConditionPicking = enable;
@@ -1306,13 +1303,10 @@ class GD_CORE_API Project {
               ///< at runtime (behavior before
               ///< 5.6.267).
   bool useDeprecatedOrConditionPicking =
-      false;  ///< If true, the "Or" condition uses
-              ///< the pre-5.6.269 picking semantics
-              ///< (always overwrite parent's picked
-              ///< list with the union of branch
-              ///< contributions, even when no branch
-              ///< contributed for a given object —
-              ///< wiping outside-Or picks).
+      false;  ///< If true, "Or" conditions unpick
+              ///< the objects not used by any true
+              ///< sub-condition (behavior before
+              ///< 5.7.291).
   std::vector<std::unique_ptr<gd::Layout> > scenes;  ///< List of all scenes
   std::unique_ptr<gd::LayoutFolderOrLayout>
       layoutsRootFolder;  ///< Folder structure used to organize the scenes.

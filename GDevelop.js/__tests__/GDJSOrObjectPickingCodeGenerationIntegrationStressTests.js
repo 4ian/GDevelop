@@ -1,6 +1,5 @@
 /**
- * Stress tests for the object-picking semantics of the "Or" and
- * "OrDistributive" sub-event conditions, focused on the per-object
+ * Stress tests for the object picking of "Or" conditions, focused on the per-object
  * union dedup that runs at the end of every Or branch.
  *
  * The dedup loop pushes each branch's contributed instances into the
@@ -91,11 +90,6 @@ describe('libGD.js - GDJS Or object picking stress tests', () => {
     parameters: [],
     subInstructions,
   });
-  const orDistributiveOf = (...subInstructions) => ({
-    type: { value: 'BuiltinCommonInstructions::OrDistributive' },
-    parameters: [],
-    subInstructions,
-  });
   const andOf = (...subInstructions) => ({
     type: { value: 'BuiltinCommonInstructions::And' },
     parameters: [],
@@ -137,11 +131,11 @@ describe('libGD.js - GDJS Or object picking stress tests', () => {
   });
 
   /* ------------------------------------------------------------------ */
-  /* 2. OrDistributive — many branches, one referencing each of many    */
+  /* 2. Or — many branches, one referencing each of many    */
   /*    objects, plus one free branch that contributes parent.X for     */
   /*    every object it doesn't reference.                              */
   /*                                                                    */
-  /*    OrDistributive's per-branch contribution iterates over          */
+  /*    The per-branch contribution iterates over all the objects:      */
   /*    `allReferencedObjects`, so every true branch pushes every       */
   /*    union object's list into the corresponding final list. With K  */
   /*    objects, M branches, and N instances per object that's          */
@@ -149,15 +143,9 @@ describe('libGD.js - GDJS Or object picking stress tests', () => {
   /*    12 500 attempts of which 2500 are unique — the Set keeps each  */
   /*    O(1).                                                           */
   /* ------------------------------------------------------------------ */
-  it('OrDistributive: 5 branches × 5 objects × 500 instances → every object fully picked once', () => {
+  it('Or: 5 branches × 5 objects × 500 instances → every object fully picked once', () => {
     const N = 500;
-    const objectNames = [
-      'ObjectA',
-      'ObjectB',
-      'ObjectC',
-      'ObjectD',
-      'ObjectE',
-    ];
+    const objectNames = ['ObjectA', 'ObjectB', 'ObjectC', 'ObjectD', 'ObjectE'];
     const objectsSpec = {};
     objectNames.forEach((name) => {
       objectsSpec[name] = new Array(N).fill(1);
@@ -173,7 +161,7 @@ describe('libGD.js - GDJS Or object picking stress tests', () => {
     const events = [
       {
         type: 'BuiltinCommonInstructions::Standard',
-        conditions: [orDistributiveOf(...branches)],
+        conditions: [orOf(...branches)],
         actions: objectNames.map(touch),
         events: [],
       },
@@ -223,13 +211,13 @@ describe('libGD.js - GDJS Or object picking stress tests', () => {
   });
 
   /* ------------------------------------------------------------------ */
-  /* 4. OrDistributive — many free branches that all leave A            */
+  /* 4. Or — many free branches that all leave A            */
   /*    unconstrained. Every true free branch contributes the parent's  */
   /*    full A list, so the union accumulates K copies of N instances   */
   /*    that all dedup back to N.
   /*    K · N Set ops.
   /* ------------------------------------------------------------------ */
-  it('OrDistributive: 1 picking branch + 100 free branches over 20000 instances → all touched once', () => {
+  it('Or: 1 picking branch + 100 free branches over 20000 instances → all touched once', () => {
     const N = 20000;
     const numFreeBranches = 100;
     const aValues = new Array(N).fill(1);
@@ -242,7 +230,7 @@ describe('libGD.js - GDJS Or object picking stress tests', () => {
     const events = [
       {
         type: 'BuiltinCommonInstructions::Standard',
-        conditions: [orDistributiveOf(...branches)],
+        conditions: [orOf(...branches)],
         actions: [touch('ObjectA')],
         events: [],
       },

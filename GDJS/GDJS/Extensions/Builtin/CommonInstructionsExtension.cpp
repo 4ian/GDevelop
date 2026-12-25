@@ -6,7 +6,9 @@
 #include "CommonInstructionsExtension.h"
 
 #include <algorithm>
+#include <map>
 #include <set>
+#include <vector>
 
 #include "GDCore/CommonTools.h"
 #include "GDCore/Events/Builtin/CommentEvent.h"
@@ -246,320 +248,126 @@ CommonInstructionsExtension::CommonInstructionsExtension() {
         return "";
       });
 
+  // An object picked by an "Or" is one that would be picked by an event having
+  // only one of the true sub-conditions. In particular, a true sub-condition not
+  // using an object keeps all the instances of it that were picked before.
   GetAllConditions()["BuiltinCommonInstructions::Or"].SetCustomCodeGenerator(
       [](gd::Instruction &instruction, gd::EventsCodeGenerator &codeGenerator,
          gd::EventsCodeGenerationContext &parentContext) {
-        // Conditions code
-        gd::String conditionsCode;
-        gd::InstructionsList &conditions = instruction.GetSubInstructions();
+        const gd::String useDeprecatedPicking =
+            "gdjs.useDeprecatedOrConditionPicking";
+        const gd::String isOrTrue =
+            codeGenerator.GenerateUpperScopeBooleanFullName("isConditionTrue",
+                                                            parentContext);
+        const gd::String isSubConditionTrue =
+            codeGenerator.GenerateBooleanFullName("isConditionTrue",
+                                                  parentContext);
 
-        gd::String codeNamespace = codeGenerator.GetCodeNamespaceAccessor();
-        auto finalListName = [&](const gd::String &objectName) {
-          return codeNamespace + ManObjListName(objectName) +
+        struct SubConditionCode {
+          gd::String code;
+          std::map<gd::String, gd::String> objectListNames;
+        };
+        std::vector<SubConditionCode> subConditionCodes;
+        std::set<gd::String> allObjectNames;
+        gd::InstructionsList &subConditions = instruction.GetSubInstructions();
+        for (std::size_t i = 0; i < subConditions.size(); ++i) {
+          gd::Instruction &subCondition = subConditions[i];
+          // Each sub-condition filters its own copy of the objects lists.
+          gd::EventsCodeGenerationContext context;
+          context.InheritsFrom(parentContext);
+          context.ForbidReuse();
+
+          const gd::String conditionCode = codeGenerator.GenerateConditionCode(
+              subCondition, "isConditionTrue", context);
+
+          SubConditionCode subConditionCode;
+          subConditionCode.code =
+              codeGenerator.GenerateObjectsDeclarationCode(context) +
+              (subCondition.GetType().empty() ? "" : conditionCode);
+          for (const auto &objectName : context.GetAllObjectsToBeDeclared()) {
+            subConditionCode.objectListNames[objectName] =
+                codeGenerator.GetObjectListName(objectName, context);
+            allObjectNames.insert(objectName);
+          }
+          subConditionCodes.push_back(subConditionCode);
+        }
+
+        // Only done now, so that the sub-conditions are generated as if they
+        // were alone in the event.
+        for (const auto &objectName : allObjectNames)
+          parentContext.ObjectsListNeeded(objectName);
+
+        auto getFinalListName = [&](const gd::String &objectName) {
+          return codeGenerator.GetCodeNamespaceAccessor() +
+                 ManObjListName(objectName) +
                  gd::String::From(parentContext.GetContextDepth()) + "_" +
                  gd::String::From(parentContext.GetCurrentConditionDepth()) +
                  "final";
         };
-        // Per-object runtime flag: was there at least one branch that was
-        // true AND that referenced (declared) this object? If not, we leave
-        // the parent's picked list untouched at the end of the Or, instead
-        // of overwriting it with an empty "final" list.
-        auto hasContribName = [&](const gd::String &objectName) {
-          return codeNamespace + ManObjListName(objectName) +
-                 gd::String::From(parentContext.GetContextDepth()) + "_" +
-                 gd::String::From(parentContext.GetCurrentConditionDepth()) +
-                 "hasContrib";
+        auto generateAddToFinalListCode = [&](const gd::String &objectName,
+                                              const gd::String &listName) {
+          const gd::String finalList = getFinalListName(objectName);
+          const gd::String finalSet = finalList + "Set";
+          return "for (let j = 0, jLen = " + listName +
+                 ".length; j < jLen ; ++j) {\n" + "    if (!" + finalSet +
+                 ".has(" + listName + "[j])) {\n" + "        " + finalSet +
+                 ".add(" + listName + "[j]);\n" + "        " + finalList +
+                 ".push(" + listName + "[j]);\n" + "    }\n" + "}\n";
         };
 
-        // The Or "return" true by setting the upper boolean to true.
-        // So, it needs to be initialized to false.
-        conditionsCode += codeGenerator.GenerateUpperScopeBooleanFullName(
-                              "isConditionTrue", parentContext) +
-                          " = false;\n";
-        //"OR" condition must declare objects list, but without picking the
-        // objects from the scene. Lists are either empty or come from a
-        // parent event.
-        set<gd::String> emptyListsNeeded;
-        for (unsigned int cId = 0; cId < conditions.size(); ++cId) {
-          // Each condition inherits the context from the "Or" condition:
-          // For example, two sub conditions using an object called
-          // "MyObject" will both have to declare a "MyObject" object list.
-          gd::EventsCodeGenerationContext context;
-          context.InheritsFrom(parentContext);
-          context.ForbidReuse(); // TODO: This may not be necessary (to be
-                                 // investigated/heavily tested).
-
-          gd::String conditionCode = codeGenerator.GenerateConditionCode(
-              conditions[cId], "isConditionTrue", context);
-
-          conditionsCode += "{\n";
-
-          // Create new objects lists and generate condition
-          conditionsCode +=
-              codeGenerator.GenerateObjectsDeclarationCode(context);
-          if (!conditions[cId].GetType().empty()) {
-            // Reset the branch's boolean to false: condition codegen does
-            // not zero its return boolean, so without this each branch
-            // would inherit the previous branch's truth value, causing a
-            // false branch that picks 0 to be treated as a contribution.
-            conditionsCode +=
-                codeGenerator.GenerateBooleanFullName("isConditionTrue",
-                                                      context) +
-                " = false;\n";
-            conditionsCode += conditionCode;
-          }
-
-          // If the condition is true : merge all objects picked in the
-          // final object lists.
-          conditionsCode += "if(" +
-                            codeGenerator.GenerateBooleanFullName(
-                                "isConditionTrue", context) +
-                            ") {\n";
-          conditionsCode += "    " +
-                            codeGenerator.GenerateUpperScopeBooleanFullName(
-                                "isConditionTrue", context) +
-                            " = true;\n";
-          std::set<gd::String> objectsListsToBeDeclared =
-              context.GetAllObjectsToBeDeclared();
-          for (set<gd::String>::iterator it = objectsListsToBeDeclared.begin();
-               it != objectsListsToBeDeclared.end(); ++it) {
-            emptyListsNeeded.insert(*it);
-            gd::String objList = codeGenerator.GetObjectListName(*it, context);
-            gd::String finalObjList = finalListName(*it);
-            gd::String finalObjSet = finalObjList + "Set";
-            // Mark that this object got a contribution from a true branch
-            // that referenced it.
-            conditionsCode += "    " + hasContribName(*it) + " = true;\n";
-            conditionsCode += "    for (let j = 0, jLen = " + objList +
-                              ".length; j < jLen ; ++j) {\n";
-            conditionsCode += "        if (!" + finalObjSet + ".has(" +
-                              objList + "[j])) {\n";
-            conditionsCode += "            " + finalObjSet + ".add(" +
-                              objList + "[j]);\n";
-            conditionsCode +=
-                "            " + finalObjList + ".push(" + objList + "[j]);\n";
-            conditionsCode += "        }\n";
-            conditionsCode += "    }\n";
-          }
-          conditionsCode += "}\n";
-
-          conditionsCode += "}\n";
-        }
-
-        gd::String declarationsCode;
-
-        // Declarations code
-        for (set<gd::String>::iterator it = emptyListsNeeded.begin();
-             it != emptyListsNeeded.end(); ++it) {
-          //"OR" condition must declare objects list, but without getting
-          // the objects from the scene. Lists are either empty or come from
-          // a parent event.
-          parentContext.ObjectsListNeededOrEmptyIfJustDeclared(*it);
-          // We need to duplicate the object lists : The "final" ones will
-          // be filled with objects by conditions, but they will have no
-          // incidence on further conditions, as conditions use "normal"
-          // ones.
-          gd::String finalObjList = finalListName(*it);
-          gd::String finalObjSet = finalObjList + "Set";
-          codeGenerator.AddGlobalDeclaration(finalObjList + " = [];\n");
-          codeGenerator.AddGlobalDeclaration(finalObjSet + " = new Set();\n");
-          declarationsCode += finalObjList + ".length = 0;\n";
-          declarationsCode += finalObjSet + ".clear();\n";
-          // Per-object contribution flag, reset at the start of every Or.
-          codeGenerator.AddGlobalDeclaration(hasContribName(*it) + " = false;\n");
-          declarationsCode += hasContribName(*it) + " = false;\n";
-        }
-        declarationsCode += "let " +
-                            codeGenerator.GenerateBooleanFullName(
-                                "isConditionTrue", parentContext) +
-                            " = false;\n";
-
-        // Generate code
         gd::String code;
-        code += declarationsCode;
-        code += conditionsCode;
-
-        // When condition is finished, "final" objects lists become the
-        // "normal" ones — but only for objects that received at least one
-        // contribution (a true branch that actually referenced the object).
-        // If no true branch contributed, leave the parent's picked list
-        // untouched so picks established before the Or are preserved.
-        //
-        // Backwards compatibility: projects from before 5.6.269 expect the
-        // old "always overwrite parent.X with final.X" semantics. The
-        // runtime flag `gdjs.useDeprecatedOrConditionPicking` is set from
-        // the project's `useDeprecatedOrConditionPicking` property, and
-        // when true forces the unconditional overwrite — reproducing the
-        // pre-fix behavior for those projects.
-        code += "{\n";
-        for (set<gd::String>::iterator it = emptyListsNeeded.begin();
-             it != emptyListsNeeded.end(); ++it) {
-          gd::String finalObjList = finalListName(*it);
-          code += "if (gdjs.useDeprecatedOrConditionPicking || " +
-                  hasContribName(*it) + ") gdjs.copyArray(" + finalObjList +
-                  ", " + codeGenerator.GetObjectListName(*it, parentContext) +
-                  ");\n";
+        for (const auto &objectName : allObjectNames) {
+          const gd::String finalList = getFinalListName(objectName);
+          codeGenerator.AddGlobalDeclaration(finalList + " = [];\n");
+          codeGenerator.AddGlobalDeclaration(finalList + "Set = new Set();\n");
+          codeGenerator.AddGlobalDeclaration(finalList + "HasAll = false;\n");
+          code += finalList + ".length = 0;\n";
+          code += finalList + "Set.clear();\n";
+          code += finalList + "HasAll = false;\n";
         }
-        code += "}\n";
+        code += "let " + isSubConditionTrue + " = false;\n";
+        code += isOrTrue + " = false;\n";
+
+        for (const auto &subConditionCode : subConditionCodes) {
+          code += "{\n";
+          // Before 5.7.291, a sub-condition on objects was considered as true
+          // when a previous one was.
+          code += isSubConditionTrue + " = " + useDeprecatedPicking + " && " +
+                  isSubConditionTrue + ";\n";
+          code += subConditionCode.code;
+          code += "if (" + isSubConditionTrue + ") {\n";
+          code += isOrTrue + " = true;\n";
+          for (const auto &objectName : allObjectNames) {
+            auto it = subConditionCode.objectListNames.find(objectName);
+            if (it != subConditionCode.objectListNames.end()) {
+              code += generateAddToFinalListCode(objectName, it->second);
+              continue;
+            }
+            const gd::String hasAll = getFinalListName(objectName) + "HasAll";
+            code += "if (!" + useDeprecatedPicking + " && !" + hasAll + ") {\n";
+            code += hasAll + " = true;\n";
+            code += generateAddToFinalListCode(
+                objectName,
+                codeGenerator.GetObjectListName(objectName, parentContext));
+            code += "}\n";
+          }
+          code += "}\n";
+          code += "}\n";
+        }
+
+        if (!allObjectNames.empty()) {
+          code +=
+              "if (" + isOrTrue + " || " + useDeprecatedPicking + ") {\n";
+          for (const auto &objectName : allObjectNames) {
+            code += "gdjs.copyArray(" + getFinalListName(objectName) + ", " +
+                    codeGenerator.GetObjectListName(objectName, parentContext) +
+                    ");\n";
+          }
+          code += "}\n";
+        }
 
         return code;
       });
-
-  GetAllConditions()["BuiltinCommonInstructions::OrDistributive"]
-      .SetCustomCodeGenerator(
-          [](gd::Instruction &instruction,
-             gd::EventsCodeGenerator &codeGenerator,
-             gd::EventsCodeGenerationContext &parentContext) {
-            gd::InstructionsList &conditions =
-                instruction.GetSubInstructions();
-            gd::String codeNamespace =
-                codeGenerator.GetCodeNamespaceAccessor();
-
-            auto finalListName = [&](const gd::String &objectName) {
-              return codeNamespace + ManObjListName(objectName) +
-                     gd::String::From(parentContext.GetContextDepth()) + "_" +
-                     gd::String::From(
-                         parentContext.GetCurrentConditionDepth()) +
-                     "distFinal";
-            };
-
-            // PASS 1: Discover every object referenced across all branches
-            // by generating each branch's condition code into a discovery
-            // context. The output is discarded; we only keep the union of
-            // referenced objects, which is needed before we can emit the
-            // real per-branch code with the correct pre-registration.
-            std::set<gd::String> allReferencedObjects;
-            for (unsigned int cId = 0; cId < conditions.size(); ++cId) {
-              gd::EventsCodeGenerationContext discoveryContext;
-              discoveryContext.InheritsFrom(parentContext);
-              discoveryContext.ForbidReuse();
-              codeGenerator.GenerateConditionCode(
-                  conditions[cId], "isConditionTrue", discoveryContext);
-              std::set<gd::String> branchObjects =
-                  discoveryContext.GetAllObjectsToBeDeclared();
-              allReferencedObjects.insert(branchObjects.begin(),
-                                          branchObjects.end());
-            }
-
-            // Distributive Or: every referenced object must be available in
-            // the parent's picked list, filled from the scene if not already
-            // picked by a previous condition. This is what allows a branch
-            // that doesn't reference an object to behave as "unconstrained"
-            // (i.e. contribute the parent's picked list rather than empty).
-            for (auto &objectName : allReferencedObjects) {
-              parentContext.ObjectsListNeeded(objectName);
-            }
-
-            // PASS 2: Emit per-branch code. Each branch's child context is
-            // pre-registered with the entire union of referenced objects,
-            // so the branch's child holds a copy of the parent's picked
-            // list for every union object — even those the branch itself
-            // doesn't constrain.
-            gd::String conditionsCode;
-            conditionsCode += codeGenerator.GenerateUpperScopeBooleanFullName(
-                                  "isConditionTrue", parentContext) +
-                              " = false;\n";
-
-            for (unsigned int cId = 0; cId < conditions.size(); ++cId) {
-              gd::EventsCodeGenerationContext context;
-              context.InheritsFrom(parentContext);
-              context.ForbidReuse();
-
-              // Pre-register every union object on this branch's child so
-              // GenerateObjectsDeclarationCode emits a copy from the parent
-              // even for objects the branch doesn't itself touch.
-              for (auto &objectName : allReferencedObjects) {
-                context.ObjectsListNeeded(objectName);
-              }
-
-              gd::String conditionCode = codeGenerator.GenerateConditionCode(
-                  conditions[cId], "isConditionTrue", context);
-
-              conditionsCode += "{\n";
-              conditionsCode +=
-                  codeGenerator.GenerateObjectsDeclarationCode(context);
-              if (!conditions[cId].GetType().empty()) {
-                // See the matching reset comment in the Or generator above:
-                // each branch must start with isConditionTrue = false so a
-                // previous true branch does not leak into this one.
-                conditionsCode +=
-                    codeGenerator.GenerateBooleanFullName("isConditionTrue",
-                                                          context) +
-                    " = false;\n";
-                conditionsCode += conditionCode;
-              }
-
-              conditionsCode += "if(" +
-                                codeGenerator.GenerateBooleanFullName(
-                                    "isConditionTrue", context) +
-                                ") {\n";
-              conditionsCode +=
-                  "    " +
-                  codeGenerator.GenerateUpperScopeBooleanFullName(
-                      "isConditionTrue", context) +
-                  " = true;\n";
-              for (auto &objectName : allReferencedObjects) {
-                gd::String objList =
-                    codeGenerator.GetObjectListName(objectName, context);
-                gd::String finalObjList = finalListName(objectName);
-                gd::String finalObjSet = finalObjList + "Set";
-                conditionsCode += "    for (let j = 0, jLen = " + objList +
-                                  ".length; j < jLen ; ++j) {\n";
-                conditionsCode += "        if (!" + finalObjSet + ".has(" +
-                                  objList + "[j])) {\n";
-                conditionsCode += "            " + finalObjSet + ".add(" +
-                                  objList + "[j]);\n";
-                conditionsCode += "            " + finalObjList + ".push(" +
-                                  objList + "[j]);\n";
-                conditionsCode += "        }\n";
-                conditionsCode += "    }\n";
-              }
-              conditionsCode += "}\n";
-              conditionsCode += "}\n";
-            }
-
-            // Emit "final" lists declarations.
-            gd::String declarationsCode;
-            for (auto &objectName : allReferencedObjects) {
-              gd::String finalObjList = finalListName(objectName);
-              gd::String finalObjSet = finalObjList + "Set";
-              codeGenerator.AddGlobalDeclaration(finalObjList + " = [];\n");
-              codeGenerator.AddGlobalDeclaration(finalObjSet + " = new Set();\n");
-              declarationsCode += finalObjList + ".length = 0;\n";
-              declarationsCode += finalObjSet + ".clear();\n";
-            }
-            declarationsCode += "let " +
-                                codeGenerator.GenerateBooleanFullName(
-                                    "isConditionTrue", parentContext) +
-                                " = false;\n";
-
-            gd::String code;
-            code += declarationsCode;
-            code += conditionsCode;
-
-            // Final copy: distributive Or overwrites the parent's picked
-            // list with the union built up across branches when at least
-            // one branch was true. Each true branch contributes (either
-            // its own picks if it referenced the object, or the parent's
-            // list as it was at the start of the Or otherwise). When no
-            // branch was true the Or returns false; in that case we leave
-            // the parent's picks untouched so behavior is consistent with
-            // the regular Or in the all-false case.
-            code += "if (" +
-                    codeGenerator.GenerateUpperScopeBooleanFullName(
-                        "isConditionTrue", parentContext) +
-                    ") {\n";
-            for (auto &objectName : allReferencedObjects) {
-              gd::String finalObjList = finalListName(objectName);
-              code += "gdjs.copyArray(" + finalObjList + ", " +
-                      codeGenerator.GetObjectListName(objectName,
-                                                      parentContext) +
-                      ");\n";
-            }
-            code += "}\n";
-
-            return code;
-          });
 
   GetAllConditions()["BuiltinCommonInstructions::And"].SetCustomCodeGenerator(
       [](gd::Instruction &instruction, gd::EventsCodeGenerator &codeGenerator,

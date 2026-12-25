@@ -64,41 +64,18 @@ BuiltinExtensionsImplementer::ImplementsCommonInstructionsExtension(
       .AddCondition(
           "Or",
           _("Or"),
-          _("True if at least one sub-condition is true.\n\n"
-            "Picked objects: the action only sees objects picked by a "
-            "true branch. Objects mentioned only by false branches end "
-            "up with no selection.\n\n"
-            "Use this when the action acts on the specific object whose "
-            "condition was tested.\n"
-            "Example: \"Door collided with Player OR Coin collided with "
-            "Player\" → hide the touched object. (When the Door branch "
-            "fires, the Door and Player from that collision are picked; "
-            "the Coin is not selected, so an action on Coin does "
-            "nothing.)"),
+          _("True if at least one of the sub-conditions is true (and always "
+            "false if there are none).\n\n"
+            "Objects are picked as if each true sub-condition was alone in its "
+            "own event: a true sub-condition which does not use an object "
+            "keeps all the instances of this object picked so far (or all "
+            "its instances if none were picked).\n\n"
+            "For example, after \"Submit button is clicked OR Enter is "
+            "pressed\", actions and next conditions can use the button in both "
+            "cases. But after \"Player touches a Door OR Player touches a "
+            "Coin\", \"Delete Coin\" would delete all the coins when a door is "
+            "touched: use one event for each instead."),
           _("If one of these conditions is true:"),
-          "",
-          "res/conditions/or24_black.png",
-          "res/conditions/or_black.png")
-      .SetCanHaveSubInstructions()
-      .MarkAsAdvanced();
-
-  extension
-      .AddCondition(
-          "OrDistributive",
-          _("Or (independent object picking)"),
-          _("True if at least one sub-condition is true.\n\n"
-            "Picked objects stay the same as before the Or, unless a "
-            "true branch explicitly filters them. A true branch that "
-            "does not reference an object leaves that object's "
-            "selection alone.\n\n"
-            "Use this when the action acts on an object that some "
-            "branches do not mention.\n"
-            "Example: \"Text input is submitted OR Submit button is "
-            "clicked\" → set a variable to the text input's value. "
-            "(The button branch doesn't pick the text input; with the "
-            "regular Or the input would no longer be selected.)"),
-          _("If one of these conditions is true (independent object "
-            "picking):"),
           "",
           "res/conditions/or24_black.png",
           "res/conditions/or_black.png")

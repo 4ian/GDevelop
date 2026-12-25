@@ -905,10 +905,12 @@ void Project::UnserializeFrom(const SerializerElement& element) {
   }
   // end of compatibility code
 
-  // Compatibility with GD <= 5.6.268
+  // Compatibility with GD <= 5.7.290
+  // Unserialized from JSON, attributes are children: check both.
   if (VersionWrapper::IsOlderOrEqual(
-          gdMajorVersion, gdMinorVersion, gdBuildVersion, 0, 5, 6, 268, 0) &&
-      !propElement.HasAttribute("useDeprecatedOrConditionPicking")) {
+          gdMajorVersion, gdMinorVersion, gdBuildVersion, 0, 5, 7, 290, 0) &&
+      !propElement.HasAttribute("useDeprecatedOrConditionPicking") &&
+      !propElement.HasChild("useDeprecatedOrConditionPicking")) {
     useDeprecatedOrConditionPicking = true;
   } else {
     useDeprecatedOrConditionPicking = propElement.GetBoolAttribute(
@@ -1321,10 +1323,11 @@ void Project::SerializeTo(SerializerElement& element) const {
   }
   // end of compatibility code
 
-  // Compatibility with GD <= 5.6.268
-  if (useDeprecatedOrConditionPicking) {
-    propElement.SetAttribute("useDeprecatedOrConditionPicking", true);
-  }
+  // Compatibility with GD <= 5.7.290
+  // Always written, so that a project saved by a version of GDevelop knowing
+  // this flag is never considered as an old project when opened again.
+  propElement.SetAttribute("useDeprecatedOrConditionPicking",
+                           useDeprecatedOrConditionPicking);
   // end of compatibility code
 
   extensionProperties.SerializeTo(propElement.AddChild("extensionProperties"));

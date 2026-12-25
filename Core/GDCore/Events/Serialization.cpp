@@ -22,10 +22,8 @@
 using namespace std;
 
 namespace {
-// Compatibility with GD <= 5.6.289: boolean variable instructions had an extra
-// code-only parameter, keeping the operand of the number or text instruction
-// they were switched from (its operator was not kept). It is now kept in
-// memory only.
+// Compatibility with GD <= 5.7.290: boolean variable instructions had a hidden
+// last parameter, with the operand of the instruction they were switched from.
 void MoveFormerBooleanVariableOperandToSwitchedOutParameters(
     gd::Instruction& instruction) {
   const gd::String& type = instruction.GetType();

@@ -265,8 +265,8 @@ gd::String EventsCodeGenerator::GenerateMutatorCall(
     }
   }
 
-  // Ensure that there is at least one parameter after the operator, except for
-  // booleans: their mutators (like "toggle()") take no value.
+  // Ensure that there is at least one parameter after the operator (boolean
+  // mutators take no value).
   const bool isBoolean = instrInfos.GetManipulatedType() == "boolean";
   if (!isBoolean &&
       operatorIndex + 1 >= instrInfos.parameters.GetParametersCount()) {

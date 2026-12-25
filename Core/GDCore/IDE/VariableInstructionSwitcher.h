@@ -58,9 +58,8 @@ public:
   /**
    * \brief Modify the instruction type to match the given variable type.
    *
-   * When switching from or to a boolean instruction, the parameters after the
-   * variable are replaced by the ones kept from the previous switch (see
-   * gd::Instruction::GetSwitchedOutParameters), or by default values.
+   * From or to a boolean, the parameters after the variable are replaced by
+   * gd::Instruction::GetSwitchedOutParameters, or by default values.
    */
   static void
   SwitchVariableInstructionType(gd::Instruction &instruction,

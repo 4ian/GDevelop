@@ -203,8 +203,7 @@ void VariableInstructionSwitcher::SwitchVariableInstructionType(
   if (instruction.GetType() == previousInstructionType) {
     return;
   }
-  // Number and string instructions have the same parameters, so they are kept
-  // as they are.
+  // Number and string instructions have the same parameters.
   if (previousVariableType == gd::Variable::Type::Boolean ||
       variableType == gd::Variable::Type::Boolean) {
     SwapValueParametersWithSwitchedOutParameters(instruction);
@@ -232,9 +231,7 @@ void VariableInstructionSwitcher::SwapValueParametersWithSwitchedOutParameters(
   parameters.erase(parameters.begin() + firstValueParameterIndex,
                    parameters.end());
 
-  // A push has a value. A boolean getter or setter has a value (or "Toggle"
-  // for a setter). A number or string getter or setter has an operator and an
-  // operand.
+  // Number and string getters and setters have an operator and an operand.
   const std::size_t valueParametersCount = isPush || isBoolean ? 1 : 2;
   const std::vector<gd::Expression> &switchedOutParameters =
       instruction.GetSwitchedOutParameters();

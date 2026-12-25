@@ -6,8 +6,7 @@ import { mapTypeToRelationalOperators } from '../EventsSheet/ParameterFields/Rel
 
 const gd: libGDevelop = global.gd;
 
-// The values considered as true by the code generation (the second one is a
-// legacy value).
+// The values read as true by the code generation (the second ones are legacy).
 const booleanParameterValues = {
   trueorfalse: { trueValues: ['True', 'Vrai'], falseValue: 'False' },
   yesorno: { trueValues: ['yes', 'oui'], falseValue: 'no' },
@@ -50,9 +49,8 @@ export const setupInstructionParameters = (
   hasChangeAnyParameterValue =
     hasChangeAnyParameterValue || hasFilledAnyBehaviorParameter;
 
-  // Parameters are kept by position when the instruction type is changed, so a
-  // parameter can hold a value of the previous type (like a "=" operator where
-  // a true/false value is now expected).
+  // Parameters are kept by position when the instruction type is changed: they
+  // can hold a value of the previous type (like "=" for a true/false value).
   for (let i = 0; i < instructionMetadata.getParametersCount(); i++) {
     const parameterMetadata = instructionMetadata.getParameter(i);
     const value = instruction.getParameter(i).getPlainString();
@@ -64,9 +62,8 @@ export const setupInstructionParameters = (
           ? mapTypeToOperators[extraInfo] || mapTypeToOperators.unknown
           : mapTypeToRelationalOperators[extraInfo] ||
             mapTypeToRelationalOperators.unknown;
-      // The code generation also supports relational operators that are not
-      // offered for a type (like "=" for a time), so only values that are not
-      // a relational operator at all are replaced.
+      // Relational operators not offered for a type (like "=" for a time) are
+      // still supported by the code generation.
       const validOperators =
         type === 'operator' ? operators : mapTypeToRelationalOperators.unknown;
       if (!validOperators.includes(value)) {
@@ -76,7 +73,7 @@ export const setupInstructionParameters = (
     } else if (type === 'trueorfalse' || type === 'yesorno') {
       const { trueValues, falseValue } = booleanParameterValues[type];
       if (value && !trueValues.includes(value) && value !== falseValue) {
-        // The code generation considers this value as false.
+        // The code generation reads any other value as false.
         instruction.setParameter(i, falseValue);
         hasChangeAnyParameterValue = true;
       }

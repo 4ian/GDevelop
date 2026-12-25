@@ -141,8 +141,7 @@ const InlineParameterEditor = ({
       // are properly set up. For example, it's possible that the object name was
       // changed, and so the associated behavior should be updated.
       if (instruction) {
-        // The instruction type can have changed while editing (a variable
-        // instruction is switched according to the variable type).
+        // Editing a variable can have switched the instruction type.
         const currentInstructionMetadata = getInstructionMetadata({
           instructionType: instruction.getType(),
           isCondition,

@@ -7,6 +7,7 @@ export default function verifyProjectContent(
   i18n: I18nType,
   content: Object
 ): boolean {
+  // (Extensions also have a `gdevelopVersion`.)
   if (!content.gdVersion && content.eventsFunctions) {
     showErrorBox({
       message: [
@@ -22,7 +23,9 @@ export default function verifyProjectContent(
     return false;
   }
 
-  if (!content.gdVersion && !content.eventsFunctions) {
+  // `gdevelopVersion` is used when events are saved as EventScript, so that the
+  // versions of GDevelop which can't read them refuse to open the project.
+  if (!content.gdVersion && !content.gdevelopVersion) {
     showErrorBox({
       message: [
         i18n._(t`Unable to open this file.`),

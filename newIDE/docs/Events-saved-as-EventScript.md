@@ -30,7 +30,8 @@ node GDevelop.js/scripts/check-event-script-round-trip.js ../GDevelop-examples/e
 
 ## Compatibility rules
 
-- **Old versions of GDevelop** open these projects with empty events, and lose them when saving. The only warning is in the developer console. So wait for most users to have a version reading EventScript before using it by default, and always _publish_ extensions, examples and templates as JSON. Requiring a recent `gdevelopVersion` is not enough for extensions: old versions still update the ones already in a project.
+- **Old versions of GDevelop** would open these projects with empty events. They refuse a project without `gdVersion`, so it is named `gdevelopVersion` when events are saved as EventScript.
+- **Extensions don't have this protection**: old versions update them even if `gdevelopVersion` requires a more recent version. Extensions, examples and templates must be _published_ as JSON.
 - **Instructions**: don't hide a visible parameter, nor show a hidden one. Files only have the visible parameters: the next ones would take the place of the hidden one. Hide the whole instruction instead, and add a new one. `EventScript.js` (in the tests of GDevelop.js) compares the hidden parameters with the ones listed in `HiddenParameters.json`.
 - **Syntax**: a new syntax must be readable by a version used by almost everyone before anything writes it: the backend parser and GDevelop first, then what writes it. Never change the default values in `EventScript.cpp`.
 

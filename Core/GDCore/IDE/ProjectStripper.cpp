@@ -17,6 +17,9 @@
 namespace gd {
 
 void GD_CORE_API ProjectStripper::StripProjectForExport(gd::Project &project) {
+  // Only for the saved projects (the game engine reads "gdVersion").
+  project.SetEventsSavedAsEventScript(false);
+
   project.GetObjects().GetObjectGroups().Clear();
   while (project.GetExternalEventsCount() > 0)
     project.RemoveExternalEvents(project.GetExternalEvents(0).GetName());

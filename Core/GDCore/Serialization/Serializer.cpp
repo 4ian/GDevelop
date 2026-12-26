@@ -40,18 +40,11 @@ void RapidJsonValueToElement(const Value& value,
   if (value.IsBool()) {
     element.SetBoolValue(value.GetBool());
   } else if (value.IsNumber()) {
-    if (value.IsInt64())
-      element.SetIntValue(value.GetInt64());
-    else if (value.IsUint64())
-      element.SetIntValue(value.GetUint64());
-    else if (value.IsInt())
-      element.SetValue(value.GetInt());
-    else if (value.IsUint())
-      element.SetValue(value.GetUint());
-    else if (value.IsDouble())
-      element.SetValue(value.GetDouble());
-    else if (value.IsFloat())
-      element.SetValue(value.GetFloat());
+    // Integers are stored with 32 bits: the bigger ones must be doubles.
+    if (value.IsInt())
+      element.SetIntValue(value.GetInt());
+    else
+      element.SetDoubleValue(value.GetDouble());
   } else if (value.IsString()) {
     element.SetStringValue(value.GetString());
   } else if (value.IsObject()) {
@@ -179,7 +172,9 @@ SerializerElement Serializer::FromJSON(const char* json) {
     // input can be very large (big projects) and would overflow the stack.
     std::vector<char> buffer(len + 1);
     memcpy(buffer.data(), json, len + 1);
-    if (document.ParseInsitu(buffer.data()).HasParseError()) {
+    // Doubles must be exactly the ones written by ToJSON.
+    document.ParseInsitu<kParseFullPrecisionFlag>(buffer.data());
+    if (document.HasParseError()) {
       std::cout << "TODO: error while parsing" << std::endl;
       return element;
     }

@@ -142,7 +142,12 @@ const isEmptyValue = (value: any): boolean =>
  * or order fields differently) is considered identical.
  */
 const canonicalize = (value: any): any => {
-  if (Array.isArray(value)) return value.map(canonicalize);
+  if (Array.isArray(value)) {
+    const items = value.map(canonicalize);
+    // The last parameters of instructions can be omitted when they are empty.
+    while (items[items.length - 1] === '') items.pop();
+    return items;
+  }
   if (!value || typeof value !== 'object') return value;
   const canonicalValue: SerializedContent = {};
   for (const key of Object.keys(value).sort()) {

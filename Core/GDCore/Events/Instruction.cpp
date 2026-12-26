@@ -7,7 +7,6 @@
 
 #include <assert.h>
 
-#include <iostream>
 #include <vector>
 
 #include "GDCore/Events/Expression.h"
@@ -48,10 +47,8 @@ void Instruction::SetParametersCount(std::size_t size) {
 }
 
 void Instruction::SetParameter(std::size_t nb, const gd::Expression& val) {
-  if (nb >= parameters.size()) {
-    std::cout << "Trying to write an out of bound parameter.\n\n" << std::endl;
-    return;
-  }
+  // The last parameters can be missing when they are empty.
+  if (nb >= parameters.size()) SetParametersCount(nb + 1);
   parameters[nb] = val;
 }
 

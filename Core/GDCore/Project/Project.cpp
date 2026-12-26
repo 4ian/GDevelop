@@ -17,6 +17,7 @@
 
 #include "GDCore/CommonTools.h"
 #include "GDCore/Events/Parsers/GrammarTerminals.h"
+#include "GDCore/Events/Serialization.h"
 #include "GDCore/Extensions/Metadata/ExpressionMetadata.h"
 #include "GDCore/Extensions/Metadata/MetadataProvider.h"
 #include "GDCore/Extensions/Platform.h"
@@ -47,6 +48,13 @@ using namespace std;
 #undef CreateEvent
 
 namespace gd {
+
+namespace {
+// Versions of GDevelop which can't read EventScript would open the project with
+// empty events (and lose them if saved). They refuse to open a project without
+// "gdVersion", so it has another name when events are saved as EventScript.
+const gd::String eventScriptGdVersionName = "gdVersionWithEventScript";
+}  // namespace
 
 Project::Project()
     : name(_("Project")), version("1.0.0"), packageName("com.example.gamename"),
@@ -757,8 +765,12 @@ void Project::MoveEventsFunctionsExtensionToDefaultFolder(
 }
 
 void Project::UnserializeFrom(const SerializerElement& element) {
+  eventsReadingErrors.clear();
+
   const SerializerElement& gdVersionElement =
-      element.GetChild("gdVersion", 0, "GDVersion");
+      element.HasChild(eventScriptGdVersionName)
+          ? element.GetChild(eventScriptGdVersionName)
+          : element.GetChild("gdVersion", 0, "GDVersion");
   gdMajorVersion =
       gdVersionElement.GetIntAttribute("major", gdMajorVersion, "Major");
   gdMinorVersion =
@@ -830,6 +842,8 @@ void Project::UnserializeFrom(const SerializerElement& element) {
   SetEffectsHiddenInEditor(
       propElement.GetBoolAttribute("areEffectsHiddenInEditor", false));
   SetFolderProject(propElement.GetBoolAttribute("folderProject"));
+  SetEventsSavedAsEventScript(
+      propElement.GetBoolAttribute("eventsSavedAsEventScript", false));
   SetLastCompilationDirectory(propElement
                                   .GetChild("latestCompilationDirectory",
                                             0,
@@ -1217,7 +1231,11 @@ void Project::UnserializeAndInsertExtensionsFrom(
 }
 
 void Project::SerializeTo(SerializerElement& element) const {
-  SerializerElement& versionElement = element.AddChild("gdVersion");
+  const EventScriptWritingScope eventScriptScope(
+      eventsSavedAsEventScript ? &GetCurrentPlatform() : nullptr);
+
+  SerializerElement& versionElement = element.AddChild(
+      eventsSavedAsEventScript ? eventScriptGdVersionName : "gdVersion");
   versionElement.SetAttribute("major", gd::VersionWrapper::Major());
   versionElement.SetAttribute("minor", gd::VersionWrapper::Minor());
   versionElement.SetAttribute("build", gd::VersionWrapper::Build());
@@ -1252,6 +1270,8 @@ void Project::SerializeTo(SerializerElement& element) const {
                            isAntialisingEnabledOnMobile);
   propElement.SetAttribute("projectUuid", projectUuid);
   propElement.SetAttribute("folderProject", folderProject);
+  if (eventsSavedAsEventScript)
+    propElement.SetAttribute("eventsSavedAsEventScript", true);
   propElement.SetAttribute("packageName", packageName);
   propElement.SetAttribute("templateSlug", templateSlug);
   propElement.SetAttribute("orientation", orientation);
@@ -1474,6 +1494,7 @@ void Project::Init(const gd::Project& game) {
   templateSlug = game.templateSlug;
   orientation = game.orientation;
   folderProject = game.folderProject;
+  eventsSavedAsEventScript = game.eventsSavedAsEventScript;
   latestCompilationDirectory = game.latestCompilationDirectory;
   platformSpecificAssets = game.platformSpecificAssets;
   loadingScreen = game.loadingScreen;

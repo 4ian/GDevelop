@@ -241,6 +241,35 @@ class GD_CORE_API Project {
   bool IsFolderProject() const { return folderProject; }
 
   /**
+   * Set that the events should be saved as EventScript instead of JSON.
+   *
+   * Only for the serialization of the whole project: events, functions or
+   * extensions serialized on their own are still JSON.
+   * \see gd::EventScript
+   */
+  void SetEventsSavedAsEventScript(bool enable = true) {
+    eventsSavedAsEventScript = enable;
+  }
+
+  /**
+   * Check if the events are saved as EventScript.
+   * \see gd::Project::SetEventsSavedAsEventScript
+   */
+  bool AreEventsSavedAsEventScript() const { return eventsSavedAsEventScript; }
+
+  /**
+   * \brief The errors met when reading EventScript since the project was last
+   * unserialized. If there are any, the project must not be used nor saved.
+   */
+  const std::vector<gd::String>& GetEventsReadingErrors() const {
+    return eventsReadingErrors;
+  }
+
+  void AddEventsReadingError(const gd::String& error) {
+    eventsReadingErrors.push_back(error);
+  }
+
+  /**
    * Called when project file has changed.
    */
   void SetLastCompilationDirectory(const gd::String& dir) {
@@ -1324,6 +1353,8 @@ class GD_CORE_API Project {
                             ///< created.
   gd::String orientation;   ///< Lock game orientation (on mobile devices).
                             ///< "default", "landscape" or "portrait".
+  bool eventsSavedAsEventScript = false;
+  std::vector<gd::String> eventsReadingErrors;
   bool folderProject =
       false;  ///< True if folder project, false if single file project.
   gd::String

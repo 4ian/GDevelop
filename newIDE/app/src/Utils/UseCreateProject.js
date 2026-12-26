@@ -144,6 +144,7 @@ const useCreateProject = ({
     // Assume all projects created from examples/templates are new projects
     // and should use current defaults, regardless of the example's gdVersion.
     project.setUseDeprecatedZeroAsDefaultStringVariable(false);
+    project.setEventsSavedAsEventScript(false);
     if (newProjectSetup.width && newProjectSetup.height) {
       project.setGameResolutionSize(
         newProjectSetup.width,

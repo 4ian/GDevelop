@@ -32,6 +32,7 @@ import InAppTutorialContext from '../../InAppTutorial/InAppTutorialContext';
 import PromisePool from '@supercharge/promise-pool';
 import { retryIfFailed } from '../../Utils/RetryIfFailed';
 import { IMPORTED_FILE_ORIGIN_NAME } from '../../Utils/Extension/ExtensionOrigin';
+import { getSerializedExtensionWithJsonEvents } from '../../Utils/EventScriptStorage';
 import { complyVariantsToEventsBasedObjectOf } from '../InstallAsset';
 import ExtensionChangesToKeepContext, {
   type ChooseExtensionChangesToKeep,
@@ -466,6 +467,7 @@ export const installRequiredExtensions = async ({
     requiredExtensionShortHeaders,
     missingExtensionShortHeaders,
     outOfDateExtensionShortHeaders,
+    incompatibleWithIdeExtensionShortHeaders,
   } = requiredExtensionInstallation;
 
   if (
@@ -478,7 +480,17 @@ export const installRequiredExtensions = async ({
 
   const neededExtensions = uniq(
     shouldUpdateExtension
-      ? [...missingExtensionShortHeaders, ...outOfDateExtensionShortHeaders]
+      ? [
+          ...missingExtensionShortHeaders,
+          // Keep the installed version if the new one needs a more recent
+          // version of GDevelop.
+          ...outOfDateExtensionShortHeaders.filter(
+            extensionShortHeader =>
+              !incompatibleWithIdeExtensionShortHeaders.includes(
+                extensionShortHeader
+              )
+          ),
+        ]
       : missingExtensionShortHeaders
   ).filter(
     extensionShortHeader =>
@@ -565,7 +577,7 @@ export const addSerializedExtensionsToProject = async (
   // Unserialize the extensions in the project. Let the project do it
   // (rather than adding extensions one by one) to allow dependencies between extensions.
   const serializedExtensionsElement = gd.Serializer.fromJSObject(
-    serializedExtensions
+    serializedExtensions.map(getSerializedExtensionWithJsonEvents)
   );
   project.unserializeAndInsertExtensionsFrom(serializedExtensionsElement);
   serializedExtensionsElement.delete();

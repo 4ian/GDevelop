@@ -250,6 +250,7 @@ module.exports = function (config) {
       `${gdjsRuntimePath}/Extensions/LinkedObjects/linkedobjects.js`,
       `${gdjsRuntimePath}/Extensions/Inventory/inventory.js`,
       `${gdjsRuntimePath}/Extensions/Inventory/inventorytools.js`,
+      `${gdjsRuntimePath}/Extensions/DebuggerTools/debuggertools.js`,
       {
         pattern: `${gdjsRuntimePath}/Extensions/Physics2Behavior/Box2D_v2.3.1_min.wasm.wasm`,
         watched: true,

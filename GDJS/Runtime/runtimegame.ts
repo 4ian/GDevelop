@@ -272,6 +272,9 @@ namespace gdjs {
      */
     _paused: boolean = false;
 
+    /** True when `pauseForDebugging` paused the sounds, so that only it resumes them. */
+    _hasPausedSoundsForDebugging: boolean = false;
+
     /**
      * True during the first frame the game is back from being hidden.
      * This has nothing to do with `_paused`.
@@ -962,6 +965,27 @@ namespace gdjs {
       if (this._inGameEditor) this._inGameEditor.activate(enable);
       if (this._debuggerClient) {
         this._debuggerClient.sendRuntimeGameStatus();
+      }
+    }
+
+    /**
+     * Set or unset the game as paused for debugging, along with its sounds
+     * and musics, so that the game does not seem to still be running.
+     * @param enable true to pause the game, false to unpause
+     */
+    pauseForDebugging(enable: boolean) {
+      this.pause(enable);
+
+      const soundManager = this.getSoundManager();
+      if (enable) {
+        // Sounds already paused for another reason (the app being in the background) are left untouched.
+        if (!soundManager.isPaused()) {
+          soundManager.pauseAllActiveSounds();
+          this._hasPausedSoundsForDebugging = true;
+        }
+      } else if (this._hasPausedSoundsForDebugging) {
+        this._hasPausedSoundsForDebugging = false;
+        soundManager.resumeAllActiveSounds();
       }
     }
 

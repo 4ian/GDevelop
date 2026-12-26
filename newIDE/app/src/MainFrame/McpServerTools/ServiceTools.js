@@ -56,11 +56,6 @@ export const makeServiceTools = (
             type: 'object',
             description: 'The parameters of the operation.',
           },
-          link: {
-            type: 'string',
-            description:
-              'To follow a link of a previous result, like its `links.next` for the next page of a list: this link, with the same parameters.',
-          },
         },
         required: ['operation'],
       },

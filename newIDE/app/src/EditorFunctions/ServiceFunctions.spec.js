@@ -71,7 +71,11 @@ const fakeListComments = createFakeServiceOperation({
   effect: 'read',
   method: 'GET',
   path: 'game/{gameId}/comment',
-  parameters: { gameId: { in: 'path', required: true } },
+  parameters: {
+    gameId: { in: 'path', required: true },
+    perPage: { in: 'query', required: false },
+    after: { in: 'query', required: false },
+  },
   returnsUntrustedText: true,
 });
 
@@ -177,49 +181,24 @@ describe('ServiceFunctions', () => {
       );
     });
 
-    it('gives the links of a list, and follows the next page when asked', async () => {
+    it('gives the parameters of the next page of a list, from the link of the response', async () => {
       const { serviceFunctions } = makeFakeServiceFunctions();
-      const nextPage = '/game/fake-game-id/comment?after=%7B%22id%22%3A1%7D';
       mockedAxiosRequest.mockResolvedValueOnce({
         data: [{ id: 'comment-1' }],
-        headers: { link: `<${nextPage}>; rel="next"` },
+        headers: {
+          link:
+            '</game/fake-game-id/comment?after=%7B%22id%22%3A1%7D&perPage=20>; rel="next"',
+        },
       });
-      mockedAxiosRequest.mockResolvedValueOnce({
-        data: [{ id: 'comment-2' }],
-        headers: {},
-      });
-
-      const firstOutput = await serviceFunctions.callService({
-        operation: 'feedback.listComments',
-      });
-      const secondOutput = await serviceFunctions.callService({
-        operation: 'feedback.listComments',
-        link: firstOutput.links && firstOutput.links.next,
-      });
-
-      expect(firstOutput.links).toEqual({ next: nextPage });
-      expect(mockedAxiosRequest).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          url: expect.stringMatching(
-            /\/play\/game\/fake-game-id\/comment\?after=%7B%22id%22%3A1%7D$/
-          ),
-          params: { userId: 'fake-user-id' },
-        })
-      );
-      expect(secondOutput.result).toEqual([{ id: 'comment-2' }]);
-      expect(secondOutput.links).toBeUndefined();
-    });
-
-    it('refuses a link which is not on the route of the operation', async () => {
-      const { serviceFunctions } = makeFakeServiceFunctions();
 
       const output = await serviceFunctions.callService({
         operation: 'feedback.listComments',
-        link: '/game/fake-game-id/leaderboard',
+        parameters: { perPage: 20 },
       });
 
-      expect(output.success).toBe(false);
-      expect(mockedAxiosRequest).not.toHaveBeenCalled();
+      expect(output.links).toEqual({
+        next: { gameId: 'fake-game-id', after: '{"id":1}', perPage: '20' },
+      });
     });
 
     it('runs in the editor an operation that has no route', async () => {

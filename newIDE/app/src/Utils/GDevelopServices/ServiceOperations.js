@@ -54,9 +54,13 @@ export type ServiceOperation = {
 };
 
 export type ServiceOperationCallResult =
-  // `links`: the related URIs given by the `Link` header of the response, by
-  // relation ("next" for the next page of a list).
-  | {| success: true, data: any, links: { [relation: string]: string } |}
+  // `links`: for each relation of the `Link` header of the response ("next"
+  // for the next page of a list), the parameters calling the operation on it.
+  | {|
+      success: true,
+      data: any,
+      links: { [relation: string]: { [string]: any } },
+    |}
   | {| success: false, message: string |};
 
 const baseUrlByApi: { [string]: string } = {
@@ -164,14 +168,24 @@ export const needsUserConfirmation = (
  * Call an operation with the parameters given by an agent, as the logged in
  * user. Errors are explained so that the agent can correct its call.
  */
-/** The URIs of a `Link` header (RFC 8288), by relation. */
-const parseLinkHeader = (
-  linkHeader: ?string
-): { [relation: string]: string } => {
-  const links: { [relation: string]: string } = {};
+/**
+ * The links of a `Link` header (RFC 8288), each as the parameters calling
+ * the operation on it: the given ones, changed by the query of the link.
+ */
+const getLinksParameters = (
+  linkHeader: ?string,
+  serviceOperation: ServiceOperation,
+  parameters: { [string]: any }
+): { [relation: string]: { [string]: any } } => {
+  const links: { [relation: string]: { [string]: any } } = {};
   (linkHeader || '').split(',').forEach(link => {
-    const match = link.match(/<([^>]*)>\s*;\s*rel="?([\w-]+)"?/);
-    if (match) links[match[2]] = match[1];
+    const match = link.match(/<[^>?]*\??([^>]*)>\s*;\s*rel="?([\w-]+)"?/);
+    if (!match) return;
+    const linkParameters = { ...parameters };
+    new URLSearchParams(match[1]).forEach((value, name) => {
+      if (serviceOperation.parameters[name]) linkParameters[name] = value;
+    });
+    links[match[2]] = linkParameters;
   });
   return links;
 };
@@ -181,12 +195,9 @@ export const callServiceOperation = async ({
   parameters,
   getAuthorizationHeader,
   userId,
-  linkUri,
 }: {|
   serviceOperation: ServiceOperation,
   parameters: { [string]: any },
-  // A link given by a previous call, to request instead of the route.
-  linkUri?: ?string,
   getAuthorizationHeader: () => Promise<string>,
   userId: string,
 |}): Promise<ServiceOperationCallResult> => {
@@ -246,16 +257,7 @@ export const callServiceOperation = async ({
     }
   });
 
-  // A link is only followed on the route of the operation itself, so that
-  // it can't be used to call something else.
-  if (linkUri && linkUri.split('?')[0] !== `/${path}`) {
-    return {
-      success: false,
-      message: `This "link" is not one of "${serviceOperation.id}".`,
-    };
-  }
-
-  const requestQuery: { [string]: any } = linkUri ? {} : query;
+  const requestQuery: { [string]: any } = { ...query };
   if (serviceOperation.isAuthenticated) requestQuery.userId = userId;
 
   try {
@@ -263,7 +265,7 @@ export const callServiceOperation = async ({
       serviceOperation.method !== 'GET' && serviceOperation.method !== 'DELETE';
     const response = await axios.request({
       method: serviceOperation.method,
-      url: linkUri ? `${baseUrl}${linkUri}` : `${baseUrl}/${path}`,
+      url: `${baseUrl}/${path}`,
       params: requestQuery,
       data: hasBody ? body : undefined,
       headers: serviceOperation.isAuthenticated
@@ -273,7 +275,11 @@ export const callServiceOperation = async ({
     return {
       success: true,
       data: response.data,
-      links: parseLinkHeader(response.headers ? response.headers.link : null),
+      links: getLinksParameters(
+        response.headers ? response.headers.link : null,
+        serviceOperation,
+        parameters
+      ),
     };
   } catch (error) {
     const statusAndCode = extractGDevelopApiErrorStatusAndCode(error);

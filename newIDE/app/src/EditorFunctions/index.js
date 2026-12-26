@@ -443,7 +443,7 @@ export type EditorFunctionGenericOutput = {|
   // `search_services`: the operations found, written as functions.
   operations?: string,
   // `call_service`: the links of the result, by relation.
-  links?: { [relation: string]: string },
+  links?: { [relation: string]: { [string]: any } },
 |};
 
 export type EventsGenerationResult =

@@ -29,9 +29,9 @@ export type ServiceFunctionOutput = {|
   operations?: string,
   // `call_service`: what the operation returned.
   result?: any,
-  // `call_service`: the links of the result, by relation ("next" for the next
-  // page of a list). One is followed by giving it as `link`.
-  links?: { [relation: string]: string },
+  // `call_service`: for each link of the result ("next" for the next page of
+  // a list), the parameters to call the operation with to follow it.
+  links?: { [relation: string]: { [string]: any } },
 |};
 
 export type ServiceFunctions = {|
@@ -184,7 +184,6 @@ export const makeServiceFunctions = ({
             ? user.getAuthorizationHeader
             : async () => '',
           userId: user ? user.id : '',
-          linkUri: args && typeof args.link === 'string' ? args.link : null,
         });
     if (!result.success) return { success: false, message: result.message };
     const { links } = result;
@@ -192,7 +191,7 @@ export const makeServiceFunctions = ({
       serviceOperation.returnsUntrustedText ? untrustedTextNotice : '',
       serviceOperation.resultUsage || '',
       links.next
-        ? 'There are more results: call again with the same parameters and `link` set to `links.next`.'
+        ? 'There are more results: call again with the parameters of `links.next`.'
         : '',
     ]
       .filter(Boolean)

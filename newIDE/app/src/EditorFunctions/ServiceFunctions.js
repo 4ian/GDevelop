@@ -29,6 +29,8 @@ export type ServiceFunctionOutput = {|
   operations?: string,
   // `call_service`: what the operation returned.
   result?: any,
+  // `call_service`: when a list has more results, what to give to get them.
+  nextPage?: string,
 |};
 
 export type ServiceFunctions = {|
@@ -181,16 +183,25 @@ export const makeServiceFunctions = ({
             ? user.getAuthorizationHeader
             : async () => '',
           userId: user ? user.id : '',
+          nextPageUri:
+            args && typeof args.nextPage === 'string' ? args.nextPage : null,
         });
     if (!result.success) return { success: false, message: result.message };
+    const { nextPageUri } = result;
     const message = [
       serviceOperation.returnsUntrustedText ? untrustedTextNotice : '',
       serviceOperation.resultUsage || '',
+      nextPageUri
+        ? 'There are more results: call again with the same parameters and this "nextPage".'
+        : '',
     ]
       .filter(Boolean)
       .join(' ');
-    return message
-      ? { success: true, result: result.data, message }
-      : { success: true, result: result.data };
+    return {
+      success: true,
+      result: result.data,
+      ...(message ? { message } : {}),
+      ...(nextPageUri ? { nextPage: nextPageUri } : {}),
+    };
   },
 });

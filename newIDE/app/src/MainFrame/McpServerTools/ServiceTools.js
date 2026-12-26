@@ -56,6 +56,11 @@ export const makeServiceTools = (
             type: 'object',
             description: 'The parameters of the operation.',
           },
+          nextPage: {
+            type: 'string',
+            description:
+              'To get the next page of a list: the "nextPage" given by the previous call, with the same parameters.',
+          },
         },
         required: ['operation'],
       },

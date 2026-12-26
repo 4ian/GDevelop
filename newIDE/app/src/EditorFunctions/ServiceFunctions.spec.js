@@ -176,6 +176,51 @@ describe('ServiceFunctions', () => {
       );
     });
 
+    it('gives the next page of a list, and gets it when asked', async () => {
+      const { serviceFunctions } = makeFakeServiceFunctions();
+      const nextPage = '/game/fake-game-id/comment?after=%7B%22id%22%3A1%7D';
+      mockedAxiosRequest.mockResolvedValueOnce({
+        data: [{ id: 'comment-1' }],
+        headers: { link: `<${nextPage}>; rel="next"` },
+      });
+      mockedAxiosRequest.mockResolvedValueOnce({
+        data: [{ id: 'comment-2' }],
+        headers: {},
+      });
+
+      const firstOutput = await serviceFunctions.callService({
+        operation: 'feedback.listComments',
+      });
+      const secondOutput = await serviceFunctions.callService({
+        operation: 'feedback.listComments',
+        nextPage: firstOutput.nextPage,
+      });
+
+      expect(firstOutput.nextPage).toBe(nextPage);
+      expect(mockedAxiosRequest).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          url: expect.stringMatching(
+            /\/play\/game\/fake-game-id\/comment\?after=%7B%22id%22%3A1%7D$/
+          ),
+          params: { userId: 'fake-user-id' },
+        })
+      );
+      expect(secondOutput.result).toEqual([{ id: 'comment-2' }]);
+      expect(secondOutput.nextPage).toBeUndefined();
+    });
+
+    it('refuses a next page which is not on the route of the operation', async () => {
+      const { serviceFunctions } = makeFakeServiceFunctions();
+
+      const output = await serviceFunctions.callService({
+        operation: 'feedback.listComments',
+        nextPage: '/game/fake-game-id/leaderboard',
+      });
+
+      expect(output.success).toBe(false);
+      expect(mockedAxiosRequest).not.toHaveBeenCalled();
+    });
+
     it('runs in the editor an operation that has no route', async () => {
       const { serviceFunctions } = makeFakeServiceFunctions();
 

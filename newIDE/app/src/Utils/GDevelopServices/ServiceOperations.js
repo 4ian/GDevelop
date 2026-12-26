@@ -10,6 +10,7 @@ import {
   GDevelopUserApi,
 } from './ApiConfigs';
 import { extractGDevelopApiErrorStatusAndCode } from './Errors';
+import { extractNextPageUriFromLinkHeader } from './Play';
 
 /**
  * A route of the GDevelop services an agent can call (a leaderboard to
@@ -54,7 +55,8 @@ export type ServiceOperation = {
 };
 
 export type ServiceOperationCallResult =
-  | {| success: true, data: any |}
+  // `nextPageUri`: of a list which has more results (its `Link` header).
+  | {| success: true, data: any, nextPageUri: ?string |}
   | {| success: false, message: string |};
 
 const baseUrlByApi: { [string]: string } = {
@@ -167,9 +169,12 @@ export const callServiceOperation = async ({
   parameters,
   getAuthorizationHeader,
   userId,
+  nextPageUri,
 }: {|
   serviceOperation: ServiceOperation,
   parameters: { [string]: any },
+  // Given back by a previous call, to get the next page of its list.
+  nextPageUri?: ?string,
   getAuthorizationHeader: () => Promise<string>,
   userId: string,
 |}): Promise<ServiceOperationCallResult> => {
@@ -229,19 +234,38 @@ export const callServiceOperation = async ({
     }
   });
 
+  // A next page is only followed on the route of the operation itself, so
+  // that it can't be used to call something else.
+  if (nextPageUri && nextPageUri.split('?')[0] !== `/${path}`) {
+    return {
+      success: false,
+      message: `This "nextPage" is not one of "${serviceOperation.id}".`,
+    };
+  }
+
+  const requestQuery: { [string]: any } = nextPageUri ? {} : query;
+  if (serviceOperation.isAuthenticated) requestQuery.userId = userId;
+
   try {
     const hasBody =
       serviceOperation.method !== 'GET' && serviceOperation.method !== 'DELETE';
     const response = await axios.request({
       method: serviceOperation.method,
-      url: `${baseUrl}/${path}`,
-      params: serviceOperation.isAuthenticated ? { ...query, userId } : query,
+      url: nextPageUri ? `${baseUrl}${nextPageUri}` : `${baseUrl}/${path}`,
+      params: requestQuery,
       data: hasBody ? body : undefined,
       headers: serviceOperation.isAuthenticated
         ? { Authorization: await getAuthorizationHeader() }
         : {},
     });
-    return { success: true, data: response.data };
+    const linkHeader = response.headers ? response.headers.link : null;
+    return {
+      success: true,
+      data: response.data,
+      nextPageUri: linkHeader
+        ? extractNextPageUriFromLinkHeader(linkHeader)
+        : null,
+    };
   } catch (error) {
     const statusAndCode = extractGDevelopApiErrorStatusAndCode(error);
     if (!statusAndCode) {

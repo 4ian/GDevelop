@@ -116,7 +116,7 @@ export const makeEditorServiceOperationRunners = ({
     // The build counts in the quota of the user.
     authenticatedUser.onRefreshLimits();
     return finishedBuild.status === 'complete'
-      ? { success: true, data: finishedBuild }
+      ? { success: true, data: finishedBuild, nextPageUri: null }
       : {
           success: false,
           message: `The build ${finishedBuild.id} failed.`,
@@ -151,6 +151,7 @@ export const makeEditorServiceOperationRunners = ({
       return {
         success: true,
         data: 'The dialog is shown to the user: they choose there.',
+        nextPageUri: null,
       };
     },
   };

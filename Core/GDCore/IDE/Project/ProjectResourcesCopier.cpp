@@ -24,15 +24,32 @@ bool ProjectResourcesCopier::CopyAllResourcesTo(
     bool updateOriginalProject,
     bool preserveAbsoluteFilenames,
     bool preserveDirectoryStructure) {
+  return CopyAllResourcesTo(originalProject,
+                            fs,
+                            destinationDirectory,
+                            updateOriginalProject,
+                            preserveAbsoluteFilenames,
+                            preserveDirectoryStructure,
+                            {});
+}
+
+bool ProjectResourcesCopier::CopyAllResourcesTo(
+    gd::Project& originalProject,
+    AbstractFileSystem& fs,
+    gd::String destinationDirectory,
+    bool updateOriginalProject,
+    bool preserveAbsoluteFilenames,
+    bool preserveDirectoryStructure,
+    const std::set<gd::String>& ignoredResourceKinds) {
   if (updateOriginalProject) {
     gd::ProjectResourcesCopier::AdaptFilePathsAndCopyAllResourcesTo(
         originalProject, fs, destinationDirectory, preserveAbsoluteFilenames,
-        preserveDirectoryStructure);
+        preserveDirectoryStructure, ignoredResourceKinds);
   } else {
     gd::Project clonedProject = originalProject;
     gd::ProjectResourcesCopier::AdaptFilePathsAndCopyAllResourcesTo(
         clonedProject, fs, destinationDirectory, preserveAbsoluteFilenames,
-        preserveDirectoryStructure);
+        preserveDirectoryStructure, ignoredResourceKinds);
   }
   return true;
 }
@@ -42,7 +59,8 @@ bool ProjectResourcesCopier::AdaptFilePathsAndCopyAllResourcesTo(
     AbstractFileSystem& fs,
     gd::String destinationDirectory,
     bool preserveAbsoluteFilenames,
-    bool preserveDirectoryStructure) {
+    bool preserveDirectoryStructure,
+    const std::set<gd::String>& ignoredResourceKinds) {
 
   auto projectDirectory = fs.DirNameFrom(project.GetProjectFile());
   std::cout << "Copying all resources from " << projectDirectory << " to "
@@ -55,6 +73,9 @@ bool ProjectResourcesCopier::AdaptFilePathsAndCopyAllResourcesTo(
   resourcesMergingHelper.PreserveDirectoriesStructure(
       preserveDirectoryStructure);
   resourcesMergingHelper.PreserveAbsoluteFilenames(preserveAbsoluteFilenames);
+  for (const auto& kind : ignoredResourceKinds) {
+    resourcesMergingHelper.IgnoreResourceKind(kind);
+  }
   gd::ResourceExposer::ExposeWholeProjectResources(project,
                                                     resourcesMergingHelper);
 

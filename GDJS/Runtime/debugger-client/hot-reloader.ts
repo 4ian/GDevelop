@@ -213,7 +213,9 @@ namespace gdjs {
           }
         }
         const reloadedScriptElement = document.createElement('script');
-        reloadedScriptElement.src = srcFilename + '?timestamp=' + Date.now();
+        const querySeparator = srcFilename.includes('?') ? '&' : '?';
+        reloadedScriptElement.src =
+          srcFilename + querySeparator + 'timestamp=' + Date.now();
         // Scripts added together (like a library, then the behavior using it)
         // must run in the order they are inserted, like the scripts of index.html.
         reloadedScriptElement.async = false;

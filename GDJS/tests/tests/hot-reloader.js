@@ -36,6 +36,48 @@ describe('gdjs.HotReloader.deepEqual', () => {
   });
 });
 
+describe('gdjs.HotReloader._reloadScript', () => {
+  it('uses ? or & when appending timestamp depending on existing query parameters', () => {
+    const runtimeGame = new gdjs.RuntimeGame(gdjs.createProjectData());
+    const hotReloader = new gdjs.HotReloader(runtimeGame);
+
+    const head = document.getElementsByTagName('head')[0];
+    /** @type {HTMLScriptElement[]} */
+    const appendedScripts = [];
+    const originalAppendChild = head.appendChild.bind(head);
+    head.appendChild = /** @type {any} */ (
+      (node) => {
+        if (node instanceof HTMLScriptElement) {
+          appendedScripts.push(node);
+          setTimeout(() => node.onload && node.onload(new Event('load')), 0);
+          return node;
+        }
+        return originalAppendChild(node);
+      }
+    );
+
+    return Promise.all([
+      hotReloader._reloadScript('extension-source-files/myLib.js'),
+      hotReloader._reloadScript(
+        'https://example.com/lib.js?gd_resource_token=abc'
+      ),
+    ])
+      .then(() => {
+        expect(appendedScripts.length).to.be(2);
+        expect(appendedScripts[0].getAttribute('src')).to.match(
+          /^extension-source-files\/myLib\.js\?timestamp=\d+$/
+        );
+        expect(appendedScripts[1].getAttribute('src')).to.match(
+          /^https:\/\/example\.com\/lib\.js\?gd_resource_token=abc&timestamp=\d+$/
+        );
+      })
+      .finally(() => {
+        head.appendChild = originalAppendChild;
+        runtimeGame.dispose();
+      });
+  });
+});
+
 describe('gdjs.HotReloader._hotReloadRuntimeGame', () => {
   /**
    * Create and return a minimum working game.

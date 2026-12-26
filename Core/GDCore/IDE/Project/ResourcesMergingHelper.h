@@ -7,6 +7,7 @@
 
 #include <map>
 #include <memory>
+#include <set>
 #include <vector>
 #include "GDCore/IDE/Project/ArbitraryResourceWorker.h"
 #include "GDCore/String.h"
@@ -67,6 +68,13 @@ public:
   };
 
   /**
+   * \brief Skip resources of the specified kind when exposing resources.
+   */
+  void IgnoreResourceKind(const gd::String& kind) {
+    ignoredResourceKinds.insert(kind);
+  };
+
+  /**
    * \brief Return a map containing the resources old absolute filename as key,
    * and the resources new filenames as value. The new filenames are relative to
    * the Base Directory.
@@ -82,6 +90,7 @@ public:
   void ExposeFile(gd::String& resource) override;
 
  protected:
+  void ExposeResource(gd::Resource& resource) override;
   void SetNewFilename(gd::String oldFilename, gd::String newFilename);
 
   /**
@@ -92,6 +101,7 @@ public:
    * New file names that can be accessed by their original name.
    */
   std::map<gd::String, gd::String> newFilenames;
+  std::set<gd::String> ignoredResourceKinds;
   gd::String baseDirectory;
   bool preserveDirectoriesStructure;  ///< If set to true, the directory
                                       ///< structure, starting from

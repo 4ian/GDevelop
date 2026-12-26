@@ -53,6 +53,8 @@ void EventsFunctionsExtension::Init(const gd::EventsFunctionsExtension& other) {
   eventsFunctionsContainer = other.eventsFunctionsContainer;
   eventsBasedBehaviors = other.eventsBasedBehaviors;
   eventsBasedObjects = other.eventsBasedObjects;
+  dependencies = other.dependencies;
+  sourceFiles = other.sourceFiles;
   globalVariables = other.GetGlobalVariables();
   sceneVariables = other.GetSceneVariables();
   tests = other.tests;

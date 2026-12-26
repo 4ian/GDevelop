@@ -7720,6 +7720,7 @@ namespace gdjs {
         transparent: true,
         // Nothing to show until the icon texture is loaded.
         visible: false,
+        fog: false,
       });
     }
     if (!hiddenInstanceMarkerTextureLoadStarted) {
@@ -9770,6 +9771,8 @@ namespace gdjs {
             toneMapped: false,
             depthTest: false,
             transparent: true,
+            // The fog effects of the layer must not tint the editor handles.
+            fog: false,
           })
         );
         fillMesh.renderOrder = Number.MAX_SAFE_INTEGER;
@@ -9818,6 +9821,8 @@ namespace gdjs {
             toneMapped: false,
             depthTest: false,
             transparent: true,
+            // The fog effects of the layer must not tint the editor handles.
+            fog: false,
           })
         );
 
@@ -9887,6 +9892,8 @@ namespace gdjs {
             toneMapped: false,
             depthTest: false,
             transparent: true,
+            // The fog effects of the layer must not tint the editor handles.
+            fog: false,
           })
         );
         fillMesh.renderOrder = Number.MAX_SAFE_INTEGER;
@@ -9929,6 +9936,8 @@ namespace gdjs {
             toneMapped: false,
             depthTest: false,
             transparent: true,
+            // The fog effects of the layer must not tint the editor handles.
+            fog: false,
           })
         );
 

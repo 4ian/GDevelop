@@ -442,8 +442,8 @@ export type EditorFunctionGenericOutput = {|
 
   // `search_services`: the operations found, written as functions.
   operations?: string,
-  // `call_service`: what to give to get the next results of a list.
-  nextPage?: string,
+  // `call_service`: the links of the result, by relation.
+  links?: { [relation: string]: string },
 |};
 
 export type EventsGenerationResult =

@@ -10,7 +10,6 @@ import {
   GDevelopUserApi,
 } from './ApiConfigs';
 import { extractGDevelopApiErrorStatusAndCode } from './Errors';
-import { extractNextPageUriFromLinkHeader } from './Play';
 
 /**
  * A route of the GDevelop services an agent can call (a leaderboard to
@@ -55,8 +54,9 @@ export type ServiceOperation = {
 };
 
 export type ServiceOperationCallResult =
-  // `nextPageUri`: of a list which has more results (its `Link` header).
-  | {| success: true, data: any, nextPageUri: ?string |}
+  // `links`: the related URIs given by the `Link` header of the response, by
+  // relation ("next" for the next page of a list).
+  | {| success: true, data: any, links: { [relation: string]: string } |}
   | {| success: false, message: string |};
 
 const baseUrlByApi: { [string]: string } = {
@@ -164,17 +164,29 @@ export const needsUserConfirmation = (
  * Call an operation with the parameters given by an agent, as the logged in
  * user. Errors are explained so that the agent can correct its call.
  */
+/** The URIs of a `Link` header (RFC 8288), by relation. */
+const parseLinkHeader = (
+  linkHeader: ?string
+): { [relation: string]: string } => {
+  const links: { [relation: string]: string } = {};
+  (linkHeader || '').split(',').forEach(link => {
+    const match = link.match(/<([^>]*)>\s*;\s*rel="?([\w-]+)"?/);
+    if (match) links[match[2]] = match[1];
+  });
+  return links;
+};
+
 export const callServiceOperation = async ({
   serviceOperation,
   parameters,
   getAuthorizationHeader,
   userId,
-  nextPageUri,
+  linkUri,
 }: {|
   serviceOperation: ServiceOperation,
   parameters: { [string]: any },
-  // Given back by a previous call, to get the next page of its list.
-  nextPageUri?: ?string,
+  // A link given by a previous call, to request instead of the route.
+  linkUri?: ?string,
   getAuthorizationHeader: () => Promise<string>,
   userId: string,
 |}): Promise<ServiceOperationCallResult> => {
@@ -234,16 +246,16 @@ export const callServiceOperation = async ({
     }
   });
 
-  // A next page is only followed on the route of the operation itself, so
-  // that it can't be used to call something else.
-  if (nextPageUri && nextPageUri.split('?')[0] !== `/${path}`) {
+  // A link is only followed on the route of the operation itself, so that
+  // it can't be used to call something else.
+  if (linkUri && linkUri.split('?')[0] !== `/${path}`) {
     return {
       success: false,
-      message: `This "nextPage" is not one of "${serviceOperation.id}".`,
+      message: `This "link" is not one of "${serviceOperation.id}".`,
     };
   }
 
-  const requestQuery: { [string]: any } = nextPageUri ? {} : query;
+  const requestQuery: { [string]: any } = linkUri ? {} : query;
   if (serviceOperation.isAuthenticated) requestQuery.userId = userId;
 
   try {
@@ -251,20 +263,17 @@ export const callServiceOperation = async ({
       serviceOperation.method !== 'GET' && serviceOperation.method !== 'DELETE';
     const response = await axios.request({
       method: serviceOperation.method,
-      url: nextPageUri ? `${baseUrl}${nextPageUri}` : `${baseUrl}/${path}`,
+      url: linkUri ? `${baseUrl}${linkUri}` : `${baseUrl}/${path}`,
       params: requestQuery,
       data: hasBody ? body : undefined,
       headers: serviceOperation.isAuthenticated
         ? { Authorization: await getAuthorizationHeader() }
         : {},
     });
-    const linkHeader = response.headers ? response.headers.link : null;
     return {
       success: true,
       data: response.data,
-      nextPageUri: linkHeader
-        ? extractNextPageUriFromLinkHeader(linkHeader)
-        : null,
+      links: parseLinkHeader(response.headers ? response.headers.link : null),
     };
   } catch (error) {
     const statusAndCode = extractGDevelopApiErrorStatusAndCode(error);

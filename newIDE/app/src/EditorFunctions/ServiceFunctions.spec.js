@@ -147,7 +147,7 @@ const makeFakeServiceFunctions = ({
       'builds.buildGameForWeb': async () => ({
         success: true,
         data: { id: 'fake-build-id' },
-        nextPageUri: null,
+        links: {},
       }),
     },
     listServiceOperations: async () => serviceOperations,
@@ -177,7 +177,7 @@ describe('ServiceFunctions', () => {
       );
     });
 
-    it('gives the next page of a list, and gets it when asked', async () => {
+    it('gives the links of a list, and follows the next page when asked', async () => {
       const { serviceFunctions } = makeFakeServiceFunctions();
       const nextPage = '/game/fake-game-id/comment?after=%7B%22id%22%3A1%7D';
       mockedAxiosRequest.mockResolvedValueOnce({
@@ -194,10 +194,10 @@ describe('ServiceFunctions', () => {
       });
       const secondOutput = await serviceFunctions.callService({
         operation: 'feedback.listComments',
-        nextPage: firstOutput.nextPage,
+        link: firstOutput.links && firstOutput.links.next,
       });
 
-      expect(firstOutput.nextPage).toBe(nextPage);
+      expect(firstOutput.links).toEqual({ next: nextPage });
       expect(mockedAxiosRequest).toHaveBeenLastCalledWith(
         expect.objectContaining({
           url: expect.stringMatching(
@@ -207,15 +207,15 @@ describe('ServiceFunctions', () => {
         })
       );
       expect(secondOutput.result).toEqual([{ id: 'comment-2' }]);
-      expect(secondOutput.nextPage).toBeUndefined();
+      expect(secondOutput.links).toBeUndefined();
     });
 
-    it('refuses a next page which is not on the route of the operation', async () => {
+    it('refuses a link which is not on the route of the operation', async () => {
       const { serviceFunctions } = makeFakeServiceFunctions();
 
       const output = await serviceFunctions.callService({
         operation: 'feedback.listComments',
-        nextPage: '/game/fake-game-id/leaderboard',
+        link: '/game/fake-game-id/leaderboard',
       });
 
       expect(output.success).toBe(false);

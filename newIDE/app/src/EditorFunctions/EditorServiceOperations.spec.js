@@ -71,7 +71,7 @@ describe('EditorServiceOperations', () => {
     expect(result).toEqual({
       success: true,
       data: createFakeBuild('complete'),
-      nextPageUri: null,
+      links: {},
     });
     expect(launchOnlineBuild).toHaveBeenCalledWith(
       null,

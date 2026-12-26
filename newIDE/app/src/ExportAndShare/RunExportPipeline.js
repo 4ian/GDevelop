@@ -23,7 +23,8 @@ export const runExportPipeline = async ({
 }: {|
   exportPipeline: ExportPipeline<any, any, any, any, any>,
   exportPipelineContext: ExportPipelineContext<any>,
-  authenticatedUser: AuthenticatedUser,
+  // Absent for an export without an account: it can't launch an online build.
+  authenticatedUser: AuthenticatedUser | null,
   ensureExtensionsLoaded: () => Promise<void>,
   onStep: (step: BuildStep) => void,
   payWithCredits: boolean,
@@ -34,7 +35,7 @@ export const runExportPipeline = async ({
   const preparedExporter = await exportPipeline.prepareExporter(
     exportPipelineContext
   );
-  const { profile } = authenticatedUser;
+  const profile = authenticatedUser ? authenticatedUser.profile : null;
   const fallbackAuthor = profile
     ? { username: profile.username || '', id: profile.id }
     : undefined;
@@ -58,7 +59,7 @@ export const runExportPipeline = async ({
   );
 
   const { launchUpload, launchOnlineBuild } = exportPipeline;
-  if (!launchUpload || !launchOnlineBuild) {
+  if (!launchUpload || !launchOnlineBuild || !authenticatedUser) {
     return { compressionOutput, build: null };
   }
 

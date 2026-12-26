@@ -33,6 +33,8 @@ import AlertProvider from '../UI/Alert/AlertProvider';
 import { AnnouncementsFeedStateProvider } from '../AnnouncementsFeed/AnnouncementsFeedContext';
 import PrivateAssetsAuthorizationProvider from '../AssetStore/PrivateAssets/PrivateAssetsAuthorizationProvider';
 import InAppTutorialProvider from '../InAppTutorial/InAppTutorialProvider';
+import OnlineWebExportPipelineContext from '../ExportAndShare/OnlineWebExportPipelineContext';
+import { type ExportPipeline } from '../ExportAndShare/ExportPipeline.flow';
 import { SubscriptionProvider } from '../Profile/Subscription/SubscriptionContext';
 import { RouterContextProvider } from './RouterContext';
 import ErrorBoundary from '../UI/ErrorBoundary';
@@ -54,6 +56,7 @@ type Props = {|
   makeEventsFunctionCodeWriter: EventsFunctionCodeWriterCallbacks => ?EventsFunctionCodeWriter,
   eventsFunctionsExtensionWriter: ?EventsFunctionsExtensionWriter,
   eventsFunctionsExtensionOpener: ?EventsFunctionsExtensionOpener,
+  onlineWebExportPipeline: ExportPipeline<any, any, any, any, any>,
   children: ({|
     i18n: I18nType,
   |}) => React.Node,
@@ -70,6 +73,7 @@ const Providers = ({
   makeEventsFunctionCodeWriter,
   eventsFunctionsExtensionWriter,
   eventsFunctionsExtensionOpener,
+  onlineWebExportPipeline,
 }: Props): React.Node => {
   return (
     <DragAndDropContextProvider>
@@ -133,11 +137,17 @@ const Providers = ({
                                                                           <AiRequestProvider>
                                                                             <LiveMcpServerProvider>
                                                                               <ExtensionChangesToKeepProvider>
-                                                                                {children(
-                                                                                  {
-                                                                                    i18n,
+                                                                                <OnlineWebExportPipelineContext.Provider
+                                                                                  value={
+                                                                                    onlineWebExportPipeline
                                                                                   }
-                                                                                )}
+                                                                                >
+                                                                                  {children(
+                                                                                    {
+                                                                                      i18n,
+                                                                                    }
+                                                                                  )}
+                                                                                </OnlineWebExportPipelineContext.Provider>
                                                                               </ExtensionChangesToKeepProvider>
                                                                             </LiveMcpServerProvider>
                                                                           </AiRequestProvider>

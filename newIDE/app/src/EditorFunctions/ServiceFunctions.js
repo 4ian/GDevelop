@@ -197,11 +197,12 @@ export const makeServiceFunctions = ({
     ]
       .filter(Boolean)
       .join(' ');
-    return {
+    const output: ServiceFunctionOutput = {
       success: true,
       result: result.data,
-      ...(message ? { message } : {}),
-      ...(nextPageUri ? { nextPage: nextPageUri } : {}),
     };
+    if (message) output.message = message;
+    if (nextPageUri) output.nextPage = nextPageUri;
+    return output;
   },
 });

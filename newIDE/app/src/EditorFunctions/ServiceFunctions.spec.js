@@ -147,6 +147,7 @@ const makeFakeServiceFunctions = ({
       'builds.buildGameForWeb': async () => ({
         success: true,
         data: { id: 'fake-build-id' },
+        nextPageUri: null,
       }),
     },
     listServiceOperations: async () => serviceOperations,

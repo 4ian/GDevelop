@@ -49,13 +49,6 @@ using namespace std;
 
 namespace gd {
 
-namespace {
-// Versions of GDevelop which can't read EventScript would open the project with
-// empty events (and lose them if saved). They refuse to open a project without
-// "gdVersion", so it has another name when events are saved as EventScript.
-const gd::String eventScriptGdVersionName = "gdevelopVersion";
-}  // namespace
-
 Project::Project()
     : name(_("Project")), version("1.0.0"), packageName("com.example.gamename"),
       templateSlug(""), orientation("landscape"), folderProject(false),
@@ -768,9 +761,7 @@ void Project::UnserializeFrom(const SerializerElement& element) {
   eventsReadingErrors.clear();
 
   const SerializerElement& gdVersionElement =
-      element.HasChild(eventScriptGdVersionName)
-          ? element.GetChild(eventScriptGdVersionName)
-          : element.GetChild("gdVersion", 0, "GDVersion");
+      element.GetChild("gdVersion", 0, "GDVersion");
   gdMajorVersion =
       gdVersionElement.GetIntAttribute("major", gdMajorVersion, "Major");
   gdMinorVersion =
@@ -1234,8 +1225,7 @@ void Project::SerializeTo(SerializerElement& element) const {
   const EventScriptWritingScope eventScriptScope(
       eventsSavedAsEventScript ? &GetCurrentPlatform() : nullptr);
 
-  SerializerElement& versionElement = element.AddChild(
-      eventsSavedAsEventScript ? eventScriptGdVersionName : "gdVersion");
+  SerializerElement& versionElement = element.AddChild("gdVersion");
   versionElement.SetAttribute("major", gd::VersionWrapper::Major());
   versionElement.SetAttribute("minor", gd::VersionWrapper::Minor());
   versionElement.SetAttribute("build", gd::VersionWrapper::Build());

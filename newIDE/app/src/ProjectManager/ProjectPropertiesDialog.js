@@ -979,7 +979,7 @@ const ProjectPropertiesDialog = (props: Props) => {
                       notifyOfChange();
                     }}
                     helperMarkdownText={i18n._(
-                      t`Events saved as text are easier to read and to compare (with Git, for example). Older versions of GDevelop can't open the project: check that everyone working on it is up to date.`
+                      t`Events saved as text are easier to read and to compare (with Git, for example). Older versions of GDevelop can't read them: they open the project without its events, and lose them if it's saved. Check that everyone working on the project is up to date.`
                     )}
                   >
                     <SelectOption value={'json'} label={t`JSON (default)`} />

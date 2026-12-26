@@ -93,7 +93,10 @@ describe('Events saved as EventScript', () => {
     project.setEventsSavedAsEventScript(true);
     const content = serialize(project);
     expect(getAllEvents(content)).toEqual(Array(5).fill(eventScriptEvents));
-    // Versions which can't read EventScript refuse a project without this.
+    // Versions which can't read EventScript refuse a project without
+    // "gdVersion". It's not changed for the other projects.
+    expect(jsonContent.gdVersion).toBeDefined();
+    expect(jsonContent.gdevelopVersion).toBe(undefined);
     expect(content.gdVersion).toBe(undefined);
     expect(content.gdevelopVersion).toEqual(jsonContent.gdVersion);
 

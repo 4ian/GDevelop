@@ -9,11 +9,21 @@ import Background from '../UI/Background';
 import CompactSearchBar from '../UI/CompactSearchBar';
 import CompactToggleButtons from '../UI/CompactToggleButtons';
 import Folder from '../UI/CustomSvgIcons/Folder';
+import Filter from '../UI/CustomSvgIcons/Filter';
 import InstancesList from '../UI/CustomSvgIcons/InstancesList';
+import DotBadge from '../UI/DotBadge';
+import EmptyMessage from '../UI/EmptyMessage';
+import FlatButton from '../UI/FlatButton';
+import IconButton from '../UI/IconButton';
+import ElementWithMenu from '../UI/Menu/ElementWithMenu';
 import KeyboardShortcuts from '../UI/KeyboardShortcuts';
 import TreeView, { type TreeViewInterface } from '../UI/TreeView';
 import PreferencesContext from '../MainFrame/Preferences/PreferencesContext';
-import { filterResourcesList } from './EnumerateResources';
+import {
+  countResourcesByKind,
+  filterResourcesList,
+  toggleResourceKindFilter,
+} from './EnumerateResources';
 import {
   buildResourceFolderTree,
   createEmptyResourceFolderTree,
@@ -31,19 +41,24 @@ import {
 import {
   getResourceFilePathStatus,
   isPathInProjectFolder,
+  getAvailableResourceSourcesForResource,
+  chooseAndReplaceResourceFile,
 } from './ResourceUtils';
 import { type MenuItemTemplate } from '../UI/Menu/Menu.flow';
 import {
   type ResourceKind,
+  type ResourceManagementProps,
+  type ResourceSource,
   allResourceKindsAndMetadata,
 } from './ResourceSource';
+import { triggerOnResourceExternallyChanged } from '../MainFrame/ResourcesWatcher';
 import {
   type FileMetadata,
   type ResourcesActionsMenuBuilder,
 } from '../ProjectsStorage';
 import ResourcesLoader from '../ResourcesLoader';
 import { Column } from '../UI/Grid';
-import { LineStackLayout } from '../UI/Layout';
+import { ColumnStackLayout, LineStackLayout } from '../UI/Layout';
 import InfoBar from '../UI/Messages/InfoBar';
 import useForceUpdate from '../Utils/UseForceUpdate';
 import { useOnResource3DPreviewRendered } from './ResourcePreview/Resource3DPreviewContext';
@@ -62,6 +77,22 @@ const styles = {
   listContainer: {
     flex: 1,
     outline: 'none',
+    position: 'relative',
+  },
+  emptyFilteredStateContainer: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 12,
+  },
+  emptyFilteredMessage: {
+    flex: 'none',
+    padding: 0,
   },
 };
 
@@ -144,6 +175,7 @@ type Props = {|
   onRemoveUnusedResources: ResourceKind => void,
   onRemoveAllResourcesWithInvalidPath: () => void,
   getResourceActionsSpecificToStorageProvider?: ?ResourcesActionsMenuBuilder,
+  resourceManagementProps?: ResourceManagementProps,
 |};
 
 const ResourcesList: React.ComponentType<{
@@ -164,6 +196,7 @@ const ResourcesList: React.ComponentType<{
         fileMetadata,
         onRemoveUnusedResources,
         getResourceActionsSpecificToStorageProvider,
+        resourceManagementProps,
       }: Props,
       ref
     ) => {
@@ -175,6 +208,9 @@ const ResourcesList: React.ComponentType<{
 
       const [renamedResource, setRenamedResource] = React.useState(null);
       const [searchText, setSearchText] = React.useState('');
+      const [selectedResourceKinds, setSelectedResourceKinds] = React.useState<
+        Array<ResourceKind>
+      >([]);
       const [resourcesWithErrors, setResourcesWithErrors] = React.useState<{
         [string]: '' | 'error' | 'warning',
       }>({});
@@ -205,7 +241,14 @@ const ResourcesList: React.ComponentType<{
         .getAllResourceNames()
         .toJSArray()
         .map(resourceName => resourcesManager.getResource(resourceName));
-      const filteredList = filterResourcesList(allResourcesList, searchText);
+      const resourceCountsByKind = countResourcesByKind(allResourcesList);
+      const hasActiveKindFilter = selectedResourceKinds.length > 0;
+      const isFiltering = !!searchText || hasActiveKindFilter;
+      const filteredList = filterResourcesList(
+        allResourcesList,
+        searchText,
+        selectedResourceKinds
+      );
 
       const folderTree =
         viewMode === 'folder-tree'
@@ -224,7 +267,7 @@ const ResourcesList: React.ComponentType<{
       const initiallyOpenedFolderIds = React.useMemo<Array<string>>(
         () => {
           if (viewMode !== 'folder-tree') return [];
-          const fullTree = searchText
+          const fullTree = isFiltering
             ? buildResourceFolderTree(allResourcesList)
             : folderTree;
           return getInitiallyOpenedFolderIds({
@@ -661,6 +704,44 @@ const ResourcesList: React.ComponentType<{
         [project, selectedResources, forceUpdateList]
       );
 
+      const checkMissingPaths = React.useCallback(
+        () => {
+          const resourcesManager = project.getResourcesManager();
+          const resourceNames = resourcesManager
+            .getAllResourceNames()
+            .toJSArray();
+          const newResourcesWithErrors: {
+            [string]: '' | 'error' | 'warning',
+          } = {};
+          resourceNames.forEach(resourceName => {
+            const status = getResourceFilePathStatus(project, resourceName);
+            newResourcesWithErrors[resourceName] =
+              status === 'error' || status === 'warning' ? status : '';
+          });
+          setResourcesWithErrors(newResourcesWithErrors);
+          forceUpdateList();
+        },
+        [project, forceUpdateList]
+      );
+
+      const replaceResourceFile = React.useCallback(
+        async (
+          resource: gdResource,
+          initialResourceSource: ResourceSource
+        ): Promise<void> => {
+          if (!resourceManagementProps) return;
+          await chooseAndReplaceResourceFile({
+            project,
+            resource,
+            initialResourceSource,
+            resourceManagementProps,
+            onResourceExternallyChanged: triggerOnResourceExternallyChanged,
+            onResourcePathUpdated: checkMissingPaths,
+          });
+        },
+        [project, resourceManagementProps, checkMissingPaths]
+      );
+
       const renderResourceMenuTemplate = React.useCallback(
         (i18n: I18nType) => (
           resource: gdResource,
@@ -680,11 +761,42 @@ const ResourcesList: React.ComponentType<{
             ];
           }
 
+          const availableResourceSources = getAvailableResourceSourcesForResource(
+            resourceManagementProps,
+            // $FlowFixMe[incompatible-type]
+            resource.getKind()
+          );
+
           let menu = [
             {
               label: i18n._(t`Rename`),
               click: () => editName(resource),
             },
+            ...(availableResourceSources.length === 1
+              ? [
+                  {
+                    label: i18n._(t`Replace file...`),
+                    click: () => {
+                      replaceResourceFile(
+                        resource,
+                        availableResourceSources[0]
+                      );
+                    },
+                  },
+                ]
+              : availableResourceSources.length > 1
+              ? [
+                  {
+                    label: i18n._(t`Replace file...`),
+                    submenu: availableResourceSources.map(source => ({
+                      label: i18n._(source.displayName),
+                      click: () => {
+                        replaceResourceFile(resource, source);
+                      },
+                    })),
+                  },
+                ]
+              : []),
             {
               label: i18n._(t`Delete`),
               click: () => deleteResource(resource),
@@ -738,6 +850,8 @@ const ResourcesList: React.ComponentType<{
           project,
           fileMetadata,
           editName,
+          replaceResourceFile,
+          resourceManagementProps,
           deleteResource,
           onRemoveUnusedResources,
           getResourceActionsSpecificToStorageProvider,
@@ -767,7 +881,7 @@ const ResourcesList: React.ComponentType<{
           const menu: Array<MenuItemTemplate> = [
             {
               label: i18n._(t`Expand all sub folders`),
-              enabled: !searchText,
+              enabled: !isFiltering,
               click: () => {
                 if (treeViewRef.current) {
                   treeViewRef.current.openItems(allSubfolderIds);
@@ -776,7 +890,7 @@ const ResourcesList: React.ComponentType<{
             },
             {
               label: i18n._(t`Collapse all sub folders`),
-              enabled: !searchText,
+              enabled: !isFiltering,
               click: () => {
                 if (treeViewRef.current) {
                   treeViewRef.current.closeItems(allSubfolderIds);
@@ -826,11 +940,65 @@ const ResourcesList: React.ComponentType<{
           return menu;
         },
         [
+          isFiltering,
           isResourceSelected,
           onDeleteResources,
           project,
-          searchText,
           selectedResources,
+        ]
+      );
+
+      const clearFilters = React.useCallback(() => {
+        setSearchText('');
+        setSelectedResourceKinds([]);
+      }, []);
+
+      const buildFilterMenuTemplate = React.useCallback(
+        (i18n: I18nType): Array<MenuItemTemplate> => {
+          const visibleKindsAndMetadata = allResourceKindsAndMetadata.filter(
+            ({ kind }) =>
+              (resourceCountsByKind.get(kind) || 0) > 0 ||
+              // $FlowFixMe[incompatible-type]
+              selectedResourceKinds.includes(kind)
+          );
+
+          const menuItems: Array<MenuItemTemplate> = [
+            {
+              type: 'checkbox',
+              label: `${i18n._(t`All resource types`)} (${
+                allResourcesList.length
+              })`,
+              checked: !hasActiveKindFilter,
+              click: () => setSelectedResourceKinds([]),
+            },
+          ];
+
+          if (visibleKindsAndMetadata.length > 0) {
+            menuItems.push({ type: 'separator' });
+            visibleKindsAndMetadata.forEach(({ kind, displayName }) => {
+              // $FlowFixMe[incompatible-type]
+              const typedKind: ResourceKind = kind;
+              const count = resourceCountsByKind.get(typedKind) || 0;
+              menuItems.push({
+                type: 'checkbox',
+                label: `${i18n._(displayName)} (${count})`,
+                checked: selectedResourceKinds.includes(typedKind),
+                click: () => {
+                  setSelectedResourceKinds(prev =>
+                    toggleResourceKindFilter(prev, typedKind)
+                  );
+                },
+              });
+            });
+          }
+
+          return menuItems;
+        },
+        [
+          allResourcesList.length,
+          hasActiveKindFilter,
+          resourceCountsByKind,
+          selectedResourceKinds,
         ]
       );
 
@@ -845,26 +1013,6 @@ const ResourcesList: React.ComponentType<{
           return renderResourceMenuTemplate(i18n)(item.resource, index);
         },
         [renderFolderMenuTemplate, renderResourceMenuTemplate]
-      );
-
-      const checkMissingPaths = React.useCallback(
-        () => {
-          const resourcesManager = project.getResourcesManager();
-          const resourceNames = resourcesManager
-            .getAllResourceNames()
-            .toJSArray();
-          const newResourcesWithErrors: {
-            [string]: '' | 'error' | 'warning',
-          } = {};
-          resourceNames.forEach(resourceName => {
-            const status = getResourceFilePathStatus(project, resourceName);
-            newResourcesWithErrors[resourceName] =
-              status === 'error' || status === 'warning' ? status : '';
-          });
-          setResourcesWithErrors(newResourcesWithErrors);
-          forceUpdateList();
-        },
-        [project, forceUpdateList]
       );
 
       // KeyboardShortcuts callbacks are set dynamically in useEffect below
@@ -978,6 +1126,14 @@ const ResourcesList: React.ComponentType<{
       // crash the app.
       const listKey = project.ptr;
 
+      // Reset resource type filter when switching to another project.
+      React.useEffect(
+        () => {
+          setSelectedResourceKinds(prev => (prev.length === 0 ? prev : []));
+        },
+        [listKey]
+      );
+
       return (
         <Background maxWidth>
           <Column>
@@ -989,6 +1145,48 @@ const ResourcesList: React.ComponentType<{
                   placeholder={t`Search resources`}
                 />
               </Column>
+              <I18n>
+                {({ i18n }) => {
+                  const activeKindLabels = hasActiveKindFilter
+                    ? allResourceKindsAndMetadata
+                        .filter(({ kind }) =>
+                          // $FlowFixMe[incompatible-type]
+                          selectedResourceKinds.includes(kind)
+                        )
+                        .map(({ displayName }) => i18n._(displayName))
+                        .join(', ')
+                    : '';
+
+                  return (
+                    <ElementWithMenu
+                      element={
+                        <IconButton
+                          id="resources-filter-by-type-button"
+                          size="small"
+                          selected={hasActiveKindFilter}
+                          disabled={
+                            allResourcesList.length === 0 &&
+                            !hasActiveKindFilter
+                          }
+                          tooltip={
+                            hasActiveKindFilter
+                              ? t`Filter by resource type (${activeKindLabels})`
+                              : t`Filter by resource type`
+                          }
+                        >
+                          <DotBadge
+                            overlap="circle"
+                            invisible={!hasActiveKindFilter}
+                          >
+                            <Filter />
+                          </DotBadge>
+                        </IconButton>
+                      }
+                      buildMenuTemplate={buildFilterMenuTemplate}
+                    />
+                  );
+                }}
+              </I18n>
               <CompactToggleButtons
                 id="resources-list-view-mode"
                 noSeparator
@@ -1038,7 +1236,7 @@ const ResourcesList: React.ComponentType<{
                         }
                         width={width}
                         height={height}
-                        forceAllOpened={!!searchText}
+                        forceAllOpened={isFiltering}
                         initiallyOpenedNodeIds={initiallyOpenedFolderIds}
                         getItemId={getTreeItemId}
                         getItemName={getTreeItemName}
@@ -1082,6 +1280,39 @@ const ResourcesList: React.ComponentType<{
                 </I18n>
               )}
             </AutoSizer>
+            {isFiltering &&
+              filteredList.length === 0 &&
+              allResourcesList.length > 0 && (
+                <div style={styles.emptyFilteredStateContainer}>
+                  <ColumnStackLayout alignItems="center" noMargin>
+                    <EmptyMessage style={styles.emptyFilteredMessage}>
+                      {hasActiveKindFilter && searchText ? (
+                        <Trans>
+                          No resources match your search and type filter.
+                        </Trans>
+                      ) : hasActiveKindFilter ? (
+                        <Trans>
+                          No resources match the selected resource type.
+                        </Trans>
+                      ) : (
+                        <Trans>No resources match your search.</Trans>
+                      )}
+                    </EmptyMessage>
+                    <FlatButton
+                      label={
+                        hasActiveKindFilter && searchText ? (
+                          <Trans>Clear search and filter</Trans>
+                        ) : hasActiveKindFilter ? (
+                          <Trans>Clear type filter</Trans>
+                        ) : (
+                          <Trans>Clear search</Trans>
+                        )
+                      }
+                      onClick={clearFilters}
+                    />
+                  </ColumnStackLayout>
+                </div>
+              )}
           </div>
           {!!infoBarContent && (
             <InfoBar
@@ -1100,7 +1331,8 @@ const ResourcesList: React.ComponentType<{
   // too many re-renders of the list.
   (prevProps, nextProps) =>
     prevProps.project === nextProps.project &&
-    prevProps.selectedResources === nextProps.selectedResources
+    prevProps.selectedResources === nextProps.selectedResources &&
+    prevProps.resourceManagementProps === nextProps.resourceManagementProps
 );
 
 export default ResourcesList;

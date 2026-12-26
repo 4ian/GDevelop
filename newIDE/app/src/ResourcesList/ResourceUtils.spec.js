@@ -8,7 +8,24 @@ import {
   getResourceCustomProperties,
   getResourceCustomPropertyValue,
   setResourceCustomPropertyValue,
+  getAvailableResourceSourcesForResource,
+  chooseAndReplaceResourceFile,
+  getReplacementDestinationFolderRelativePath,
+  copyAllToProjectFolder,
 } from './ResourceUtils';
+import { t } from '@lingui/macro';
+// $FlowFixMe[cannot-resolve-module]
+import fs from 'fs';
+// $FlowFixMe[cannot-resolve-module]
+import os from 'os';
+// $FlowFixMe[cannot-resolve-module]
+import path from 'path';
+import { emptyStorageProvider } from '../ProjectsStorage/ProjectStorageProviders';
+import {
+  type ChooseResourceFunction,
+  type ResourceManagementProps,
+  type ResourceSource,
+} from './ResourceSource';
 const gd: libGDevelop = global.gd;
 
 const addNewAnimationWithImageToSpriteObject = (
@@ -316,6 +333,364 @@ describe('ResourceUtils', () => {
       expect(getFilenameFromResourceNameAndExtension('Table', null)).toBe(
         'Table'
       );
+    });
+  });
+
+  describe('chooseAndReplaceResourceFile', () => {
+    const makeResourceSource = (
+      overrides: Partial<ResourceSource>
+    ): ResourceSource => ({
+      name: 'local-file-opener-image',
+      displayName: t`File(s) from your device`,
+      displayTab: 'import',
+      shouldCreateResource: true,
+      shouldGuessAnimationsFromName: true,
+      kind: 'image',
+      renderComponent: () => null,
+      ...overrides,
+    });
+
+    const makeResourceManagementProps = (
+      resourceSources: Array<ResourceSource>,
+      onChooseResource: ChooseResourceFunction
+    ): ResourceManagementProps => ({
+      getStorageProvider: () => ({
+        ...emptyStorageProvider,
+        internalName: 'LocalFile',
+      }),
+      onFetchNewlyAddedResources: jest.fn<[], Promise<void>>(async () => {}),
+      resourceSources,
+      onChooseResource,
+      resourceExternalEditors: [],
+      getStorageProviderResourceOperations: () => null,
+      canInstallPrivateAsset: () => false,
+      onNewResourcesAdded: jest.fn<[], void>(),
+      onResourceUsageChanged: jest.fn<[], void>(),
+      resourceCustomPropertyConfigs: [],
+    });
+
+    it('filters available resource sources by kind, storage provider, and visibility', () => {
+      const localImageSource = makeResourceSource({
+        name: 'local-image',
+        kind: 'image',
+        onlyForStorageProvider: 'LocalFile',
+      });
+      const cloudImageSource = makeResourceSource({
+        name: 'cloud-image',
+        kind: 'image',
+        onlyForStorageProvider: 'Cloud',
+      });
+      const hiddenProjectImageSource = makeResourceSource({
+        name: 'project-resources-image',
+        kind: 'image',
+        hideInResourceEditor: true,
+      });
+      const localAudioSource = makeResourceSource({
+        name: 'local-audio',
+        kind: 'audio',
+      });
+
+      const noopChooseResource: ChooseResourceFunction = async () => ({
+        selectedResources: [],
+        selectedSourceName: '',
+      });
+      const resourceManagementProps = makeResourceManagementProps(
+        [
+          localImageSource,
+          cloudImageSource,
+          hiddenProjectImageSource,
+          localAudioSource,
+        ],
+        noopChooseResource
+      );
+
+      expect(getAvailableResourceSourcesForResource(null, 'image')).toEqual([]);
+      expect(
+        getAvailableResourceSourcesForResource(resourceManagementProps, 'image')
+      ).toEqual([localImageSource]);
+      expect(
+        getAvailableResourceSourcesForResource(resourceManagementProps, 'audio')
+      ).toEqual([localAudioSource]);
+    });
+
+    it('replaces the resource file while keeping its resource name, custom properties, and freeing temporary resources', async () => {
+      const project = gd.ProjectHelper.createNewGDJSProject();
+      try {
+        const existingResource = new gd.SpineResource();
+        existingResource.setName('HeroSpine');
+        existingResource.setFile('assets/hero/old_hero.json');
+        setResourceCustomPropertyValue(existingResource, 'no-atlas', true);
+        project.getResourcesManager().addResource(existingResource);
+        existingResource.delete();
+
+        const resourceInProject = project
+          .getResourcesManager()
+          .getResource('HeroSpine');
+
+        const chosenTempResource = new gd.SpineResource();
+        chosenTempResource.setName('assets/hero/new_hero.json');
+        chosenTempResource.setFile('assets/hero/new_hero.json');
+        chosenTempResource.setOrigin(
+          'gdevelop-asset-store',
+          'https://example.com/new_hero.json'
+        );
+        chosenTempResource.setMetadata(
+          JSON.stringify({
+            embeddedResourcesMapping: { 'hero.atlas': 'HeroAtlas' },
+          })
+        );
+        const deleteSpy = jest.spyOn(chosenTempResource, 'delete');
+
+        const spineSource = makeResourceSource({
+          name: 'local-file-opener-spine',
+          kind: 'spine',
+          onlyForStorageProvider: 'LocalFile',
+        });
+        const onChooseResource = jest.fn<any, any>(async () => ({
+          selectedResources: ([chosenTempResource]: Array<gdResource>),
+          selectedSourceName: spineSource.name,
+        }));
+        const resourceManagementProps = makeResourceManagementProps(
+          [spineSource],
+          onChooseResource
+        );
+        const onResourceExternallyChanged = jest.fn<
+          [{| identifier: string |}],
+          void
+        >();
+        const onResourcePathUpdated = jest.fn<[], void>();
+
+        const didReplace = await chooseAndReplaceResourceFile({
+          project,
+          resource: resourceInProject,
+          initialResourceSource: spineSource,
+          resourceManagementProps,
+          onResourceExternallyChanged,
+          onResourcePathUpdated,
+        });
+
+        expect(didReplace).toBe(true);
+        expect(onChooseResource).toHaveBeenCalledWith({
+          initialSourceName: 'local-file-opener-spine',
+          multiSelection: false,
+          resourceKind: 'spine',
+          destinationFolderRelativePath: 'assets/hero',
+        });
+        expect(deleteSpy).toHaveBeenCalledTimes(1);
+
+        const updatedResource = project
+          .getResourcesManager()
+          .getResource('HeroSpine');
+        expect(updatedResource.getName()).toBe('HeroSpine');
+        expect(updatedResource.getFile()).toBe('assets/hero/new_hero.json');
+        expect(updatedResource.getOriginName()).toBe('gdevelop-asset-store');
+        expect(updatedResource.getOriginIdentifier()).toBe(
+          'https://example.com/new_hero.json'
+        );
+        expect(getResourceCustomProperties(updatedResource)).toEqual({
+          'no-atlas': true,
+        });
+        expect(JSON.parse(updatedResource.getMetadata())).toMatchObject({
+          embeddedResourcesMapping: { 'hero.atlas': 'HeroAtlas' },
+        });
+        expect(onResourceExternallyChanged).toHaveBeenCalledWith({
+          identifier: 'assets/hero/new_hero.json',
+        });
+        expect(onResourcePathUpdated).toHaveBeenCalledTimes(1);
+        expect(
+          resourceManagementProps.onFetchNewlyAddedResources
+        ).toHaveBeenCalledTimes(1);
+        expect(
+          resourceManagementProps.onNewResourcesAdded
+        ).toHaveBeenCalledTimes(1);
+      } finally {
+        project.delete();
+      }
+    });
+
+    it('frees temporary chosen resources even if the resource was deleted before selection resolved', async () => {
+      const project = gd.ProjectHelper.createNewGDJSProject();
+      try {
+        const existingResource = new gd.ImageResource();
+        existingResource.setName('HeroSprite');
+        existingResource.setFile('assets/hero.png');
+        project.getResourcesManager().addResource(existingResource);
+        existingResource.delete();
+
+        const resourceInProject = project
+          .getResourcesManager()
+          .getResource('HeroSprite');
+
+        const chosenTempResource = new gd.ImageResource();
+        chosenTempResource.setName('assets/new_hero.png');
+        chosenTempResource.setFile('assets/new_hero.png');
+        const deleteSpy = jest.spyOn(chosenTempResource, 'delete');
+
+        const imageSource = makeResourceSource({
+          name: 'local-file-opener-image',
+          kind: 'image',
+        });
+        const onChooseResource = jest.fn<any, any>(async () => {
+          project.getResourcesManager().removeResource('HeroSprite');
+          return {
+            selectedResources: ([chosenTempResource]: Array<gdResource>),
+            selectedSourceName: imageSource.name,
+          };
+        });
+        const resourceManagementProps = makeResourceManagementProps(
+          [imageSource],
+          onChooseResource
+        );
+        const onResourceExternallyChanged = jest.fn<
+          [{| identifier: string |}],
+          void
+        >();
+
+        const didReplace = await chooseAndReplaceResourceFile({
+          project,
+          resource: resourceInProject,
+          initialResourceSource: imageSource,
+          resourceManagementProps,
+          onResourceExternallyChanged,
+        });
+
+        expect(didReplace).toBe(false);
+        expect(deleteSpy).toHaveBeenCalledTimes(1);
+        expect(onResourceExternallyChanged).not.toHaveBeenCalled();
+      } finally {
+        project.delete();
+      }
+    });
+
+    it('notifies resource watchers with the final fetched file path after downloading URL resources', async () => {
+      const project = gd.ProjectHelper.createNewGDJSProject();
+      try {
+        const existingResource = new gd.AudioResource();
+        existingResource.setName('JumpSfx');
+        existingResource.setFile('assets/audio/jump.wav');
+        project.getResourcesManager().addResource(existingResource);
+        existingResource.delete();
+
+        const resourceInProject = project
+          .getResourcesManager()
+          .getResource('JumpSfx');
+
+        const chosenStoreResource = new gd.AudioResource();
+        chosenStoreResource.setName('jump_store.wav');
+        chosenStoreResource.setFile('https://example.com/jump_store.wav');
+
+        const storeSource = makeResourceSource({
+          name: 'resource-store-audio',
+          kind: 'audio',
+        });
+        const onChooseResource = jest.fn<any, any>(async () => ({
+          selectedResources: ([chosenStoreResource]: Array<gdResource>),
+          selectedSourceName: storeSource.name,
+        }));
+        const resourceManagementProps: ResourceManagementProps = {
+          ...makeResourceManagementProps([storeSource], onChooseResource),
+          onFetchNewlyAddedResources: jest.fn<[], Promise<void>>(async () => {
+            project
+              .getResourcesManager()
+              .getResource('JumpSfx')
+              .setFile('assets/jump_store.wav');
+          }),
+        };
+        const onResourceExternallyChanged = jest.fn<
+          [{| identifier: string |}],
+          void
+        >();
+
+        const didReplace = await chooseAndReplaceResourceFile({
+          project,
+          resource: resourceInProject,
+          initialResourceSource: storeSource,
+          resourceManagementProps,
+          onResourceExternallyChanged,
+        });
+
+        expect(didReplace).toBe(true);
+        expect(onResourceExternallyChanged).toHaveBeenCalledWith({
+          identifier: 'assets/jump_store.wav',
+        });
+      } finally {
+        project.delete();
+      }
+    });
+
+    it('resolves replacement destination folder from existing file subfolder, resource name subfolder, or assets fallback', () => {
+      const resourceInSubfolder = new gd.ImageResource();
+      resourceInSubfolder.setName('HeroIdle');
+      resourceInSubfolder.setFile('assets/reels/icons/sym_1.png');
+
+      const resourceWithFolderInName = new gd.ImageResource();
+      resourceWithFolderInName.setName('assets/sprites/hero.png');
+      resourceWithFolderInName.setFile('hero.png');
+
+      const rootResource = new gd.ImageResource();
+      rootResource.setName('Hero');
+      rootResource.setFile('hero.png');
+
+      try {
+        expect(
+          getReplacementDestinationFolderRelativePath(resourceInSubfolder)
+        ).toBe('assets/reels/icons');
+        expect(
+          getReplacementDestinationFolderRelativePath(resourceWithFolderInName)
+        ).toBe('assets/sprites');
+        expect(getReplacementDestinationFolderRelativePath(rootResource)).toBe(
+          'assets'
+        );
+      } finally {
+        resourceInSubfolder.delete();
+        resourceWithFolderInName.delete();
+        rootResource.delete();
+      }
+    });
+
+    it('copies external replacement files into the target assets subfolder instead of the project root', async () => {
+      const tempRoot = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'gdevelop-replace-test-')
+      );
+      const projectDir = path.join(tempRoot, 'project');
+      const externalDir = path.join(tempRoot, 'external');
+      fs.mkdirSync(projectDir, { recursive: true });
+      fs.mkdirSync(externalDir, { recursive: true });
+
+      const externalFilePath = path.join(externalDir, 'new_symbol.png');
+      fs.writeFileSync(externalFilePath, 'png-bytes');
+
+      const project = gd.ProjectHelper.createNewGDJSProject();
+      project.setProjectFile(path.join(projectDir, 'game.json'));
+
+      try {
+        const newToOldFilePaths = new Map<string, string>();
+        const copiedPaths = await copyAllToProjectFolder(
+          project,
+          [externalFilePath],
+          newToOldFilePaths,
+          'assets/reels/icons'
+        );
+
+        const expectedCopiedPath = path.join(
+          projectDir,
+          'assets',
+          'reels',
+          'icons',
+          'new_symbol.png'
+        );
+        expect(copiedPaths).toEqual([expectedCopiedPath]);
+        expect(fs.existsSync(expectedCopiedPath)).toBe(true);
+        expect(fs.existsSync(path.join(projectDir, 'new_symbol.png'))).toBe(
+          false
+        );
+        expect(newToOldFilePaths.get(expectedCopiedPath)).toBe(
+          externalFilePath
+        );
+      } finally {
+        project.delete();
+        fs.rmSync(tempRoot, { recursive: true, force: true });
+      }
     });
   });
 });

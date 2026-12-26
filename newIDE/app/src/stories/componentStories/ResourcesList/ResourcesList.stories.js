@@ -47,7 +47,7 @@ const FolderHierarchyStoryContent = ({
     const resourcesManager = newProject.getResourcesManager();
 
     const addResource = (
-      kind: 'image' | 'audio' | 'json',
+      kind: 'image' | 'audio' | 'json' | 'spine' | 'atlas' | 'bitmapFont',
       name: string,
       file: string
     ) => {
@@ -56,6 +56,12 @@ const FolderHierarchyStoryContent = ({
           ? new gd.AudioResource()
           : kind === 'json'
           ? new gd.JsonResource()
+          : kind === 'spine'
+          ? new gd.SpineResource()
+          : kind === 'atlas'
+          ? new gd.AtlasResource()
+          : kind === 'bitmapFont'
+          ? new gd.BitmapFontResource()
           : new gd.ImageResource();
       resource.setName(name);
       resource.setFile(file);
@@ -99,6 +105,21 @@ const FolderHierarchyStoryContent = ({
       'assets/audio/music/theme.mp3'
     );
     addResource('json', 'LevelConfig', 'assets/data/level_1.json');
+    addResource(
+      'spine',
+      'assets/characters/hero/hero.json',
+      'assets/characters/hero/hero.json'
+    );
+    addResource(
+      'atlas',
+      'assets/characters/hero/hero.atlas',
+      'assets/characters/hero/hero.atlas'
+    );
+    addResource(
+      'bitmapFont',
+      'assets/fonts/score.fnt',
+      'assets/fonts/score.fnt'
+    );
     addResource('image', 'project_icon.png', 'project_icon.png');
 
     return newProject;

@@ -1,5 +1,6 @@
 // @flow
 import * as React from 'react';
+import OnlineWebExportPipelineContext from './ExportAndShare/OnlineWebExportPipelineContext';
 import MainFrame from './MainFrame';
 import Window from './Utils/Window';
 import ShareDialog from './ExportAndShare/ShareDialog';
@@ -80,55 +81,59 @@ export const create = (authentication: Authentication): React.Node => {
             initialFileMetadataToOpen,
             getStorageProvider,
           }) => (
-            <MainFrame
-              i18n={i18n}
-              useCliCommandRunner={() => {}}
-              renderPreviewLauncher={(props, ref) =>
-                canUseBrowserSW ? (
-                  // $FlowFixMe[incompatible-type]
-                  <BrowserSWPreviewLauncher {...props} ref={ref} />
-                ) : (
-                  // $FlowFixMe[incompatible-type]
-                  <BrowserS3PreviewLauncher {...props} ref={ref} />
-                )
-              }
-              renderShareDialog={props => (
-                <ShareDialog
-                  project={props.project}
-                  onSaveProject={props.onSaveProject}
-                  isSavingProject={props.isSavingProject}
-                  onChangeSubscription={props.onChangeSubscription}
-                  onClose={props.onClose}
-                  automatedExporters={browserAutomatedExporters}
-                  manualExporters={browserManualExporters}
-                  onlineWebExporter={browserOnlineWebExporter}
-                  allExportersRequireOnline
-                  fileMetadata={props.fileMetadata}
-                  storageProvider={props.storageProvider}
-                  initialTab={props.initialTab}
-                  gamesList={props.gamesList}
-                />
-              )}
-              storageProviders={storageProviders}
-              resourceMover={BrowserResourceMover}
-              resourceFetcher={BrowserResourceFetcher}
-              getStorageProviderOperations={getStorageProviderOperations}
-              getStorageProviderResourceOperations={
-                getStorageProviderResourceOperations
-              }
-              getStorageProvider={getStorageProvider}
-              resourceSources={browserResourceSources}
-              resourceExternalEditors={browserResourceExternalEditors}
-              extensionsLoader={makeExtensionsLoader({
-                objectsEditorService: ObjectsEditorService,
-                objectsRenderingService: ObjectsRenderingService,
-                filterExamples: !Window.isDev(),
-              })}
-              initialFileMetadataToOpen={initialFileMetadataToOpen}
-              initialExampleSlugToOpen={
-                appArguments['create-from-example'] || null
-              }
-            />
+            <OnlineWebExportPipelineContext.Provider
+              value={browserOnlineWebExporter.exportPipeline}
+            >
+              <MainFrame
+                i18n={i18n}
+                useCliCommandRunner={() => {}}
+                renderPreviewLauncher={(props, ref) =>
+                  canUseBrowserSW ? (
+                    // $FlowFixMe[incompatible-type]
+                    <BrowserSWPreviewLauncher {...props} ref={ref} />
+                  ) : (
+                    // $FlowFixMe[incompatible-type]
+                    <BrowserS3PreviewLauncher {...props} ref={ref} />
+                  )
+                }
+                renderShareDialog={props => (
+                  <ShareDialog
+                    project={props.project}
+                    onSaveProject={props.onSaveProject}
+                    isSavingProject={props.isSavingProject}
+                    onChangeSubscription={props.onChangeSubscription}
+                    onClose={props.onClose}
+                    automatedExporters={browserAutomatedExporters}
+                    manualExporters={browserManualExporters}
+                    onlineWebExporter={browserOnlineWebExporter}
+                    allExportersRequireOnline
+                    fileMetadata={props.fileMetadata}
+                    storageProvider={props.storageProvider}
+                    initialTab={props.initialTab}
+                    gamesList={props.gamesList}
+                  />
+                )}
+                storageProviders={storageProviders}
+                resourceMover={BrowserResourceMover}
+                resourceFetcher={BrowserResourceFetcher}
+                getStorageProviderOperations={getStorageProviderOperations}
+                getStorageProviderResourceOperations={
+                  getStorageProviderResourceOperations
+                }
+                getStorageProvider={getStorageProvider}
+                resourceSources={browserResourceSources}
+                resourceExternalEditors={browserResourceExternalEditors}
+                extensionsLoader={makeExtensionsLoader({
+                  objectsEditorService: ObjectsEditorService,
+                  objectsRenderingService: ObjectsRenderingService,
+                  filterExamples: !Window.isDev(),
+                })}
+                initialFileMetadataToOpen={initialFileMetadataToOpen}
+                initialExampleSlugToOpen={
+                  appArguments['create-from-example'] || null
+                }
+              />
+            </OnlineWebExportPipelineContext.Provider>
           )}
         </ProjectStorageProviders>
       )}

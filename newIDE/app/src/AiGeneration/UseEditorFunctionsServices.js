@@ -11,10 +11,7 @@ import { type ResourceManagementProps } from '../ResourcesList/ResourceSource';
 import { ObjectStoreContext } from '../AssetStore/ObjectStoreContext';
 import { ExtensionStoreContext } from '../AssetStore/ExtensionStore/ExtensionStoreContext';
 import { enumerateObjectTypes } from '../ObjectsList/EnumerateObjects';
-import AuthenticatedUserContext from '../Profile/AuthenticatedUserContext';
-import useAlertDialog from '../UI/Alert/useAlertDialog';
-import { makeServiceFunctions } from '../EditorFunctions/ServiceFunctions';
-import { getServiceOperationConfirmationMessage } from '../EditorFunctions/ServiceOperationConfirmation';
+import { useServiceFunctions } from '../EditorFunctions/UseServiceFunctions';
 import { t } from '@lingui/macro';
 import {
   type FileMetadata,
@@ -127,48 +124,11 @@ export const useEditorFunctionsServices = ({
     [project, translatedObjectShortHeadersByType]
   );
 
-  const { profile, getAuthorizationHeader } = React.useContext(
-    AuthenticatedUserContext
-  );
-  const { showConfirmation } = useAlertDialog();
-  // The functions are created once: they read the latest user and project.
-  const latestRef = React.useRef({
-    profile,
-    getAuthorizationHeader,
+  const serviceFunctions = useServiceFunctions({
     project,
-    showConfirmation,
+    i18n,
+    confirmationTitle: t`Allow the AI to do this?`,
   });
-  latestRef.current = {
-    profile,
-    getAuthorizationHeader,
-    project,
-    showConfirmation,
-  };
-  const serviceFunctions = React.useMemo(
-    () =>
-      makeServiceFunctions({
-        getUser: () => {
-          const { profile, getAuthorizationHeader } = latestRef.current;
-          return profile ? { id: profile.id, getAuthorizationHeader } : null;
-        },
-        getOpenedProjectGameId: () => {
-          const { project } = latestRef.current;
-          return project ? project.getProjectUuid() : null;
-        },
-        confirmServiceOperation: (serviceOperation, parameters, effect) =>
-          latestRef.current.showConfirmation({
-            title: t`Allow the AI to do this?`,
-            message: getServiceOperationConfirmationMessage({
-              serviceOperation,
-              parameters,
-              effect,
-              openedProject: latestRef.current.project,
-            }),
-            confirmButtonLabel: t`Allow`,
-          }),
-      }),
-    []
-  );
 
   return {
     ensureExtensionInstalled,

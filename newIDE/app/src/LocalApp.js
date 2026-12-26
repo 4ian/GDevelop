@@ -1,5 +1,6 @@
 // @flow
 import React from 'react';
+import OnlineWebExportPipelineContext from './ExportAndShare/OnlineWebExportPipelineContext';
 import MainFrame from './MainFrame';
 import Window from './Utils/Window';
 import ShareDialog from './ExportAndShare/ShareDialog';
@@ -73,63 +74,73 @@ export const create = (authentication: Authentication): React.Node => {
             initialFileMetadataToOpen,
             getStorageProvider,
           }) => (
-            <MainFrame
-              i18n={i18n}
-              useCliCommandRunner={useCliCommandRunner}
-              onExportHtml5External={async (project, i18n) => {
-                await exportLocalHtml5Headless({ project, i18n });
-              }}
-              renderMainMenu={(props, callbacks, extraCallbacks) => (
-                <ElectronMainMenu
-                  props={props}
-                  callbacks={callbacks}
-                  extraCallbacks={extraCallbacks}
-                />
-              )}
-              renderPreviewLauncher={(props, ref) => (
-                // $FlowFixMe[incompatible-type]
-                <LocalPreviewLauncher {...props} ref={ref} />
-              )}
-              renderShareDialog={props => (
-                <ShareDialog
-                  project={props.project}
-                  onSaveProject={props.onSaveProject}
-                  isSavingProject={props.isSavingProject}
-                  onChangeSubscription={props.onChangeSubscription}
-                  onClose={props.onClose}
-                  automatedExporters={localAutomatedExporters}
-                  manualExporters={localManualExporters}
-                  onlineWebExporter={localOnlineWebExporter}
-                  fileMetadata={props.fileMetadata}
-                  storageProvider={props.storageProvider}
-                  initialTab={props.initialTab}
-                  gamesList={props.gamesList}
-                />
-              )}
-              renderGDJSDevelopmentWatcher={
-                isDev ? ({ onGDJSUpdated }) => <LocalGDJSDevelopmentWatcher onGDJSUpdated={onGDJSUpdated} /> : null
-              }
-              storageProviders={storageProviders}
-              resourceMover={LocalResourceMover}
-              resourceFetcher={LocalResourceFetcher}
-              getStorageProviderOperations={getStorageProviderOperations}
-              getStorageProviderResourceOperations={
-                getStorageProviderResourceOperations
-              }
-              getStorageProvider={getStorageProvider}
-              resourceSources={localResourceSources}
-              resourceExternalEditors={localResourceExternalEditors}
-              extensionsLoader={makeExtensionsLoader({
-                gd,
-                objectsEditorService: ObjectsEditorService,
-                objectsRenderingService: ObjectsRenderingService,
-                filterExamples: !isDev,
-              })}
-              initialFileMetadataToOpen={initialFileMetadataToOpen}
-              initialExampleSlugToOpen={
-                appArguments['create-from-example'] || null
-              }
-            />
+            <OnlineWebExportPipelineContext.Provider
+              value={localOnlineWebExporter.exportPipeline}
+            >
+              <MainFrame
+                i18n={i18n}
+                useCliCommandRunner={useCliCommandRunner}
+                onExportHtml5External={async (project, i18n) => {
+                  await exportLocalHtml5Headless({ project, i18n });
+                }}
+                renderMainMenu={(props, callbacks, extraCallbacks) => (
+                  <ElectronMainMenu
+                    props={props}
+                    callbacks={callbacks}
+                    extraCallbacks={extraCallbacks}
+                  />
+                )}
+                renderPreviewLauncher={(props, ref) => (
+                  // $FlowFixMe[incompatible-type]
+                  <LocalPreviewLauncher {...props} ref={ref} />
+                )}
+                renderShareDialog={props => (
+                  <ShareDialog
+                    project={props.project}
+                    onSaveProject={props.onSaveProject}
+                    isSavingProject={props.isSavingProject}
+                    onChangeSubscription={props.onChangeSubscription}
+                    onClose={props.onClose}
+                    automatedExporters={localAutomatedExporters}
+                    manualExporters={localManualExporters}
+                    onlineWebExporter={localOnlineWebExporter}
+                    fileMetadata={props.fileMetadata}
+                    storageProvider={props.storageProvider}
+                    initialTab={props.initialTab}
+                    gamesList={props.gamesList}
+                  />
+                )}
+                renderGDJSDevelopmentWatcher={
+                  isDev
+                    ? ({ onGDJSUpdated }) => (
+                        <LocalGDJSDevelopmentWatcher
+                          onGDJSUpdated={onGDJSUpdated}
+                        />
+                      )
+                    : null
+                }
+                storageProviders={storageProviders}
+                resourceMover={LocalResourceMover}
+                resourceFetcher={LocalResourceFetcher}
+                getStorageProviderOperations={getStorageProviderOperations}
+                getStorageProviderResourceOperations={
+                  getStorageProviderResourceOperations
+                }
+                getStorageProvider={getStorageProvider}
+                resourceSources={localResourceSources}
+                resourceExternalEditors={localResourceExternalEditors}
+                extensionsLoader={makeExtensionsLoader({
+                  gd,
+                  objectsEditorService: ObjectsEditorService,
+                  objectsRenderingService: ObjectsRenderingService,
+                  filterExamples: !isDev,
+                })}
+                initialFileMetadataToOpen={initialFileMetadataToOpen}
+                initialExampleSlugToOpen={
+                  appArguments['create-from-example'] || null
+                }
+              />
+            </OnlineWebExportPipelineContext.Provider>
           )}
         </ProjectStorageProviders>
       )}

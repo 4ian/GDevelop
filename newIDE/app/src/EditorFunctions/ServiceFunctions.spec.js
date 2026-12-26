@@ -87,6 +87,30 @@ const fakeListGameAdEarnings = createFakeServiceOperation({
   },
 });
 
+const fakeGetProfile = createFakeServiceOperation({
+  id: 'account.getProfile',
+  effect: 'read',
+  api: 'user-api',
+  method: 'GET',
+  path: 'user/{id}',
+  parameters: {},
+  userIdPathParameter: 'id',
+});
+
+const fakeBuildGameForWeb = createFakeServiceOperation({
+  id: 'builds.buildGameForWeb',
+  api: 'editor',
+  path: '',
+  parameters: {},
+});
+
+const fakeOperationOfNewerEditor = createFakeServiceOperation({
+  id: 'builds.buildGameForAndroid',
+  api: 'editor',
+  path: '',
+  parameters: {},
+});
+
 const makeFakeServiceFunctions = ({
   isLoggedIn = true,
   doesUserConfirm = true,
@@ -105,6 +129,9 @@ const makeFakeServiceFunctions = ({
     fakeListGameAdEarnings,
     fakeUpdateGame,
     fakeListComments,
+    fakeGetProfile,
+    fakeBuildGameForWeb,
+    fakeOperationOfNewerEditor,
   ];
   const serviceFunctions = makeServiceFunctions({
     getUser: () =>
@@ -116,6 +143,12 @@ const makeFakeServiceFunctions = ({
         : null,
     getOpenedProjectGameId: () => 'fake-game-id',
     confirmServiceOperation,
+    editorServiceOperationRunners: {
+      'builds.buildGameForWeb': async () => ({
+        success: true,
+        data: { id: 'fake-build-id' },
+      }),
+    },
     listServiceOperations: async () => serviceOperations,
     searchServiceOperations: async search =>
       serviceOperations.filter(({ id }) => id.includes(search)),
@@ -131,6 +164,46 @@ describe('ServiceFunctions', () => {
   });
 
   describe('call_service', () => {
+    it('fills the id of the user in the path of an operation on their account', async () => {
+      const { serviceFunctions } = makeFakeServiceFunctions();
+
+      await serviceFunctions.callService({ operation: 'account.getProfile' });
+
+      expect(mockedAxiosRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: expect.stringMatching(/\/user\/fake-user-id$/),
+        })
+      );
+    });
+
+    it('runs in the editor an operation that has no route', async () => {
+      const { serviceFunctions } = makeFakeServiceFunctions();
+
+      const output = await serviceFunctions.callService({
+        operation: 'builds.buildGameForWeb',
+      });
+
+      expect(output).toEqual({
+        success: true,
+        result: { id: 'fake-build-id' },
+      });
+      expect(mockedAxiosRequest).not.toHaveBeenCalled();
+    });
+
+    it('asks to update GDevelop for an editor operation it does not know', async () => {
+      const { serviceFunctions } = makeFakeServiceFunctions();
+
+      const output = await serviceFunctions.callService({
+        operation: 'builds.buildGameForAndroid',
+      });
+
+      expect(output).toEqual({
+        success: false,
+        message:
+          '"builds.buildGameForAndroid" needs a newer version of GDevelop: tell the user to update it.',
+      });
+    });
+
     it('calls the route of the operation as the user, on the game of the opened project', async () => {
       const { serviceFunctions } = makeFakeServiceFunctions();
 
@@ -454,7 +527,7 @@ describe('ServiceFunctions', () => {
       });
 
       expect(output.message).toBe(
-        'Nothing found for "teleportation". The domains are: leaderboards, earnings, games, feedback.'
+        'Nothing found for "teleportation". The domains are: leaderboards, earnings, games, feedback, account, builds.'
       );
     });
   });

@@ -40,6 +40,8 @@ export type ServiceOperation = {
   // What the agent is given to call it: comments, then the signature.
   definition: string,
   typeDefinitions: Array<string>,
+  // The parameter of the path filled with the id of the user.
+  userIdPathParameter?: string,
   // The effect of a call giving a parameter, when it is not `effect`.
   effectByParameter: { [string]: ServiceOperationEffect },
   // Told to the agent with the result: what to do with it next.
@@ -206,7 +208,12 @@ export const callServiceOperation = async ({
     };
   }
 
-  let path = serviceOperation.path;
+  let path = serviceOperation.userIdPathParameter
+    ? serviceOperation.path.replace(
+        `{${serviceOperation.userIdPathParameter}}`,
+        encodeURIComponent(userId)
+      )
+    : serviceOperation.path;
   const query: { [string]: any } = {};
   const body: { [string]: any } = {};
   Object.keys(parameters).forEach(name => {

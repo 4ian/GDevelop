@@ -10,6 +10,10 @@ import {
   getServiceOperationCallEffect,
   type ServiceOperationEffect,
 } from '../Utils/GDevelopServices/ServiceOperations';
+import {
+  type EditorServiceOperationRunner,
+  type EditorServiceOperationRunners,
+} from './EditorServiceOperations';
 
 /**
  * The two functions giving an agent (the GDevelop AI, in its scripts, and
@@ -49,6 +53,8 @@ export type ServiceFunctionsDependencies = {|
     parameters: { [string]: any },
     effect: ServiceOperationEffect
   ) => Promise<boolean>,
+  // Absent where nothing can be run in the editor.
+  editorServiceOperationRunners?: EditorServiceOperationRunners,
   // Replaced in tests.
   listServiceOperations?: typeof listServiceOperations,
   searchServiceOperations?: typeof searchServiceOperations,
@@ -56,7 +62,7 @@ export type ServiceFunctionsDependencies = {|
 |};
 
 export const searchServicesDescription =
-  'Search what can be done with the GDevelop online services for the games of the user: leaderboards, multiplayer lobbies, builds (exports), publication on gd.games, players feedback and comments, analytics, ads earnings, plan limits. Give words describing what to do ("create leaderboard") or a domain ("leaderboards"). The operations found are written as functions: call one with `call_service`.';
+  'Search what can be done with the GDevelop online services for the games of the user: leaderboards, multiplayer lobbies, builds (exports), publication on gd.games, players feedback and comments, analytics, ads earnings, the account of the user (profile, subscription, plan limits). Give words describing what to do ("create leaderboard") or a domain ("leaderboards"). The operations found are written as functions: call one with `call_service`.';
 
 export const callServiceDescription =
   'Call an operation of the GDevelop online services found with `search_services`, as the logged in user. `gameId` is the game of the opened project when not given. Publishing or deleting something, or using credits, asks the user to confirm.';
@@ -73,6 +79,7 @@ export const makeServiceFunctions = ({
   getUser,
   getOpenedProjectGameId,
   confirmServiceOperation,
+  editorServiceOperationRunners = {},
   listServiceOperations: listOperations = listServiceOperations,
   searchServiceOperations: searchOperations = searchServiceOperations,
   callServiceOperation: callOperation = callServiceOperation,
@@ -157,14 +164,24 @@ export const makeServiceFunctions = ({
       };
     }
 
-    const result: ServiceOperationCallResult = await callOperation({
-      serviceOperation,
-      parameters,
-      getAuthorizationHeader: user
-        ? user.getAuthorizationHeader
-        : async () => '',
-      userId: user ? user.id : '',
-    });
+    const runInEditor: ?EditorServiceOperationRunner =
+      editorServiceOperationRunners[operationId];
+    if (serviceOperation.api === 'editor' && !runInEditor) {
+      return {
+        success: false,
+        message: `"${operationId}" needs a newer version of GDevelop: tell the user to update it.`,
+      };
+    }
+    const result: ServiceOperationCallResult = runInEditor
+      ? await runInEditor(parameters)
+      : await callOperation({
+          serviceOperation,
+          parameters,
+          getAuthorizationHeader: user
+            ? user.getAuthorizationHeader
+            : async () => '',
+          userId: user ? user.id : '',
+        });
     if (!result.success) return { success: false, message: result.message };
     const message = [
       serviceOperation.returnsUntrustedText ? untrustedTextNotice : '',

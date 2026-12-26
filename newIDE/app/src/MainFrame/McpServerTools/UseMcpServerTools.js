@@ -17,9 +17,7 @@ import { makeLookupTools } from './LookupTools';
 import { makeProjectCreationTools } from './ProjectCreationTools';
 import { makeAiRequestTools } from './AiRequestTools';
 import { makeServiceTools } from './ServiceTools';
-import { makeServiceFunctions } from '../../EditorFunctions/ServiceFunctions';
-import { getServiceOperationConfirmationMessage } from '../../EditorFunctions/ServiceOperationConfirmation';
-import useAlertDialog from '../../UI/Alert/useAlertDialog';
+import { useServiceFunctions } from '../../EditorFunctions/UseServiceFunctions';
 import { t } from '@lingui/macro';
 import {
   startAutomatedAiRequest,
@@ -64,9 +62,6 @@ export const useMcpServerTools = ({
   projectRef.current = project;
   const openAskAiRef = React.useRef(openAskAi);
   openAskAiRef.current = openAskAi;
-  const { showConfirmation } = useAlertDialog();
-  const showConfirmationRef = React.useRef(showConfirmation);
-  showConfirmationRef.current = showConfirmation;
 
   // Like for the GDevelop AI, the extensions of the project are given so that
   // they are documented too.
@@ -194,35 +189,14 @@ export const useMcpServerTools = ({
     []
   );
 
-  const serviceTools = React.useMemo(
-    () =>
-      makeServiceTools(
-        makeServiceFunctions({
-          getUser: () =>
-            profileRef.current
-              ? {
-                  id: profileRef.current.id,
-                  getAuthorizationHeader: () =>
-                    getAuthorizationHeaderRef.current(),
-                }
-              : null,
-          getOpenedProjectGameId: () =>
-            projectRef.current ? projectRef.current.getProjectUuid() : null,
-          confirmServiceOperation: (serviceOperation, parameters, effect) =>
-            showConfirmationRef.current({
-              title: t`Allow the AI agent connected to GDevelop to do this?`,
-              message: getServiceOperationConfirmationMessage({
-                serviceOperation,
-                parameters,
-                effect,
-                openedProject: projectRef.current,
-              }),
-              confirmButtonLabel: t`Allow`,
-            }),
-        })
-      ),
-    []
-  );
+  const serviceFunctions = useServiceFunctions({
+    project,
+    i18n,
+    confirmationTitle: t`Allow the AI agent connected to GDevelop to do this?`,
+  });
+  const serviceTools = React.useMemo(() => makeServiceTools(serviceFunctions), [
+    serviceFunctions,
+  ]);
 
   return { lookupTools, projectCreationTools, aiRequestTools, serviceTools };
 };

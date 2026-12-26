@@ -619,6 +619,9 @@ interface Project {
     void SetMinimumFPS(long fps);
     void SetFolderProject(boolean enable);
     boolean IsFolderProject();
+    void SetEventsSavedAsEventScript(boolean enable);
+    boolean AreEventsSavedAsEventScript();
+    [Const, Ref] VectorString GetEventsReadingErrors();
     void SetMetricsEnabled(boolean enable);
     boolean AreMetricsEnabled();
     void SetUseDeprecatedZeroAsDefaultZOrder(boolean enable);
@@ -1856,6 +1859,8 @@ interface Serializer {
     [Value] SerializerElement STATIC_FromJSON([Const] DOMString json);
     void STATIC_SetCanonicalMode(boolean canonical);
     boolean STATIC_IsCanonicalMode();
+    void STATIC_SetEventScriptMode(boolean enable);
+    boolean STATIC_IsEventScriptMode();
 };
 
 [NoDelete]

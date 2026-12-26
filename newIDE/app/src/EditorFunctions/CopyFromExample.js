@@ -9,6 +9,7 @@ import {
   serializeToJSObject,
   unserializeFromJSObject,
 } from '../Utils/Serializer';
+import { throwIfEventsCannotBeRead } from '../Utils/EventScriptStorage';
 import {
   isURL,
   renameResourcesInProject,
@@ -401,6 +402,7 @@ export const copyFromExample: EditorFunction = {
     const example = gd.ProjectHelper.createNewGDJSProject();
     try {
       unserializeFromJSObject(example, loadedExample.projectJson);
+      throwIfEventsCannotBeRead(example);
       if (!example.hasLayoutNamed(sceneName))
         return makeGenericFailure(
           `The example "${exampleSlug}" has no scene "${sceneName}". Its scenes: ${mapFor(

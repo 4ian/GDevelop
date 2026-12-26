@@ -177,6 +177,7 @@ import {
 import OpenFromStorageProviderDialog from '../ProjectsStorage/OpenFromStorageProviderDialog';
 import SaveToStorageProviderDialog from '../ProjectsStorage/SaveToStorageProviderDialog';
 import { useOpenConfirmDialog } from '../ProjectsStorage/OpenConfirmDialog';
+import { throwIfEventsCannotBeRead } from '../Utils/EventScriptStorage';
 import verifyProjectContent from '../ProjectsStorage/ProjectContentChecker';
 import UnsavedChangesContext from './UnsavedChangesContext';
 import { AiRequestContext } from '../AiGeneration/AiRequestContext';
@@ -1533,6 +1534,12 @@ const MainFrame = (props: Props): React.MixedElement => {
       const startTime = Date.now();
       const newProject = gd.ProjectHelper.createNewGDJSProject();
       newProject.unserializeFrom(serializedProject);
+      try {
+        throwIfEventsCannotBeRead(newProject);
+      } catch (error) {
+        newProject.delete();
+        throw error;
+      }
       markLegacySkyboxes(newProject);
       const duration = Date.now() - startTime;
       console.info(`Unserialization took ${duration.toFixed(2)} ms`);
@@ -1715,9 +1722,14 @@ const MainFrame = (props: Props): React.MixedElement => {
           setCloudProjectFileMetadataToRecover(fileMetadata);
         } else {
           console.error('Failed to open the project:', error);
-          const errorMessage = getOpenErrorMessage
-            ? getOpenErrorMessage(error)
-            : t`Ensure that you are connected to internet and that the URL used is correct, then try again.`;
+          const errorMessage =
+            error.name === 'EventsReadingError'
+              ? t`Some events can't be read. If the project was saved with a newer version of GDevelop, update GDevelop. If its file was changed by hand or by a tool, fix this error: ${
+                  error.message
+                }`
+              : getOpenErrorMessage
+              ? getOpenErrorMessage(error)
+              : t`Ensure that you are connected to internet and that the URL used is correct, then try again.`;
 
           await showAlert({
             title: t`Unable to open the project`,

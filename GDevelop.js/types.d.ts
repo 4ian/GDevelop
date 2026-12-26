@@ -603,6 +603,9 @@ export class Project extends EmscriptenObject {
   setMinimumFPS(fps: number): void;
   setFolderProject(enable: boolean): void;
   isFolderProject(): boolean;
+  setEventsSavedAsEventScript(enable: boolean): void;
+  areEventsSavedAsEventScript(): boolean;
+  getEventsReadingErrors(): VectorString;
   setMetricsEnabled(enable: boolean): void;
   areMetricsEnabled(): boolean;
   setUseDeprecatedZeroAsDefaultZOrder(enable: boolean): void;
@@ -1575,6 +1578,8 @@ export class Serializer extends EmscriptenObject {
   static fromJSON(json: string): SerializerElement;
   static setCanonicalMode(canonical: boolean): void;
   static isCanonicalMode(): boolean;
+  static setEventScriptMode(enable: boolean): void;
+  static isEventScriptMode(): boolean;
   static fromJSObject(object: Object): gdSerializerElement;
   static toJSObject(element: gdSerializerElement): any;
 }

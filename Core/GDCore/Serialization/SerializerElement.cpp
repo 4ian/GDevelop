@@ -412,9 +412,9 @@ gd::String SerializerElement::GetMultilineStringValue() {
   }
 
   gd::String value;
-  for (const auto& child : children) {
-    if (!value.empty()) value += "\n";
-    value += child.second->GetStringValue();
+  for (std::size_t i = 0; i < children.size(); ++i) {
+    if (i > 0) value += "\n";
+    value += children[i].second->GetStringValue();
   }
   return value;
 }

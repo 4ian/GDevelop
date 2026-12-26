@@ -3,6 +3,7 @@ import * as React from 'react';
 import PreferencesContext from '../../../MainFrame/Preferences/PreferencesContext';
 import { type SerializedExtension } from '../../../Utils/GDevelopServices/Extension';
 import { serializeToJSObject } from '../../../Utils/Serializer';
+import { getSerializedExtensionWithJsonEvents } from '../../../Utils/EventScriptStorage';
 import { getExtensionMemberDifferences } from '../../../Utils/Extension/ExtensionChangesToKeep';
 import Window from '../../../Utils/Window';
 import ExtensionChangesToKeepDialog from './ExtensionChangesToKeepDialog';
@@ -36,13 +37,16 @@ const ExtensionChangesToKeepProvider = ({ children }: Props): React.Node => {
         return serializedExtensions;
       }
       const mergedSerializedExtensions: Array<SerializedExtension> = [];
-      for (const newSerializedExtension of serializedExtensions) {
+      for (const serializedExtension of serializedExtensions) {
         if (
-          !project.hasEventsFunctionsExtensionNamed(newSerializedExtension.name)
+          !project.hasEventsFunctionsExtensionNamed(serializedExtension.name)
         ) {
-          mergedSerializedExtensions.push(newSerializedExtension);
+          mergedSerializedExtensions.push(serializedExtension);
           continue;
         }
+        const newSerializedExtension = getSerializedExtensionWithJsonEvents(
+          serializedExtension
+        );
         const projectSerializedExtension = serializeToJSObject(
           project.getEventsFunctionsExtension(newSerializedExtension.name),
           'serializeToExternal'

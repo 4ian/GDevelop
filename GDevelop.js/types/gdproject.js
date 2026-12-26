@@ -52,6 +52,9 @@ declare class gdProject {
   setMinimumFPS(fps: number): void;
   setFolderProject(enable: boolean): void;
   isFolderProject(): boolean;
+  setEventsSavedAsEventScript(enable: boolean): void;
+  areEventsSavedAsEventScript(): boolean;
+  getEventsReadingErrors(): gdVectorString;
   setMetricsEnabled(enable: boolean): void;
   areMetricsEnabled(): boolean;
   setUseDeprecatedZeroAsDefaultZOrder(enable: boolean): void;

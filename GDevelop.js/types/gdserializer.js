@@ -7,6 +7,8 @@ declare class gdSerializer {
   static fromJSON(json: string): gdSerializerElement;
   static setCanonicalMode(canonical: boolean): void;
   static isCanonicalMode(): boolean;
+  static setEventScriptMode(enable: boolean): void;
+  static isEventScriptMode(): boolean;
   delete(): void;
   ptr: number;
 };

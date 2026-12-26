@@ -7,6 +7,8 @@
 
 #include "GDCore/CommonTools.h"
 #include "GDCore/Events/Event.h"
+#include "GDCore/Events/EventScript.h"
+#include "GDCore/Events/Builtin/CommentEvent.h"
 #include "GDCore/Events/EventsList.h"
 #include "GDCore/Events/Instruction.h"
 #include "GDCore/Events/InstructionsList.h"
@@ -85,6 +87,40 @@ bool AddQuotesToFunctionCall(gd::String& expressionStr,
   }
 
   return changedSomething;
+}
+
+bool IsString(const gd::SerializerElement& element) {
+  return !element.IsValueUndefined() && element.GetValue().IsString();
+}
+
+/** Events are stored as an array of lines, or a string (if hand-written). */
+bool IsEventScript(const gd::SerializerElement& events) {
+  if (IsString(events)) return true;
+  for (const auto& child : events.GetAllChildren())
+    if (IsString(*child.second)) return true;
+  return false;
+}
+
+/** \return An empty string, or an error. */
+gd::String ReadEventScript(const gd::SerializerElement& events,
+                           std::vector<gd::String>& lines,
+                           gd::SerializerElement& readEvents) {
+  if (IsString(events)) {
+    lines =
+        events.GetStringValue().FindAndReplace("\r\n", "\n").Split('\n');
+    return gd::EventScript::Read(lines, readEvents);
+  }
+
+  bool hasJsonEvents = false;
+  for (const auto& child : events.GetAllChildren()) {
+    hasJsonEvents = hasJsonEvents || !IsString(*child.second);
+    lines.push_back(IsString(*child.second)
+                        ? child.second->GetStringValue()
+                        : gd::Serializer::ToJSON(*child.second));
+  }
+  return hasJsonEvents
+             ? gd::String("Lines of EventScript and JSON events are mixed")
+             : gd::EventScript::Read(lines, readEvents);
 }
 }  // namespace
 
@@ -231,6 +267,27 @@ void EventsListSerialization::UpdateInstructionsFromGD2x(
 void EventsListSerialization::UnserializeEventsFrom(
     gd::Project& project, EventsList& list, const SerializerElement& events) {
   list.Clear();
+
+  if (IsEventScript(events)) {
+    std::vector<gd::String> lines;
+    SerializerElement readEvents;
+    const gd::String error = ReadEventScript(events, lines, readEvents);
+    if (error.empty()) {
+      UnserializeEventsFrom(project, list, readEvents);
+      return;
+    }
+
+    // Never lose what can't be read: keep it in a comment.
+    project.AddEventsReadingError(error);
+    gd::String text = error;
+    for (const gd::String& line : lines) text += "\n" + line;
+    gd::CommentEvent comment;
+    comment.SetType("BuiltinCommonInstructions::Comment");
+    comment.SetComment(text);
+    list.InsertEvent(comment);
+    return;
+  }
+
   events.ConsiderAsArrayOf("event", "Event");
   for (std::size_t i = 0; i < events.GetChildrenCount(); ++i) {
     SerializerElement& eventElem = events.GetChild(i);
@@ -255,6 +312,26 @@ void EventsListSerialization::UnserializeEventsFrom(
 
 void EventsListSerialization::SerializeEventsTo(const EventsList& list,
                                                 SerializerElement& events) {
+  if (gd::Serializer::IsEventScriptMode()) {
+    // Sub-events are written with the events containing them. The canonical
+    // mode is only useful for JSON.
+    const EventScriptWritingScope noEventScriptScope(false);
+    const bool wasCanonical = gd::Serializer::IsCanonicalMode();
+    gd::Serializer::SetCanonicalMode(false);
+    SerializerElement eventsElement;
+    SerializeEventsTo(list, eventsElement);
+    gd::Serializer::SetCanonicalMode(wasCanonical);
+
+    std::vector<gd::String> lines;
+    if (gd::EventScript::Write(eventsElement, lines)) {
+      events.ConsiderAsArray();
+      for (const gd::String& line : lines)
+        events.AddChild("").SetStringValue(line);
+      return;
+    }
+    gd::LogError("Events can't be written as EventScript, JSON is used.");
+  }
+
   const bool canonical = gd::Serializer::IsCanonicalMode();
   events.ConsiderAsArrayOf("event");
   for (std::size_t j = 0; j < list.size(); j++) {

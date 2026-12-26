@@ -619,6 +619,8 @@ typedef std::vector<gd::PropertyDescriptorChoice> VectorPropertyDescriptorChoice
 #define STATIC_FromJSON(x) FromJSON(x)
 #define STATIC_SetCanonicalMode SetCanonicalMode
 #define STATIC_IsCanonicalMode IsCanonicalMode
+#define STATIC_SetEventScriptMode SetEventScriptMode
+#define STATIC_IsEventScriptMode IsEventScriptMode
 #define STATIC_SerializeTo SerializeTo
 #define STATIC_IsObject IsObject
 #define STATIC_IsBehavior IsBehavior

@@ -7,7 +7,13 @@ export default function verifyProjectContent(
   i18n: I18nType,
   content: Object
 ): boolean {
-  if (!content.gdVersion && content.eventsFunctions) {
+  // The version has another name when events are saved as EventScript, so that
+  // the versions of GDevelop which can't read them refuse to open the project.
+  const hasGDVersion = !!(
+    content.gdVersion || content.gdVersionWithEventScript
+  );
+
+  if (!hasGDVersion && content.eventsFunctions) {
     showErrorBox({
       message: [
         i18n._(t`Unable to open this file.`),
@@ -22,7 +28,7 @@ export default function verifyProjectContent(
     return false;
   }
 
-  if (!content.gdVersion && !content.eventsFunctions) {
+  if (!hasGDVersion && !content.eventsFunctions) {
     showErrorBox({
       message: [
         i18n._(t`Unable to open this file.`),

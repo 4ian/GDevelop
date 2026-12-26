@@ -1,4 +1,5 @@
 // @flow
+import PreferencesContext from '../MainFrame/Preferences/PreferencesContext';
 import { Trans } from '@lingui/macro';
 import { t } from '@lingui/macro';
 import { type I18n as I18nType } from '@lingui/core';
@@ -78,6 +79,7 @@ type ProjectProperties = {|
   minFPS: number,
   maxFPS: number,
   isFolderProject: boolean,
+  areEventsSavedAsEventScript: boolean,
   areMetricsEnabled: boolean,
   useDeprecatedZeroAsDefaultZOrder: boolean,
   useDeprecatedZeroAsDefaultStringVariable: boolean,
@@ -112,6 +114,7 @@ const loadPropertiesFromProject = (project: gdProject): ProjectProperties => {
     minFPS: project.getMinimumFPS(),
     maxFPS: project.getMaximumFPS(),
     isFolderProject: project.isFolderProject(),
+    areEventsSavedAsEventScript: project.areEventsSavedAsEventScript(),
     areMetricsEnabled: project.areMetricsEnabled(),
     useDeprecatedZeroAsDefaultZOrder: project.getUseDeprecatedZeroAsDefaultZOrder(),
     useDeprecatedZeroAsDefaultStringVariable: project.getUseDeprecatedZeroAsDefaultStringVariable(),
@@ -159,6 +162,7 @@ function applyPropertiesToProject(
     minFPS,
     maxFPS,
     isFolderProject,
+    areEventsSavedAsEventScript,
     areMetricsEnabled,
     useDeprecatedZeroAsDefaultZOrder,
     useDeprecatedZeroAsDefaultStringVariable,
@@ -194,6 +198,7 @@ function applyPropertiesToProject(
   project.setMinimumFPS(minFPS);
   project.setMaximumFPS(maxFPS);
   project.setFolderProject(isFolderProject);
+  project.setEventsSavedAsEventScript(areEventsSavedAsEventScript);
   project.setMetricsEnabled(areMetricsEnabled);
   project.setUseDeprecatedZeroAsDefaultZOrder(useDeprecatedZeroAsDefaultZOrder);
   project.setUseDeprecatedZeroAsDefaultStringVariable(
@@ -231,6 +236,7 @@ const ProjectPropertiesDialog = (props: Props) => {
   const { project, hotReloadPreviewButtonProps } = props;
   const platformSpecificAssets = project.getPlatformSpecificAssets();
 
+  const preferences = React.useContext(PreferencesContext);
   const initialProperties = React.useMemo(
     () => loadPropertiesFromProject(project),
     [project]
@@ -284,6 +290,10 @@ const ProjectPropertiesDialog = (props: Props) => {
   let [isFolderProject, setIsFolderProject] = React.useState(
     initialProperties.isFolderProject
   );
+  const [
+    areEventsSavedAsEventScript,
+    setAreEventsSavedAsEventScript,
+  ] = React.useState(initialProperties.areEventsSavedAsEventScript);
   let [areMetricsEnabled, setAreMetricsEnabled] = React.useState(
     initialProperties.areMetricsEnabled
   );
@@ -389,6 +399,7 @@ const ProjectPropertiesDialog = (props: Props) => {
         minFPS,
         maxFPS,
         isFolderProject,
+        areEventsSavedAsEventScript,
         areMetricsEnabled,
         useDeprecatedZeroAsDefaultZOrder,
         useDeprecatedZeroAsDefaultStringVariable,
@@ -955,6 +966,29 @@ const ProjectPropertiesDialog = (props: Props) => {
                     label={t`Multiple files, saved in folder next to the main file`}
                   />
                 </SelectField>
+                {(preferences.values.allowSavingEventsAsEventScript ||
+                  initialProperties.areEventsSavedAsEventScript) && (
+                  <SelectField
+                    fullWidth
+                    floatingLabelText={<Trans>Format of the events</Trans>}
+                    value={
+                      areEventsSavedAsEventScript ? 'event-script' : 'json'
+                    }
+                    onChange={(e, i, value: string) => {
+                      setAreEventsSavedAsEventScript(value === 'event-script');
+                      notifyOfChange();
+                    }}
+                    helperMarkdownText={i18n._(
+                      t`Events saved as text are easier to read and to compare (with Git, for example). Older versions of GDevelop can't open the project: check that everyone working on it is up to date.`
+                    )}
+                  >
+                    <SelectOption value={'json'} label={t`JSON (default)`} />
+                    <SelectOption
+                      value={'event-script'}
+                      label={t`Text (EventScript)`}
+                    />
+                  </SelectField>
+                )}
                 <Text size="block-title">
                   <Trans>Resources loading</Trans>
                 </Text>

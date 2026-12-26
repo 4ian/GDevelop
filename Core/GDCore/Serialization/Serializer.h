@@ -76,12 +76,27 @@ class GD_CORE_API Serializer {
   static bool IsCanonicalMode() { return canonicalMode; }
   ///@}
 
+  /**
+   * \brief Enable or disable the writing of events as EventScript (lines of
+   * text) instead of JSON objects. Both are always recognized when reading.
+   *
+   * Like the canonical mode, it is global: restore it after a serialization.
+   * When a whole project is serialized, gd::Project::AreEventsSavedAsEventScript
+   * is used instead.
+   *
+   * \see gd::EventScript
+   */
+  static void SetEventScriptMode(bool enable) { eventScriptMode = enable; }
+
+  static bool IsEventScriptMode() { return eventScriptMode; }
+
   virtual ~Serializer(){};
 
  private:
   Serializer(){};
 
   static bool canonicalMode;
+  static bool eventScriptMode;
 };
 
 }  // namespace gd

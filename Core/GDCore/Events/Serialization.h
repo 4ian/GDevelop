@@ -84,6 +84,25 @@ class GD_CORE_API EventsListSerialization {
                                           gd::InstructionsList& list);
 };
 
+/**
+ * \brief Set gd::Serializer::SetEventScriptMode while it exists.
+ */
+class GD_CORE_API EventScriptWritingScope {
+ public:
+  explicit EventScriptWritingScope(bool enable)
+      : wasEnabled(gd::Serializer::IsEventScriptMode()) {
+    gd::Serializer::SetEventScriptMode(enable);
+  }
+  ~EventScriptWritingScope() {
+    gd::Serializer::SetEventScriptMode(wasEnabled);
+  }
+  EventScriptWritingScope(const EventScriptWritingScope&) = delete;
+  EventScriptWritingScope& operator=(const EventScriptWritingScope&) = delete;
+
+ private:
+  bool wasEnabled;
+};
+
 }  // namespace gd
 
 #endif  // GDCORE_EVENTS_SERIALIZATION_H

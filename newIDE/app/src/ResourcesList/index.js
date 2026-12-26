@@ -46,11 +46,13 @@ import { Column } from '../UI/Grid';
 import { LineStackLayout } from '../UI/Layout';
 import InfoBar from '../UI/Messages/InfoBar';
 import useForceUpdate from '../Utils/UseForceUpdate';
+import Model3DRendererContext from './ResourcePreview/Model3DRendererContext';
 import { useOnResource3DPreviewRendered } from './ResourcePreview/Resource3DPreviewContext';
 import SortableVirtualizedItemList from '../UI/SortableVirtualizedItemList';
 import { type ItemSelectionEvent } from '../UI/SortableVirtualizedItemList/ItemRow';
 import optionalRequire from '../Utils/OptionalRequire';
 import { copyTextToClipboard } from '../Utils/Clipboard';
+import { type HTMLDataset } from '../Utils/HTMLDataset';
 
 const fs = optionalRequire('fs');
 const path = optionalRequire('path');
@@ -67,6 +69,10 @@ const styles = {
 
 const EMPTY_FOLDER_TREE = createEmptyResourceFolderTree();
 const getResourceName = (resource: gdResource) => resource.getName();
+const getResourceData = (resource: gdResource): HTMLDataset =>
+  resource.getKind() === 'model3D' ? { modelName: resource.getName() } : {};
+const getTreeItemData = (item: ResourceTreeViewItem): HTMLDataset =>
+  item.kind === 'resource' ? getResourceData(item.resource) : {};
 const getTreeItemId = (item: ResourceTreeViewItem): string => item.id;
 const getTreeItemName = (item: ResourceTreeViewItem): string => item.name;
 const getTreeItemChildren = (
@@ -480,6 +486,23 @@ const ResourcesList: React.ComponentType<{
         },
         [project]
       );
+
+      const sharedModel3DRenderer = React.useContext(Model3DRendererContext);
+      const preloadHoveredModel = (event: SyntheticMouseEvent<>) => {
+        if (!sharedModel3DRenderer || !(event.target instanceof Element))
+          return;
+        const row = event.target.closest('[data-model-name]');
+        const modelName = row && row.getAttribute('data-model-name');
+        if (
+          modelName &&
+          // Don't load again the displayed model.
+          !selectedResources.some(resource => resource.getName() === modelName)
+        ) {
+          sharedModel3DRenderer.preloadModel(project, modelName);
+        } else {
+          sharedModel3DRenderer.cancelPreloading();
+        }
+      };
 
       const getTreeItemThumbnail = React.useCallback(
         (item: ResourceTreeViewItem): ?string => {
@@ -1019,6 +1042,12 @@ const ResourcesList: React.ComponentType<{
             tabIndex={viewMode === 'flat-list' ? 0 : -1}
             onKeyDown={handleKeyDown}
             onKeyUp={keyboardShortcutsRef.current.onKeyUp}
+            onMouseOver={preloadHoveredModel}
+            onMouseLeave={
+              sharedModel3DRenderer
+                ? sharedModel3DRenderer.cancelPreloading
+                : undefined
+            }
           >
             {/* Without a width, AutoSizer's wrapper is 0px wide, which hides the TreeView sticky ancestors. */}
             <AutoSizer style={{ width: '100%' }}>
@@ -1044,6 +1073,7 @@ const ResourcesList: React.ComponentType<{
                         getItemName={getTreeItemName}
                         getItemChildren={getTreeItemChildren}
                         getItemThumbnail={getTreeItemThumbnail}
+                        getItemDataset={getTreeItemData}
                         getItemErrorStatus={getTreeItemErrorStatus}
                         selectedItems={selectedTreeItems}
                         onSelectItems={onSelectTreeItems}
@@ -1068,6 +1098,7 @@ const ResourcesList: React.ComponentType<{
                         height={height}
                         getItemName={getResourceName}
                         getItemThumbnail={getResourceThumbnail}
+                        getItemData={getResourceData}
                         selectedItems={selectedResources}
                         onItemSelected={onItemSelected}
                         renamedItem={renamedResource}

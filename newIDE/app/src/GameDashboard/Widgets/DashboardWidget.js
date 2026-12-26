@@ -48,7 +48,8 @@ type GameDashboardWidgetName =
   | 'projects'
   | 'builds'
   | 'wallet'
-  | 'earnings';
+  | 'earnings'
+  | 'allGamesAnalytics';
 
 type Props = {|
   title: React.Node,

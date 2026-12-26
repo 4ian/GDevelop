@@ -53,7 +53,7 @@ namespace {
 // Versions of GDevelop which can't read EventScript would open the project with
 // empty events (and lose them if saved). They refuse to open a project without
 // "gdVersion", so it has another name when events are saved as EventScript.
-const gd::String eventScriptGdVersionName = "gdVersionWithEventScript";
+const gd::String eventScriptGdVersionName = "gdevelopVersion";
 }  // namespace
 
 Project::Project()

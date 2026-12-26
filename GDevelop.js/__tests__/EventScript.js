@@ -95,7 +95,7 @@ describe('Events saved as EventScript', () => {
     expect(getAllEvents(content)).toEqual(Array(5).fill(eventScriptEvents));
     // Versions which can't read EventScript refuse a project without this.
     expect(content.gdVersion).toBe(undefined);
-    expect(content.gdVersionWithEventScript).toEqual(jsonContent.gdVersion);
+    expect(content.gdevelopVersion).toEqual(jsonContent.gdVersion);
 
     const newProject = readProject(content);
     expect(newProject.areEventsSavedAsEventScript()).toBe(true);
@@ -232,9 +232,10 @@ describe('Events saved as EventScript', () => {
       expect(read('Scene(, "A", no)')).toMatch('Too many parameters');
     });
 
-    // Changing this for an existing instruction moves the parameters of the
-    // projects already saved: only add new parameters at the end. To add the
-    // new instructions to the file, run the test with UPDATE=true.
+    // Showing or hiding a parameter of an existing instruction moves the next
+    // ones in the projects already saved: hide the instruction and add a new one
+    // instead. HiddenParameters.json lists the existing instructions. To add new
+    // ones to it, run the test with UPDATE=true.
     it('are the same for the instructions already in GDevelop', () => {
       const extensionsPath = path.join(__dirname, '../../Extensions');
       fs.readdirSync(extensionsPath)

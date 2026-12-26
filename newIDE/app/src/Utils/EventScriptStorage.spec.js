@@ -10,6 +10,8 @@ import {
 } from './Serializer';
 import verifyProjectContent from '../ProjectsStorage/ProjectContentChecker';
 
+jest.mock('../UI/Messages/MessageBox', () => ({ showErrorBox: jest.fn() }));
+
 const gd: libGDevelop = global.gd;
 
 const jsonEvents = [
@@ -42,6 +44,13 @@ describe('EventScriptStorage', () => {
     const content = serializeToJSObject(project);
     expect(content.layouts[0].events).toEqual(eventScriptEvents);
     expect(verifyProjectContent(i18n, content)).toBe(true);
+    // Not an extension, which also has a version of GDevelop.
+    expect(
+      verifyProjectContent(i18n, {
+        gdevelopVersion: '>=5.5.222',
+        eventsFunctions: [],
+      })
+    ).toBe(false);
 
     const openedProject = gd.ProjectHelper.createNewGDJSProject();
     unserializeFromJSObject(openedProject, content);

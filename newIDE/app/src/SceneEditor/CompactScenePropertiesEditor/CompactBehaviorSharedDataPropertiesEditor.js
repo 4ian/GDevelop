@@ -6,20 +6,22 @@ import { CompactPropertiesEditorByVisibility } from '../../CompactPropertiesEdit
 import propertiesMapToSchema from '../../PropertiesEditor/PropertiesMapToSchema';
 import { useForceRecompute } from '../../Utils/UseForceUpdate';
 import { type ResourceManagementProps } from '../../ResourcesList/ResourceSource';
+import { type UnsavedChanges } from '../../MainFrame/UnsavedChangesContext';
 
-type CompactBehaviorPropertiesEditorProps = {|
+type CompactBehaviorPropertiesEditorProps = {
   project: gdProject,
   behaviorMetadata: gdBehaviorMetadata,
   behaviorSharedData: gdBehaviorsSharedData,
   resourceManagementProps: ResourceManagementProps,
-  isAdvancedSectionInitiallyUncollapsed?: boolean,
-|};
+  unsavedChanges?: ?UnsavedChanges,
+};
 
 export const CompactBehaviorSharedDataPropertiesEditor = ({
   project,
   behaviorMetadata,
   behaviorSharedData,
   resourceManagementProps,
+  unsavedChanges,
 }: CompactBehaviorPropertiesEditorProps): React.Node => {
   const [schemaRecomputeTrigger, forceRecomputeSchema] = useForceRecompute();
 
@@ -65,6 +67,7 @@ export const CompactBehaviorSharedDataPropertiesEditor = ({
         resourceManagementProps={resourceManagementProps}
         placeholder={<Trans>Nothing to configure for this behavior.</Trans>}
         onRefreshAllFields={forceRecomputeSchema}
+        unsavedChanges={unsavedChanges}
       />
     </ColumnStackLayout>
   );

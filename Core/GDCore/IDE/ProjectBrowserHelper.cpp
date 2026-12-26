@@ -553,7 +553,7 @@ void ProjectBrowserHelper::ExposeProjectSharedDatas(
     gd::Project &project, gd::ArbitraryBehaviorSharedDataWorker &worker) {
   for (std::size_t i = 0; i < project.GetLayoutsCount(); ++i) {
     gd::Layout &layout = project.GetLayout(i);
-    worker.Launch(layout.GetAllBehaviorSharedData());
+    worker.Launch(layout.GetObjects().GetAllBehaviorSharedData());
   }
 }
 

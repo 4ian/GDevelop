@@ -3796,12 +3796,17 @@ const inspectBehaviorProperties: EditorFunction = {
     // Behavior shared data only exists in a scene: a child of a custom object
     // uses the shared data of the scene where the object is instantiated.
     const allBehaviorSharedDataNames = layout
-      ? layout.getAllBehaviorSharedDataNames().toJSArray()
+      ? layout
+          .getObjects()
+          .getAllBehaviorSharedDataNames()
+          .toJSArray()
       : [];
 
     let sharedProperties: Array<{}> | void = undefined;
     if (layout && allBehaviorSharedDataNames.includes(behavior_name)) {
-      const behaviorSharedData = layout.getBehaviorSharedData(behavior_name);
+      const behaviorSharedData = layout
+        .getObjects()
+        .getBehaviorSharedData(behavior_name);
       const behaviorSharedDataProperties = behaviorSharedData.getProperties();
       const behaviorSharedDataPropertyNames = behaviorSharedDataProperties
         .keys()
@@ -3966,12 +3971,15 @@ const changeBehaviorProperty: EditorFunction = {
     const behaviorProperties = behavior.getProperties();
 
     const allBehaviorSharedDataNames = layout
+      .getObjects()
       .getAllBehaviorSharedDataNames()
       .toJSArray();
 
     let behaviorSharedDataProperties = null;
     if (allBehaviorSharedDataNames.includes(behavior_name)) {
-      const behaviorSharedData = layout.getBehaviorSharedData(behavior_name);
+      const behaviorSharedData = layout
+        .getObjects()
+        .getBehaviorSharedData(behavior_name);
       behaviorSharedDataProperties = behaviorSharedData.getProperties();
     }
 
@@ -4115,13 +4123,18 @@ const changeBehaviorProperty: EditorFunction = {
     // Behavior shared data only exists in a scene: a child of a custom object
     // uses the shared data of the scene where the object is instantiated.
     const allBehaviorSharedDataNames = layout
-      ? layout.getAllBehaviorSharedDataNames().toJSArray()
+      ? layout
+          .getObjects()
+          .getAllBehaviorSharedDataNames()
+          .toJSArray()
       : [];
 
     let behaviorSharedData = null;
     let behaviorSharedDataProperties = null;
     if (layout && allBehaviorSharedDataNames.includes(behavior_name)) {
-      behaviorSharedData = layout.getBehaviorSharedData(behavior_name);
+      behaviorSharedData = layout
+        .getObjects()
+        .getBehaviorSharedData(behavior_name);
       behaviorSharedDataProperties = behaviorSharedData.getProperties();
     }
 

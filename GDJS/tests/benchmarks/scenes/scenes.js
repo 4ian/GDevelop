@@ -872,6 +872,7 @@ describe('Scene benchmarks', function () {
       objectsGroups: [],
       instances: childInstances,
       layers: [],
+      behaviorsSharedData: [],
       variables: [],
       usedResources: [{ name: imageResourceName }],
       editionSettings: {
@@ -1166,6 +1167,7 @@ describe('Scene benchmarks', function () {
         createInstance('Price', { x: 22, y: 14, width: 40, height: 10 }),
       ],
       layers: [],
+      behaviorsSharedData: [],
       variables: [],
       usedResources: [{ name: imageResourceName }],
       editionSettings: {
@@ -1208,6 +1210,7 @@ describe('Scene benchmarks', function () {
       objectsGroups: [],
       instances: itemInstances,
       layers: [],
+      behaviorsSharedData: [],
       variables: [],
       usedResources: [{ name: imageResourceName }],
       editionSettings: {

@@ -542,6 +542,10 @@ export class ObjectsContainer extends EmscriptenObject {
   getRootFolder(): ObjectFolderOrObject;
   getAllObjectFolderOrObjects(): VectorObjectFolderOrObject;
   getObjectGroups(): ObjectGroupsContainer;
+  updateBehaviorsSharedData(project: Project): void;
+  getAllBehaviorSharedDataNames(): VectorString;
+  hasBehaviorSharedData(behaviorName: string): boolean;
+  getBehaviorSharedData(behaviorName: string): BehaviorsSharedData;
   getTypeOfBehavior(layout: ObjectsContainer, name: string, searchInGroups: boolean): string;
   getTypeOfObject(layout: ObjectsContainer, name: string, searchInGroups: boolean): string;
   getBehaviorsOfObject(layout: ObjectsContainer, name: string, searchInGroups: boolean): VectorString;
@@ -991,10 +995,6 @@ export class Layout extends EmscriptenObject {
   getObjects(): ObjectsContainer;
   getEvents(): EventsList;
   getLayers(): LayersContainer;
-  updateBehaviorsSharedData(project: Project): void;
-  getAllBehaviorSharedDataNames(): VectorString;
-  hasBehaviorSharedData(behaviorName: string): boolean;
-  getBehaviorSharedData(behaviorName: string): BehaviorsSharedData;
   insertNewLayer(name: string, position: number): void;
   insertLayer(layer: Layer, position: number): void;
   getLayer(name: string): Layer;

@@ -5,8 +5,6 @@
  */
 
 #include "GDCore/Project/BehaviorsSharedData.h"
-#include <map>
-#include "GDCore/Project/PropertyDescriptor.h"
 
 namespace gd {
 

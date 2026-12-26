@@ -463,6 +463,43 @@ describe('gdjs.InGameEditor selection', function () {
     expect(drawnObjects).to.eql(['transparent', 'selection box']);
   });
 
+  it('draws the selection of a 2D object without the fog of its layer', async () => {
+    const inGameEditor = await createInGameEditor(
+      [createInstanceDataAtCenter('Sprite')],
+      { editorMode: '2d-editor' }
+    );
+    // The selection is drawn in the top visible layer.
+    const topVisibleLayer = inGameEditor.getTopVisibleLayer();
+    if (!topVisibleLayer) throw new Error('No layer is visible.');
+    const threeScene = topVisibleLayer.getRenderer().getThreeScene();
+    if (!threeScene) throw new Error('The layer has no 3D rendering.');
+    // Like a fog effect on the layer.
+    threeScene.fog = new THREE.FogExp2(0x8ef0c1, 0.0012);
+    const getFoggedObjects = () => {
+      /** @type {Array<string>} */
+      const foggedObjects = [];
+      threeScene.traverseVisible((object3D) => {
+        const material = /** @type {THREE.Mesh} */ (object3D).material;
+        if (
+          material &&
+          (Array.isArray(material) ? material : [material]).some(
+            (material) => /** @type {THREE.MeshBasicMaterial} */ (material).fog
+          )
+        ) {
+          foggedObjects.push(object3D.type + ' ' + object3D.uuid);
+        }
+      });
+      return foggedObjects;
+    };
+    runFrame(inGameEditor);
+    const foggedObjectsBeforeSelection = getFoggedObjects();
+
+    clickAtCenter(inGameEditor);
+
+    expect(getSelectedObjectNames(inGameEditor)).to.eql(['Sprite']);
+    expect(getFoggedObjects()).to.eql(foggedObjectsBeforeSelection);
+  });
+
   it('adds no placeholder when an object unknown to the game is dragged in', async () => {
     const inGameEditor = await createInGameEditor(
       [createInstanceDataAtCenter('Sprite')],

@@ -22,6 +22,13 @@ namespace gdjs {
     new Promise((resolve) => setTimeout(resolve, ms));
 
   /**
+   * If true, "Or" conditions unpick the objects not used by any true
+   * sub-condition (behavior before 5.7.291). Read by the code generated for
+   * events. Set by `RuntimeGame` on startup based on project properties.
+   */
+  export let useDeprecatedOrConditionPicking: boolean = false;
+
+  /**
    * Identify a script file, with its content hash (useful for hot-reloading).
    * @category Core Engine > Game
    */
@@ -353,6 +360,8 @@ namespace gdjs {
       this._updateSceneAndExtensionsData();
       gdjs.Variable.useDeprecatedZeroAsDefaultStringVariable =
         !!data.properties.useDeprecatedZeroAsDefaultStringVariable;
+      gdjs.useDeprecatedOrConditionPicking =
+        !!data.properties.useDeprecatedOrConditionPicking;
 
       this._sceneResourcesPreloading =
         this._data.properties.sceneResourcesPreloading || 'at-startup';

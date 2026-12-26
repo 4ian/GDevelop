@@ -64,10 +64,17 @@ BuiltinExtensionsImplementer::ImplementsCommonInstructionsExtension(
       .AddCondition(
           "Or",
           _("Or"),
-          _("Checks if at least one sub-condition is true. If no "
-            "sub-condition is specified, it will always be false. "
-            "This is rarely used — multiple events and sub-events are "
-            "usually a better approach."),
+          _("True if at least one of the sub-conditions is true (and always "
+            "false if there are none).\n\n"
+            "Objects are picked as if each true sub-condition was alone in its "
+            "own event: a true sub-condition which does not use an object "
+            "keeps all the instances of this object picked so far (or all "
+            "its instances if none were picked).\n\n"
+            "For example, after \"Submit button is clicked OR Enter is "
+            "pressed\", actions and next conditions can use the button in both "
+            "cases. But after \"Player touches a Door OR Player touches a "
+            "Coin\", \"Delete Coin\" would delete all the coins when a door is "
+            "touched: use one event for each instead."),
           _("If one of these conditions is true:"),
           "",
           "res/conditions/or24_black.png",

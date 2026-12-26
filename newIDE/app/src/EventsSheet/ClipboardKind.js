@@ -24,12 +24,9 @@ const gd: libGDevelop = global.gd;
 export const CLIPBOARD_KIND = 'EventsAndInstructions';
 
 // The first line of the EventScript copied from projects saving their events as
-// EventScript. It allows to recognize it, and tells what must be known to change
-// it before pasting it back (for example, by an AI).
+// EventScript, to recognize it.
 const EVENTS_HEADER = '# GDevelop events';
 const INSTRUCTIONS_HEADER = '# GDevelop conditions and actions';
-const HEADER_DETAILS =
-  '(all the parameters are written: the hidden ones are empty, keep them)';
 
 type ClipboardContent = {|
   eventsList: Array<any>,
@@ -153,14 +150,17 @@ const excludeEventsChildren = (
 /**
  * @returns false if some events can't be written as EventScript.
  */
-const copyAsEventScript = (header: string, eventsList: gdEventsList) => {
-  const lines = serializeToJSObject(eventsList, 'serializeTo', {
-    eventsAsEventScript: true,
-  });
+const copyAsEventScript = (
+  project: gdProject,
+  header: string,
+  eventsList: gdEventsList
+): boolean => {
+  const element = new gd.SerializerElement();
+  eventsList.serializeToEventScript(project, element);
+  const lines = JSON.parse(gd.Serializer.toJSON(element));
+  element.delete();
   if (lines.some(line => typeof line !== 'string')) return false;
-  Clipboard.setText(
-    [`${header} ${HEADER_DETAILS}`, ...lines].join('\n') + '\n'
-  );
+  Clipboard.setText([header, ...lines].join('\n') + '\n');
   return true;
 };
 
@@ -177,7 +177,7 @@ const copyInstructionsAsEventScript = (
     .getConditions()
     .insertInstructions(conditionsList, 0, conditionsList.size(), 0);
   event.getActions().insertInstructions(actionsList, 0, actionsList.size(), 0);
-  const isCopied = copyAsEventScript(INSTRUCTIONS_HEADER, eventsList);
+  const isCopied = copyAsEventScript(project, INSTRUCTIONS_HEADER, eventsList);
   eventsList.delete();
   return isCopied;
 };
@@ -219,7 +219,7 @@ export const copySelectionToClipboard = (
     // Both can't be in the same script.
     hasEvents !== hasInstructions &&
     (hasEvents
-      ? copyAsEventScript(EVENTS_HEADER, eventsList)
+      ? copyAsEventScript(project, EVENTS_HEADER, eventsList)
       : copyInstructionsAsEventScript(project, conditionsList, actionsList));
 
   if (!isCopiedAsEventScript) {

@@ -243,8 +243,8 @@ class GD_CORE_API Project {
   /**
    * Set that the events should be saved as EventScript instead of JSON.
    *
-   * This is used when the whole project is serialized. For events, functions or
-   * extensions serialized on their own, see gd::Serializer::SetEventScriptMode.
+   * Only for the serialization of the whole project: events, functions or
+   * extensions serialized on their own are still JSON.
    * \see gd::EventScript
    */
   void SetEventsSavedAsEventScript(bool enable = true) {

@@ -1,79 +1,52 @@
 # Events saved as EventScript
 
-The events of a project can be saved as **EventScript** (lines of text) instead of JSON objects. It's a property of each project (`project.setEventsSavedAsEventScript(true)`), shown in the project properties when "Let me choose [...] to save its events as text (EventScript)" is enabled in the preferences (_Experimental_).
+The events of a project can be saved as **EventScript** (lines of text) instead of JSON objects. It's a property of each project, shown in the project properties when enabled in the preferences (_Experimental_).
 
 ```json
 "events": [
   "group \"Collect coins\": @folded @color(\"189;16;224\")",
-  "  if CollisionNP(Player, Coin, , , ):",
-  "    Delete(Coin, )",
-  "    SetNumberVariable(Score, +, 100)"
+  "  if CollisionNP(Player, Coin):",
+  "    Delete(Coin)",
+  "    Scene(\"Level 2\", no)"
 ]
 ```
 
+It's the language used by AI agents, with the same visible parameters.
+
 ## How it works
 
-Everything is in the C++ of GDCore, so it works the same way on the desktop, web and mobile apps:
+It's done by GDCore, so it's the same on the desktop, web and mobile apps:
 
-- `Core/GDCore/Events/EventScript.h` documents the syntax. It converts the _serialized_ events (what `SerializeTo` writes and `UnserializeFrom` reads) from/to text: **the events classes don't know about it**.
-- `gd::EventsListSerialization::UnserializeEventsFrom` recognizes both formats, for each list of events (lines and JSON events can't be mixed in the same list). The property of the project is not used to read.
-- `gd::Project::SerializeTo` writes EventScript if the project has the property. Anything else is written as JSON objects, unless EventScript is asked with `gd::Serializer::SetEventScriptMode` (in JavaScript: `serializeToJSObject(events, 'serializeTo', { eventsAsEventScript: true })`).
+- `EventScript.h` documents the syntax. It converts the _serialized_ events (what `SerializeTo` writes and `UnserializeFrom` reads), so the events classes don't know about it.
+- `HiddenParameters.h` removes the hidden parameters before, and restores them after.
+- Both formats are recognized when reading, for each list of events. Any mix can be read.
+- `gd::Project::SerializeTo` writes EventScript if the project has the property. `EventsList::SerializeToEventScript` is used when copying events. Anything else is written as JSON objects.
 
-### Nothing can be lost
+What is written is read again and compared: in case of any difference, JSON is used. What can't be read stops the opening of the project, or the installation of the extension. To check that nothing is lost on real projects:
 
-- Hidden parameters are written too (`CollisionNP(Player, Coin, , , )`), so no metadata is needed: a project can be read even if its extensions are missing or changed.
-- What has no syntax is an annotation (`@name(<JSON>)`), or JSON: `event(<JSON>)`, `instruction(<JSON>)`, `variable(<JSON>)`.
-- When saving, the text is read again and compared to the events. If there is any difference, this list of events is saved as JSON.
-- Text that can't be read (`project.getEventsReadingErrors()`) stops the opening of the project, or the installation of the extension.
-- Tests: `Core/tests/EventScript.cpp` (syntax, errors, random events, randomly modified scripts), `GDevelop.js/__tests__/EventScript.js`, and all the examples and extensions:
+```bash
+node GDevelop.js/scripts/check-event-script-round-trip.js ../GDevelop-examples/examples ../GDevelop-extensions/extensions
+```
 
-  ```bash
-  node GDevelop.js/scripts/check-event-script-round-trip.js ../GDevelop-examples/examples ../GDevelop-extensions/extensions
-  ```
+## Compatibility rules
 
-### Editing the files by hand, or with an AI agent
-
-All the parameters must be written, hidden ones included: `Scene(, "Level 2", no)`, not `Scene("Level 2", no)` as in the EventScript used by the AI and MCP tools. This can't be detected when reading, so agents should change events with the MCP tools instead of changing the files.
-
-### Old versions of GDevelop
-
-A version that can't read EventScript would open the project with empty events, and lose them when saving. All versions refuse a project without `gdVersion`, so it is named `gdVersionWithEventScript` in these projects.
-
-**Extensions are not protected.** `gdevelopVersion` stops the installation of a new extension, but versions up to 5.7.290 still update one already in the project, even if it requires a more recent version. Extensions, examples and templates must be _published_ as JSON, even if they are stored as EventScript in their repositories.
-
-## Where events are written and read
-
-Everything reading a list of events reads both formats. What remains to be able to use EventScript everywhere:
-
-| | Written as | To use EventScript |
-| --- | --- | --- |
-| Project: files, cloud, autosave, download | Property of the project | Done |
-| Copy/paste of events, conditions and actions | Property of the project. The clipboard has a text without the usual JSON around it: it can be read and changed in any app, and old versions ignore it | Done |
-| Copy/paste of scenes, external events, functions, behaviors, custom objects and extensions | JSON | Old versions would paste empty events: use another clipboard kind, then change the writer |
-| Exported extensions, `.gdo` asset packs | JSON | Old versions would import empty events: they don't check the required version of files |
-| Extensions, examples, templates and tutorials that are published | JSON | Wait for old versions to not be used anymore (see below) |
-| Existing events sent to the AI, events generated by the AI | JSON | The backend must read lines first, and `keepReplacedJsCodeEventSettings` must not look at the JSON of the event |
-| Comparison of extensions, "copy from example" | JSON (temporary) | Never needed, they look at the serialized events: keep asking for JSON |
-| Undo history, duplication, extraction to a function | JSON (temporary) | Never needed |
-| Exported games and previews | No events | |
-
-There is no syntax for conditions or actions alone: they are written inside an event (see `ClipboardKind.js`).
+- **Old versions of GDevelop** would open these projects with empty events. They refuse a project without `gdVersion`, so it is named `gdVersionWithEventScript`.
+- **Extensions don't have this protection**: old versions update them even if `gdevelopVersion` requires a more recent version. Extensions, examples and templates must be _published_ as JSON.
+- **Instructions**: only add new parameters at the end, and never hide a visible one. A test checks it.
+- **Syntax**: a new syntax must be readable by a version used by almost everyone before anything writes it: the backend parser and GDevelop first, then what writes it. Never change the default values in `EventScript.cpp`.
 
 ## Deployment
 
-1. GDevelop-services: the parser accepts annotations (nothing emits them yet).
-2. GDevelop: merge, so that a new libGD.js is published. The scripts of GDevelop-examples need it.
-3. GDevelop-examples (always published as JSON) and GDevelop-extensions (only JSON is accepted).
-4. Release the desktop, web and mobile apps. They read both formats. Writing is a preference, disabled by default.
-5. After a few weeks: remove the preference to propose the choice to everyone, then use EventScript by default for new projects (`initialiseProjectProperties`).
-6. Store the examples as EventScript in GDevelop-examples. For GDevelop-extensions, first convert events to JSON when publishing.
-7. If needed, give annotations to AI agents: renderer of the editor and guide of the MCP tools, with a new version of the tools.
+1. GDevelop-services, then GDevelop (its libGD.js is needed by the scripts of GDevelop-examples), then GDevelop-examples. GDevelop-extensions at any time.
+2. Release the apps. They read both formats, writing is a preference disabled by default.
+3. After a few weeks, remove the preference, then use EventScript by default for new projects (`initialiseProjectProperties`).
+4. Store the examples as EventScript. For extensions, first convert them to JSON when publishing.
 
-Projects can go back to JSON at any time by changing the property.
+## What still uses JSON
 
-## Changing the syntax
-
-- **Reading first**: a new syntax must be readable by a released version, used by almost everyone, before anything writes it. The versions which can't read it refuse to open the project.
-- Never change the default values in `EventScript.cpp`: they are not written in the files.
-- A new property of an event works without any change: it's written as an annotation. A new type of event is written as `event(<JSON>)` until it's added to `eventSyntaxes`.
-- EventScript is also used by AI agents, with only the visible parameters. The parser is in the GDevelop-services repository (`events-script`), the renderer in `EventsSheet/EventsTree/TextRenderer/EventScriptRenderer.js`. They must accept or emit a new syntax in this order: backend parser, then renderer and documentation given to agents (new version of the tools).
+| | To use EventScript |
+| --- | --- |
+| Copy/paste of scenes, functions, behaviors, objects and extensions | Old versions would paste empty events: use another clipboard kind |
+| Exported extensions, `.gdo` asset packs | Old versions would import empty events |
+| Events sent to and generated by the AI | The backend must read and write lines, and `keepReplacedJsCodeEventSettings` must not look at the JSON of the event |
+| Comparison of extensions, "copy from example", undo history, duplication | Never needed: temporary |

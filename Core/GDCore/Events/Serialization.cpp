@@ -10,6 +10,7 @@
 #include "GDCore/Events/EventScript.h"
 #include "GDCore/Events/Builtin/CommentEvent.h"
 #include "GDCore/Events/EventsList.h"
+#include "GDCore/Events/HiddenParameters.h"
 #include "GDCore/Events/Instruction.h"
 #include "GDCore/Events/InstructionsList.h"
 #include "GDCore/Extensions/Metadata/InstructionMetadata.h"
@@ -264,6 +265,8 @@ void EventsListSerialization::UpdateInstructionsFromGD2x(
   }
 }
 
+const gd::Platform* EventScriptWritingScope::currentPlatform = nullptr;
+
 void EventsListSerialization::UnserializeEventsFrom(
     gd::Project& project, EventsList& list, const SerializerElement& events) {
   list.Clear();
@@ -271,7 +274,9 @@ void EventsListSerialization::UnserializeEventsFrom(
   if (IsEventScript(events)) {
     std::vector<gd::String> lines;
     SerializerElement readEvents;
-    const gd::String error = ReadEventScript(events, lines, readEvents);
+    gd::String error = ReadEventScript(events, lines, readEvents);
+    if (error.empty())
+      error = gd::HiddenParameters::Restore(project, readEvents);
     if (error.empty()) {
       UnserializeEventsFrom(project, list, readEvents);
       return;
@@ -312,16 +317,18 @@ void EventsListSerialization::UnserializeEventsFrom(
 
 void EventsListSerialization::SerializeEventsTo(const EventsList& list,
                                                 SerializerElement& events) {
-  if (gd::Serializer::IsEventScriptMode()) {
+  if (const gd::Platform* platform =
+          EventScriptWritingScope::GetCurrentPlatform()) {
     // Sub-events are written with the events containing them. The canonical
     // mode is only useful for JSON.
-    const EventScriptWritingScope noEventScriptScope(false);
+    const EventScriptWritingScope noEventScriptScope(nullptr);
     const bool wasCanonical = gd::Serializer::IsCanonicalMode();
     gd::Serializer::SetCanonicalMode(false);
     SerializerElement eventsElement;
     SerializeEventsTo(list, eventsElement);
     gd::Serializer::SetCanonicalMode(wasCanonical);
 
+    gd::HiddenParameters::Remove(*platform, eventsElement);
     std::vector<gd::String> lines;
     if (gd::EventScript::Write(eventsElement, lines)) {
       events.ConsiderAsArray();

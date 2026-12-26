@@ -25,7 +25,6 @@ using namespace rapidjson;
 namespace gd {
 
 bool Serializer::canonicalMode = false;
-bool Serializer::eventScriptMode = false;
 
 gd::String Serializer::ToEscapedXMLString(const gd::String& str) {
   return str.FindAndReplace("&", "&amp;")

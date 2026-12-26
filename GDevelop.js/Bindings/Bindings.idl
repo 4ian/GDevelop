@@ -1859,8 +1859,6 @@ interface Serializer {
     [Value] SerializerElement STATIC_FromJSON([Const] DOMString json);
     void STATIC_SetCanonicalMode(boolean canonical);
     boolean STATIC_IsCanonicalMode();
-    void STATIC_SetEventScriptMode(boolean enable);
-    boolean STATIC_IsEventScriptMode();
 };
 
 [NoDelete]
@@ -2694,6 +2692,7 @@ interface EventsList {
     void Clear();
 
     void SerializeTo([Ref] SerializerElement element);
+    void SerializeToEventScript([Const, Ref] Project project, [Ref] SerializerElement element);
     void UnserializeFrom([Ref] Project project, [Const, Ref] SerializerElement element);
 };
 

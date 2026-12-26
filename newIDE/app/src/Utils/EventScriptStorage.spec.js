@@ -19,7 +19,7 @@ const jsonEvents = [
     actions: [{ type: { value: 'Delete' }, parameters: ['Coin', ''] }],
   },
 ];
-const eventScriptEvents = ['always:', '  Delete(Coin, )'];
+const eventScriptEvents = ['always:', '  Delete(Coin)'];
 
 const makeProject = () => {
   const project = gd.ProjectHelper.createNewGDJSProject();

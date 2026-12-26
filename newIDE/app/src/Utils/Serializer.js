@@ -13,39 +13,32 @@ export type SerializationOptions = {|
    * toggling flags or adding/removing sub-events.
    */
   canonicalEventSerialization?: boolean,
-  /**
-   * When true, events are written as EventScript (an array of lines) instead of
-   * JSON objects. When reading, both are recognized. For a whole project, this is
-   * ignored: `project.areEventsSavedAsEventScript()` is used.
-   */
-  eventsAsEventScript?: boolean,
 |};
 
 /**
- * Helper to run a serialization callback with the modes of gd.Serializer
- * temporarily changed. Always resets them, even if `callback` throws.
+ * Helper to run a serialization callback with the canonical mode flag
+ * temporarily enabled in the gd.Serializer. Always resets the flag,
+ * even if `callback` throws.
  *
- * The modes are global to the gd.Serializer (and to the C++ side), so we must
- * be careful to reset them: leaving one on would silently change the format of
+ * The flag is global to the gd.Serializer (and to the C++ side), so we must
+ * be careful to reset it: leaving it on would silently change the format of
  * every subsequent serialization (including ones that don't expect it).
  */
 function withSerializationOptions<T>(
   options: ?SerializationOptions,
   callback: () => T
 ): T {
-  const wasCanonicalMode = gd.Serializer.isCanonicalMode();
-  const wasEventScriptMode = gd.Serializer.isEventScriptMode();
-  // JSON objects are always used if nothing else is asked: a lot of code looks
-  // at the serialized events.
-  gd.Serializer.setCanonicalMode(
-    !!options && !!options.canonicalEventSerialization
-  );
-  gd.Serializer.setEventScriptMode(!!options && !!options.eventsAsEventScript);
+  const useCanonical = !!(options && options.canonicalEventSerialization);
+  if (!useCanonical) {
+    return callback();
+  }
+
+  const previous = gd.Serializer.isCanonicalMode();
+  gd.Serializer.setCanonicalMode(true);
   try {
     return callback();
   } finally {
-    gd.Serializer.setCanonicalMode(wasCanonicalMode);
-    gd.Serializer.setEventScriptMode(wasEventScriptMode);
+    gd.Serializer.setCanonicalMode(previous);
   }
 }
 

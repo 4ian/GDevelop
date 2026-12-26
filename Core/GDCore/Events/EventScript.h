@@ -19,10 +19,9 @@ namespace gd {
  * concise, line-based text.
  *
  * It works on the elements written by gd::BaseEvent::SerializeTo and read by
- * gd::BaseEvent::UnserializeFrom, so the events don't know about it. It does
- * not use the metadata of the instructions: ALL the parameters are written
- * (including the hidden ones, usually empty), so a project can be read whatever
- * the extensions (and their version) are.
+ * gd::BaseEvent::UnserializeFrom, so the events don't know about it. All the
+ * parameters are written: gd::HiddenParameters is used before to remove the
+ * hidden ones.
  *
  * One construction by line, sub-events are indented (by 2 spaces when written):
  *
@@ -46,8 +45,6 @@ namespace gd {
  * - Conditions are separated by `and`. `not` is an inverted condition, `once`
  *   is a "Trigger once". `Or(...)`, `And(...)` and `Not(...)` have
  *   sub-conditions. `or` and parentheses can be read too (but not written).
- * - `Name` is an instruction without parameters, `Name()` has one empty
- *   parameter, `Name(, )` has two.
  * - `instruction(<JSON>)` and `variable(<JSON>)` are the ones that can't be
  *   written otherwise.
  * - `` `...` `` is a name or parameter that would be ambiguous if written as is

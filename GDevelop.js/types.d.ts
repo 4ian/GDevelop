@@ -1578,8 +1578,6 @@ export class Serializer extends EmscriptenObject {
   static fromJSON(json: string): SerializerElement;
   static setCanonicalMode(canonical: boolean): void;
   static isCanonicalMode(): boolean;
-  static setEventScriptMode(enable: boolean): void;
-  static isEventScriptMode(): boolean;
   static fromJSObject(object: Object): gdSerializerElement;
   static toJSObject(element: gdSerializerElement): any;
 }
@@ -2114,6 +2112,7 @@ export class EventsList extends EmscriptenObject {
   isEmpty(): boolean;
   clear(): void;
   serializeTo(element: SerializerElement): void;
+  serializeToEventScript(project: Project, element: SerializerElement): void;
   unserializeFrom(project: Project, element: SerializerElement): void;
 }
 

@@ -1231,7 +1231,8 @@ void Project::UnserializeAndInsertExtensionsFrom(
 }
 
 void Project::SerializeTo(SerializerElement& element) const {
-  const EventScriptWritingScope eventScriptScope(eventsSavedAsEventScript);
+  const EventScriptWritingScope eventScriptScope(
+      eventsSavedAsEventScript ? &GetCurrentPlatform() : nullptr);
 
   SerializerElement& versionElement = element.AddChild(
       eventsSavedAsEventScript ? eventScriptGdVersionName : "gdVersion");

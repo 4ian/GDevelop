@@ -1,3 +1,5 @@
+const fs = require('fs');
+const path = require('path');
 const initializeGDevelopJs = require('../../Binaries/embuild/GDevelop.js/libGD.js');
 
 describe('Events saved as EventScript', () => {
@@ -40,7 +42,7 @@ describe('Events saved as EventScript', () => {
   ];
   const eventScriptEvents = [
     'always:',
-    '  Delete(Coin, )',
+    '  Delete(Coin)',
     '  js """ @folded',
     '',
     '',
@@ -126,64 +128,168 @@ describe('Events saved as EventScript', () => {
     project.delete();
   });
 
-  describe('everything containing events, serialized without its project', () => {
-    const getEventsOf = {
-      EventsList: (content) => content,
-      Layout: (content) => content.events,
-      ExternalEvents: (content) => content.events,
-      EventsFunction: (content) => content.events,
-      EventsBasedBehavior: (content) => content.eventsFunctions[0].events,
-      EventsBasedObject: (content) => content.eventsFunctions[0].events,
-      EventsFunctionsExtension: (content) => content.eventsFunctions[0].events,
+  it('is read by everything containing events', () => {
+    const project = makeProject();
+    const jsonContent = serialize(project);
+    project.setEventsSavedAsEventScript(true);
+    const content = serialize(project);
+    const extension = project.getEventsFunctionsExtensionAt(0);
+    const getParts = (projectContent) => {
+      const extensionContent = projectContent.eventsFunctionsExtensions[0];
+      return [
+        projectContent.layouts[0].events,
+        projectContent.layouts[0],
+        projectContent.externalEvents[0],
+        extensionContent.eventsFunctions[0],
+        extensionContent.eventsBasedBehaviors[0],
+        extensionContent.eventsBasedObjects[0],
+        extensionContent,
+      ];
     };
-    const getItems = (project) => {
-      const extension = project.getEventsFunctionsExtensionAt(0);
-      return {
-        EventsList: project.getLayoutAt(0).getEvents(),
-        Layout: project.getLayoutAt(0),
-        ExternalEvents: project.getExternalEventsAt(0),
-        EventsFunction: extension.getEventsFunctions().getEventsFunctionAt(0),
-        EventsBasedBehavior: extension.getEventsBasedBehaviors().getAt(0),
-        EventsBasedObject: extension.getEventsBasedObjects().getAt(0),
-        EventsFunctionsExtension: extension,
-      };
+    const jsonParts = getParts(jsonContent);
+    const parts = getParts(content);
+    [
+      project.getLayoutAt(0).getEvents(),
+      project.getLayoutAt(0),
+      project.getExternalEventsAt(0),
+      extension.getEventsFunctions().getEventsFunctionAt(0),
+      extension.getEventsBasedBehaviors().getAt(0),
+      extension.getEventsBasedObjects().getAt(0),
+      extension,
+    ].forEach((item, index) => {
+      const element = gd.Serializer.fromJSObject(parts[index]);
+      item.unserializeFrom(project, element);
+      element.delete();
+      expect(serialize(item)).toEqual(jsonParts[index]);
+    });
+    expect(project.getEventsReadingErrors().size()).toBe(0);
+    project.delete();
+  });
+
+  describe('hidden parameters', () => {
+    const makeEvents = (type, parameters) => [
+      {
+        type: 'BuiltinCommonInstructions::Standard',
+        conditions: [],
+        actions: [{ type: { value: type }, parameters }],
+      },
+    ];
+    const write = (type, parameters) => {
+      const project = makeProject();
+      const events = project.getLayoutAt(0).getEvents();
+      const element = gd.Serializer.fromJSObject(makeEvents(type, parameters));
+      events.unserializeFrom(project, element);
+      element.delete();
+      const linesElement = new gd.SerializerElement();
+      events.serializeToEventScript(project, linesElement);
+      const lines = JSON.parse(gd.Serializer.toJSON(linesElement));
+      linesElement.delete();
+      project.delete();
+      return lines[1].trim();
+    };
+    const read = (line) => {
+      const project = makeProject();
+      const events = project.getLayoutAt(0).getEvents();
+      const element = gd.Serializer.fromJSObject(['always:', '  ' + line]);
+      events.unserializeFrom(project, element);
+      element.delete();
+      const errors = project.getEventsReadingErrors().toJSArray();
+      const parameters =
+        errors.length || serialize(events)[0].actions[0].parameters;
+      project.delete();
+      return errors[0] || parameters;
     };
 
-    Object.keys(getEventsOf).forEach((name) => {
-      it(`writes and reads both formats (${name})`, () => {
-        const project = makeProject();
-        const item = getItems(project)[name];
-        const jsonContent = serialize(item);
-        expect(getEventsOf[name](jsonContent)).toEqual(jsonEvents);
-
-        gd.Serializer.setEventScriptMode(true);
-        const content = serialize(item);
-        gd.Serializer.setEventScriptMode(false);
-        expect(getEventsOf[name](content)).toEqual(eventScriptEvents);
-
-        const element = gd.Serializer.fromJSObject(content);
-        item.unserializeFrom(project, element);
-        element.delete();
-        expect(project.getEventsReadingErrors().size()).toBe(0);
-        expect(serialize(item)).toEqual(jsonContent);
-        project.delete();
-      });
+    it.each([
+      // Instructions of GDevelop.
+      ['Scene("A", no)', 'Scene', ['', '"A"', 'no']],
+      ['Create(Coin, 1, 2)', 'Create', ['', 'Coin', '1', '2', '']],
+      ['Delete(Coin)', 'Delete', ['Coin', '']],
+      // Functions of extensions, with their metadata not loaded. "Ext" is in
+      // the project, the other is missing.
+      ['Ext::Function(1, 2)', 'Ext::Function', ['', '1', '2']],
+      ['Ext::Behavior::Function(A, B)', 'Ext::Behavior::Function', ['A', 'B']],
+      ['Missing::Function(1)', 'Missing::Function', ['', '1']],
+      // All the parameters are kept if one could be lost.
+      [
+        'instruction({"type":{"value":"Missing::A"},"parameters":["1","2"],"allParameters":true})',
+        'Missing::A',
+        ['1', '2'],
+      ],
+    ])('writes and reads %s', (line, type, parameters) => {
+      expect(write(type, parameters)).toBe(line);
+      expect(read(line)).toEqual(parameters);
     });
 
-    it('reads the extensions inserted in a project', () => {
-      const project = makeProject();
-      gd.Serializer.setEventScriptMode(true);
-      const content = serialize(project.getEventsFunctionsExtensionAt(0));
-      gd.Serializer.setEventScriptMode(false);
-      const newProject = gd.ProjectHelper.createNewGDJSProject();
-      const element = gd.Serializer.fromJSObject([content]);
-      newProject.unserializeAndInsertExtensionsFrom(element);
-      element.delete();
-      expect(serialize(newProject.getEventsFunctionsExtensionAt(0))).toEqual(
-        serialize(project.getEventsFunctionsExtensionAt(0))
+    it('drops the values that are not used anymore', () => {
+      expect(write('Delete', ['Coin', 'old', 'old'])).toBe('Delete(Coin)');
+      expect(write('Ext::Function', ['', '1', '', ''])).toBe(
+        'Ext::Function(1)'
       );
-      newProject.delete();
-      project.delete();
+    });
+
+    it('refuses too many parameters', () => {
+      expect(read('Scene(, "A", no)')).toMatch('Too many parameters');
+    });
+
+    // Changing this for an existing instruction moves the parameters of the
+    // projects already saved: only add new parameters at the end. To add the
+    // new instructions to the file, run the test with UPDATE=true.
+    it('are the same for the instructions already in GDevelop', () => {
+      const extensionsPath = path.join(__dirname, '../../Extensions');
+      fs.readdirSync(extensionsPath)
+        .map((name) => path.join(extensionsPath, name, 'JsExtension.js'))
+        .filter((jsExtension) => fs.existsSync(jsExtension))
+        .forEach((jsExtension) => {
+          const extension = require(jsExtension).createExtension((t) => t, gd);
+          gd.JsPlatform.get().addNewExtension(extension);
+          extension.delete();
+        });
+
+      /** The types of the instructions, by the positions of their hidden parameters. */
+      const typesByPositions = {};
+      const addAll = (kind, instructions) =>
+        instructions
+          .keys()
+          .toJSArray()
+          .forEach((type) => {
+            const metadata = instructions.get(type);
+            const positions = [];
+            for (let i = 0; i < metadata.getParametersCount(); i++)
+              if (metadata.getParameter(i).isCodeOnly()) positions.push(i);
+            const key = `${kind} ${positions.join()}`;
+            (typesByPositions[key] = typesByPositions[key] || []).push(type);
+          });
+      const extensions = gd.JsPlatform.get().getAllPlatformExtensions();
+      for (let i = 0; i < extensions.size(); i++) {
+        const extension = extensions.at(i);
+        addAll('Actions', extension.getAllActions());
+        addAll('Conditions', extension.getAllConditions());
+        for (const type of extension.getExtensionObjectsTypes().toJSArray()) {
+          addAll('Actions', extension.getAllActionsForObject(type));
+          addAll('Conditions', extension.getAllConditionsForObject(type));
+        }
+        for (const type of extension.getBehaviorsTypes().toJSArray()) {
+          addAll('Actions', extension.getAllActionsForBehavior(type));
+          addAll('Conditions', extension.getAllConditionsForBehavior(type));
+        }
+      }
+
+      const file = path.join(__dirname, 'HiddenParameters.json');
+      if (process.env.UPDATE) {
+        const lines = Object.keys(typesByPositions)
+          .sort()
+          .map((key) => {
+            const types = [...new Set(typesByPositions[key])].sort();
+            return `  "${key}": ${JSON.stringify(types)}`;
+          });
+        fs.writeFileSync(file, `{\n${lines.join(',\n')}\n}\n`);
+      }
+      const expectedTypes = JSON.parse(fs.readFileSync(file, 'utf8'));
+      for (const key of Object.keys(expectedTypes))
+        expect(typesByPositions[key]).toEqual(
+          expect.arrayContaining(expectedTypes[key])
+        );
     });
   });
 

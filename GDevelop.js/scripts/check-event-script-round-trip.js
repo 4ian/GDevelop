@@ -1,31 +1,26 @@
 /**
  * Check that the projects and extensions found in folders can be saved with
- * their events as EventScript, and read back, without any change.
+ * their events as EventScript, and read back, without any change. Run
+ * `npm install` in newIDE/app before.
  *
  * Usage: node check-event-script-round-trip.js <file or folder>...
- *   [--libgd <file>] The libGD.js to use (by default, the one built locally).
- *   [--shard 1/4]    Only check a part of the files.
- *   [--stats <file>] Write the size of each file (in both formats) as JSON.
+ *   [--shard 1/4] Only check a part of the files.
  */
 const fs = require('fs');
 const path = require('path');
-const zlib = require('zlib');
+const newIDEPath = path.join(__dirname, '../../newIDE/app');
+const initializeGDevelopJs = require(path.join(newIDEPath, 'public/libGD.js'));
+const makeExtensionsLoader = require(
+  path.join(newIDEPath, 'src/JsExtensionsLoader/LocalJsExtensionsLoader.js')
+);
 
 const args = process.argv.slice(2);
-const takeOption = (name) => {
-  const index = args.indexOf(name);
-  return index === -1 ? null : args.splice(index, 2)[1];
-};
-const [shard, shardsCount] = (takeOption('--shard') || '1/1')
+const shardOption = args.indexOf('--shard');
+const [shard, shardsCount] = (
+  shardOption === -1 ? '1/1' : args.splice(shardOption, 2)[1]
+)
   .split('/')
   .map(Number);
-const statsFile = takeOption('--stats');
-const initializeGDevelopJs = require(
-  path.resolve(
-    takeOption('--libgd') ||
-      path.join(__dirname, '../../Binaries/embuild/GDevelop.js/libGD.js')
-  )
-);
 
 const findJsonFiles = (fileOrFolder) =>
   fs.statSync(fileOrFolder).isDirectory()
@@ -56,17 +51,39 @@ const findEventsArrays = (value) =>
           : findEventsArrays(value[key])
       );
 
-const getSizes = (content) => {
-  const minified = JSON.stringify(content);
-  const indented = JSON.stringify(content, null, 2);
-  return {
-    minified: Buffer.byteLength(minified),
-    indented: Buffer.byteLength(indented),
-    zipped: zlib.gzipSync(minified).length,
-  };
+/**
+ * Remove the values of the hidden parameters, and the empty parameters at the
+ * end of the instructions: they are not kept, and have no effect.
+ */
+const removeUnusedParameters = (gd, value, isCondition = false) => {
+  if (Array.isArray(value))
+    return value.map((item) => removeUnusedParameters(gd, item, isCondition));
+  if (!value || typeof value !== 'object') return value;
+  const newValue = {};
+  for (const key of Object.keys(value))
+    newValue[key] = removeUnusedParameters(
+      gd,
+      value[key],
+      key === 'subInstructions' ? isCondition : /conditions$/i.test(key)
+    );
+  if (value.type && value.type.value && value.parameters) {
+    const metadata = gd.MetadataProvider[
+      isCondition ? 'getConditionMetadata' : 'getActionMetadata'
+    ](gd.JsPlatform.get(), value.type.value);
+    const parameters = value.parameters.map((parameter, index) =>
+      !gd.MetadataProvider.isBadInstructionMetadata(metadata) &&
+      (index >= metadata.getParametersCount() ||
+        metadata.getParameter(index).isCodeOnly())
+        ? ''
+        : parameter
+    );
+    while (parameters[parameters.length - 1] === '') parameters.pop();
+    newValue.parameters = parameters;
+  }
+  return newValue;
 };
 
-const makeTools = (gd) => {
+const makeCheck = (gd) => {
   const serializeProject = (project) => {
     const element = new gd.SerializerElement();
     project.serializeTo(element);
@@ -81,7 +98,7 @@ const makeTools = (gd) => {
   };
 
   /** @returns {string[]} The problems found. */
-  const check = (content, stats) => {
+  return (content) => {
     const problems = [];
     const project = gd.ProjectHelper.createNewGDJSProject();
     unserialize(content, (element) => {
@@ -112,49 +129,44 @@ const makeTools = (gd) => {
     if (serializeProject(readProject) !== eventScriptJson)
       problems.push('the EventScript is different after being read');
     readProject.setEventsSavedAsEventScript(false);
-    if (serializeProject(readProject) !== json)
+    const [expectedJson, readJson] = [json, serializeProject(readProject)].map(
+      (text) => JSON.stringify(removeUnusedParameters(gd, JSON.parse(text)))
+    );
+    if (readJson !== expectedJson)
       problems.push('the JSON is different after being read from EventScript');
     readProject.delete();
 
-    const lines = eventsArrays.flat();
-    const jsonContent = JSON.parse(json);
-    Object.assign(stats, {
-      linesCount: lines.length,
-      longestLine: Math.max(0, ...lines.map((line) => line.length)),
-      rawJsonLinesCount: lines.filter((line) =>
-        /(^|[ (])(event|instruction|variable)\(\{"/.test(line)
-      ).length,
-      json: getSizes(jsonContent),
-      eventScript: getSizes(contentWithEventScript),
-      jsonEvents: getSizes(findEventsArrays(jsonContent)),
-      eventScriptEvents: getSizes(eventsArrays),
-    });
     return problems;
   };
-  return { check };
 };
 
-initializeGDevelopJs({ print: () => {} }).then((gd) => {
-  const { check } = makeTools(gd);
+initializeGDevelopJs({ print: () => {} }).then(async (gd) => {
+  await makeExtensionsLoader({
+    gd,
+    filterExamples: true,
+    onFindGDJS: async () => ({
+      gdjsRoot: path.join(newIDEPath, 'resources/GDJS'),
+    }),
+  }).loadAllExtensions((text) => text);
+
+  const check = makeCheck(gd);
   const files = args
     .flatMap(findJsonFiles)
     .filter((_, index) => index % shardsCount === shard - 1);
-  const allStats = [];
+  let checksCount = 0;
   let failuresCount = 0;
   for (const file of files) {
     const content = readProjectOrExtension(file);
     if (!content) continue;
-    const stats = { file };
-    const problems = check(content, stats);
-    allStats.push(stats);
+    checksCount++;
+    const problems = check(content);
     if (problems.length) {
       failuresCount++;
       console.error(`❌ ${file}\n   ${problems.join('\n   ')}`);
     }
   }
-  if (statsFile) fs.writeFileSync(statsFile, JSON.stringify(allStats));
   console.log(
-    `${allStats.length - failuresCount}/${allStats.length} projects and extensions are the same after being saved with EventScript.`
+    `${checksCount - failuresCount}/${checksCount} projects and extensions are the same after being saved with EventScript.`
   );
   process.exit(failuresCount ? 1 : 0);
 });

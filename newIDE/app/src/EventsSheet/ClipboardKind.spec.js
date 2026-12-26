@@ -174,10 +174,10 @@ describe('Copy and paste of events and instructions', () => {
     project.setEventsSavedAsEventScript(true);
     copyEvents();
     expect(Clipboard.getText()).toMatchInlineSnapshot(`
-"# GDevelop events (all the parameters are written: the hidden ones are empty, keep them)
-if CollisionNP(A, B, , , ):
-  Delete(A, )
-  Scene(, \\"Level 2\\", no)
+"# GDevelop events
+if CollisionNP(A, B):
+  Delete(A)
+  Scene(\\"Level 2\\", no)
 else:
   pass
 "
@@ -205,7 +205,7 @@ else:
   });
 
   it('ignores any other text', () => {
-    Clipboard.setText('always:\n  Delete(A, )');
+    Clipboard.setText('always:\n  Delete(A)');
     expect(hasClipboardEvents()).toBe(false);
     expect(pasteEvents()).toBe(false);
     expect(showErrorBox).not.toHaveBeenCalled();

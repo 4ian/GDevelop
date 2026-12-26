@@ -83,6 +83,12 @@ void EventsList::SerializeTo(SerializerElement& element) const {
   EventsListSerialization::SerializeEventsTo(*this, element);
 }
 
+void EventsList::SerializeToEventScript(const gd::Project& project,
+                                        SerializerElement& element) const {
+  const EventScriptWritingScope eventScriptScope(&project.GetCurrentPlatform());
+  SerializeTo(element);
+}
+
 void EventsList::UnserializeFrom(gd::Project& project,
                                  const SerializerElement& element) {
   EventsListSerialization::UnserializeEventsFrom(project, *this, element);

@@ -156,12 +156,10 @@ class RandomEvents {
       FillEvent(events.AddChild("event"), depth);
   }
 
-  void FillInstructions(SerializerElement& instructions,
-                        bool areConditions,
+  void FillInstructions(SerializerElement& instructions, bool areConditions,
                         int depth = 2) {
     static const std::vector<gd::String> parentTypes = {
-        "BuiltinCommonInstructions::Or",
-        "BuiltinCommonInstructions::And",
+        "BuiltinCommonInstructions::Or", "BuiltinCommonInstructions::And",
         "BuiltinCommonInstructions::Not"};
     instructions.ConsiderAsArrayOf("instruction");
     const std::size_t count = PickNumber(4);
@@ -169,11 +167,11 @@ class RandomEvents {
       SerializerElement& instruction = instructions.AddChild("instruction");
       SerializerElement& type = instruction.AddChild("type");
       const bool hasSubInstructions = depth > 0 && PickBool(4);
-      type.SetAttribute("value",
-                        hasSubInstructions ? parentTypes[PickNumber(3)]
-                        : PickBool(6)      ? "BuiltinCommonInstructions::Once"
-                        : PickBool(4)      ? PickText()
-                                           : "Extension::Function");
+      type.SetAttribute("value", hasSubInstructions ? parentTypes[PickNumber(3)]
+                                 : PickBool(6)
+                                     ? "BuiltinCommonInstructions::Once"
+                                 : PickBool(4) ? PickText()
+                                               : "Extension::Function");
       if (PickBool(4)) type.SetAttribute("inverted", true);
       if (PickBool(8)) type.SetAttribute("await", true);
       SerializerElement& parameters = instruction.AddChild("parameters");
@@ -201,7 +199,7 @@ class RandomEvents {
     } else if (type == 1) {
       variable.SetAttribute("type", "number");
       if (PickBool())
-        variable.SetAttribute("value", (int)PickNumber(100000) - 50000);
+        variable.SetAttribute("value", PickNumber(100000) - 50000.0);
       else
         variable.SetAttribute(
             "value",
@@ -226,17 +224,11 @@ class RandomEvents {
   }
 
   void FillEvent(SerializerElement& event, int depth) {
-    static const std::vector<gd::String> types = {"Standard",
-                                                  "Else",
-                                                  "While",
-                                                  "Repeat",
-                                                  "ForEach",
-                                                  "ForEachChildVariable",
-                                                  "Group",
-                                                  "Comment",
-                                                  "Link",
-                                                  "JsCode",
-                                                  "Unknown"};
+    static const std::vector<gd::String> types = {
+        "Standard", "Else",    "While",
+        "Repeat",   "ForEach", "ForEachChildVariable",
+        "Group",    "Comment", "Link",
+        "JsCode",   "Unknown"};
     const gd::String type = types[PickNumber(types.size())];
     event.AddChild("type").SetValue("BuiltinCommonInstructions::" + type);
     if (PickBool(4)) event.SetAttribute("disabled", true);
@@ -357,10 +349,10 @@ TEST_CASE("EventScript", "[common][events]") {
           ]}
         ]}
       ],"actions":[]}])_",
-        R"_(if CollisionNP(Player, Coin, , , ) and once and not Ext::Is():
+        R"_(if CollisionNP(Player, Coin, , , ) and once and not Ext::Is(``):
   Delete(Coin, )
   await Wait(1 + f(2, "a,b"))
-  NoParameters
+  NoParameters()
   always:
     pass
 disabled else: @folded
@@ -452,9 +444,9 @@ link "A" @include({"includeConfig":1,"eventsGroup":"B"})
         {"name":"A","type":"number","value":1.5},
         {"name":"B","type":"string","value":"b @ # \"","folded":true},
         {"name":"C","type":"boolean","value":true},
-        {"name":"D","type":"array","children":[{"type":"number","value":1},{"type":"structure","children":[]}]},
+        {"name":"D","type":"array","children":[{"type":"number","value":1.0},{"type":"structure","children":[]}]},
         {"name":"E","type":"structure","children":[{"name":"x y","type":"string","value":"1"}]},
-        {"name":"F","type":"array","children":[{"type":"number","value":1,"folded":true}]}
+        {"name":"F","type":"array","children":[{"type":"number","value":1.0,"folded":true}]}
       ]}])_",
                       R"_(always:
   local number A = 1.5
@@ -462,7 +454,7 @@ link "A" @include({"includeConfig":1,"eventsGroup":"B"})
   local boolean C = true
   local array D = [1,{}]
   local structure E = {"x y":"1"}
-  variable({"name":"F","type":"array","children":[{"type":"number","value":1,"folded":true}]})
+  variable({"name":"F","type":"array","children":[{"type":"number","value":1.0,"folded":true}]})
 )_");
   }
 
@@ -478,7 +470,7 @@ link "A" @include({"includeConfig":1,"eventsGroup":"B"})
       ],"actions":[]},{"type":"New::Event","data":[1]}])_",
                       R"_(always:
   A(`a, b`, `(`, `\"a`, ` a `, `a\nb`, `\u0060`, `#f00`, "#f00")
-  `Remove joint`()
+  `Remove joint`(``)
   `if`(if index: @a)
   instruction({"type":{"value":"A","inverted":true},"parameters":[]})
 repeat `times` times if instruction({"type":{"value":"BuiltinCommonInstructions::Once","inverted":true},"parameters":[]}):

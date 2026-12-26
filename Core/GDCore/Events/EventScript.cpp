@@ -58,8 +58,7 @@ enum class ClauseKind {
 
 /** A part of the first line of an event, storing a property of the event. */
 struct Clause {
-  Clause(const std::string& keyword_,
-         const std::string& property_ = "",
+  Clause(const std::string& keyword_, const std::string& property_ = "",
          ClauseKind kind_ = ClauseKind::Text,
          const std::string& endKeyword_ = "")
       : keyword(keyword_),
@@ -198,81 +197,14 @@ gd::String ToGdString(const std::string& text) {
   return string;
 }
 
-bool AreSameValues(const SerializerValue& a, const SerializerValue& b) {
-  if (a.IsString() || b.IsString())
-    return a.IsString() && b.IsString() &&
-           a.GetRawString().Raw() == b.GetRawString().Raw();
-  if (a.IsBoolean() || b.IsBoolean())
-    return a.IsBoolean() && b.IsBoolean() && a.GetBool() == b.GetBool();
-  return a.GetDouble() == b.GetDouble() &&
-         std::signbit(a.GetDouble()) == std::signbit(b.GetDouble());
-}
-
-/** The value of a property, whether it's an attribute or a child. */
-const SerializerValue* FindValue(const SerializerElement& element,
-                                 const gd::String& name) {
-  if (element.HasAttribute(name))
-    return &element.GetAllAttributes().find(name)->second;
-  const SerializerElement* child = FindChild(element, name.Raw());
-  return child && !child->IsValueUndefined() ? &child->GetValue() : nullptr;
-}
-
-/** Events are read the same way with an empty array or without it. */
-bool IsEmptyArray(const SerializerElement& element) {
-  return element.ConsideredAsArray() && element.GetAllChildren().empty();
-}
-
-/** Check that `a` has all the properties of `b` (not that they are the same).
- */
-bool HasAllPropertiesOf(const SerializerElement& a,
-                        const SerializerElement& b) {
-  if (b.HasAttributes())
-    for (const auto& attribute : b.GetAllAttributes())
-      if (!FindValue(a, attribute.first)) return false;
-  for (const auto& child : b.GetAllChildren())
-    if (!FindChild(a, child.first.Raw()) && !a.HasAttribute(child.first) &&
-        !IsEmptyArray(*child.second))
-      return false;
-  return true;
-}
-
-bool AreSame(const SerializerElement& a, const SerializerElement& b);
-
-bool HasSameProperties(const SerializerElement& a, const SerializerElement& b) {
-  const auto isSameInB = [&b](const gd::String& name,
-                              const SerializerValue& value) {
-    const SerializerValue* bValue = FindValue(b, name);
-    return bValue && AreSameValues(value, *bValue);
-  };
-
-  if (a.HasAttributes())
-    for (const auto& attribute : a.GetAllAttributes())
-      if (!isSameInB(attribute.first, attribute.second)) return false;
-  for (const auto& child : a.GetAllChildren()) {
-    const SerializerElement& aChild = *child.second;
-    const SerializerElement* bChild = FindChild(b, child.first.Raw());
-    if (bChild ? !AreSame(aChild, *bChild)
-        : aChild.IsValueUndefined()
-            ? !IsEmptyArray(aChild)
-            : !isSameInB(child.first, aChild.GetValue()))
-      return false;
-  }
-  return HasAllPropertiesOf(a, b);
-}
-
 bool AreSame(const SerializerElement& a, const SerializerElement& b) {
-  if (a.IsValueUndefined() != b.IsValueUndefined()) return false;
-  if (!a.IsValueUndefined()) return AreSameValues(a.GetValue(), b.GetValue());
-
-  if (a.ConsideredAsArray() != b.ConsideredAsArray()) return false;
-  if (!a.ConsideredAsArray()) return HasSameProperties(a, b);
-
-  const auto& aChildren = a.GetAllChildren();
-  const auto& bChildren = b.GetAllChildren();
-  if (aChildren.size() != bChildren.size()) return false;
-  for (std::size_t i = 0; i < aChildren.size(); ++i)
-    if (!AreSame(*aChildren[i].second, *bChildren[i].second)) return false;
-  return true;
+  // The properties are sorted in canonical mode.
+  const bool wasCanonical = Serializer::IsCanonicalMode();
+  Serializer::SetCanonicalMode(true);
+  const bool areSame =
+      Serializer::ToJSON(a).Raw() == Serializer::ToJSON(b).Raw();
+  Serializer::SetCanonicalMode(wasCanonical);
+  return areSame;
 }
 
 /** Call `callback(name, property)` for each attribute and child. */
@@ -293,8 +225,7 @@ SerializerElement& GetOrAddArray(SerializerElement& element,
   return array;
 }
 
-void SetProperty(SerializerElement& element,
-                 const std::string& name,
+void SetProperty(SerializerElement& element, const std::string& name,
                  const SerializerElement& value) {
   element.RemoveChild(ToGdString(name));
   element.AddChild(ToGdString(name)) = value;
@@ -381,8 +312,7 @@ enum class TextContext {
  *
  * \return npos if a string or a bracket is not closed.
  */
-std::size_t FindTextEnd(const std::string& line,
-                        std::size_t start,
+std::size_t FindTextEnd(const std::string& line, std::size_t start,
                         TextContext context) {
   int depth = 0;
   std::size_t i = start;
@@ -416,8 +346,7 @@ std::size_t FindTextEnd(const std::string& line,
               (i == start || line[i - 1] != '.') &&
               (wordEnd == line.size() || line[wordEnd] != '(');
           if (canBeClause &&
-              std::count(clauseWords.begin(),
-                         clauseWords.end(),
+              std::count(clauseWords.begin(), clauseWords.end(),
                          ToLowerCase(line.substr(i, wordEnd - i))) > 0)
             return i;
           i = wordEnd;
@@ -453,8 +382,7 @@ std::string WriteText(const std::string& text, TextContext context) {
       (text.empty()
            ? context == TextContext::Argument
            : FindTextEnd(text + (context == TextContext::Argument ? ")" : ":"),
-                         0,
-                         context) == text.size()) &&
+                         0, context) == text.size()) &&
       RemoveComment(text).size() == text.size();
   return canBeWrittenAsIs ? text : WriteInBackticks(text);
 }
@@ -507,8 +435,7 @@ class Writer {
     if (type == jsCodeType) return WriteJsCodeEvent(event, prefix, indent);
 
     const auto syntax = std::find_if(
-        eventSyntaxes.begin(),
-        eventSyntaxes.end(),
+        eventSyntaxes.begin(), eventSyntaxes.end(),
         [&type](const EventSyntax& syntax) { return syntax.type == type; });
     if (syntax == eventSyntaxes.end()) return false;
 
@@ -519,11 +446,9 @@ class Writer {
       writtenProperties.insert(clause.property);
     }
     if (syntax->bodyKind != BodyKind::None) line += ":";
-    if (!WriteAnnotations(event,
-                          type,
+    if (!WriteAnnotations(event, type,
                           GetDefaultProperties(syntax->defaultProperties),
-                          writtenProperties,
-                          line))
+                          writtenProperties, line))
       return false;
 
     AddLine(prefix + line);
@@ -543,8 +468,7 @@ class Writer {
     return true;
   }
 
-  static bool WriteClause(const SerializerElement& event,
-                          const Clause& clause,
+  static bool WriteClause(const SerializerElement& event, const Clause& clause,
                           std::string& line) {
     const bool isFirst = line.empty();
     const std::string start = (isFirst ? "" : " ") + clause.keyword;
@@ -602,7 +526,10 @@ class Writer {
     const SerializerElement* parameters = FindChild(instruction, "parameters");
     const SerializerElement* subInstructions =
         FindChild(instruction, "subInstructions");
-    if (!typeElement || !parameters) return "";
+    const std::size_t writtenPropertiesCount = subInstructions ? 3 : 2;
+    if (!typeElement || !parameters ||
+        instruction.GetAllChildren().size() != writtenPropertiesCount)
+      return "";
 
     const std::string type = typeElement->GetStringAttribute("value").Raw();
     const bool isInverted = typeElement->GetBoolAttribute("inverted");
@@ -611,8 +538,7 @@ class Writer {
 
     const auto& parameterElements = parameters->GetAllChildren();
     const auto subInstructionsType = std::find_if(
-        subInstructionsTypes.begin(),
-        subInstructionsTypes.end(),
+        subInstructionsTypes.begin(), subInstructionsTypes.end(),
         [&type](const std::pair<const std::string, std::string>& nameAndType) {
           return nameAndType.second == type;
         });
@@ -628,14 +554,14 @@ class Writer {
     if (subInstructions) return "";
 
     std::string text = isInverted ? "not " : isAwaited ? "await " : "";
-    text += WriteName(type);
-    if (parameterElements.empty()) return text;
-    text += "(";
+    text += WriteName(type) + "(";
     for (std::size_t i = 0; i < parameterElements.size(); ++i) {
       if (i > 0) text += ", ";
-      text += WriteText(
-          parameterElements[i].second->GetValue().GetRawString().Raw(),
-          TextContext::Argument);
+      const std::string parameter =
+          parameterElements[i].second->GetValue().GetRawString().Raw();
+      text += parameter.empty() && parameterElements.size() == 1
+                  ? WriteInBackticks(parameter)  // `Name()` has no parameters.
+                  : WriteText(parameter, TextContext::Argument);
     }
     return text + ")";
   }
@@ -663,13 +589,12 @@ class Writer {
       for (const auto& child : children->GetAllChildren()) {
         const SerializerElement& childVariable = *child.second;
         bool hasOtherProperties = false;
-        ForEachProperty(childVariable,
-                        [&](const std::string& name, const SerializerElement&) {
-                          if (name != "type" && name != "value" &&
-                              name != "children" &&
-                              (name != "name" || type == "array"))
-                            hasOtherProperties = true;
-                        });
+        ForEachProperty(childVariable, [&](const std::string& name,
+                                           const SerializerElement&) {
+          if (name != "type" && name != "value" && name != "children" &&
+              (name != "name" || type == "array"))
+            hasOtherProperties = true;
+        });
         if (hasOtherProperties ||
             !ToSimpleValue(
                 childVariable,
@@ -692,16 +617,15 @@ class Writer {
                          " " +
                          WriteName(variable.GetStringAttribute("name").Raw()) +
                          " = " + ToJson(value);
-      if (WriteAnnotations(
-              variable, "", noProperties, {"name", "value", "children"}, line))
+      if (WriteAnnotations(variable, "", noProperties,
+                           {"name", "value", "children"}, line))
         return line;
     }
     return "variable(" + ToJson(variable) + ")";
   }
 
   bool WriteJsCodeEvent(const SerializerElement& event,
-                        const std::string& prefix,
-                        const std::string& indent) {
+                        const std::string& prefix, const std::string& indent) {
     const SerializerElement* inlineCode = FindChild(event, "inlineCode");
     if (!inlineCode) return false;
     std::vector<std::string> codeLines;
@@ -714,11 +638,10 @@ class Writer {
 
     // Like in Markdown, use more quotes if the code contains the last line.
     std::string fence = "\"\"\"";
-    while (std::any_of(codeLines.begin(),
-                       codeLines.end(),
+    while (std::any_of(codeLines.begin(), codeLines.end(),
                        [&fence](const std::string& codeLine) {
-                         return Trim(codeLine).compare(
-                                    0, fence.size(), fence) == 0;
+                         return Trim(codeLine).compare(0, fence.size(),
+                                                       fence) == 0;
                        }))
       fence += "\"";
 
@@ -727,11 +650,9 @@ class Writer {
     std::string line = "js" +
                        (objects.empty() ? "" : "(" + WriteName(objects) + ")") +
                        " " + fence;
-    if (!WriteAnnotations(event,
-                          jsCodeType,
+    if (!WriteAnnotations(event, jsCodeType,
                           GetDefaultProperties(jsCodeDefaultProperties),
-                          {"inlineCode", "parameterObjects"},
-                          line))
+                          {"inlineCode", "parameterObjects"}, line))
       return false;
 
     AddLine(prefix + line);
@@ -773,22 +694,21 @@ class Writer {
     }
 
     bool canBeWritten = true;
-    ForEachProperty(
-        element,
-        [&](const std::string& name, const SerializerElement& property) {
-          if (writtenProperties.count(name) > 0) return;
-          const SerializerElement* defaultProperty =
-              FindChild(defaultProperties, name);
-          if (defaultProperty && AreSame(property, *defaultProperty)) return;
+    ForEachProperty(element, [&](const std::string& name,
+                                 const SerializerElement& property) {
+      if (writtenProperties.count(name) > 0) return;
+      const SerializerElement* defaultProperty =
+          FindChild(defaultProperties, name);
+      if (defaultProperty && AreSame(property, *defaultProperty)) return;
 
-          if (name.empty() ||
-              !std::all_of(name.begin(), name.end(), IsWordCharacter))
-            canBeWritten = false;
-          const bool isTrue = !property.IsValueUndefined() &&
-                              property.GetValue().IsBoolean() &&
-                              property.GetBoolValue();
-          line += " @" + name + (isTrue ? "" : "(" + ToJson(property) + ")");
-        });
+      if (name.empty() ||
+          !std::all_of(name.begin(), name.end(), IsWordCharacter))
+        canBeWritten = false;
+      const bool isTrue = !property.IsValueUndefined() &&
+                          property.GetValue().IsBoolean() &&
+                          property.GetBoolValue();
+      line += " @" + name + (isTrue ? "" : "(" + ToJson(property) + ")");
+    });
     return canBeWritten;
   }
 
@@ -1004,8 +924,8 @@ class Reader {
         return;
       }
       if (syntax->bodyKind != BodyKind::None) Expect(':');
-      ReadAnnotations(
-          event, syntax->type, GetDefaultProperties(syntax->defaultProperties));
+      ReadAnnotations(event, syntax->type,
+                      GetDefaultProperties(syntax->defaultProperties));
       EndLine();
       if (hasLine && indent.size() > eventIndent.size())
         ReadBody(event, syntax->bodyKind, eventIndent);
@@ -1043,8 +963,7 @@ class Reader {
     if (clause.kind == ClauseKind::Conditions) {
       const std::size_t start = position;
       const bool isEmpty = PeekCharacter() == ':' ||
-                           std::any_of(clauseWords.begin(),
-                                       clauseWords.end(),
+                           std::any_of(clauseWords.begin(), clauseWords.end(),
                                        [this](const std::string& word) {
                                          return MatchKeyword(word);
                                        });
@@ -1067,8 +986,7 @@ class Reader {
     }
   }
 
-  void ReadAnnotations(SerializerElement& element,
-                       const std::string& type,
+  void ReadAnnotations(SerializerElement& element, const std::string& type,
                        const SerializerElement& defaultProperties) {
     std::map<std::string, SerializerElement> annotations;
     while (Match('@')) {
@@ -1123,8 +1041,7 @@ class Reader {
     }
   }
 
-  void ReadBody(SerializerElement& event,
-                BodyKind bodyKind,
+  void ReadBody(SerializerElement& event, BodyKind bodyKind,
                 const std::string& eventIndent) {
     const std::string bodyIndent = indent;
     bool hasActions = false, hasSubEvents = false;
@@ -1175,8 +1092,8 @@ class Reader {
         [&event](const std::string& name, const SerializerElement& property) {
           SetProperty(event, name, property);
         });
-    ReadAnnotations(
-        event, jsCodeType, GetDefaultProperties(jsCodeDefaultProperties));
+    ReadAnnotations(event, jsCodeType,
+                    GetDefaultProperties(jsCodeDefaultProperties));
     if (!IsAtLineEnd()) SetError("unexpected text");
 
     std::vector<gd::String> codeLines;
@@ -1217,9 +1134,8 @@ class Reader {
     static const std::vector<std::string> types = {
         "number", "string", "boolean", "array", "structure"};
     const auto type = std::find_if(
-        types.begin(), types.end(), [this](const std::string& type) {
-          return MatchKeyword(type);
-        });
+        types.begin(), types.end(),
+        [this](const std::string& type) { return MatchKeyword(type); });
     if (type == types.end()) {
       SetError("expected a type of variable");
       return;
@@ -1239,7 +1155,10 @@ class Reader {
       type.SetStringValue(value.GetValue().IsString()    ? "string"
                           : value.GetValue().IsBoolean() ? "boolean"
                                                          : "number");
-      variable.AddChild("value") = value;
+      if (value.GetValue().IsString() || value.GetValue().IsBoolean())
+        variable.AddChild("value") = value;
+      else
+        variable.AddChild("value").SetDoubleValue(value.GetDoubleValue());
       return;
     }
 
@@ -1266,11 +1185,11 @@ class Reader {
     if (isAwaited) action.GetChild("type").SetBoolAttribute("await", true);
   }
 
-  /** Read a name, then the parameters if there are any. */
   void ReadCall(SerializerElement& instruction) {
     SetInstructionType(instruction, ReadName());
     SerializerElement& parameters = instruction.GetChild("parameters");
-    if (!Match('(')) return;
+    Expect('(');
+    if (Match(')')) return;
     do {
       parameters.AddChild("").SetStringValue(ReadText(TextContext::Argument));
     } while (Match(','));

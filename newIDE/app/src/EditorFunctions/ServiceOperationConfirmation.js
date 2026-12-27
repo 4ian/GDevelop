@@ -106,3 +106,19 @@ export const getServiceOperationEffectMessage = (
     : effect === 'spend'
     ? t`This uses your credits or the quota of your plan.`
     : t`This can't be undone.`;
+
+/**
+ * Asks the user one confirmation at a time: the editor shows a single
+ * confirmation dialog, and a second one asked meanwhile (by a script calling
+ * operations together, or by another agent) would replace the first, which
+ * would never be answered.
+ */
+export const makeConfirmationQueue = (): ((
+  ask: () => Promise<boolean>
+) => Promise<boolean>) => {
+  let lastAnswer: Promise<boolean> = Promise.resolve(false);
+  return ask => {
+    lastAnswer = lastAnswer.then(ask, ask);
+    return lastAnswer;
+  };
+};

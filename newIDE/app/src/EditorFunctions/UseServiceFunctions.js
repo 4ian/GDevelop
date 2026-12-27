@@ -15,10 +15,14 @@ import {
   type ServiceFunctions,
 } from './ServiceFunctions';
 import { makeEditorServiceOperationRunners } from './EditorServiceOperations';
+import { type ShowConfirmDialogOptions } from '../UI/Alert/AlertContext';
 import {
   ServiceOperationConfirmationDetails,
   getServiceOperationEffectMessage,
+  makeConfirmationQueue,
 } from './ServiceOperationConfirmation';
+
+const askInTurn = makeConfirmationQueue();
 
 /**
  * `search_services` and `call_service` for the user and the project of the
@@ -58,7 +62,9 @@ export const useServiceFunctions = ({
     onlineWebExportPipeline,
     openProject,
     hasUnsavedChanges,
-    showConfirmation,
+    // Shared by the AI of GDevelop and the external agents.
+    showConfirmation: (options: ShowConfirmDialogOptions) =>
+      askInTurn(() => showConfirmation(options)),
     confirmationTitle,
   };
   const latestRef = React.useRef(latest);

@@ -268,6 +268,7 @@ export type PreferencesValues = {|
   showAiAskButtonInTitleBar: boolean,
   automaticallyUseCreditsForAiRequests: boolean,
   automaticallyApplyAiRequestEditsByProjectId: { [string]: boolean },
+  automaticallyAllowAiOnlineActionsByProjectId: { [string]: boolean },
   preferredAiConfigurationPresetId: string | null,
   useBackgroundSerializerForSaving: boolean,
   disableNpmScriptConfirmation: boolean,
@@ -414,6 +415,10 @@ export type Preferences = {|
     projectId: string,
     enabled: boolean
   ) => void,
+  setAutomaticallyAllowAiOnlineActionsForProjectId: (
+    projectId: string,
+    enabled: boolean
+  ) => void,
   setPreferredAiConfigurationPresetId: (presetId: string) => void,
   setUseBackgroundSerializerForSaving: (enabled: boolean) => void,
   setShowJsTypeError: (enabled: boolean) => void,
@@ -491,6 +496,7 @@ export const initialPreferences = {
     showAiAskButtonInTitleBar: true,
     automaticallyUseCreditsForAiRequests: false,
     automaticallyApplyAiRequestEditsByProjectId: {},
+    automaticallyAllowAiOnlineActionsByProjectId: {},
     preferredAiConfigurationPresetId: null,
     useBackgroundSerializerForSaving: false,
     disableNpmScriptConfirmation: false,
@@ -597,6 +603,10 @@ export const initialPreferences = {
   setShowAiAskButtonInTitleBar: (enabled: boolean) => {},
   setAutomaticallyUseCreditsForAiRequests: (enabled: boolean) => {},
   setAutomaticallyApplyAiRequestEditsForProjectId: (
+    projectId: string,
+    enabled: boolean
+  ) => {},
+  setAutomaticallyAllowAiOnlineActionsForProjectId: (
     projectId: string,
     enabled: boolean
   ) => {},

@@ -13,6 +13,7 @@ type Props = {|
   open: boolean,
   title: MessageDescriptor,
   message: MessageDescriptor,
+  header?: React.Node,
   onConfirm: () => void,
   onDismiss: () => void,
   confirmButtonLabel?: MessageDescriptor,
@@ -85,6 +86,7 @@ function ConfirmDialog(props: Props): React.Node {
             onRequestClose={props.onDismiss}
             onApply={props.onConfirm}
           >
+            {props.header}
             <Text displayAsBlockContainer>
               <MarkdownText
                 translatableSource={props.message}

@@ -50,6 +50,7 @@ export const create = (authentication: Authentication): React.Node => {
   app = (
     <Providers
       authentication={authentication}
+      onlineWebExportPipeline={browserOnlineWebExporter.exportPipeline}
       disableCheckForUpdates={!!appArguments['disable-update-check']}
       makeEventsFunctionCodeWriter={
         canUseBrowserSW

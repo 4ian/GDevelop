@@ -51,7 +51,10 @@ export const FunctionCallRow: React.ComponentType<Props> = React.memo<Props>(
     }
     // Script-based agents: a `run_script` call renders its title + a folded
     // view of the script source, the calls it made, its logs and any error.
-    if (props.functionCall.name === 'run_script') {
+    if (
+      props.functionCall.name === 'run_script' ||
+      props.functionCall.name === 'run_services_script'
+    ) {
       return (
         <RunScriptFunctionCallRow
           functionCall={props.functionCall}

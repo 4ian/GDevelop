@@ -21,6 +21,7 @@ import {
 import BuildsWatcher from '../Builds/BuildsWatcher';
 import { type BuildStep } from '../Builds/BuildStepsProgress';
 import { type ExportPipeline } from '../ExportPipeline.flow';
+import { runExportPipeline } from '../RunExportPipeline';
 import DismissableAlertMessage from '../../UI/DismissableAlertMessage';
 import {
   addCreateBadgePreHookIfNotClaimed,
@@ -281,63 +282,22 @@ export default class ExportLauncher extends Component<Props, State> {
         project.setVersion(this._candidateBumpedVersionNumber);
       }
 
-      setStep('export');
       this.setState({
         stepCurrentProgress: 0,
         stepMaxProgress: 0,
         errored: false,
         build: null,
       });
-      const preparedExporter = await exportPipeline.prepareExporter(
-        exportPipelineContext
-      );
-      const { profile } = authenticatedUser;
-
-      const fallbackAuthor = profile
-        ? {
-            username: profile.username || '',
-            id: profile.id,
-          }
-        : undefined;
-
-      await eventsFunctionsExtensionsState.ensureLoadFinished();
-
-      const exportOutput = await exportPipeline.launchExport(
+      const { compressionOutput, build } = await runExportPipeline({
+        exportPipeline,
         exportPipelineContext,
-        preparedExporter,
-        fallbackAuthor
-      );
-      setStep('resources-download');
-      // TODO: use a GenericRetryableProcessWithProgressDialog to show errors
-      // and allow to try again?
-      const resourcesDownloadOutput = await exportPipeline.launchResourcesDownload(
-        exportPipelineContext,
-        exportOutput
-      );
-      setStep('compress');
-      const compressionOutput = await exportPipeline.launchCompression(
-        exportPipelineContext,
-        resourcesDownloadOutput
-      );
-      const { launchUpload, launchOnlineBuild } = exportPipeline;
-      if (!!launchUpload && !!launchOnlineBuild) {
-        setStep('upload');
-        const uploadBucketKey = await launchUpload(
-          exportPipelineContext,
-          compressionOutput
-        );
-        setStep('waiting-for-build');
-        const build = await launchOnlineBuild(
-          this.state.exportState,
-          authenticatedUser,
-          uploadBucketKey,
-          project.getProjectUuid(),
-          {
-            gameName: project.getName(),
-            gameVersion: project.getVersion(),
-          },
-          !!payWithCredits
-        );
+        authenticatedUser,
+        ensureExtensionsLoaded:
+          eventsFunctionsExtensionsState.ensureLoadFinished,
+        onStep: setStep,
+        payWithCredits: !!payWithCredits,
+      });
+      if (build) {
         setStep('build');
         // Refresh limits as either the quota or the credits may have changed.
         // No need to await for this call, as this is just to refresh the UI.

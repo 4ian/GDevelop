@@ -13,6 +13,7 @@ type Props = {|
   open: boolean,
   title: MessageDescriptor,
   message: MessageDescriptor,
+  header?: React.Node,
   onClickYes: () => void,
   onClickNo: () => void,
   onClickCancel: () => void,
@@ -73,6 +74,7 @@ function YesNoCancelDialog(props: Props): React.Node {
           onRequestClose={props.onClickCancel}
           onApply={props.onClickYes}
         >
+          {props.header}
           <Text displayAsBlockContainer>
             <MarkdownText translatableSource={props.message} isStandaloneText />
           </Text>

@@ -100,7 +100,7 @@ export const useRefreshLimits = (
 // The tools of the orchestrator AND of the sub-agents it creates server-side.
 // Only bump it once the matching prompts and generation-api are deployed;
 // reverting it is the flip-back (every past version stays served).
-export const AI_ORCHESTRATOR_TOOLS_VERSION: string = 'v24';
+export const AI_ORCHESTRATOR_TOOLS_VERSION: string = 'v25';
 
 // The version of the API surface of the built-in extensions (their actions,
 // conditions, expressions, properties and objects' default behaviors) that
@@ -344,6 +344,7 @@ export const useProcessFunctionCalls = ({
     attachmentsForResources,
     generateEvents,
     getAssetStoreTagForNewObject,
+    serviceFunctions,
     prefetchStores,
   } = useEditorFunctionsServices({
     project,
@@ -613,6 +614,7 @@ export const useProcessFunctionCalls = ({
           searchAndInstallResources,
           attachmentsForResources,
           getAssetStoreTagForNewObject,
+          serviceFunctions,
         });
 
         // If the request was suspended while we were processing, discard the
@@ -686,6 +688,7 @@ export const useProcessFunctionCalls = ({
       searchAndInstallResources,
       attachmentsForResources,
       getAssetStoreTagForNewObject,
+      serviceFunctions,
       generateEvents,
       onSendEditorFunctionCallResults,
       getIsAutoEditEnabled,
@@ -843,6 +846,7 @@ export const useAiRequestState = ({
     setIsFetchingSuggestions,
     selectedAiRequestId,
     setSelectedAiRequestId,
+    isAiOpeningProjectRef,
     selectedAiRequest,
   } = React.useContext(AiRequestContext);
   const { updateAiRequest, isSendingAiRequest } = aiRequestStorage;
@@ -868,12 +872,15 @@ export const useAiRequestState = ({
         // project (closing or switching projects). Do NOT clear when a project
         // is first opened from scratch (null → project), e.g. when the AI
         // creates a new project — we want to keep the in-progress request.
-        if (hadPreviousProject) {
+        // Nor when the AI itself opened the project: its request goes on.
+        if (isAiOpeningProjectRef.current) {
+          isAiOpeningProjectRef.current = false;
+        } else if (hadPreviousProject) {
           setSelectedAiRequestId(null);
         }
       }
     },
-    [project, setSelectedAiRequestId]
+    [project, setSelectedAiRequestId, isAiOpeningProjectRef]
   );
 
   const { hasUnsavedChanges } = React.useContext(UnsavedChangesContext);

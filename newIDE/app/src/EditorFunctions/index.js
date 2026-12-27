@@ -203,6 +203,7 @@ import { capScriptExecutionResult } from './ScriptExecution/CapScriptOutput';
 import { isNoOpConsideredSuccess } from './IsNoOpConsideredSuccess';
 import { createImageFromCode } from './CreateImageFromCode';
 import { copyFromExample } from './CopyFromExample';
+import { type ServiceFunctions } from './ServiceFunctions';
 import {
   inspectExtension,
   type InspectedCustomBehavior,
@@ -438,6 +439,11 @@ export type EditorFunctionGenericOutput = {|
   // Set to true when the function call was aborted mid-execution (e.g. the AI
   // request was suspended while event generation was still polling).
   aborted?: true,
+
+  // `search_services`: the operations found, written as functions.
+  operations?: string,
+  // `call_service`: the links of the result, by relation.
+  links?: { [relation: string]: { [string]: any } },
 |};
 
 export type EventsGenerationResult =
@@ -597,7 +603,8 @@ export type LaunchFunctionOptionsWithoutProject = {|
   // when unknown (treated as pre-v12).
   toolsVersion?: ?string,
   // When true, `run_script` exposes only non-mutating functions (explorer
-  // sub-agent scripts, which must stay read-only). Ignored by other functions.
+  // sub-agent scripts, which must stay read-only), and `call_service` only
+  // calls the operations reading the services.
   runScriptReadOnly?: boolean,
   // True for a function called by a `run_script` script: its output stays in
   // the script (only its logs reach the AI), so it can be larger.
@@ -672,6 +679,9 @@ export type LaunchFunctionOptionsWithoutProject = {|
    * the registry is not loaded yet.
    */
   getAssetStoreTagForNewObject: (objectType: string) => string | null,
+  // The GDevelop services of the logged in user (see `ServiceFunctions.js`).
+  // Absent where no user can be logged in.
+  serviceFunctions?: ServiceFunctions,
 |};
 
 /**
@@ -12512,6 +12522,134 @@ const searchResourceStore: EditorFunction = {
   modifiesProject: false,
 };
 
+// About 5000 tokens.
+const MAX_SERVICE_RESULT_LENGTH = 20000;
+
+const servicesUnavailableMessage =
+  'The GDevelop online services are not available here.';
+
+const searchServices: EditorFunctionWithoutProject = {
+  renderForEditor: () => ({
+    text: <Trans>Searching the GDevelop online services.</Trans>,
+  }),
+  launchFunction: async ({ args, serviceFunctions }) => {
+    if (!serviceFunctions) {
+      return makeGenericFailure(servicesUnavailableMessage);
+    }
+    const {
+      success,
+      message,
+      operations,
+    } = await serviceFunctions.searchServices(args);
+    return { success, message, operations };
+  },
+  modifiesProject: false,
+};
+
+const callService: EditorFunctionWithoutProject = {
+  renderForEditor: ({ args }) => ({
+    text: (
+      <Trans>
+        Using the GDevelop online services (
+        {SafeExtractor.extractStringProperty(args, 'operation') || ''}).
+      </Trans>
+    ),
+  }),
+  launchFunction: async ({
+    args,
+    serviceFunctions,
+    runScriptReadOnly,
+    isCalledFromScript,
+  }) => {
+    if (!serviceFunctions) {
+      return makeGenericFailure(servicesUnavailableMessage);
+    }
+    const { openedProject, ...output } = await serviceFunctions.callService(
+      args,
+      {
+        // A script allowed to read the project only reads the services too.
+        onlyReads: !!runScriptReadOnly,
+        // A script reads a result of any size: only what it logs is
+        // given to the AI.
+        maxResultLength: isCalledFromScript
+          ? undefined
+          : MAX_SERVICE_RESULT_LENGTH,
+      }
+    );
+    // The chat goes on with the opened project, like with a created one.
+    return openedProject
+      ? { ...output, meta: { createdProject: openedProject } }
+      : { ...output };
+  },
+  modifiesProject: false,
+};
+
+/**
+ * A script calling `call_service` only, for what takes several calls of the
+ * services (every page of a list, each game of the user...). It is given to
+ * the AI which has no `run_script`, and works without a project.
+ */
+const runServicesScript: EditorFunctionWithoutProject = {
+  renderForEditor: ({ args }) => ({
+    text:
+      SafeExtractor.extractStringProperty(args, 'title') ||
+      'Use the GDevelop online services',
+    hasDetailsToShow: false,
+  }),
+  launchFunction: async launchOptions => {
+    const jsCode = SafeExtractor.extractStringProperty(
+      launchOptions.args,
+      'js_code'
+    );
+    if (!jsCode) return makeGenericFailure('Missing "js_code".');
+
+    let openedProject: ?gdProject = null;
+    const result = await executeScript({
+      jsCode,
+      exposedFunctions: [
+        {
+          name: 'call_service',
+          launch: async args => {
+            const output = await callService.launchFunction({
+              ...launchOptions,
+              args,
+              isCalledFromScript: true,
+            });
+            if (output.meta && output.meta.createdProject) {
+              openedProject = output.meta.createdProject;
+            }
+            return output;
+          },
+          modifiesProject: false,
+        },
+      ],
+    });
+    const {
+      success,
+      functionCallRecords,
+      consoleLogs,
+      returnValue,
+      error,
+    } = capScriptExecutionResult({
+      ...result,
+      // What the calls returned stays in the script.
+      functionCallRecords: result.functionCallRecords.map(record => ({
+        ...record,
+        output: record.success ? {} : { message: record.output.message },
+      })),
+    });
+    return {
+      success,
+      functionCallRecords,
+      consoleLogs,
+      returnValue,
+      error,
+      ...(openedProject ? { meta: { createdProject: openedProject } } : {}),
+    };
+  },
+  modifiesProject: false,
+};
+
 export const editorFunctions: { [string]: EditorFunction } = {
   run_script: runScript,
   create_object: createOrReplaceObject,
@@ -12580,4 +12718,7 @@ export const editorFunctionsWithoutProject: {
 } = {
   initialize_project: initializeProject,
   get_game_starter_summary: getGameStarterSummary,
+  search_services: searchServices,
+  call_service: callService,
+  run_services_script: runServicesScript,
 };

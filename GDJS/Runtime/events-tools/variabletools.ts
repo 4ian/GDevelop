@@ -125,6 +125,27 @@ namespace gdjs {
       };
 
       /**
+       * Checks for a primitive value among direct array elements.
+       * @private
+       */
+      export const arrayContains = function (
+        array: gdjs.Variable,
+        value: string | float | boolean
+      ): boolean {
+        if (array.getType() !== 'array') return false;
+        for (const child of array.getAllChildrenArray()) {
+          if (
+            child &&
+            child.getType() === typeof value &&
+            child.getValue() === value
+          ) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      /**
        * Pushes a variable onto an array.
        * This shortcut function is needed for events code generation.
        * @private

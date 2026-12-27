@@ -146,6 +146,12 @@ VariablesExtension::VariablesExtension() {
       });
   GetAllConditions()["VariableChildCount"].SetFunctionName(
       "gdjs.evtTools.variable.getVariableChildCount");
+  GetAllConditions()["ArrayContainsString"].SetFunctionName(
+      "gdjs.evtTools.variable.arrayContains");
+  GetAllConditions()["ArrayContainsNumber"].SetFunctionName(
+      "gdjs.evtTools.variable.arrayContains");
+  GetAllConditions()["ArrayContainsBoolean"].SetFunctionName(
+      "gdjs.evtTools.variable.arrayContains");
   GetAllConditions()["VariableChildExists2"].SetFunctionName(
       "gdjs.evtTools.variable.variableChildExists");
   GetAllActions()["RemoveVariableChild"].SetFunctionName(

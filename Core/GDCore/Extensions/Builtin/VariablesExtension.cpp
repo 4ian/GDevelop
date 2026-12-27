@@ -115,6 +115,45 @@ void GD_CORE_API BuiltinExtensionsImplementer::ImplementsVariablesExtension(
       .MarkAsAdvanced();
 
   extension
+      .AddCondition("ArrayContainsString",
+                    _("Array contains text"),
+                    _("Check if an array contains the specified text."),
+                    _("Array variable _PARAM0_ contains _PARAM1_"),
+                    _("Arrays and structures"),
+                    "res/conditions/var24.png",
+                    "res/conditions/var.png")
+      .AddParameter("variable", _("Array variable"), "collection")
+      .AddParameter("string", _("Text to find"))
+      .SetHelpPath("/all-features/variables/structures-and-arrays/")
+      .MarkAsAdvanced();
+
+  extension
+      .AddCondition("ArrayContainsNumber",
+                    _("Array contains a number"),
+                    _("Check if an array contains the specified number."),
+                    _("Array variable _PARAM0_ contains _PARAM1_"),
+                    _("Arrays and structures"),
+                    "res/conditions/var24.png",
+                    "res/conditions/var.png")
+      .AddParameter("variable", _("Array variable"), "collection")
+      .AddParameter("expression", _("Number to find"))
+      .SetHelpPath("/all-features/variables/structures-and-arrays/")
+      .MarkAsAdvanced();
+
+  extension
+      .AddCondition("ArrayContainsBoolean",
+                    _("Array contains a boolean"),
+                    _("Check if an array contains the specified boolean."),
+                    _("Array variable _PARAM0_ contains _PARAM1_"),
+                    _("Arrays and structures"),
+                    "res/conditions/var24.png",
+                    "res/conditions/var.png")
+      .AddParameter("variable", _("Array variable"), "collection")
+      .AddParameter("trueorfalse", _("Boolean to find"))
+      .SetHelpPath("/all-features/variables/structures-and-arrays/")
+      .MarkAsAdvanced();
+
+  extension
       .AddCondition("VariableChildExists2",
                     _("Child existence"),
                     _("Check if the specified child of the structure "

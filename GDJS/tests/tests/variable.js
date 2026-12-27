@@ -74,6 +74,23 @@ describe('gdjs.Variable', function () {
     expect(a.getAsNumberOrString()).to.be('3Apples');
   });
 
+  it('should find only matching primitive values in an array', function () {
+    const contains = gdjs.evtTools.variable.arrayContains;
+    const inventory = new gdjs.Variable();
+    inventory.fromJSObject(['key', 3, false, { name: 'coin' }, ['map']]);
+    inventory.getChildAt(8).setString('shield');
+
+    expect(contains(inventory, 'key')).to.be(true);
+    expect(contains(inventory, 3)).to.be(true);
+    expect(contains(inventory, false)).to.be(true);
+    expect(contains(inventory, '3')).to.be(false);
+    expect(contains(inventory, 0)).to.be(false);
+    expect(contains(inventory, 'coin')).to.be(false);
+    expect(contains(inventory, 'map')).to.be(false);
+    expect(contains(inventory, 'shield')).to.be(true);
+    expect(contains(inventory.getChildAt(3), 'coin')).to.be(false);
+  });
+
   it('should clear a collection', function () {
     const structure = new gdjs.Variable();
     structure.getChild('a').setNumber(5);

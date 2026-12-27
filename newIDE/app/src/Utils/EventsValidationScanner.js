@@ -19,6 +19,11 @@ export type ValidationError = {|
   instructionSentence: string,
   parameterIndex?: number,
   parameterValue?: string,
+  // What is wrong with the parameter, when it's an expression.
+  message?: string,
+  // True when the game uses a default value (0 or an empty text) instead of
+  // the parameter, because no code can be generated for it.
+  isReplacedByDefaultValue?: boolean,
   locationName: string,
   locationType: 'scene' | 'external-events' | 'extension',
   eventPath: EventPath,
@@ -195,7 +200,7 @@ const createValidationWorker = (
 
       // Check if parameter is valid using the projectScopedContainers
       // passed from C++, which includes local variables in scope
-      const isValid = gd.InstructionValidator.isParameterValid(
+      const validationResult = gd.InstructionValidator.validateParameter(
         platform,
         projectScopedContainers,
         instruction,
@@ -203,7 +208,10 @@ const createValidationWorker = (
         parameterIndex
       );
 
-      if (!isValid) {
+      if (!validationResult.isValid()) {
+        // Read the result first: it's overwritten by the next validation.
+        const message = validationResult.getErrorMessage();
+        const isReplacedByDefaultValue = validationResult.hasFatalError();
         const instructionSentence = renderInstructionSentenceAsPlainText(
           instruction,
           metadata
@@ -216,6 +224,8 @@ const createValidationWorker = (
           instructionSentence,
           parameterIndex,
           parameterValue: value,
+          message,
+          isReplacedByDefaultValue,
           eventPath: [...currentEventPath],
           ...getValidationErrorLocationInformationFromProjectScopedContainers(
             projectScopedContainers
@@ -226,6 +236,20 @@ const createValidationWorker = (
   };
 
   return worker;
+};
+
+/**
+ * Scans a list of events (and their sub-events) for validation errors.
+ */
+export const scanEventsForValidationErrors = (
+  eventsList: gdEventsList,
+  projectScopedContainers: gdProjectScopedContainers
+): Array<ValidationError> => {
+  const errors: Array<ValidationError> = [];
+  const worker = createValidationWorker(gd.JsPlatform.get(), errors);
+  worker.launch(eventsList, projectScopedContainers);
+  worker.delete();
+  return errors;
 };
 
 /**

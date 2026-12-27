@@ -76,6 +76,7 @@ export enum ProjectDiagnostic_ErrorType {
   MissingBehavior = 1,
   UnknownObject = 2,
   MismatchedObjectType = 3,
+  VariableNameCollision = 4,
 }
 
 export enum ExpressionParserError_ErrorType {
@@ -2388,6 +2389,8 @@ export class BehaviorParameterFiller extends EmscriptenObject {
 export class ParameterValidationResult extends EmscriptenObject {
   isValid(): boolean;
   hasDeprecationWarning(): boolean;
+  hasFatalError(): boolean;
+  getErrorMessage(): string;
 }
 
 export class InstructionValidator extends EmscriptenObject {

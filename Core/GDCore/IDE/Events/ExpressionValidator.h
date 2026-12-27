@@ -688,9 +688,10 @@ private:
   void RaiseVariableNameCollisionError(const gd::String &message,
                                     const ExpressionParserLocation &location,
                                     const gd::String &variableName,
-                                    const gd::String &objectName = "") {
+                                    const gd::String &objectName = "",
+                                    const bool isFatal = false) {
     RaiseError(gd::ExpressionParserError::ErrorType::VariableNameCollision,
-               message, location, false, variableName, objectName);
+               message, location, isFatal, variableName, objectName);
   }
 
   void RaiseMalformedVariableParameter(const gd::String &message,

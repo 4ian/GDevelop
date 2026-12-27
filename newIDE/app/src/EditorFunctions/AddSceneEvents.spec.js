@@ -1020,6 +1020,7 @@ describe('add_scene_events', () => {
     );
 
     expect(result.success).toBe(true);
+    expect(result.eventsErrors).toBeUndefined();
     expect(scene.getVariables().has('score')).toBe(true);
     expect(
       scene
@@ -1041,6 +1042,50 @@ describe('add_scene_events', () => {
         .getVariables()
         .has('health')
     ).toBe(true);
+  });
+
+  it('reports the errors of the generated events, and only of these events', async () => {
+    const scene = project.getLayout('TestScene');
+    scene.getObjects().insertNewObject(project, 'Sprite', 'Coins', 0);
+    scene.getVariables().insertNew('Coins', 0);
+    scene.getVariables().insertNew('Score', 1);
+    const makeSetNumberVariableEvent = (parameters: Array<string>) => ({
+      type: 'BuiltinCommonInstructions::Standard',
+      conditions: [],
+      actions: [{ type: { value: 'SetNumberVariable' }, parameters }],
+    });
+    unserializeFromJSObject(
+      scene.getEvents(),
+      [makeSetNumberVariableEvent(['ExistingMistake', '=', '1'])],
+      'unserializeFrom',
+      project
+    );
+    // $FlowFixMe[underconstrained-implicit-instantiation]
+    const generateEvents = jest.fn().mockResolvedValue({
+      generationCompleted: true,
+      aiGeneratedEvent: makeFakeAiGeneratedEvent({
+        generatedEvents: JSON.stringify([
+          {
+            ...makeSetNumberVariableEvent(['Score', '=', '1']),
+            events: [makeSetNumberVariableEvent(['Score', '=', 'Coins'])],
+          },
+        ]),
+      }),
+    });
+
+    const result: EditorFunctionGenericOutput = await editorFunctions.add_scene_events.launchFunction(
+      {
+        ...makeFakeLaunchFunctionOptionsWithProject(project),
+        generateEvents,
+        args: makeArgs({}),
+      }
+    );
+
+    expect(result.success).toBe(true);
+    expect(result.message).toContain('see `eventsErrors` and fix them');
+    expect(result.eventsErrors).toEqual([
+      'event-1.0, action SetNumberVariable: invalid parameter `Coins`. This variable has the same name as an object. Consider renaming one or the other. The game uses a default value (0 or an empty text) instead.',
+    ]);
   });
 
   it('fails when the AI generated event contains an error', async () => {

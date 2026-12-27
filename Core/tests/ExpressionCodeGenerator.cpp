@@ -6,6 +6,7 @@
 #include "GDCore/Events/CodeGeneration/ExpressionCodeGenerator.h"
 
 #include "DummyPlatform.h"
+#include "GDCore/Events/CodeGeneration/DiagnosticReport.h"
 #include "GDCore/Events/CodeGeneration/EventsCodeGenerationContext.h"
 #include "GDCore/Events/CodeGeneration/EventsCodeGenerator.h"
 #include "GDCore/Events/Parsers/ExpressionParser2.h"
@@ -1648,6 +1649,41 @@ TEST_CASE("ExpressionCodeGenerator", "[common][events]") {
         REQUIRE(expressionCodeGenerator.GetOutput() == "\"hello\" + getAnyVariable(MySceneNumberArrayVariable).getChild(\"foo\" + getAnyVariable(MySceneVariable).getAsString() + \"bar\").getAsString() + \"world\" + getAnyVariable(MySceneVariable).getAsString() + \"world 2\"");
       }
     }
+  }
+  SECTION("Diagnostic report") {
+    gd::DiagnosticReport diagnosticReport;
+    codeGenerator.SetDiagnosticReport(&diagnosticReport);
+
+    SECTION("Undeclared variable") {
+      REQUIRE(gd::ExpressionCodeGenerator::GenerateExpressionCode(
+                  codeGenerator, context, "variable", "MyUndeclaredVariable") ==
+              "fakeBadVariable");
+      REQUIRE(diagnosticReport.Count() == 1);
+      REQUIRE(diagnosticReport.Get(0).GetType() ==
+              gd::ProjectDiagnostic::ErrorType::UndeclaredVariable);
+      REQUIRE(diagnosticReport.Get(0).GetActualValue() ==
+              "MyUndeclaredVariable");
+    }
+    SECTION("Variable with the same name as an object, in an expression") {
+      // The value of the variable can't be read: 0 is used instead.
+      REQUIRE(gd::ExpressionCodeGenerator::GenerateExpressionCode(
+                  codeGenerator, context, "number", "1 + ObjectWithNameReused") ==
+              "0");
+      REQUIRE(diagnosticReport.Count() == 1);
+      REQUIRE(diagnosticReport.Get(0).GetType() ==
+              gd::ProjectDiagnostic::ErrorType::VariableNameCollision);
+      REQUIRE(diagnosticReport.Get(0).GetActualValue() ==
+              "ObjectWithNameReused");
+    }
+    SECTION("Variable with the same name as an object, in a variable parameter") {
+      // The variable is properly used: this is not worth a report.
+      REQUIRE(gd::ExpressionCodeGenerator::GenerateExpressionCode(
+                  codeGenerator, context, "variable", "ObjectWithNameReused") ==
+              "getAnyVariable(ObjectWithNameReused)");
+      REQUIRE(diagnosticReport.Count() == 0);
+    }
+
+    codeGenerator.SetDiagnosticReport(nullptr);
   }
   SECTION("Mixed test (1)") {
     {

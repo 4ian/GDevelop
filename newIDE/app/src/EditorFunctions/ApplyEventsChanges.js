@@ -19,7 +19,7 @@ const gd: libGDevelop = global.gd;
  * Recursively collects the paths of all events sharing the given aiGeneratedEventId.
  * A whole generation batch shares one id, so an id can match several events.
  */
-const findAllEventPathsByAiGeneratedEventId = (
+export const findAllEventPathsByAiGeneratedEventId = (
   eventsList: gdEventsList,
   targetId: string,
   currentPath: EventPath = [],

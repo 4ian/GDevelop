@@ -77,8 +77,13 @@ ParameterValidationResult InstructionValidator::ValidateParameter(
                                             parameterMetadata.GetExtraInfo());
     expressionNode.Visit(expressionValidator);
 
-    if (!expressionValidator.GetAllErrors().empty()) {
+    const auto &allErrors = expressionValidator.GetAllErrors();
+    if (!allErrors.empty()) {
+      const auto &fatalErrors = expressionValidator.GetFatalErrors();
       result.isValid = false;
+      result.hasFatalError = !fatalErrors.empty();
+      result.errorMessage =
+          (fatalErrors.empty() ? allErrors : fatalErrors)[0]->GetMessage();
     }
     if (!expressionValidator.GetDeprecationWarnings().empty()) {
       result.hasDeprecationWarning = true;

@@ -39,7 +39,9 @@ import {
   addObjectUndeclaredVariables,
   addUndeclaredVariables,
   applyEventsChanges,
+  findAllEventPathsByAiGeneratedEventId,
 } from './ApplyEventsChanges';
+import { getEventId, getEventsErrors } from './EventsErrors';
 import { isBehaviorDefaultCapability } from '../BehaviorsEditor/EnumerateBehaviorsMetadata';
 import { renameResourcesInProject } from '../ResourcesList/ResourceUtils';
 import { runGameplayTest, changeGameplayTests } from './GameplayTestTools';
@@ -310,6 +312,9 @@ export type EditorFunctionGenericOutput = {|
   eventsAsText?: string,
   // Per-event/instruction rendering failures (the rest still rendered).
   eventsRenderingErrors?: Array<EventsTextRenderingError>,
+  // Invalid conditions, actions or parameters (like an undeclared variable) in
+  // the events read or written by the call.
+  eventsErrors?: Array<string>,
   objectName?: string,
   behaviorName?: string,
   // `inspect_behavior_properties`, for an object synchronized with other players.
@@ -7326,11 +7331,9 @@ const readEventsSource: EditorFunction = {
     const target = getEventsSourceTarget(resolvedScope, functionName);
     if (target.success === false) return makeScopeFailureOutput(target);
     const { eventsList, eventsFunction } = target;
-    if (eventsFunction) {
-      // The instructions of a function edited earlier in this batch are
-      // rendered from the generated metadata: regenerate it first.
-      await ensureExtensionsUpToDate();
-    }
+    // The instructions of an extension edited earlier in this batch are
+    // rendered and checked from the generated metadata: regenerate it first.
+    await ensureExtensionsUpToDate();
 
     const eventIds = SafeExtractor.extractStringArrayProperty(
       args,
@@ -7435,6 +7438,14 @@ const readEventsSource: EditorFunction = {
       // Surface partial failures so the cause is reported, not dropped.
       output.eventsRenderingErrors = renderingErrors;
     }
+    const eventsErrors = getEventsErrors({
+      project,
+      resolvedScope,
+      eventsFunction,
+      eventsList,
+      eventIds: selectedEventIds,
+    });
+    if (eventsErrors.length > 0) output.eventsErrors = eventsErrors;
     return output;
   },
   modifiesProject: false,
@@ -8382,6 +8393,23 @@ Warning: no resource matching ${notFoundResources
                 )} found in the free library. The action(s) referencing them will do nothing (e.g. no sound will play). Rework the event(s) with a different descriptive file name if needed.`
             : '';
 
+        const eventsErrors = getEventsErrors({
+          project,
+          resolvedScope: upToDateResolvedScope,
+          eventsFunction: upToDateEventsFunction,
+          eventsList: upToDateEventsList,
+          eventIds: findAllEventPathsByAiGeneratedEventId(
+            upToDateEventsList,
+            aiGeneratedEvent.id
+          ).map(getEventId),
+        });
+        const eventsErrorsText =
+          eventsErrors.length > 0
+            ? `
+
+Warning: the events were added but some won't work as written, see \`eventsErrors\` and fix them.`
+            : '';
+
         const resultMessage =
           (errors.length > 0
             ? `Events generated but some applies failed. Generation output:
@@ -8391,7 +8419,8 @@ ${aiGeneratedEvent.resultMessage || '(none)'}
 See errors; verify event contents if needed.`
             : aiGeneratedEvent.resultMessage || 'Modified or added event(s).') +
           notFoundResourcesText +
-          resourceInstallErrorText;
+          resourceInstallErrorText +
+          eventsErrorsText;
         const output: EditorFunctionGenericOutput = {
           success: true,
           message: resultMessage,
@@ -8419,6 +8448,7 @@ See errors; verify event contents if needed.`
         if (errors.length > 0) {
           output.errors = errors;
         }
+        if (eventsErrors.length > 0) output.eventsErrors = eventsErrors;
         return output;
       } catch (error) {
         console.error(
@@ -11577,6 +11607,28 @@ const declareInstanceVariableOnObjects = ({
 
 const MAX_LISTED_VARIABLE_LINES = 20;
 
+/**
+ * Whether a scene or global variable has the name of an object (or group) of
+ * a scene using it: expressions then read the object instead of the variable.
+ */
+const isVariableNamedLikeAnObject = (
+  project: gdProject,
+  // Null for a global variable, used by every scene.
+  layout: ?gdLayout,
+  variableName: string
+): boolean =>
+  (layout
+    ? [layout]
+    : mapFor(0, project.getLayoutsCount(), i => project.getLayoutAt(i))
+  ).some(sceneUsingVariable =>
+    gd.ProjectScopedContainers.makeNewProjectScopedContainersForProjectAndLayout(
+      project,
+      sceneUsingVariable
+    )
+      .getObjectsContainersList()
+      .hasObjectOrGroupNamed(variableName)
+  );
+
 const addOrEditVariable: EditorFunction = {
   renderForEditor: ({ args, shouldShowDetails }) => {
     const variable_scope = extractRequiredString(args, 'variable_scope');
@@ -11892,6 +11944,20 @@ const addOrEditVariable: EditorFunction = {
           ? `Added ${scopeDescription} variable "${variable_name_or_path}" (${variableType}) = ${truncatedValue}`
           : `Edited ${scopeDescription} variable "${variable_name_or_path}" = ${truncatedValue}`
       );
+      if (
+        addedNewVariable &&
+        !resolvedScope.eventsFunctionsExtension &&
+        (variable_scope === 'scene' || variable_scope === 'global') &&
+        isVariableNamedLikeAnObject(
+          project,
+          variable_scope === 'scene' ? resolvedScope.layout : null,
+          variable_name_or_path
+        )
+      ) {
+        warnings.push(
+          `"${variable_name_or_path}" is also the name of an object: expressions can't read this variable (they get 0 or an empty text). Delete it and use another name.`
+        );
+      }
       if (variable_scope === 'instance') {
         const declaredOnObjectsLines = declareInstanceVariableOnObjects({
           variablePath: variable_name_or_path,

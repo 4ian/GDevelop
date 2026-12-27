@@ -66,15 +66,20 @@ gd::String ExpressionCodeGenerator::GenerateExpressionCode(
     auto *diagnosticReport = codeGenerator.GetDiagnosticReport();
     if (diagnosticReport) {
       for (auto *error : validator.GetFatalErrors()) {
-        if (error->GetType() ==
+        const bool isNameCollision =
+            error->GetType() ==
+            gd::ExpressionParserError::ErrorType::VariableNameCollision;
+        if (isNameCollision ||
+            error->GetType() ==
                 gd::ExpressionParserError::ErrorType::UndeclaredVariable ||
             error->GetType() ==
                 gd::ExpressionParserError::ErrorType::UnknownIdentifier) {
-                  
           const auto& variableName = error->GetActualValue();
           if (!variableName.empty()) {
             gd::ProjectDiagnostic projectDiagnostic(
-                gd::ProjectDiagnostic::ErrorType::UndeclaredVariable,
+                isNameCollision
+                    ? gd::ProjectDiagnostic::ErrorType::VariableNameCollision
+                    : gd::ProjectDiagnostic::ErrorType::UndeclaredVariable,
                 error->GetMessage(), error->GetActualValue(),
                 "", error->GetObjectName());
             diagnosticReport->Add(projectDiagnostic);

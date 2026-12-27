@@ -3263,6 +3263,8 @@ interface BehaviorParameterFiller {
 interface ParameterValidationResult {
   boolean IsValid();
   boolean HasDeprecationWarning();
+  boolean HasFatalError();
+  [Const, Ref] DOMString GetErrorMessage();
 };
 
 interface InstructionValidator {
@@ -3411,6 +3413,7 @@ enum ProjectDiagnostic_ErrorType {
     "ProjectDiagnostic::MissingBehavior",
     "ProjectDiagnostic::UnknownObject",
     "ProjectDiagnostic::MismatchedObjectType",
+    "ProjectDiagnostic::VariableNameCollision",
 };
 
 interface ProjectDiagnostic {

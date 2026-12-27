@@ -3450,6 +3450,23 @@ TEST_CASE("ExpressionParser2", "[common][events]") {
               "An object variable or expression should be entered.");
     }
   }
+  SECTION("Invalid variable with the same name as an object in an expression") {
+    layout1.GetVariables().InsertNew("MySpriteObject").SetValue(123);
+    for (const gd::String type : {"number", "string", "number|string"}) {
+      auto node = parser.ParseExpression("MySpriteObject");
+
+      gd::ExpressionValidator validator(platform, projectScopedContainers, type);
+      node->Visit(validator);
+      RequireFatalErrorsCount(validator, 1);
+      REQUIRE(validator.GetFatalErrors()[0]->GetType() ==
+              gd::ExpressionParserError::ErrorType::VariableNameCollision);
+      REQUIRE(validator.GetFatalErrors()[0]->GetActualValue() ==
+              "MySpriteObject");
+      REQUIRE(validator.GetFatalErrors()[0]->GetMessage() ==
+              "This variable has the same name as an object. Consider renaming "
+              "one or the other.");
+    }
+  }
   SECTION("Invalid object variables (extra dot)") {
     {
       auto node =

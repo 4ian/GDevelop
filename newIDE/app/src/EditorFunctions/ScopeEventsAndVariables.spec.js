@@ -7,6 +7,7 @@ import {
   type RenderForEditorOptions,
 } from './index';
 import { makeFakeLaunchFunctionOptionsWithProject } from './TestHelpers';
+import { unserializeFromJSObject } from '../Utils/Serializer';
 import {
   BOTH_GIVEN_DISAGREE_MESSAGE,
   NAMED_VARIANT_REJECTED_MESSAGE,
@@ -627,6 +628,34 @@ describe('scope of the events and variables functions', () => {
       expect(result.eventsForScopeLabel).toBeUndefined();
       expect(result.scopeSummary).toBeUndefined();
       expect(result.eventScript).not.toBe(noEventsInSceneText);
+    });
+
+    it('lists the errors of the events that are read', async () => {
+      const setUndeclaredVariableEvent = {
+        type: 'BuiltinCommonInstructions::Standard',
+        conditions: [],
+        actions: [
+          {
+            type: { value: 'SetNumberVariable' },
+            parameters: ['NotDeclared', '=', '1'],
+          },
+        ],
+      };
+      unserializeFromJSObject(
+        project.getLayout('Level').getEvents(),
+        [setUndeclaredVariableEvent, setUndeclaredVariableEvent],
+        'unserializeFrom',
+        project
+      );
+
+      const result = await launch('read_events_source', {
+        scope: { type: 'scene', scene_name: 'Level' },
+        event_ids: ['event-1'],
+      });
+
+      expect(result.eventsErrors).toEqual([
+        'event-1, action SetNumberVariable: invalid parameter `NotDeclared`. No variable with this name found. The game uses a default value (0 or an empty text) instead.',
+      ]);
     });
 
     it('reads the external events a `link` line of a scene names', async () => {

@@ -183,6 +183,7 @@ function ConfirmProvider({ children }: Props): React.Node {
           cancelButtonLabel={yesNoCancelDialogConfig.cancelButtonLabel}
           title={yesNoCancelDialogConfig.title}
           message={yesNoCancelDialogConfig.message}
+          header={yesNoCancelDialogConfig.header}
         />
       )}
     </AlertContext.Provider>

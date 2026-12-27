@@ -98,6 +98,7 @@ export const getInitialPreferences = (): {
   autoDownloadUpdates: boolean,
   autoOpenMostRecentProject: boolean,
   automaticallyApplyAiRequestEditsByProjectId: { [string]: boolean },
+  automaticallyAllowAiOnlineActionsByProjectId: { [string]: boolean },
   preferredAiConfigurationPresetId: string | null,
   automaticallyUseCreditsForAiRequests: boolean,
   autosaveOnPreview: boolean,
@@ -455,6 +456,10 @@ export default class PreferencesProvider extends React.Component<Props, State> {
     ): any),
     // $FlowFixMe[method-unbinding]
     setAutomaticallyApplyAiRequestEditsForProjectId: (this._setAutomaticallyApplyAiRequestEditsForProjectId.bind(
+      this
+    ): any),
+    // $FlowFixMe[method-unbinding]
+    setAutomaticallyAllowAiOnlineActionsForProjectId: (this._setAutomaticallyAllowAiOnlineActionsForProjectId.bind(
       this
     ): any),
     // $FlowFixMe[method-unbinding]
@@ -1606,6 +1611,24 @@ export default class PreferencesProvider extends React.Component<Props, State> {
         values: {
           ...state.values,
           automaticallyUseCreditsForAiRequests: newValue,
+        },
+      }),
+      () => this._persistValuesToLocalStorage(this.state)
+    );
+  }
+
+  _setAutomaticallyAllowAiOnlineActionsForProjectId(
+    projectId: string,
+    newValue: boolean
+  ) {
+    this.setState(
+      state => ({
+        values: {
+          ...state.values,
+          automaticallyAllowAiOnlineActionsByProjectId: {
+            ...state.values.automaticallyAllowAiOnlineActionsByProjectId,
+            [projectId]: newValue,
+          },
         },
       }),
       () => this._persistValuesToLocalStorage(this.state)

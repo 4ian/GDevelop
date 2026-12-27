@@ -1,0 +1,15 @@
+.pill {
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+
+.pillAsk {
+  background-color: var(--theme-auto-edit-off-background-color);
+  color: var(--theme-auto-edit-off-text-color);
+}
+
+.pillAuto,
+.pillAll {
+  background-color: var(--theme-auto-edit-on-background-color);
+  color: var(--theme-auto-edit-on-text-color);
+}

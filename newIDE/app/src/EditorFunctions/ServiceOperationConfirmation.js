@@ -3,6 +3,10 @@ import * as React from 'react';
 import { t, Trans } from '@lingui/macro';
 import { type MessageDescriptor } from '../Utils/i18n/MessageDescriptor.flow';
 import { type ServiceOperationEffect } from '../Utils/GDevelopServices/ServiceOperations';
+import {
+  type ShowConfirmDialogOptions,
+  type ShowYesNoCancelDialogOptions,
+} from '../UI/Alert/AlertContext';
 import Paper from '../UI/Paper';
 import Text from '../UI/Text';
 
@@ -121,4 +125,55 @@ export const makeConfirmationQueue = (): ((
     lastAnswer = lastAnswer.then(ask, ask);
     return lastAnswer;
   };
+};
+
+/**
+ * Given by the AI of GDevelop, whose permissions are chosen by the user in
+ * its chat. An external agent gives none: asking its user is its own job.
+ */
+export type UserConfirmation = {|
+  title: MessageDescriptor,
+  // The user chose not to be asked, for the project or for the chat.
+  getIsAllowedWithoutAsking: () => boolean,
+  onAllowedForChat: () => void,
+|};
+
+/**
+ * Asks the user to allow what an agent wants to do, unless they chose not to
+ * be asked. `isAlwaysAsked` is for what uses credits or loses unsaved work.
+ */
+export const confirmWithUser = async ({
+  userConfirmation,
+  isAlwaysAsked,
+  header,
+  message,
+  confirmButtonLabel,
+  showConfirmation,
+  showYesNoCancel,
+}: {|
+  userConfirmation: ?UserConfirmation,
+  isAlwaysAsked: boolean,
+  header?: React.Node,
+  message: MessageDescriptor,
+  confirmButtonLabel: MessageDescriptor,
+  showConfirmation: ShowConfirmDialogOptions => Promise<boolean>,
+  // Answers 0 (yes), 1 (no) or 2 (cancel).
+  showYesNoCancel: ShowYesNoCancelDialogOptions => Promise<number>,
+|}): Promise<boolean> => {
+  if (!userConfirmation) return true;
+  const { title } = userConfirmation;
+  if (isAlwaysAsked) {
+    return showConfirmation({ title, header, message, confirmButtonLabel });
+  }
+  if (userConfirmation.getIsAllowedWithoutAsking()) return true;
+
+  const answer = await showYesNoCancel({
+    title,
+    header,
+    message,
+    yesButtonLabel: confirmButtonLabel,
+    noButtonLabel: t`Allow for this chat`,
+  });
+  if (answer === 1) userConfirmation.onAllowedForChat();
+  return answer === 0 || answer === 1;
 };

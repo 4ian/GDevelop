@@ -15,11 +15,12 @@ import {
   type ServiceFunctions,
 } from './ServiceFunctions';
 import { makeEditorServiceOperationRunners } from './EditorServiceOperations';
-import { type ShowConfirmDialogOptions } from '../UI/Alert/AlertContext';
 import {
   ServiceOperationConfirmationDetails,
   getServiceOperationEffectMessage,
   makeConfirmationQueue,
+  confirmWithUser,
+  type UserConfirmation,
 } from './ServiceOperationConfirmation';
 
 const askInTurn = makeConfirmationQueue();
@@ -31,13 +32,12 @@ const askInTurn = makeConfirmationQueue();
 export const useServiceFunctions = ({
   project,
   i18n,
-  confirmationTitle,
+  userConfirmation,
   isAiOpeningProjectRef,
 }: {|
   project: ?gdProject,
   i18n: I18nType,
-  // Tells the user who is asking: the AI of GDevelop or an external agent.
-  confirmationTitle: MessageDescriptor,
+  userConfirmation?: UserConfirmation,
   // Given by the AI of GDevelop: its chat follows the project it opens.
   isAiOpeningProjectRef?: { current: boolean },
 |}): ServiceFunctions => {
@@ -51,7 +51,7 @@ export const useServiceFunctions = ({
   );
   const openProject = React.useContext(OpenProjectContext);
   const { hasUnsavedChanges } = React.useContext(UnsavedChangesContext);
-  const { showConfirmation } = useAlertDialog();
+  const { showConfirmation, showYesNoCancel } = useAlertDialog();
 
   const latest = {
     project,
@@ -62,10 +62,30 @@ export const useServiceFunctions = ({
     onlineWebExportPipeline,
     openProject,
     hasUnsavedChanges,
-    // Shared by the AI of GDevelop and the external agents.
-    showConfirmation: (options: ShowConfirmDialogOptions) =>
-      askInTurn(() => showConfirmation(options)),
-    confirmationTitle,
+    confirm: ({
+      isAlwaysAsked,
+      header,
+      message,
+      confirmButtonLabel,
+    }: {|
+      isAlwaysAsked: boolean,
+      header?: React.Node,
+      message: MessageDescriptor,
+      confirmButtonLabel: MessageDescriptor,
+    |}) =>
+      // In turn, so that an answer for the chat applies to the next ones.
+      askInTurn(() =>
+        confirmWithUser({
+          userConfirmation,
+          isAlwaysAsked,
+          header,
+          message,
+          confirmButtonLabel,
+          showConfirmation,
+          // $FlowFixMe[incompatible-type] - It answers 0, 1 or 2.
+          showYesNoCancel,
+        })
+      ),
   };
   const latestRef = React.useRef(latest);
   latestRef.current = latest;
@@ -85,8 +105,8 @@ export const useServiceFunctions = ({
           return project ? project.getProjectUuid() : null;
         },
         confirmServiceOperation: (serviceOperation, parameters, effect) =>
-          latestRef.current.showConfirmation({
-            title: latestRef.current.confirmationTitle,
+          latestRef.current.confirm({
+            isAlwaysAsked: effect === 'spend',
             header: (
               <ServiceOperationConfirmationDetails
                 operationId={serviceOperation.id}
@@ -109,8 +129,8 @@ export const useServiceFunctions = ({
           getOpenProject: () => latestRef.current.openProject,
           isAiOpeningProjectRef,
           confirmReplacingOpenedProject: ({ openedProjectName, projectName }) =>
-            latestRef.current.showConfirmation({
-              title: latestRef.current.confirmationTitle,
+            latestRef.current.confirm({
+              isAlwaysAsked: latestRef.current.hasUnsavedChanges,
               message: latestRef.current.hasUnsavedChanges
                 ? t`Open the project "${projectName}"? It replaces "${openedProjectName}", and the changes of "${openedProjectName}" which are not saved will be lost.`
                 : t`Open the project "${projectName}"? It replaces "${openedProjectName}".`,

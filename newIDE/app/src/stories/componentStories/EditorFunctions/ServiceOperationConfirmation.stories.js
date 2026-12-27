@@ -3,7 +3,7 @@ import * as React from 'react';
 import { t } from '@lingui/macro';
 import { action } from '@storybook/addon-actions';
 import paperDecorator from '../../PaperDecorator';
-import ConfirmDialog from '../../../UI/Alert/ConfirmDialog';
+import YesNoCancelDialog from '../../../UI/Alert/YesNoCancelDialog';
 import {
   ServiceOperationConfirmationDetails,
   getServiceOperationEffectMessage,
@@ -25,9 +25,8 @@ const renderDialog = ({
   parameters: { [string]: any },
   effect: ServiceOperationEffect,
 |}) => (
-  <ConfirmDialog
+  <YesNoCancelDialog
     open
-    level="info"
     title={t`Allow the AI to do this?`}
     header={
       <ServiceOperationConfirmationDetails
@@ -37,9 +36,11 @@ const renderDialog = ({
       />
     }
     message={getServiceOperationEffectMessage(effect)}
-    confirmButtonLabel={t`Allow`}
-    onConfirm={action('onConfirm')}
-    onDismiss={action('onDismiss')}
+    yesButtonLabel={t`Allow`}
+    noButtonLabel={t`Allow for this chat`}
+    onClickYes={action('onClickYes')}
+    onClickNo={action('onClickNo')}
+    onClickCancel={action('onClickCancel')}
   />
 );
 

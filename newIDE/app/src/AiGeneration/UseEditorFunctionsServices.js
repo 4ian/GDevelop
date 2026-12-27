@@ -13,6 +13,7 @@ import { ExtensionStoreContext } from '../AssetStore/ExtensionStore/ExtensionSto
 import { enumerateObjectTypes } from '../ObjectsList/EnumerateObjects';
 import { useServiceFunctions } from '../EditorFunctions/UseServiceFunctions';
 import { AiRequestContext } from './AiRequestContext';
+import { useAiPermissionMode } from './AiPermissionMode';
 import { t } from '@lingui/macro';
 import {
   type FileMetadata,
@@ -125,11 +126,27 @@ export const useEditorFunctionsServices = ({
     [project, translatedObjectShortHeadersByType]
   );
 
-  const { isAiOpeningProjectRef } = React.useContext(AiRequestContext);
+  const { isAiOpeningProjectRef, selectedAiRequestId } = React.useContext(
+    AiRequestContext
+  );
+  const { aiPermissionMode } = useAiPermissionMode(
+    project ? project.getProjectUuid() : null
+  );
+  // The chat for which the user chose "Allow for this chat".
+  const allowedAiRequestIdRef = React.useRef<string | null>(null);
   const serviceFunctions = useServiceFunctions({
     project,
     i18n,
-    confirmationTitle: t`Allow the AI to do this?`,
+    userConfirmation: {
+      title: t`Allow the AI to do this?`,
+      getIsAllowedWithoutAsking: () =>
+        aiPermissionMode === 'allow-all' ||
+        (!!selectedAiRequestId &&
+          allowedAiRequestIdRef.current === selectedAiRequestId),
+      onAllowedForChat: () => {
+        allowedAiRequestIdRef.current = selectedAiRequestId;
+      },
+    },
     isAiOpeningProjectRef,
   });
 

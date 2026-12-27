@@ -18,7 +18,6 @@ import { makeProjectCreationTools } from './ProjectCreationTools';
 import { makeAiRequestTools } from './AiRequestTools';
 import { makeServiceTools } from './ServiceTools';
 import { useServiceFunctions } from '../../EditorFunctions/UseServiceFunctions';
-import { t } from '@lingui/macro';
 import {
   startAutomatedAiRequest,
   getAutomatedAiRequestRun,
@@ -196,7 +195,6 @@ export const useMcpServerTools = ({
   const serviceFunctions = useServiceFunctions({
     project,
     i18n,
-    confirmationTitle: t`Allow the AI agent connected to GDevelop to do this?`,
   });
   const serviceTools = React.useMemo(() => makeServiceTools(serviceFunctions), [
     serviceFunctions,

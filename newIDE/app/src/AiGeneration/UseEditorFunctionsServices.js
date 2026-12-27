@@ -12,6 +12,7 @@ import { ObjectStoreContext } from '../AssetStore/ObjectStoreContext';
 import { ExtensionStoreContext } from '../AssetStore/ExtensionStore/ExtensionStoreContext';
 import { enumerateObjectTypes } from '../ObjectsList/EnumerateObjects';
 import { useServiceFunctions } from '../EditorFunctions/UseServiceFunctions';
+import { AiRequestContext } from './AiRequestContext';
 import { t } from '@lingui/macro';
 import {
   type FileMetadata,
@@ -124,11 +125,12 @@ export const useEditorFunctionsServices = ({
     [project, translatedObjectShortHeadersByType]
   );
 
+  const { isAiOpeningProjectRef } = React.useContext(AiRequestContext);
   const serviceFunctions = useServiceFunctions({
     project,
     i18n,
     confirmationTitle: t`Allow the AI to do this?`,
-    shouldOpenAskAiWithProject: true,
+    isAiOpeningProjectRef,
   });
 
   return {

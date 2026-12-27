@@ -33,6 +33,9 @@ export type ServiceFunctionOutput = {|
   // `call_service`: for each link of the result ("next" for the next page of
   // a list), the parameters to call the operation with to follow it.
   links?: { [relation: string]: { [string]: any } },
+  // `call_service`: the project the operation opened in the editor. Its
+  // caller must use it from now on: the project it had is destroyed.
+  openedProject?: gdProject,
 |};
 
 export type ServiceFunctions = {|
@@ -243,6 +246,7 @@ export const makeServiceFunctions = ({
     };
     if (message) output.message = message;
     if (Object.keys(links).length) output.links = links;
+    if (result.openedProject) output.openedProject = result.openedProject;
     return output;
   },
 });

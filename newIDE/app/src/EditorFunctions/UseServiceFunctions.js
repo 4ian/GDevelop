@@ -25,13 +25,14 @@ export const useServiceFunctions = ({
   project,
   i18n,
   confirmationTitle,
-  shouldOpenAskAiWithProject,
+  isAiOpeningProjectRef,
 }: {|
   project: ?gdProject,
   i18n: I18nType,
   // Tells the user who is asking: the AI of GDevelop or an external agent.
   confirmationTitle: MessageDescriptor,
-  shouldOpenAskAiWithProject: boolean,
+  // Given by the AI of GDevelop: its chat follows the project it opens.
+  isAiOpeningProjectRef?: { current: boolean },
 |}): ServiceFunctions => {
   const authenticatedUser = React.useContext(AuthenticatedUserContext);
   const { openSubscriptionDialog } = React.useContext(SubscriptionContext);
@@ -95,7 +96,7 @@ export const useServiceFunctions = ({
           openSubscriptionDialog: ({ analyticsMetadata }) =>
             latestRef.current.openSubscriptionDialog({ analyticsMetadata }),
           getOpenProject: () => latestRef.current.openProject,
-          shouldOpenAskAiWithProject,
+          isAiOpeningProjectRef,
           confirmReplacingOpenedProject: ({ openedProjectName, projectName }) =>
             latestRef.current.showConfirmation({
               title: latestRef.current.confirmationTitle,
@@ -106,6 +107,6 @@ export const useServiceFunctions = ({
             }),
         }),
       }),
-    [shouldOpenAskAiWithProject]
+    [isAiOpeningProjectRef]
   );
 };

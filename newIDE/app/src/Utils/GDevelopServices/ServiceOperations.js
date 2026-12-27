@@ -61,6 +61,8 @@ export type ServiceOperationCallResult =
       success: true,
       data: any,
       links: { [relation: string]: { [string]: any } },
+      // For an operation of the editor which opened a project.
+      openedProject?: gdProject,
     |}
   | {| success: false, message: string |};
 

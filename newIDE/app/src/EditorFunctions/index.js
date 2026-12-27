@@ -12532,10 +12532,17 @@ const searchServices: EditorFunctionWithoutProject = {
   renderForEditor: () => ({
     text: <Trans>Searching the GDevelop online services.</Trans>,
   }),
-  launchFunction: async ({ args, serviceFunctions }) =>
-    serviceFunctions
-      ? { ...(await serviceFunctions.searchServices(args)) }
-      : makeGenericFailure(servicesUnavailableMessage),
+  launchFunction: async ({ args, serviceFunctions }) => {
+    if (!serviceFunctions) {
+      return makeGenericFailure(servicesUnavailableMessage);
+    }
+    const {
+      success,
+      message,
+      operations,
+    } = await serviceFunctions.searchServices(args);
+    return { success, message, operations };
+  },
   modifiesProject: false,
 };
 
@@ -12553,20 +12560,27 @@ const callService: EditorFunctionWithoutProject = {
     serviceFunctions,
     runScriptReadOnly,
     isCalledFromScript,
-  }) =>
-    serviceFunctions
-      ? {
-          ...(await serviceFunctions.callService(args, {
-            // A script allowed to read the project only reads the services too.
-            onlyReads: !!runScriptReadOnly,
-            // A script reads a result of any size: only what it logs is
-            // given to the AI.
-            maxResultLength: isCalledFromScript
-              ? undefined
-              : MAX_SERVICE_RESULT_LENGTH,
-          })),
-        }
-      : makeGenericFailure(servicesUnavailableMessage),
+  }) => {
+    if (!serviceFunctions) {
+      return makeGenericFailure(servicesUnavailableMessage);
+    }
+    const { openedProject, ...output } = await serviceFunctions.callService(
+      args,
+      {
+        // A script allowed to read the project only reads the services too.
+        onlyReads: !!runScriptReadOnly,
+        // A script reads a result of any size: only what it logs is
+        // given to the AI.
+        maxResultLength: isCalledFromScript
+          ? undefined
+          : MAX_SERVICE_RESULT_LENGTH,
+      }
+    );
+    // The chat goes on with the opened project, like with a created one.
+    return openedProject
+      ? { ...output, meta: { createdProject: openedProject } }
+      : { ...output };
+  },
   modifiesProject: false,
 };
 
@@ -12589,17 +12603,23 @@ const runServicesScript: EditorFunctionWithoutProject = {
     );
     if (!jsCode) return makeGenericFailure('Missing "js_code".');
 
+    let openedProject: ?gdProject = null;
     const result = await executeScript({
       jsCode,
       exposedFunctions: [
         {
           name: 'call_service',
-          launch: args =>
-            callService.launchFunction({
+          launch: async args => {
+            const output = await callService.launchFunction({
               ...launchOptions,
               args,
               isCalledFromScript: true,
-            }),
+            });
+            if (output.meta && output.meta.createdProject) {
+              openedProject = output.meta.createdProject;
+            }
+            return output;
+          },
           modifiesProject: false,
         },
       ],
@@ -12618,7 +12638,14 @@ const runServicesScript: EditorFunctionWithoutProject = {
         output: record.success ? {} : { message: record.output.message },
       })),
     });
-    return { success, functionCallRecords, consoleLogs, returnValue, error };
+    return {
+      success,
+      functionCallRecords,
+      consoleLogs,
+      returnValue,
+      error,
+      ...(openedProject ? { meta: { createdProject: openedProject } } : {}),
+    };
   },
   modifiesProject: false,
 };

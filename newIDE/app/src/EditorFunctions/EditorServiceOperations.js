@@ -43,8 +43,9 @@ export type EditorServiceOperationsDependencies = {|
     analyticsMetadata: SubscriptionAnalyticsMetadata,
   |}) => void,
   getOpenProject: () => OpenProject | null,
-  // For the AI of GDevelop: its chat follows the project it opens.
-  shouldOpenAskAiWithProject: boolean,
+  // For the AI of GDevelop: its chat follows the project it opens. Set to
+  // true while a project is being opened, and back to false by the chat.
+  isAiOpeningProjectRef?: { current: boolean },
   // Asks the user before a project replaces the one they have opened.
   confirmReplacingOpenedProject: ({|
     openedProjectName: string,
@@ -73,7 +74,7 @@ export const makeEditorServiceOperationRunners = ({
   ensureExtensionsLoaded,
   openSubscriptionDialog,
   getOpenProject,
-  shouldOpenAskAiWithProject,
+  isAiOpeningProjectRef,
   confirmReplacingOpenedProject,
 }: EditorServiceOperationsDependencies): EditorServiceOperationRunners => {
   // The desktop app uses the same temporary files for every export.
@@ -227,16 +228,25 @@ export const makeEditorServiceOperationRunners = ({
         };
       }
 
+      if (isAiOpeningProjectRef) isAiOpeningProjectRef.current = true;
       await openProject(fileMetadataAndStorageProviderName, {
         ignoreUnsavedChanges: true,
-        forceOpenAskAiEditor: shouldOpenAskAiWithProject,
+        forceOpenAskAiEditor: !!isAiOpeningProjectRef,
       });
       const project = await waitForOpenedProjectToChange(
         getProject,
         openedProject
       );
+      if (!project && isAiOpeningProjectRef) {
+        isAiOpeningProjectRef.current = false;
+      }
       return project
-        ? { success: true, data: cloudProject, links: {} }
+        ? {
+            success: true,
+            data: cloudProject,
+            links: {},
+            openedProject: project,
+          }
         : {
             success: false,
             message:

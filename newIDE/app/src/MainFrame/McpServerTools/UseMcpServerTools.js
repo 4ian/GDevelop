@@ -197,7 +197,6 @@ export const useMcpServerTools = ({
     project,
     i18n,
     confirmationTitle: t`Allow the AI agent connected to GDevelop to do this?`,
-    shouldOpenAskAiWithProject: false,
   });
   const serviceTools = React.useMemo(() => makeServiceTools(serviceFunctions), [
     serviceFunctions,

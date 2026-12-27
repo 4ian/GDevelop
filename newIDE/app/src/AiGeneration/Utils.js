@@ -846,6 +846,7 @@ export const useAiRequestState = ({
     setIsFetchingSuggestions,
     selectedAiRequestId,
     setSelectedAiRequestId,
+    isAiOpeningProjectRef,
     selectedAiRequest,
   } = React.useContext(AiRequestContext);
   const { updateAiRequest, isSendingAiRequest } = aiRequestStorage;
@@ -871,12 +872,15 @@ export const useAiRequestState = ({
         // project (closing or switching projects). Do NOT clear when a project
         // is first opened from scratch (null → project), e.g. when the AI
         // creates a new project — we want to keep the in-progress request.
-        if (hadPreviousProject) {
+        // Nor when the AI itself opened the project: its request goes on.
+        if (isAiOpeningProjectRef.current) {
+          isAiOpeningProjectRef.current = false;
+        } else if (hadPreviousProject) {
           setSelectedAiRequestId(null);
         }
       }
     },
-    [project, setSelectedAiRequestId]
+    [project, setSelectedAiRequestId, isAiOpeningProjectRef]
   );
 
   const { hasUnsavedChanges } = React.useContext(UnsavedChangesContext);

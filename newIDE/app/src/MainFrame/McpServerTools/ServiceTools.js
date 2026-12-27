@@ -65,9 +65,12 @@ export const makeServiceTools = (
     // leaderboards, the feedback...), and nothing else.
     isAvailable: ({ isReadOnly }) => isReadOnly === isForReadOnlyAgents,
     call: async toolArguments => {
-      const output = await serviceFunctions.callService(toolArguments, {
-        onlyReads: isForReadOnlyAgents,
-      });
+      const { openedProject, ...output } = await serviceFunctions.callService(
+        toolArguments,
+        {
+          onlyReads: isForReadOnlyAgents,
+        }
+      );
       return { value: output, isError: !output.success };
     },
   })),

@@ -66,7 +66,7 @@ const makeFakeRunners = (
     ensureExtensionsLoaded: async () => {},
     openSubscriptionDialog: () => {},
     getOpenProject: () => openProject,
-    shouldOpenAskAiWithProject: true,
+    isAiOpeningProjectRef: { current: false },
     confirmReplacingOpenedProject: async () => isReplacingConfirmed,
   });
   return {
@@ -142,10 +142,11 @@ describe('EditorServiceOperations', () => {
 
     const result = await openCloudProject({ projectId: fakeCloudProject.id });
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       success: true,
       data: fakeCloudProject,
-      links: {},
+      // What the chat of the AI goes on with.
+      openedProject: expect.anything(),
     });
     expect(openProject).toHaveBeenCalledWith(
       {

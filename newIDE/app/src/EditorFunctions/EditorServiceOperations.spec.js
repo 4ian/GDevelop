@@ -170,4 +170,17 @@ describe('EditorServiceOperations', () => {
     expect(result.success).toBe(false);
     expect(openProject).not.toHaveBeenCalled();
   });
+
+  it('does not try to open a cloud project which was never saved', async () => {
+    mockedGetCloudProject.mockResolvedValue({
+      ...fakeCloudProject,
+      currentVersion: undefined,
+    });
+    const { openCloudProject, openProject } = makeFakeRunners(project);
+
+    const result = await openCloudProject({ projectId: fakeCloudProject.id });
+
+    expect(result.success).toBe(false);
+    expect(openProject).not.toHaveBeenCalled();
+  });
 });

@@ -204,6 +204,15 @@ export const makeEditorServiceOperationRunners = ({
         };
       }
 
+      if (!cloudProject.currentVersion) {
+        return {
+          success: false,
+          message: `The project "${
+            cloudProject.name
+          }" was never saved (it has no \`currentVersion\`): there is nothing to open. Do not try again.`,
+        };
+      }
+
       const openedProject = getProject();
       if (
         openedProject &&
@@ -228,7 +237,11 @@ export const makeEditorServiceOperationRunners = ({
       );
       return project
         ? { success: true, data: cloudProject, links: {} }
-        : { success: false, message: 'The project could not be opened.' };
+        : {
+            success: false,
+            message:
+              'The project could not be opened: the user was shown the error. Do not try again.',
+          };
     },
   };
 };

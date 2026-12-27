@@ -1,63 +1,108 @@
 // @flow
-import { t } from '@lingui/macro';
+import * as React from 'react';
+import { t, Trans } from '@lingui/macro';
 import { type MessageDescriptor } from '../Utils/i18n/MessageDescriptor.flow';
-import {
-  type ServiceOperation,
-  type ServiceOperationEffect,
-} from '../Utils/GDevelopServices/ServiceOperations';
+import { type ServiceOperationEffect } from '../Utils/GDevelopServices/ServiceOperations';
+import Paper from '../UI/Paper';
+import Text from '../UI/Text';
+
+const MAX_VALUE_LENGTH = 200;
+
+const styles = {
+  paper: { padding: 12, marginBottom: 8 },
+  values: {
+    display: 'grid',
+    gridTemplateColumns: 'max-content 1fr',
+    columnGap: 16,
+    rowGap: 6,
+    marginTop: 10,
+    overflowWrap: 'anywhere',
+  },
+};
+
+/** "updateGame" or "publicWebBuildId" as words: "Update game". */
+const getWords = (camelCaseName: string): string => {
+  const words = camelCaseName.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+  return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
+};
+
+const renderValue = (value: any): React.Node => {
+  if (value === true) return <Trans>Yes</Trans>;
+  if (value === false) return <Trans>No</Trans>;
+  const text = typeof value === 'string' ? value : JSON.stringify(value);
+  return text.length > MAX_VALUE_LENGTH
+    ? `${text.slice(0, MAX_VALUE_LENGTH)}…`
+    : text;
+};
 
 /**
- * What the user reads before allowing an agent to call an operation of the
- * GDevelop services: what it does, on which game, with which values, and
- * why it is asked.
+ * What an agent asks to do with an operation of the GDevelop services, shown
+ * to the user before they allow it: the action, the game, and each value.
+ * The values are written by the agent: they are shown as plain text.
  */
-export const getServiceOperationConfirmationMessage = ({
-  serviceOperation,
+export const ServiceOperationConfirmationDetails = ({
+  operationId,
   parameters,
-  effect,
   openedProject,
 }: {|
-  serviceOperation: ServiceOperation,
+  // Like "games.updateGame".
+  operationId: string,
   parameters: { [string]: any },
-  effect: ServiceOperationEffect,
   openedProject: ?gdProject,
-|}): MessageDescriptor => {
-  const { gameId, ...otherParameters } = parameters;
-  const game =
+|}): React.Node => {
+  const { gameId, userId, ...otherParameters } = parameters;
+  const gameName =
     !gameId || typeof gameId !== 'string'
-      ? '-'
+      ? null
       : openedProject && openedProject.getProjectUuid() === gameId
       ? openedProject.getName()
       : gameId;
-  // Written by the agent and shown as Markdown: kept as plain text.
-  const values = JSON.stringify(otherParameters)
-    .replace(/`/g, "'")
-    .slice(0, 400);
-  const summary = serviceOperation.summary;
+  const operationName = operationId.split('.').pop() || '';
+  const names = Object.keys(otherParameters);
 
-  if (effect === 'publish') {
-    return t`The AI asks to: ${summary}
-
-Game: ${game}
-
-Values: \`${values}\`
-
-Other people will be able to see the result.`;
-  }
-  if (effect === 'spend') {
-    return t`The AI asks to: ${summary}
-
-Game: ${game}
-
-Values: \`${values}\`
-
-This uses your credits or the quota of your plan.`;
-  }
-  return t`The AI asks to: ${summary}
-
-Game: ${game}
-
-Values: \`${values}\`
-
-This can't be undone.`;
+  return (
+    <Paper background="light" variant="outlined" style={styles.paper}>
+      <Text size="sub-title" noMargin>
+        {getWords(operationName)}
+      </Text>
+      {(gameName || names.length > 0) && (
+        <div style={styles.values}>
+          {gameName && (
+            <>
+              <Text size="body-small" color="secondary" noMargin>
+                <Trans>Game</Trans>
+              </Text>
+              <Text size="body-small" noMargin>
+                {gameName}
+              </Text>
+            </>
+          )}
+          {names.map(name => (
+            <React.Fragment key={name}>
+              <Text size="body-small" color="secondary" noMargin>
+                {getWords(name)}
+              </Text>
+              <Text
+                size="body-small"
+                noMargin
+                allowBrowserAutoTranslate={false}
+              >
+                {renderValue(otherParameters[name])}
+              </Text>
+            </React.Fragment>
+          ))}
+        </div>
+      )}
+    </Paper>
+  );
 };
+
+/** Why the user is asked before the operation is called. */
+export const getServiceOperationEffectMessage = (
+  effect: ServiceOperationEffect
+): MessageDescriptor =>
+  effect === 'publish'
+    ? t`Other people will be able to see the result.`
+    : effect === 'spend'
+    ? t`This uses your credits or the quota of your plan.`
+    : t`This can't be undone.`;

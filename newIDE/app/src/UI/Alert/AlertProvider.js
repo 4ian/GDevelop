@@ -135,6 +135,7 @@ function ConfirmProvider({ children }: Props): React.Node {
           dismissButtonLabel={confirmDialogConfig.dismissButtonLabel}
           title={confirmDialogConfig.title}
           message={confirmDialogConfig.message}
+          header={confirmDialogConfig.header}
           level={confirmDialogConfig.level || 'info'}
           maxWidth={confirmDialogConfig.maxWidth}
           makeDismissButtonPrimary={

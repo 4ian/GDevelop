@@ -20,6 +20,8 @@ export type ShowConfirmDialogOptions = {|
   confirmButtonLabel?: MessageDescriptor,
   dismissButtonLabel?: MessageDescriptor,
   message: MessageDescriptor,
+  // Shown above the message, for details which need more than a text.
+  header?: React.Node,
   level?: 'info' | 'warning',
   maxWidth?: 'xs' | 'sm' | 'md',
   makeDismissButtonPrimary?: boolean,

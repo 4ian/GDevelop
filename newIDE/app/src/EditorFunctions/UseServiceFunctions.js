@@ -15,7 +15,10 @@ import {
   type ServiceFunctions,
 } from './ServiceFunctions';
 import { makeEditorServiceOperationRunners } from './EditorServiceOperations';
-import { getServiceOperationConfirmationMessage } from './ServiceOperationConfirmation';
+import {
+  ServiceOperationConfirmationDetails,
+  getServiceOperationEffectMessage,
+} from './ServiceOperationConfirmation';
 
 /**
  * `search_services` and `call_service` for the user and the project of the
@@ -78,12 +81,14 @@ export const useServiceFunctions = ({
         confirmServiceOperation: (serviceOperation, parameters, effect) =>
           latestRef.current.showConfirmation({
             title: latestRef.current.confirmationTitle,
-            message: getServiceOperationConfirmationMessage({
-              serviceOperation,
-              parameters,
-              effect,
-              openedProject: latestRef.current.project,
-            }),
+            header: (
+              <ServiceOperationConfirmationDetails
+                operationId={serviceOperation.id}
+                parameters={parameters}
+                openedProject={latestRef.current.project}
+              />
+            ),
+            message: getServiceOperationEffectMessage(effect),
             confirmButtonLabel: t`Allow`,
           }),
         editorServiceOperationRunners: makeEditorServiceOperationRunners({

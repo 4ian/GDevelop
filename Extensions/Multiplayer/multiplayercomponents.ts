@@ -476,11 +476,14 @@ namespace gdjs {
      */
     export const displayPlayerLeftNotification = function (
       runtimeScene: gdjs.RuntimeScene,
-      playerName: string
+      playerName: string,
+      hasLeftForInactivity: boolean = false
     ) {
       showNotification({
         runtimeScene,
-        content: `${playerName} left.`,
+        content: hasLeftForInactivity
+          ? `${playerName} left (AFK).`
+          : `${playerName} left.`,
         type: 'warning',
       });
     };
@@ -547,6 +550,54 @@ namespace gdjs {
         content: `Host migration failed.`,
         type: 'error',
       });
+    };
+
+    const inactivityNotificationId = 'player-inactivity';
+
+    /**
+     * Remove the notification about the inactivity of the player, if any.
+     */
+    export const removeInactivityNotification = function () {
+      if (!document.getElementById(inactivityNotificationId)) return;
+      removeNotificationAndShiftOthers(inactivityNotificationId);
+    };
+
+    /**
+     * Warn the player that they will soon be disconnected because they are inactive.
+     */
+    export const displayInactivityWarningNotification = function (
+      runtimeScene: gdjs.RuntimeScene
+    ) {
+      removeInactivityNotification();
+      showNotification({
+        runtimeScene,
+        content: 'Still there?',
+        type: 'warning',
+        id: inactivityNotificationId,
+        persist: true,
+      });
+    };
+
+    /**
+     * Tell the player that they were disconnected because they were inactive.
+     * As they are probably away, it stays displayed until it's clicked or removed.
+     */
+    export const displayInactivityDisconnectionNotification = function (
+      runtimeScene: gdjs.RuntimeScene,
+      onClick: () => void
+    ) {
+      removeInactivityNotification();
+      showNotification({
+        runtimeScene,
+        content: 'Disconnected (AFK)',
+        type: 'error',
+        id: inactivityNotificationId,
+        persist: true,
+      });
+      const notification = document.getElementById(inactivityNotificationId);
+      if (!notification) return;
+      notification.style.cursor = 'pointer';
+      addTouchAndClickEventListeners(notification, onClick);
     };
 
     const removeNotificationAndShiftOthers = function (

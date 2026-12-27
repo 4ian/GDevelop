@@ -10,6 +10,8 @@
 
 #include <algorithm>
 #include <string.h>
+#include <cstdio>
+#include <string>
 
 #include "GDCore/CommonTools.h"
 #include "GDCore/Utf8/utf8proc.h"
@@ -60,9 +62,26 @@ String& String::operator=(const std::u32string &string)
     return *this;
 }
 
+namespace priv
+{
+    /**
+     * Count the number of characters in the given UTF8 bytes.
+     * This counts the bytes starting a character (i.e: the ones that are not
+     * continuation bytes), which is much faster than decoding each character.
+     */
+    String::size_type CountCharacters( const char *bytes, std::size_t bytesCount )
+    {
+        String::size_type count = 0;
+        for( std::size_t i = 0; i < bytesCount; ++i )
+            count += ( static_cast<unsigned char>( bytes[i] ) & 0xC0 ) != 0x80;
+
+        return count;
+    }
+}
+
 String::size_type String::size() const
 {
-    return std::distance(begin(), end());
+    return priv::CountCharacters(m_string.data(), m_string.size());
 }
 
 String::iterator String::begin()
@@ -83,6 +102,83 @@ String::iterator String::end()
 String::const_iterator String::end() const
 {
     return String::const_iterator(m_string.end());
+}
+
+template<> String String::From<int>(int value) { return String(std::to_string(value).c_str()); }
+template<> String String::From<unsigned int>(unsigned int value) { return String(std::to_string(value).c_str()); }
+template<> String String::From<long>(long value) { return String(std::to_string(value).c_str()); }
+template<> String String::From<unsigned long>(unsigned long value) { return String(std::to_string(value).c_str()); }
+
+template<> String String::From<double>(double value)
+{
+    char buffer[32];
+    std::snprintf(buffer, sizeof(buffer), "%.16g", value);
+    return String(buffer);
+}
+
+namespace priv
+{
+    /**
+     * Read a number only made of digits, with an optional minus sign and an optional
+     * decimal part, if its digits and the matching power of ten can both be represented
+     * exactly by the type T. In this case, dividing them gives the nearest number
+     * to the text, like the functions of the standard library.
+     * \return false if the number must be read with another method.
+     */
+    template<typename T>
+    bool ReadSimpleNumber( const std::string &str, int maxDigitsCount, int maxDecimalsCount, T &result )
+    {
+        std::size_t i = 0;
+        const bool isNegative = !str.empty() && str[0] == '-';
+        if( isNegative ) ++i;
+
+        long long digits = 0;
+        int digitsCount = 0;
+        int decimalsCount = 0;
+        bool hasDot = false;
+        for( ; i < str.size(); ++i )
+        {
+            const char character = str[i];
+            if( character == '.' && !hasDot && digitsCount > 0 )
+            {
+                hasDot = true;
+                continue;
+            }
+            if( character < '0' || character > '9' ) return false;
+
+            digits = digits * 10 + ( character - '0' );
+            digitsCount++;
+            if( hasDot ) decimalsCount++;
+            if( digitsCount > maxDigitsCount ) return false;
+        }
+        if( digitsCount == 0 || ( hasDot && decimalsCount == 0 ) || decimalsCount > maxDecimalsCount )
+            return false;
+
+        T powerOfTen = 1;
+        for( int d = 0; d < decimalsCount; ++d ) powerOfTen *= 10;
+
+        result = static_cast<T>( digits ) / powerOfTen;
+        if( isNegative ) result = -result;
+        return true;
+    }
+}
+
+template<> int String::To<int>() const
+{
+    int value;
+    return priv::ReadSimpleNumber<int>(m_string, 9, 0, value) ? value : ToWithStream<int>();
+}
+
+template<> float String::To<float>() const
+{
+    float value;
+    return priv::ReadSimpleNumber<float>(m_string, 7, 7, value) ? value : ToWithStream<float>();
+}
+
+template<> double String::To<double>() const
+{
+    double value;
+    return priv::ReadSimpleNumber<double>(m_string, 15, 15, value) ? value : ToWithStream<double>();
 }
 
 String String::FromLocale( const std::string &localizedString )
@@ -296,11 +392,13 @@ String& String::replace( iterator i1, iterator i2, size_type n, const char c )
 
 String& String::replace( String::size_type pos, String::size_type len, const char c )
 {
-    if(pos > size())
-        throw std::out_of_range("[gd::String::replace] starting pos greater than size");
-
     iterator i1 = begin();
-    std::advance( i1, pos );
+    for(; pos > 0; --pos) //Move to pos (without computing the size before, as it's linear)
+    {
+        if(i1 == end())
+            throw std::out_of_range("[gd::String::replace] starting pos greater than size");
+        ++i1;
+    }
 
     iterator i2 = i1;
     while(i2 != end() && len > 0) //Increment "len" times and stop if end() is reached
@@ -314,11 +412,13 @@ String& String::replace( String::size_type pos, String::size_type len, const cha
 
 String& String::replace( String::size_type pos, String::size_type len, const String &str )
 {
-    if(pos > size())
-        throw std::out_of_range("[gd::String::replace] starting pos greater than size");
-
     iterator i1 = begin();
-    std::advance( i1, pos );
+    for(; pos > 0; --pos) //Move to pos (without computing the size before, as it's linear)
+    {
+        if(i1 == end())
+            throw std::out_of_range("[gd::String::replace] starting pos greater than size");
+        ++i1;
+    }
 
     iterator i2 = i1;
     while(i2 != end() && len > 0) //Increment "len" times and stop if end() is reached
@@ -342,11 +442,13 @@ String::iterator String::erase( String::iterator p )
 
 void String::erase( String::size_type pos, String::size_type len )
 {
-    if(pos > size())
-        throw std::out_of_range("[gd::String::erase] starting pos greater than size");
-
     iterator i1 = begin();
-    std::advance(i1, pos);
+    for(; pos > 0; --pos) //Move to pos (without computing the size before, as it's linear)
+    {
+        if(i1 == end())
+            throw std::out_of_range("[gd::String::erase] starting pos greater than size");
+        ++i1;
+    }
 
     iterator i2 = i1;
     while(i2 != end() && len != 0) //Increment "len" times and stop if end() is reached
@@ -420,19 +522,25 @@ String String::UncapitalizeFirstLetter() const
 
 String String::FindAndReplace(String search, String replacement, bool all) const
 {
-    gd::String result(*this);
+    if(search.empty())
+        return *this;
 
-    size_type pos, lastPos = 0;
-    do {
-        pos = result.find(search, lastPos);
-        lastPos = pos;
-        if (pos != npos)
-        {
-            result.replace(pos, search.size(), replacement);
-            lastPos += replacement.size();
-        }
+    //Work on the bytes of the strings: a valid UTF8 string can only be found at
+    //the beginning of a character. The result is built in a single pass to avoid
+    //moving the end of the string for each replacement.
+    const std::string &source = m_string;
+    gd::String result;
 
-    } while(lastPos != npos && all);
+    std::string::size_type lastPos = 0;
+    std::string::size_type pos = source.find(search.m_string);
+    while(pos != std::string::npos)
+    {
+        result.m_string.append(source, lastPos, pos - lastPos);
+        result.m_string.append(replacement.m_string);
+        lastPos = pos + search.m_string.size();
+        pos = all ? source.find(search.m_string, lastPos) : std::string::npos;
+    }
+    result.m_string.append(source, lastPos, std::string::npos);
 
     return result;
 }
@@ -484,12 +592,11 @@ String String::substr( String::size_type start, String::size_type length ) const
 
 String::size_type String::find( const String &search, String::size_type pos ) const
 {
-    const_iterator it = begin();
-
     //Move to pos
-    if(pos < size())
-        std::advance( it, pos );
-    else
+    const_iterator it = begin();
+    for(; pos > 0 && it != end(); --pos)
+        ++it;
+    if(it == end())
         return npos;
 
     //Use the standard std::string to find a string (using their internal std::strings).
@@ -500,11 +607,8 @@ String::size_type String::find( const String &search, String::size_type pos ) co
 
     if( findPos != std::string::npos )
     {
-        //Create a String::iterator from the std::string::iterator pointing to the find result.
-        const_iterator findPosIt( m_string.begin() + findPos );
-
-        //Return the distance in **characters** count (that's why we need a String::iterator).
-        return std::distance( begin(), findPosIt );
+        //Return the position as a **characters** count.
+        return priv::CountCharacters( m_string.data(), findPos );
     }
     else
         return npos;
@@ -541,13 +645,8 @@ String::size_type String::rfind( const String &search, String::size_type pos ) c
 
     if( findPos != std::string::npos )
     {
-        //Create a String::iterator to the find position to be able to get the real
-        //distance as characters count (it would be a distance as bytes count
-        //with a std::string::iterator)
-        const_iterator findPosIt( m_string.begin() + findPos );
-
-        //Return the distance (which is a distance as characters count)
-        return std::distance( begin(), findPosIt );
+        //Return the position as a **characters** count.
+        return priv::CountCharacters( m_string.data(), findPos );
     }
     else
         return npos;

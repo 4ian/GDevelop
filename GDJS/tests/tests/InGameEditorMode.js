@@ -129,4 +129,79 @@ describe('Mode of the in-game editor', function () {
 
     expect(inGameEditor.getEditorMode()).to.be('2d-editor');
   });
+
+  it('keeps the 2D plane in front of the far plane of the camera when zoomed out in the 2D editor', async () => {
+    const inGameEditor = await createInGameEditorForSceneSavedIn2D({
+      isRealTime2DEditorEnabled: true,
+    });
+    const threeCamera = inGameEditor
+      .getCurrentScene()
+      ?.getLayer('')
+      .getRenderer()
+      .getThreeCamera();
+    if (!threeCamera) throw new Error('The layer has no 3D camera.');
+
+    // Like a whole big level seen at once.
+    inGameEditor.zoomToFitArea(
+      { minX: 0, minY: 0, minZ: 0, maxX: 40000, maxY: 40000, maxZ: 0 },
+      { minX: 0, minY: 0, maxX: 1, maxY: 1 },
+      0
+    );
+    inGameEditor.updateAndRender();
+
+    // The 2D plane is at Z = 0.
+    expect(threeCamera.position.z).to.be.greaterThan(10000 / 100);
+    expect(threeCamera.position.z).to.be.lessThan(threeCamera.far);
+
+    inGameEditor.updateInstancesEditorSettings({
+      ...sceneSavedIn2DData.uiSettings,
+      editorMode: '3d-editor',
+    });
+    inGameEditor.updateAndRender();
+
+    // The 3D editor shows the scene like the game: far plane of the layer.
+    expect(threeCamera.far).to.be(10000 / 100);
+  });
+
+  it('applies the hot reloaded near plane, far plane and field of view of a layer in the 3D editor', async () => {
+    const inGameEditor = await createInGameEditorForSceneSavedIn2D({
+      isRealTime2DEditorEnabled: false,
+    });
+    const runtimeScene = inGameEditor.getCurrentScene();
+    if (!runtimeScene) throw new Error('No scene is edited.');
+    const layerRenderer = runtimeScene.getLayer('').getRenderer();
+    const threeCamera = layerRenderer.getThreeCamera();
+    if (!(threeCamera instanceof THREE.PerspectiveCamera))
+      throw new Error('The layer has no perspective camera.');
+    const oldLayersData = sceneSavedIn2DData.layers.map((layerData) => ({
+      ...layerData,
+    }));
+
+    new gdjs.HotReloader(
+      inGameEditor.getRuntimeGame()
+    ).hotReloadRuntimeSceneLayers(
+      [
+        {
+          ...oldLayersData[0],
+          camera3DNearPlaneDistance: 5,
+          camera3DFarPlaneDistance: 2000,
+          camera3DFieldOfView: 60,
+        },
+      ],
+      oldLayersData,
+      runtimeScene
+    );
+    inGameEditor.updateAndRender();
+
+    expect(threeCamera.near).to.be(5 / 100);
+    expect(threeCamera.far).to.be(2000 / 100);
+    expect(threeCamera.fov).to.be(60);
+
+    // Like a change of the scene 3D world scale.
+    layerRenderer.updateWorldScale();
+    inGameEditor.updateAndRender();
+
+    expect(threeCamera.near).to.be(5 / 100);
+    expect(threeCamera.far).to.be(2000 / 100);
+  });
 });

@@ -298,6 +298,17 @@ module.exports = {
       .getCodeExtraInformation()
       .setFunctionName('setTint');
 
+    object
+      .addStrExpression(
+        'Tint',
+        _('Tint'),
+        _('Return the tint of the Bitmap Text object, in the format "R;G;B".'),
+        '',
+        'res/actions/color24.png'
+      )
+      .addParameter('object', _('Bitmap text'), 'BitmapTextObject', false)
+      .setFunctionName('getTint');
+
     // Deprecated
     object
       .addAction(

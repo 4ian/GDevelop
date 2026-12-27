@@ -81,6 +81,42 @@ namespace gdjs {
       ): boolean => {
         return instanceContainer.getGame().isPreview();
       };
+
+      /**
+       * Get the graphics quality used by the automatic settings and extensions.
+       * @returns "low", "medium" or "high".
+       */
+      export const getGraphicsQuality = (
+        instanceContainer: gdjs.RuntimeInstanceContainer
+      ): string =>
+        instanceContainer.getGame().getGraphicsQualityManager().getQuality();
+
+      /**
+       * Check if the graphics quality is the given one, or a higher one.
+       * @param quality "low", "medium" or "high".
+       */
+      export const isGraphicsQualityAtLeast = (
+        instanceContainer: gdjs.RuntimeInstanceContainer,
+        quality: string
+      ): boolean =>
+        instanceContainer
+          .getGame()
+          .getGraphicsQualityManager()
+          .isAtLeast(quality);
+
+      /**
+       * Set the graphics quality used by the automatic settings and extensions.
+       * @param quality "low", "medium", "high", or "auto" to adapt it to the
+       * device and to the speed of the game.
+       */
+      export const setGraphicsQuality = (
+        instanceContainer: gdjs.RuntimeInstanceContainer,
+        quality: string
+      ): void =>
+        instanceContainer
+          .getGame()
+          .getGraphicsQualityManager()
+          .setQuality(quality);
     }
   }
 }

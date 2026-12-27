@@ -64,6 +64,9 @@ export const NoProjectOpen = (): React.Node => {
                   )}
                   onSceneAdded={action('onSceneAdded')}
                   onExternalLayoutAdded={action('onExternalLayoutAdded')}
+                  onProjectPropertiesChanged={action(
+                    'onProjectPropertiesChanged'
+                  )}
                   onDeleteLayouts={async () => {
                     action('onDeleteLayouts')();
                     return false;
@@ -157,6 +160,9 @@ export const ProjectOpen = (): React.Node => {
                   )}
                   onSceneAdded={action('onSceneAdded')}
                   onExternalLayoutAdded={action('onExternalLayoutAdded')}
+                  onProjectPropertiesChanged={action(
+                    'onProjectPropertiesChanged'
+                  )}
                   onDeleteLayouts={async () => {
                     action('onDeleteLayouts')();
                     return false;

@@ -389,7 +389,7 @@ export class CustomObjectEditorContainer extends React.Component<RenderEditorCon
     return (
       <div style={styles.container}>
         <PreferencesContext.Consumer>
-          {({ getUseRealTime2DEditor }) => (
+          {({ values, getUseRealTime2DEditor }) => (
             <SceneEditor
               editorId={this.props.editorId}
               gameEditorMode={this.props.gameEditorMode}
@@ -424,6 +424,7 @@ export class CustomObjectEditorContainer extends React.Component<RenderEditorCon
               }
               saveUiSettings={this.saveUiSettings}
               shouldUseRealTime2DEditor={getUseRealTime2DEditor()}
+              doubleClickBehavior={values.sceneEditorDoubleClickBehavior}
               onOpenEvents={() =>
                 this.props.openObjectEvents(
                   eventsFunctionsExtension.getName(),

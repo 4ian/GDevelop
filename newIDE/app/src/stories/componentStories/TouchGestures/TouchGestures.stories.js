@@ -320,6 +320,9 @@ export const ProjectManagerStory = (): React.Node => {
                 )}
                 onSceneAdded={action('onSceneAdded')}
                 onExternalLayoutAdded={action('onExternalLayoutAdded')}
+                onProjectPropertiesChanged={action(
+                  'onProjectPropertiesChanged'
+                )}
                 onDeleteLayouts={async () => {
                   action('onDeleteLayouts')();
                   return false;

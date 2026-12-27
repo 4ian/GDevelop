@@ -192,7 +192,9 @@ namespace gdjs {
       ? runtimeGame.getInGameEditor()?.getCurrentScene()
       : runtimeGame.getSceneStack().getCurrentScene();
     const sceneNames = runtimeGame.isInGameEdition()
-      ? [currentScene?.getName()]
+      ? currentScene
+        ? [currentScene.getName()]
+        : []
       : runtimeGame.getSceneStack().getAllSceneNames();
     return {
       type: 'javascript-uncaught-exception',
@@ -231,6 +233,9 @@ namespace gdjs {
         scriptFiles: runtimeGame.getAdditionalOptions().scriptFiles,
         currentSceneTimeFromStart: currentScene
           ? currentScene.getTimeManager().getTimeFromStart()
+          : null,
+        inGameEditorMode: runtimeGame.isInGameEdition()
+          ? runtimeGame.getInGameEditor()?.getEditorMode() || null
           : null,
         gdjsKeys: Object.keys(gdjs).slice(0, 1000),
       },
@@ -580,6 +585,12 @@ namespace gdjs {
               dropped: data.dropped,
               isAltPressed: data.isAltPressed,
             });
+        } else if (data.command === 'addNewInstanceInVisibleArea') {
+          if (inGameEditor)
+            inGameEditor.addNewInstanceInVisibleArea(
+              data.payload.objectName,
+              data.payload.targetPosition
+            );
         } else if (data.command === 'cancelDragNewInstance') {
           if (inGameEditor) inGameEditor.cancelDragNewInstance();
         } else if (data.command === 'setInGameEditorSettings') {

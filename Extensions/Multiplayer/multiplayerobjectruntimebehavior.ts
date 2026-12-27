@@ -134,6 +134,19 @@ namespace gdjs {
       );
     };
 
+    private _sendUpdateToPeersWithIncreasedClock = (
+      messageName: string,
+      data: Object
+    ) => {
+      this._clock++;
+      data['_clock'] = this._clock;
+      gdjs.multiplayerMessageManager.sendUpdateTo(
+        gdjs.multiplayerPeerJsHelper.getAllPeers(),
+        messageName,
+        data
+      );
+    };
+
     private _isOwnerAsPlayerOrHost() {
       const currentPlayerNumber = gdjs.multiplayer.getCurrentPlayerNumber();
       const isHost = gdjs.multiplayer.isCurrentPlayerHost();
@@ -378,7 +391,7 @@ namespace gdjs {
           objectNetworkSyncData,
           sceneNetworkId,
         });
-      this._sendDataToPeersWithIncreasedClock(
+      this._sendUpdateToPeersWithIncreasedClock(
         updateMessageName,
         updateMessageData
       );
@@ -476,7 +489,7 @@ namespace gdjs {
           objectNetworkSyncData: this.owner.getNetworkSyncData({}),
           sceneNetworkId,
         });
-      this._sendDataToPeersWithIncreasedClock(
+      this._sendUpdateToPeersWithIncreasedClock(
         updateMessageName,
         updateMessageData
       );
@@ -634,7 +647,7 @@ namespace gdjs {
           objectNetworkSyncData,
           sceneNetworkId,
         });
-        this._sendDataToPeersWithIncreasedClock(
+        this._sendUpdateToPeersWithIncreasedClock(
           updateMessageName,
           updateMessageData
         );

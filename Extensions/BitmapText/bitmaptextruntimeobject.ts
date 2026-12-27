@@ -233,9 +233,11 @@ namespace gdjs {
       initialInstanceData: InstanceData
     ) {
       if (initialInstanceData.customSize) {
-        this.setWrapping(true);
-        this.setWidth(initialInstanceData.width);
         this.setHeight(initialInstanceData.height);
+        if (initialInstanceData.width !== 0) {
+          this.setWrapping(true);
+          this.setWidth(initialInstanceData.width);
+        }
       }
       this.setOpacity(
         initialInstanceData.opacity === undefined
@@ -452,11 +454,22 @@ namespace gdjs {
     }
 
     override setHeight(height: float): void {
+      if (height === 0) {
+        this.setWrapping(false);
+      }
       this._requestedHeight = height;
     }
 
     override setWidth(width: float): void {
-      this.setWrappingWidth(width);
+      if (width === 0) {
+        this.setWrapping(false);
+      } else {
+        this.setWrappingWidth(width);
+      }
+    }
+
+    override getOriginalWidth(): float {
+      return this._wrapping ? 0 : this.getWidth();
     }
 
     override getDrawableY(): float {

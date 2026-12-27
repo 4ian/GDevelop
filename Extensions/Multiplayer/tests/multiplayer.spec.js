@@ -3,6 +3,9 @@
 describe('Multiplayer', () => {
   const delay = (ms) => new Promise((res) => setTimeout(res, ms));
 
+  // Quick joins too close to the first one are ignored: let time pass between tests.
+  let testStartTime = Date.now();
+
   /**
    * @param {{name: string, instances?: InstanceData[]}} settings
    * @returns {SceneAndExtensionsData}
@@ -211,12 +214,14 @@ describe('Multiplayer', () => {
    */
   const createMultiplayerManagersMock = () => {
     /**
-     * @type {{ currentPeerId: string, otherPeerIds: string[], justDisconnectedPeers: string[] }}
+     * @type {{ currentPeerId: string, otherPeerIds: string[], justDisconnectedPeers: string[], relayedPeerIds: string[], interruptedPeerIds: string[] }}
      */
     const p2pState = {
       currentPeerId: '',
       otherPeerIds: [],
       justDisconnectedPeers: [],
+      relayedPeerIds: [],
+      interruptedPeerIds: [],
     };
 
     /** @type {Record<string, Map<string, MockedMessagesList>>} */
@@ -285,6 +290,10 @@ describe('Multiplayer', () => {
       isReady: () => true,
       getJustDisconnectedPeers: () => p2pState.justDisconnectedPeers,
       getAllPeers: () => p2pState.otherPeerIds,
+      isPeerInterrupted: (peerId) =>
+        p2pState.interruptedPeerIds.includes(peerId),
+      isPeerRelayed: (peerId) => p2pState.relayedPeerIds.includes(peerId),
+      isAnyPeerRelayed: () => p2pState.relayedPeerIds.length > 0,
     };
 
     gdjs.multiplayerPeerJsHelper = peerJsHelperMock;
@@ -309,6 +318,36 @@ describe('Multiplayer', () => {
       for (const messagesList of getPeerMessages(peerId).values()) {
         messagesList.data = [];
       }
+    };
+
+    /**
+     * Helper to simulate peers reached through a relay (TURN) server.
+     * @param {string[]} peerIds
+     */
+    const setRelayedPeers = (peerIds) => {
+      p2pState.relayedPeerIds = peerIds;
+    };
+
+    /**
+     * Helper to simulate peers not answering because their network is interrupted.
+     * @param {string[]} peerIds
+     */
+    const setInterruptedPeers = (peerIds) => {
+      p2pState.interruptedPeerIds = peerIds;
+    };
+
+    /**
+     * Helper to get the messages received by a peer and not processed yet.
+     * @param {string} peerId
+     * @param {string} messageNamePrefix
+     */
+    const getReceivedMessages = (peerId, messageNamePrefix) => {
+      const messages = [];
+      for (const [messageName, messagesList] of getPeerMessages(peerId)) {
+        if (messageName.startsWith(messageNamePrefix))
+          messages.push(...messagesList.getMessages());
+      }
+      return messages;
     };
 
     const expectNoMessagesToBeProcessed = () => {
@@ -446,6 +485,9 @@ describe('Multiplayer', () => {
       markAllPeerMessagesAsProcessed,
       markPeerMessagesAsProcessed,
       expectNoMessagesToBeProcessed,
+      setRelayedPeers,
+      setInterruptedPeers,
+      getReceivedMessages,
     };
   };
 
@@ -3481,6 +3523,567 @@ describe('Multiplayer', () => {
       // the stale value from the initial setup.
       const nonHostPingForP2 = gdjs.multiplayerMessageManager.getPlayerPing(2);
       expect(nonHostPingForP2).to.be(hostPingForP2);
+    });
+  });
+
+  describe('Peers reached through a relay (TURN) server', () => {
+    const allConnectedPlayers = [
+      { playerNumber: 1, peerId: 'player-1', isHost: true },
+      { playerNumber: 2, peerId: 'player-2' },
+      { playerNumber: 3, peerId: 'player-3' },
+    ];
+
+    it('sends fewer updates to relayed peers, up to the last state', async () => {
+      const {
+        switchToPeer,
+        initiateGameWithPlayers,
+        setRelayedPeers,
+        getReceivedMessages,
+      } = createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 1, allConnectedPlayers });
+      setRelayedPeers(['player-3']);
+
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const object = runtimeScene.createObject('MySpriteObject');
+      if (!object) throw new Error('Object not created');
+
+      const startTime = performance.now();
+      let framesCount = 0;
+      while (performance.now() - startTime < 500) {
+        framesCount++;
+        object.setX(framesCount);
+        runtimeScene.renderAndStep(1000 / 60);
+        await delay(5);
+      }
+      const duration = performance.now() - startTime;
+
+      const directUpdates = getReceivedMessages('player-2', '#updateInstance');
+      const relayedUpdates = getReceivedMessages('player-3', '#updateInstance');
+      expect(directUpdates.length).to.be(framesCount);
+      expect(relayedUpdates.length).to.be.greaterThan(1);
+      expect(relayedUpdates.length).to.be.lessThan(duration / 100 + 2);
+
+      // The last state is sent, even if nothing changes anymore.
+      await delay(110);
+      gdjs.multiplayerMessageManager.sendPendingUpdates();
+      const lastRelayedUpdate = getReceivedMessages(
+        'player-3',
+        '#updateInstance'
+      ).pop();
+      expect(lastRelayedUpdate.getData().x).to.be(framesCount);
+    });
+
+    it('does not lose the variables of an update merged with a newer one', async () => {
+      const {
+        switchToPeer,
+        initiateGameWithPlayers,
+        setRelayedPeers,
+        getReceivedMessages,
+      } = createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 1, allConnectedPlayers });
+      setRelayedPeers(['player-3']);
+
+      const { multiplayerMessageManager } = gdjs;
+      const sendUpdate = (data) =>
+        multiplayerMessageManager.sendUpdateTo(
+          ['player-3'],
+          '#updateInstance#owner_0#object_A#instance_1#scene_1',
+          data
+        );
+      sendUpdate({ _clock: 1, x: 1 });
+      sendUpdate({ _clock: 2, x: 2, var: ['changed'] });
+      sendUpdate({ _clock: 3, x: 3 });
+
+      await delay(110);
+      multiplayerMessageManager.sendPendingUpdates();
+
+      expect(
+        getReceivedMessages('player-3', '#updateInstance').map((message) =>
+          message.getData()
+        )
+      ).to.eql([
+        { _clock: 1, x: 1 },
+        { _clock: 3, x: 3, var: ['changed'] },
+      ]);
+    });
+
+    it('does not send an update of an instance after its destruction', async () => {
+      const {
+        switchToPeer,
+        initiateGameWithPlayers,
+        setRelayedPeers,
+        getReceivedMessages,
+        markAllPeerMessagesAsProcessed,
+      } = createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 1, allConnectedPlayers });
+      setRelayedPeers(['player-3']);
+
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const object = runtimeScene.createObject('MySpriteObject');
+      if (!object) throw new Error('Object not created');
+      runtimeScene.renderAndStep(1000 / 60);
+      object.setX(10);
+      runtimeScene.renderAndStep(1000 / 60);
+      object.deleteFromScene();
+      expect(getReceivedMessages('player-3', '#destroyInstance').length).to.be(
+        1
+      );
+
+      markAllPeerMessagesAsProcessed();
+      await delay(110);
+      gdjs.multiplayerMessageManager.sendPendingUpdates();
+      expect(getReceivedMessages('player-3', '#updateInstance')).to.eql([]);
+    });
+  });
+
+  describe('Order of the messages sent to relayed peers', () => {
+    it('sends the delayed updates before a custom message and the end of the game', () => {
+      const allConnectedPlayers = [
+        { playerNumber: 1, peerId: 'player-1', isHost: true },
+        { playerNumber: 2, peerId: 'player-2' },
+      ];
+      const {
+        switchToPeer,
+        initiateGameWithPlayers,
+        setRelayedPeers,
+        getReceivedMessages,
+      } = createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 1, allConnectedPlayers });
+      setRelayedPeers(['player-2']);
+
+      const { multiplayerMessageManager } = gdjs;
+      const sendScore = (score) =>
+        multiplayerMessageManager.sendUpdateTo(['player-2'], '#updateScene', {
+          id: 'scene',
+          score,
+        });
+      const getReceivedScores = () =>
+        getReceivedMessages('player-2', '#updateScene').map(
+          (message) => message.getData().score
+        );
+
+      sendScore(1);
+      sendScore(2);
+      expect(getReceivedScores()).to.eql([1]);
+      multiplayerMessageManager.sendCustomMessage('ShowScore', '');
+      expect(getReceivedScores()).to.eql([1, 2]);
+
+      sendScore(3);
+      multiplayerMessageManager.sendEndGameMessage();
+      expect(getReceivedScores()).to.eql([1, 2, 3]);
+    });
+  });
+
+  describe('Peers whose network is interrupted', () => {
+    const allConnectedPlayers = [
+      { playerNumber: 1, peerId: 'player-1', isHost: true },
+      { playerNumber: 2, peerId: 'player-2' },
+    ];
+
+    it('only sends the last state of an object when the network is back', () => {
+      const {
+        switchToPeer,
+        initiateGameWithPlayers,
+        setInterruptedPeers,
+        getReceivedMessages,
+      } = createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 1, allConnectedPlayers });
+
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const object = runtimeScene.createObject('MySpriteObject');
+      if (!object) throw new Error('Object not created');
+
+      setInterruptedPeers(['player-2']);
+      for (let x = 1; x <= 20; x++) {
+        object.setX(x);
+        runtimeScene.renderAndStep(1000 / 60);
+      }
+      expect(getReceivedMessages('player-2', '#updateInstance')).to.eql([]);
+
+      setInterruptedPeers([]);
+      gdjs.multiplayerMessageManager.sendPendingUpdates();
+      const updates = getReceivedMessages('player-2', '#updateInstance');
+      expect(updates.map((message) => message.getData().x)).to.eql([20]);
+
+      // Updates are then sent as usual.
+      object.setX(21);
+      runtimeScene.renderAndStep(1000 / 60);
+      expect(
+        getReceivedMessages('player-2', '#updateInstance').map(
+          (message) => message.getData().x
+        )
+      ).to.eql([20, 21]);
+    });
+
+    it('keeps the ownership of an object taken while the network is interrupted', async () => {
+      const { switchToPeer, initiateGameWithPlayers, setInterruptedPeers } =
+        createMultiplayerManagersMock();
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 2, allConnectedPlayers });
+
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const object = runtimeScene.createObject('MySpriteObject');
+      if (!object) throw new Error('Object not created');
+      object.networkId = 'object-id';
+      const { behavior } = getObjectAndMultiplayerBehaviorsFromScene(
+        runtimeScene,
+        'MySpriteObject'
+      )[0];
+
+      setInterruptedPeers(['player-1']);
+      behavior.takeObjectOwnership();
+      // Without answer, the ownership is otherwise given back after about 1 second.
+      for (let index = 0; index < 8; index++) {
+        await delay(210);
+        runtimeScene.renderAndStep(1000 / 60);
+      }
+      expect(behavior.getPlayerObjectOwnership()).to.be(2);
+    });
+  });
+
+  describe('Disconnection of inactive players', () => {
+    const lobbyId = 'fake-lobby-id';
+    /** @type {sinon.SinonFakeTimers} */
+    let clock;
+    /** @type {sinon.SinonSandbox} */
+    let sandbox;
+    /** @type {any[]} */
+    let websockets;
+
+    beforeEach(() => {
+      testStartTime += 1000 * 1000;
+      clock = sinon.useFakeTimers(testStartTime);
+      sandbox = sinon.createSandbox();
+      sandbox
+        .stub(gdjs.playerAuthentication, 'getUserId')
+        .returns('fake-player-id');
+      sandbox
+        .stub(gdjs.playerAuthentication, 'getUserToken')
+        .returns('fake-player-token');
+      websockets = [];
+      sandbox.stub(window, 'WebSocket').callsFake(function () {
+        this.send = sinon.spy();
+        this.close = sinon.spy();
+        websockets.push(this);
+      });
+    });
+
+    afterEach(async () => {
+      await gdjs.multiplayer.leaveGameLobby();
+      sandbox.restore();
+      clock.restore();
+    });
+
+    const receiveWebsocketMessage = (type, data) =>
+      websockets[websockets.length - 1].onmessage({
+        data: JSON.stringify({ type, data }),
+      });
+
+    const joinGameAsRelayedPlayer = async () => {
+      const { switchToPeer, initiateGameWithPlayers, setRelayedPeers } =
+        createMultiplayerManagersMock();
+      const allConnectedPlayers = [
+        { playerNumber: 1, peerId: 'player-1', isHost: true },
+        { playerNumber: 2, peerId: 'player-2' },
+      ];
+      initiateGameWithPlayers(allConnectedPlayers);
+      switchToPeer({ playerNumber: 2, allConnectedPlayers });
+      setRelayedPeers(['player-1']);
+      sandbox.stub(window, 'fetch').resolves(
+        new Response(
+          JSON.stringify({
+            status: 'join-game',
+            lobby: { id: lobbyId, status: 'playing' },
+          })
+        )
+      );
+
+      await gdjs.multiplayer.authenticateAndQuickJoinLobby(
+        makeTestRuntimeSceneWithNetworkId(),
+        false,
+        false
+      );
+      receiveWebsocketMessage('connectionId', {
+        connectionId: 'connection-1',
+        positionInLobby: 2,
+      });
+      receiveWebsocketMessage('gameStarted', {});
+      websockets[0].onclose();
+      expect(gdjs.multiplayer.isLobbyGameRunning()).to.be(true);
+    };
+
+    afterEach(() => {
+      gdjs.multiplayer.setInactivityDurationBeforeDisconnection(5);
+    });
+
+    [
+      { minutes: 1, warningSeconds: 54 },
+      { minutes: 5, warningSeconds: 4.5 * 60 },
+      { minutes: 30, warningSeconds: 27 * 60 },
+    ].forEach(({ minutes, warningSeconds }) => {
+      it(`warns after ${warningSeconds} seconds when set to ${minutes} minute(s)`, async () => {
+        const displayWarning = sandbox.stub(
+          gdjs.multiplayerComponents,
+          'displayInactivityWarningNotification'
+        );
+        gdjs.multiplayer.setInactivityDurationBeforeDisconnection(minutes);
+        await joinGameAsRelayedPlayer();
+        clock.tick((warningSeconds - 2) * 1000);
+        expect(displayWarning.called).to.be(false);
+        clock.tick(4 * 1000);
+        expect(displayWarning.callCount).to.be(1);
+      });
+    });
+
+    it('disconnects a relayed player after 5 minutes without input', async () => {
+      await joinGameAsRelayedPlayer();
+      clock.tick(4.5 * 60 * 1000);
+      window.dispatchEvent(new KeyboardEvent('keydown'));
+      clock.tick(4.5 * 60 * 1000);
+      expect(gdjs.multiplayer.isLobbyGameRunning()).to.be(true);
+      clock.tick(60 * 1000);
+      // The other players are informed just before the disconnection.
+      await clock.tickAsync(1000);
+      expect(gdjs.multiplayer.isLobbyGameRunning()).to.be(false);
+    });
+
+    [
+      { minutes: 10, expectedMinutes: 10 },
+      { minutes: 1, expectedMinutes: 1 },
+      { minutes: 0, expectedMinutes: 1 },
+      { minutes: 1000, expectedMinutes: 30 },
+      { minutes: Infinity, expectedMinutes: 30 },
+      { minutes: NaN, expectedMinutes: 5 },
+    ].forEach(({ minutes, expectedMinutes }) => {
+      it(`disconnects after ${expectedMinutes} minutes when set to ${minutes}`, async () => {
+        gdjs.multiplayer.setInactivityDurationBeforeDisconnection(minutes);
+        await joinGameAsRelayedPlayer();
+        clock.tick((expectedMinutes - 0.5) * 60 * 1000);
+        await clock.tickAsync(1000);
+        expect(gdjs.multiplayer.isLobbyGameRunning()).to.be(true);
+        clock.tick(60 * 1000);
+        await clock.tickAsync(1000);
+        expect(gdjs.multiplayer.isLobbyGameRunning()).to.be(false);
+      });
+    });
+  });
+
+  describe('Cancelling a lobby join', () => {
+    const lobbyId = 'fake-lobby-id';
+    /** @type {sinon.SinonFakeTimers} */
+    let clock;
+    /** @type {sinon.SinonSandbox} */
+    let sandbox;
+    /** @type {any[]} */
+    let websockets;
+
+    beforeEach(() => {
+      testStartTime += 1000 * 1000;
+      clock = sinon.useFakeTimers(testStartTime);
+      sandbox = sinon.createSandbox();
+      sandbox
+        .stub(gdjs.playerAuthentication, 'getUserId')
+        .returns('fake-player-id');
+      sandbox
+        .stub(gdjs.playerAuthentication, 'getUserToken')
+        .returns('fake-player-token');
+      websockets = [];
+      sandbox.stub(window, 'WebSocket').callsFake(function () {
+        this.send = sinon.spy();
+        this.close = sinon.spy();
+        websockets.push(this);
+      });
+    });
+
+    afterEach(async () => {
+      await gdjs.multiplayer.leaveGameLobby();
+      for (const websocket of websockets) websocket.onclose();
+      sandbox.restore();
+      clock.restore();
+    });
+
+    const receiveWebsocketMessage = (type, data) =>
+      websockets[websockets.length - 1].onmessage({
+        data: JSON.stringify({ type, data }),
+      });
+
+    beforeEach(() => {
+      gdjs.multiplayer._isLobbyGameRunning = false;
+    });
+
+    const getQuickJoinResponse = () =>
+      new Response(
+        JSON.stringify({
+          status: 'join-game',
+          lobby: { id: lobbyId, status: 'playing' },
+        })
+      );
+    const getLobbyResponse = () =>
+      new Response(
+        JSON.stringify({
+          id: lobbyId,
+          status: 'playing',
+          players: [],
+          maxPlayers: 4,
+        })
+      );
+    const quickJoin = (runtimeScene) =>
+      gdjs.multiplayer.authenticateAndQuickJoinLobby(runtimeScene, true, false);
+    const quickJoinWithLobbyID = (runtimeScene) =>
+      gdjs.multiplayer.authenticateAndQuickJoinWithLobbyID(
+        runtimeScene,
+        lobbyId,
+        true,
+        false
+      );
+
+    [
+      {
+        name: 'quick join',
+        join: quickJoin,
+        getResponse: getQuickJoinResponse,
+      },
+      {
+        name: 'join with a lobby ID',
+        join: quickJoinWithLobbyID,
+        getResponse: getLobbyResponse,
+      },
+    ].forEach(({ name, join, getResponse }) => {
+      it(`ignores the lobby found after the cancellation (${name})`, async () => {
+        createMultiplayerManagersMock();
+        const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+        /** @type {(response: Response) => void} */
+        let answer = () => {};
+        sandbox
+          .stub(window, 'fetch')
+          .returns(new Promise((resolve) => (answer = resolve)));
+
+        const joinPromise = join(runtimeScene);
+        await clock.tickAsync(0);
+        expect(gdjs.multiplayer.isSearchingForLobbyToJoin(runtimeScene)).to.be(
+          true
+        );
+        gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
+        expect(gdjs.multiplayer.isSearchingForLobbyToJoin(runtimeScene)).to.be(
+          false
+        );
+        answer(getResponse());
+        await joinPromise;
+
+        expect(websockets.length).to.be(0);
+      });
+    });
+
+    it('does not report a failure of a cancelled join', async () => {
+      createMultiplayerManagersMock();
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const failures = [];
+      sandbox
+        .stub(window, 'fetch')
+        .callsFake(() => new Promise((_, reject) => failures.push(reject)));
+
+      const joinPromise = quickJoin(runtimeScene);
+      await clock.tickAsync(0);
+      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
+      failures[0](new Error('Network error'));
+      await clock.tickAsync(0);
+      failures[1](new Error('Network error'));
+      await joinPromise;
+
+      expect(gdjs.multiplayer.hasQuickJoinJustFailed(runtimeScene)).to.be(
+        false
+      );
+    });
+
+    it('only continues the new join when another one was cancelled', async () => {
+      createMultiplayerManagersMock();
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      const answers = [];
+      sandbox
+        .stub(window, 'fetch')
+        .callsFake(() => new Promise((resolve) => answers.push(resolve)));
+
+      const cancelledJoinPromise = quickJoin(runtimeScene);
+      await clock.tickAsync(1000);
+      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
+      const newJoinPromise = quickJoin(runtimeScene);
+      await clock.tickAsync(0);
+
+      answers[0](getQuickJoinResponse());
+      await cancelledJoinPromise;
+      expect(websockets.length).to.be(0);
+      expect(gdjs.multiplayer.isSearchingForLobbyToJoin(runtimeScene)).to.be(
+        true
+      );
+
+      answers[1](getQuickJoinResponse());
+      await newJoinPromise;
+      expect(websockets.length).to.be(1);
+      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
+    });
+
+    it('leaves the lobby being joined, on demand or after 10 seconds', async () => {
+      createMultiplayerManagersMock();
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      sandbox
+        .stub(window, 'fetch')
+        .callsFake(() => Promise.resolve(getQuickJoinResponse()));
+
+      await quickJoin(runtimeScene);
+      receiveWebsocketMessage('connectionId', {
+        connectionId: 'connection-1',
+        positionInLobby: 2,
+      });
+      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
+      expect(websockets[0].close.called).to.be(true);
+      websockets[0].onclose();
+
+      await clock.tickAsync(1000);
+      await quickJoin(runtimeScene);
+      receiveWebsocketMessage('connectionId', {
+        connectionId: 'connection-2',
+        positionInLobby: 2,
+      });
+      await clock.tickAsync(9900);
+      expect(websockets[1].close.called).to.be(false);
+      await clock.tickAsync(200);
+      expect(websockets[1].close.called).to.be(true);
+      expect(gdjs.multiplayer.hasQuickJoinJustFailed(runtimeScene)).to.be(true);
+      expect(gdjs.multiplayer.isSearchingForLobbyToJoin(runtimeScene)).to.be(
+        false
+      );
+    });
+
+    it('does not leave a lobby where the player is waiting', async () => {
+      createMultiplayerManagersMock();
+      const runtimeScene = makeTestRuntimeSceneWithNetworkId();
+      sandbox.stub(window, 'fetch').resolves(
+        new Response(
+          JSON.stringify({
+            id: lobbyId,
+            status: 'waiting',
+            players: [{}],
+            maxPlayers: 4,
+          })
+        )
+      );
+      // Don't open the actual lobbies window.
+      sandbox.stub(gdjs.multiplayer, 'openLobbiesWindow');
+
+      await quickJoinWithLobbyID(runtimeScene);
+      receiveWebsocketMessage('connectionId', {
+        connectionId: 'connection-1',
+        positionInLobby: 2,
+      });
+      gdjs.multiplayer.cancelLobbyJoin(runtimeScene);
+
+      expect(websockets[0].close.called).to.be(false);
+      expect(gdjs.multiplayer.getLobbyID()).to.be(lobbyId);
     });
   });
 

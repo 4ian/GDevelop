@@ -114,6 +114,7 @@ module.exports = {
       .addIncludeFile('Extensions/Video/videoruntimeobject-pixi-renderer.js')
       .setCategory('User interface')
       .addDefaultBehavior('EffectCapability::EffectBehavior')
+      .addDefaultBehavior('ResizableCapability::ResizableBehavior')
       .addDefaultBehavior('OpacityCapability::OpacityBehavior');
 
     object

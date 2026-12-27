@@ -9,6 +9,7 @@ import PreferencesContext, {
   type EditorStateForProjectUpdate,
   type EditorStateForPropertyPanel,
   type ResourcesListViewMode,
+  type SceneEditorDoubleClickBehavior,
 } from './PreferencesContext';
 import optionalRequire from '../../Utils/OptionalRequire';
 import { getIDEVersion } from '../../Version';
@@ -150,6 +151,7 @@ export const getInitialPreferences = (): {
   themeName: any,
   use3DEditor: boolean,
   useLegacy2DEditor: boolean,
+  sceneEditorDoubleClickBehavior: string,
   useBackgroundSerializerForSaving: boolean,
   showJsTypeError: boolean,
   canonicalEventSerialization: boolean,
@@ -371,6 +373,10 @@ export default class PreferencesProvider extends React.Component<Props, State> {
     setUseLegacy2DEditor: (this._setUseLegacy2DEditor.bind(this): any),
     // $FlowFixMe[method-unbinding]
     getUseRealTime2DEditor: (this._getUseRealTime2DEditor.bind(this): any),
+    // $FlowFixMe[method-unbinding]
+    setSceneEditorDoubleClickBehavior: (this._setSceneEditorDoubleClickBehavior.bind(
+      this
+    ): any),
     // $FlowFixMe[method-unbinding]
     setShowBasicProfilingCounters: (this._setShowBasicProfilingCounters.bind(
       this
@@ -853,6 +859,20 @@ export default class PreferencesProvider extends React.Component<Props, State> {
   _getUseRealTime2DEditor(): boolean {
     // The real-time 2D editor runs the game, which requires WebGL2.
     return !this.state.values.useLegacy2DEditor && isWebGL2Supported();
+  }
+
+  _setSceneEditorDoubleClickBehavior(
+    sceneEditorDoubleClickBehavior: SceneEditorDoubleClickBehavior
+  ) {
+    this.setState(
+      state => ({
+        values: {
+          ...state.values,
+          sceneEditorDoubleClickBehavior,
+        },
+      }),
+      () => this._persistValuesToLocalStorage(this.state)
+    );
   }
 
   _setShowBasicProfilingCounters(showBasicProfilingCounters: boolean) {

@@ -432,7 +432,7 @@ export class ExternalLayoutEditorContainer extends React.Component<
       <div style={styles.container}>
         {layout ? (
           <PreferencesContext.Consumer>
-            {({ getUseRealTime2DEditor }) => (
+            {({ values, getUseRealTime2DEditor }) => (
               <SceneEditor
                 editorId={this.props.editorId}
                 gameEditorMode={this.props.gameEditorMode}
@@ -475,6 +475,7 @@ export class ExternalLayoutEditorContainer extends React.Component<
                 }
                 saveUiSettings={this.saveUiSettings}
                 shouldUseRealTime2DEditor={getUseRealTime2DEditor()}
+                doubleClickBehavior={values.sceneEditorDoubleClickBehavior}
                 onOpenEvents={this.props.onOpenEvents}
                 onOpenMoreSettings={this.openExternalPropertiesDialog}
                 isActive={isActive}

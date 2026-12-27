@@ -212,3 +212,39 @@ describe('gdjs.AbstractDebuggerClient.sendRuntimeGameDump', function () {
     });
   });
 });
+
+describe('gdjs.AbstractDebuggerClient._reportCrash', function () {
+  it('sends no scene name when the in-game editor has no scene', async function () {
+    // An in-game editor that has not loaded a scene yet.
+    const runtimeGame = new gdjs.RuntimeGame(gdjs.createProjectData({}), {
+      initialRuntimeGameStatus: {
+        isPaused: true,
+        isInGameEdition: true,
+        sceneName: null,
+        injectedExternalLayoutName: null,
+        skipCreatingInstancesFromScene: false,
+        eventsBasedObjectType: null,
+        eventsBasedObjectVariantName: null,
+        editorId: null,
+      },
+    });
+    // Set by exported games, and read for the game id.
+    const previousProjectData = gdjs.projectData;
+    gdjs.projectData = runtimeGame.getGameData();
+
+    let message = '';
+    await gdjs.AbstractDebuggerClient.prototype._reportCrash.call(
+      {
+        _runtimegame: runtimeGame,
+        _sendMessage: (sentMessage) => {
+          message = sentMessage;
+        },
+      },
+      new Error('Some error')
+    );
+    gdjs.projectData = previousProjectData;
+    runtimeGame.dispose(true);
+
+    expect(JSON.parse(message).payload.gameState.sceneNames).to.eql([]);
+  });
+});

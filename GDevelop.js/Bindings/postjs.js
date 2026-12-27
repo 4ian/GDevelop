@@ -69,11 +69,14 @@ var adaptNamingConventions = function (gd) {
     //Offer a delete method that does what gd.destroy does.
     proto.delete = function () {
       // Capture destruction context before the pointer is invalidated.
-      // This is only done once per deletion, so the cost of capturing a
-      // stack trace is negligible.
+      // The stack trace is captured now, but only formatted if it's read (which
+      // is slow, and numerous objects are deleted when loading extensions).
+      const error = new Error('Object destroyed here');
       this._jsDestructionContext = {
         source: 'js',
-        stack: new Error('Object destroyed here').stack,
+        get stack() {
+          return error.stack;
+        },
         time: Date.now(),
       };
       gd.destroy(this);
@@ -365,9 +368,9 @@ const callContextLabels = ['<no context set>'];
  * @param {object} obj - The WebIDL wrapper object.
  * @param {string} label - Method name for the error message.
  * @param {object} gd - The Module/gd object.
- * @param {string|null} className - The C++ class name if tracked, null otherwise.
+ * @param {{name: string, handle: number}|null} trackedClass - The C++ class if tracked, null otherwise.
  */
-function assertAlive(obj, label, gd, className) {
+function assertAlive(obj, label, gd, trackedClass) {
   if (!obj.ptr) {
     const destructionContext = obj._jsDestructionContext;
     if (destructionContext) {
@@ -380,7 +383,7 @@ function assertAlive(obj, label, gd, className) {
             performance.now() - destructionContext.time
           ),
           destroyedBy: destructionContext.stack,
-          trackedClassName: className || undefined,
+          trackedClassName: trackedClass ? trackedClass.name : undefined,
         },
       });
     } else {
@@ -390,15 +393,23 @@ function assertAlive(obj, label, gd, className) {
         message,
         useAfterFreeContext: {
           possiblyNeverAlive: true,
-          trackedClassName: className || undefined,
+          trackedClassName: trackedClass ? trackedClass.name : undefined,
         },
       });
     }
   }
+  if (trackedClass === null) return;
+  if (!trackedClass.handle) {
+    // Can't be done earlier: classes are patched before the WebAssembly
+    // module is ready.
+    trackedClass.handle = gd.MemoryTrackedRegistry.getClassHandle(
+      trackedClass.name
+    );
+  }
   if (
-    className !== null &&
-    gd.MemoryTrackedRegistry.isDead(obj.ptr, className)
+    gd.MemoryTrackedRegistry.isDeadForClassHandle(obj.ptr, trackedClass.handle)
   ) {
+    const className = trackedClass.name;
     let message = `${label}: C++ object (${className}) was destroyed on C++ side but JavaScript wrapper still exists (ptr is not 0) and was about to be used (this exception was thrown instead).`;
 
     // Gather information about how/when the object was destroyed and last proper usage.
@@ -476,10 +487,13 @@ function patchClassesForUseAfterFreeDetection(
     // name (e.g. all event classes are tracked as "BaseEvent").
     const className = trackedClassNames.get(gdClass) || null;
 
-    // Store the class name on the prototype so that assertObjectAlive can
+    const trackedClass =
+      className !== null ? { name: className, handle: 0 } : null;
+
+    // Store the class on the prototype so that assertObjectAlive can
     // look it up at runtime without requiring callers to know it.
-    if (className !== null) {
-      proto._memoryTrackedClassName = className;
+    if (trackedClass !== null) {
+      proto._memoryTrackedClass = trackedClass;
     }
 
     Object.getOwnPropertyNames(proto).forEach((methodName) => {
@@ -511,6 +525,7 @@ function patchClassesForUseAfterFreeDetection(
         original,
         wrappedMethodName,
         wrappedClassName,
+        wrappedTrackedClass,
         wrappedContextId
       ) {
         return function useAfterFreeDetectionWrapper() {
@@ -520,7 +535,7 @@ function patchClassesForUseAfterFreeDetection(
               ? wrappedClassName + '.' + wrappedMethodName
               : wrappedMethodName,
             gd,
-            wrappedClassName
+            wrappedTrackedClass
           );
           setCurrentCallContextId(wrappedContextId);
           var result = original.apply(this, arguments);
@@ -530,7 +545,7 @@ function patchClassesForUseAfterFreeDetection(
           }
           return result;
         };
-      })(desc.value, methodName, className, contextId);
+      })(desc.value, methodName, className, trackedClass, contextId);
     });
 
     // Wrap delete() to set the call-context ID before calling gd.destroy().
@@ -620,6 +635,10 @@ patchClassesForUseAfterFreeDetection(Module, {
  * @throws {UseAfterFreeError} if the object is dead.
  */
 Module.assertObjectAlive = function assertObjectAlive(obj) {
-  const className = obj._memoryTrackedClassName || null;
-  assertAlive(obj, 'assertObjectAlive', Module, className);
+  assertAlive(
+    obj,
+    'assertObjectAlive',
+    Module,
+    obj._memoryTrackedClass || null
+  );
 };

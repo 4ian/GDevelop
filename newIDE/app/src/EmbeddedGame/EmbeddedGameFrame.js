@@ -121,6 +121,7 @@ let onSwitchInGameEditorIfNoHotReloadIsNeeded:
   | null
   | (PreviewInGameEditorTarget => void) = null;
 let onPreventGameFramePointerEvents: null | ((enabled: boolean) => void) = null;
+let onGetEmbeddedGameFrameRect: null | (() => ?ClientRect) = null;
 let onSetCameraState:
   | null
   | ((editorId: string, cameraState: EditorCameraState) => void) = null;
@@ -174,6 +175,11 @@ export const preventGameFramePointerEvents = (enabled: boolean) => {
   if (!onPreventGameFramePointerEvents)
     throw new Error('No EmbeddedGameFrame registered.');
   onPreventGameFramePointerEvents(enabled);
+};
+
+export const getEmbeddedGameFrameRect = (): ?ClientRect => {
+  if (!onGetEmbeddedGameFrameRect) return null;
+  return onGetEmbeddedGameFrameRect();
 };
 
 export const changeViewPosition = (command: ChangeViewPositionCommand) => {
@@ -414,6 +420,10 @@ export const EmbeddedGameFrame = ({
       };
       onPreventGameFramePointerEvents = (enabled: boolean) => {
         setIsPointerEventsPrevented(enabled);
+      };
+      onGetEmbeddedGameFrameRect = () => {
+        const iframe = iframeRef.current;
+        return iframe ? iframe.getBoundingClientRect() : null;
       };
       onSetEditorHotReloadNeeded = (addedHotReloadSteps: HotReloadSteps) => {
         hotReloadSteps.current = mergeNeededHotReloadSteps(
@@ -689,7 +699,14 @@ export const EmbeddedGameFrame = ({
           // it must announce itself again before the frame can be used.
           if (id === 'embedded-game-frame') setIsGameFrameStarted(false);
         },
-        onConnectionOpened: () => {},
+        onConnectionOpened: ({ id }) => {
+          // The visible area sent before the game was ready (while it was loading
+          // or reloading) was lost: the editor would use the whole frame, including
+          // the parts hidden by the panels.
+          if (id === 'embedded-game-frame') {
+            sendVisibleScreenArea('setVisibleScreenArea');
+          }
+        },
         onConnectionErrored: () => {},
         onHandleParsedMessage: ({ id, parsedMessage }) => {
           // Any status from the game proves it is running - but only if it comes from
@@ -705,7 +722,7 @@ export const EmbeddedGameFrame = ({
         },
       });
     },
-    [previewDebuggerServer, gameFrameLoadId]
+    [previewDebuggerServer, gameFrameLoadId, sendVisibleScreenArea]
   );
 
   React.useEffect(

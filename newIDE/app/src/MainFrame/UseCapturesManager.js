@@ -15,6 +15,9 @@ import PreferencesContext from './Preferences/PreferencesContext';
 
 export const TIME_BETWEEN_PREVIEW_SCREENSHOTS = 1000 * 60 * 3; // 3 minutes
 
+// The preview is only launched once the signed URLs are received (or once it failed).
+const AUTOMATIC_CAPTURE_SIGNED_URLS_TIMEOUT = 2000;
+
 // Must match the format recorded by the game engine.
 export const canRecordPreviewVideo = (): boolean => {
   const mediaRecorder = window.MediaRecorder;
@@ -71,6 +74,14 @@ const useCapturesManager = ({
       };
       if (!launchCaptureOptions) return captureOptions;
 
+      // Automatic captures are optional: with a slow or unstable connection, launch
+      // the preview without them rather than making the user wait. On the contrary,
+      // a video that the user asked to record is worth waiting for.
+      const timeout =
+        launchCaptureOptions.previewVideo === 'recorded-by-user'
+          ? undefined
+          : AUTOMATIC_CAPTURE_SIGNED_URLS_TIMEOUT;
+
       try {
         if (launchCaptureOptions.screenshots.length) {
           const screenshotOptions = launchCaptureOptions.screenshots;
@@ -79,6 +90,7 @@ const useCapturesManager = ({
             files: screenshotOptions.map(screenshotOption => ({
               contentType: 'image/png',
             })),
+            timeout,
           });
           const signedUrls = response.signedUrls;
           if (!signedUrls || signedUrls.length === 0) {
@@ -105,6 +117,7 @@ const useCapturesManager = ({
           const response = await createGameResourceSignedUrls({
             uploadType: 'game-preview-video',
             files: [{ contentType: 'video/mp4' }],
+            timeout,
           });
           const signedUrlInfo = response.signedUrls[0];
           captureOptions.previewVideo = signedUrlInfo

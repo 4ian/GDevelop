@@ -59,6 +59,7 @@ import EventsRootVariablesFinder from '../Utils/EventsRootVariablesFinder';
 import { MOVEMENT_BIG_DELTA } from '../UI/KeyboardShortcuts';
 import { shouldCloseOrCancel } from '../UI/KeyboardShortcuts/InteractionKeys';
 import isDialogOpen from '../UI/OpenedDialogChecker';
+import { type SceneEditorDoubleClickBehavior } from '../MainFrame/Preferences/PreferencesContext';
 import {
   getInstanceInLayoutWithPersistentUuid,
   getInstancesInLayoutForObject,
@@ -97,6 +98,7 @@ import { addSerializedInstances } from '../InstancesEditor/InstancesAdder';
 import { type EditorViewPosition2D } from '../InstancesEditor';
 import {
   changeViewPosition,
+  getEmbeddedGameFrameRect,
   setCameraState,
 } from '../EmbeddedGame/EmbeddedGameFrame';
 import Rectangle from '../Utils/Rectangle';
@@ -224,6 +226,7 @@ type Props = {|
   getInitialInstancesEditorSettings: () => InstancesEditorSettings,
   saveUiSettings: () => void,
   shouldUseRealTime2DEditor: boolean,
+  doubleClickBehavior: SceneEditorDoubleClickBehavior,
 
   onOpenMoreSettings?: ?() => void,
   onOpenEvents: (sceneName: string) => void,
@@ -463,9 +466,13 @@ export default class SceneEditor extends React.Component<Props, State> {
             } else if (parsedMessage.command === 'openContextMenu') {
               this._lastEmbeddedGameContextMenuScenePosition =
                 parsedMessage.payload.cursorScenePosition || null;
+              // The cursor position is relative to the game frame.
+              const gameFrameRect = getEmbeddedGameFrameRect();
               this._onContextMenu(
-                parsedMessage.payload.cursorX,
-                parsedMessage.payload.cursorY
+                parsedMessage.payload.cursorX +
+                  (gameFrameRect ? gameFrameRect.left : 0),
+                parsedMessage.payload.cursorY +
+                  (gameFrameRect ? gameFrameRect.top : 0)
               );
             } else if (parsedMessage.command === 'undo') {
               if (canUndo(this.state.history)) {
@@ -595,27 +602,6 @@ export default class SceneEditor extends React.Component<Props, State> {
       this._onInstancesMoved(modifiedInstances);
     }
 
-    const newlySelectedInstances = changes.selectedInstances
-      .map(selectedInstanceData => {
-        const {
-          persistentUuid,
-          defaultWidth,
-          defaultHeight,
-          defaultDepth,
-        } = selectedInstanceData;
-        const instance = getInstanceInLayoutWithPersistentUuid(
-          this.props.initialInstances,
-          persistentUuid
-        );
-        if (instance) {
-          instance.setDefaultWidth(defaultWidth);
-          instance.setDefaultHeight(defaultHeight);
-          instance.setDefaultDepth(defaultDepth || 0);
-        }
-        return instance || null;
-      })
-      .filter(Boolean);
-
     const justRemovedInstances = changes.removedInstances
       .map(removedInstanceData => {
         const { persistentUuid } = removedInstanceData;
@@ -672,6 +658,41 @@ export default class SceneEditor extends React.Component<Props, State> {
       this._onInstancesAdded(justAddedInstances);
     }
 
+    // After the added instances, as they can be selected.
+    const newlySelectedInstances = changes.selectedInstances
+      .map(selectedInstanceData => {
+        const {
+          persistentUuid,
+          defaultWidth,
+          defaultHeight,
+          defaultDepth,
+        } = selectedInstanceData;
+        const instance = getInstanceInLayoutWithPersistentUuid(
+          this.props.initialInstances,
+          persistentUuid
+        );
+        if (instance) {
+          if (instance.hasCustomSize()) {
+            if (instance.getCustomWidth() === 0) {
+              instance.setCustomWidth(defaultWidth);
+            }
+            if (instance.getCustomHeight() === 0) {
+              instance.setCustomHeight(defaultHeight);
+            }
+          }
+          instance.setDefaultWidth(defaultWidth);
+          instance.setDefaultHeight(defaultHeight);
+          instance.setDefaultDepth(defaultDepth || 0);
+        }
+        return instance || null;
+      })
+      .filter(Boolean);
+    // New default size might change the instance size to display in the
+    // property editor.
+    if (changes.selectedInstances.length > 0) {
+      this.forceUpdatePropertiesEditor();
+    }
+
     if (!changes.isSendingBackSelectionForDefaultSize) {
       this.instancesSelection.selectInstances({
         instances: newlySelectedInstances,
@@ -683,7 +704,16 @@ export default class SceneEditor extends React.Component<Props, State> {
     }
 
     if (changes.objectNameToEdit) {
-      this.editObjectInPropertiesPanel(changes.objectNameToEdit);
+      if (this.props.doubleClickBehavior === 'object-editor-dialog') {
+        this.editObjectByName({
+          objectName: changes.objectNameToEdit,
+          initialTab: 'properties',
+          // Keep the properties of the instance displayed in the panel.
+          shouldSelectTheObject: false,
+        });
+      } else {
+        this.editObjectInPropertiesPanel(changes.objectNameToEdit);
+      }
     }
   }
 
@@ -1439,6 +1469,20 @@ export default class SceneEditor extends React.Component<Props, State> {
     objectName: string,
     targetPosition: 'center' | 'upperCenter' = 'center'
   ) => {
+    if (this._isGameEditorEmbedded()) {
+      // The game places the instance like a dropped one, and sends it back.
+      const { previewDebuggerServer } = this.props;
+      if (!previewDebuggerServer) return;
+      previewDebuggerServer
+        .getExistingEmbeddedGameFrameDebuggerIds()
+        .forEach(debuggerId => {
+          previewDebuggerServer.sendMessage(debuggerId, {
+            command: 'addNewInstanceInVisibleArea',
+            payload: { objectName, targetPosition },
+          });
+        });
+      return;
+    }
     if (!this.editorDisplay) {
       return;
     }
@@ -2390,16 +2434,29 @@ export default class SceneEditor extends React.Component<Props, State> {
     });
     highestZOrderFinder.delete();
 
-    selectedInstances.forEach(instance => {
-      if (!instance.isLocked()) {
-        // $FlowFixMe[invalid-computed-prop]
-        const extremeZOrder = extremeZOrderByLayerName[instance.getLayer()];
-        // If instance is already at the extreme z order, do nothing.
-        if (instance.getZOrder() === extremeZOrder) return;
+    const movedInstances = selectedInstances.filter(instance => {
+      if (instance.isLocked()) return false;
+      // $FlowFixMe[invalid-computed-prop]
+      const extremeZOrder = extremeZOrderByLayerName[instance.getLayer()];
+      // If instance is already at the extreme z order, do nothing.
+      if (instance.getZOrder() === extremeZOrder) return false;
 
-        instance.setZOrder(extremeZOrder + (where === 'front' ? 1 : -1));
-      }
+      instance.setZOrder(extremeZOrder + (where === 'front' ? 1 : -1));
+      return true;
     });
+    if (movedInstances.length === 0) return;
+
+    this.setState(
+      {
+        history: saveToHistory(
+          this.state.history,
+          this.props.initialInstances,
+          'EDIT'
+        ),
+      },
+      () => this.updateToolbar()
+    );
+    this._sendUpdatedInstances(movedInstances);
     this.forceUpdateInstancesList();
     this.forceUpdatePropertiesEditor();
   };

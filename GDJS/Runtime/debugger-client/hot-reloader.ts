@@ -21,6 +21,50 @@ namespace gdjs {
   /** Each hot-reload has a unique ID to ease the debugging/reading logs. */
   let nextHotReloadId = 1;
 
+  /**
+   * Libraries, and the files initializing their WebAssembly module, that must
+   * not run again. A script file is loaded again when it is added back to the
+   * game, for example when a behavior is removed from the last object using
+   * it, then added again or the removal is undone.
+   */
+  const scriptFilesLoadedOnlyOnce = [
+    // Running these again would create a second physics or navigation library,
+    // while the worlds and navigation meshes already created use the first one.
+    'PhysicsBehavior/box2djs/box2d.js',
+    'Physics2Behavior/Box2D_v2.3.1_min.wasm.js',
+    'Physics3DBehavior/Physics3DRuntimeBehavior.js',
+    'NavMeshPathfinding/A_recast-navigation-generators.js',
+    'NavMeshPathfinding/NavMeshCharacterRuntimeBehavior.js',
+    // Running it again would reset the Recast module set by
+    // NavMeshCharacterRuntimeBehavior.js, which doesn't run again.
+    'NavMeshPathfinding/NavMeshTileBuilder.js',
+    // Running these again would register their PixiJS extensions twice.
+    'TileMap/pixi-tilemap/dist/pixi-tilemap.umd.js',
+    'Spine/spine-pixi-v7/A_spine-pixi-v7-pre.js',
+    'Spine/spine-pixi-v7/B_spine-pixi-v7.js',
+    'Spine/spine-pixi-v7/C_spine-pixi-v7-post.js',
+    // Running these again would replace the global object of the library.
+    'Firebase/A_firebasejs/A_firebase-base.js',
+    'Firebase/A_firebasejs/B_firebase-analytics.js',
+    'Firebase/A_firebasejs/B_firebase-auth.js',
+    'Firebase/A_firebasejs/B_firebase-database.js',
+    'Firebase/A_firebasejs/B_firebase-firestore.js',
+    'Firebase/A_firebasejs/B_firebase-functions.js',
+    'Firebase/A_firebasejs/B_firebase-messaging.js',
+    'Firebase/A_firebasejs/B_firebase-performance.js',
+    'Firebase/A_firebasejs/B_firebase-remote-config.js',
+    'Firebase/A_firebasejs/B_firebase-storage.js',
+    'SpatialSound/howler.spatial.min.js',
+    'Multiplayer/peer.js',
+    'P2P/A_peer.js',
+    'Leaderboards/sha256.js',
+    'Shopify/shopify-buy.umd.polyfilled.min.js',
+    'BBText/pixi-multistyle-text/dist/pixi-multistyle-text.umd.js',
+    'DialogueTree/bondage.js/dist/bondage.min.js',
+    'ParticleSystem/pixi-particles-pixi-renderer.min.js',
+    'TileMap/pako/dist/pako.min.js',
+  ];
+
   type HotReloadOptions = {
     shouldReloadResources: boolean;
     projectData: ProjectData;
@@ -120,33 +164,13 @@ namespace gdjs {
       }
 
       // Make sure some files are loaded only once.
-      if (this._alreadyLoadedScriptFiles[srcFilename]) {
-        if (
-          // Don't reload Box2d as it would confuse and crash the asm.js library.
-          endsWith(srcFilename, 'box2d.js') ||
-          // Don't reload the Recast navigation library as it would lose
-          // its initialized WebAssembly module.
-          endsWith(srcFilename, 'recast-navigation-generators.js') ||
-          // Don't reload sha256.js library.
-          endsWith(srcFilename, 'sha256.js') ||
-          // Don't reload shopify-buy library.
-          endsWith(srcFilename, 'shopify-buy.umd.polyfilled.min.js') ||
-          // Don't reload pixi-multistyle-text library.
-          endsWith(srcFilename, 'pixi-multistyle-text.umd.js') ||
-          // Don't reload pixi-tilemap library.
-          endsWith(srcFilename, 'pixi-tilemap.umd.js') ||
-          // Don't reload bondage.js library.
-          endsWith(srcFilename, 'bondage.min.js') ||
-          // Don't reload pixi-particles library.
-          endsWith(srcFilename, 'pixi-particles-pixi-renderer.min.js') ||
-          // Don't reload pixi-tilemap amd pixi-tilemap-helper libraries.
-          endsWith(srcFilename, 'pixi-tilemap.umd.js') ||
-          endsWith(srcFilename, 'pixi-tilemap-helper.js') ||
-          // Don't reload pako library (used in pixi-tilemap)
-          endsWith(srcFilename, 'pako/dist/pako.min')
-        ) {
-          return false;
-        }
+      if (
+        this._alreadyLoadedScriptFiles[srcFilename] &&
+        scriptFilesLoadedOnlyOnce.some((scriptFile) =>
+          endsWith(srcFilename, scriptFile)
+        )
+      ) {
+        return false;
       }
       return true;
     }
@@ -190,6 +214,9 @@ namespace gdjs {
         }
         const reloadedScriptElement = document.createElement('script');
         reloadedScriptElement.src = srcFilename + '?timestamp=' + Date.now();
+        // Scripts added together (like a library, then the behavior using it)
+        // must run in the order they are inserted, like the scripts of index.html.
+        reloadedScriptElement.async = false;
         // Like the scripts of index.html: without it, a script from another
         // origin (like the runtime of the browser previews) has an
         // "about:blank" base URL, so its relative dynamic imports
@@ -316,6 +343,9 @@ namespace gdjs {
             newScriptFiles,
             shouldGenerateScenesEventsCode
           );
+          // A library added by these scripts (like Box2D, Jolt or Recast) can
+          // only be used once its WebAssembly module is loaded.
+          await gdjs.getAllAsynchronouslyLoadingLibraryPromise();
           this._runtimeGame
             .getRenderer()
             .createRendererPluginsRegisteredAfterCreation();
@@ -328,6 +358,12 @@ namespace gdjs {
           newRuntimeGameStatus.isInGameEdition
         ) {
           if (shouldReloadResources) {
+            // The editor goes on running while the resources are loaded again:
+            // its scene can't use the unloaded textures meanwhile.
+            const inGameEditor = this._runtimeGame.getInGameEditor();
+            if (inGameEditor) {
+              inGameEditor.unloadCurrentScene();
+            }
             // Unloading all resources will force them to be loaded again,
             // which is sufficient for ensuring they are up-to-date as
             // resources will be loaded with a 'cache bursting' parameter.
@@ -337,6 +373,14 @@ namespace gdjs {
           // The editor don't need to hot-reload the current scene because the
           // editor always stays in the initial state.
           this._runtimeGame.setProjectData(newProjectData);
+          // The `onFirstSceneLoaded` functions of extensions run when the scene
+          // is loaded, and read the global variables of their extension, which
+          // may have just been added to the project.
+          this._hotReloadExtensionsGlobalVariables(
+            oldProjectData,
+            newProjectData,
+            this._runtimeGame
+          );
           await this._runtimeGame.loadFirstAssetsAndStartBackgroundLoading(
             newRuntimeGameStatus.sceneName || newProjectData.firstLayout,
             () => {}
@@ -537,6 +581,41 @@ namespace gdjs {
       return Promise.all(reloadPromises);
     }
 
+    _hotReloadExtensionsGlobalVariables(
+      oldProjectData: ProjectData,
+      newProjectData: ProjectData,
+      runtimeGame: gdjs.RuntimeGame
+    ): void {
+      for (const newExtensionData of newProjectData.eventsFunctionsExtensions) {
+        const oldExtensionData = oldProjectData.eventsFunctionsExtensions.find(
+          (oldExtensionData) => oldExtensionData.name === newExtensionData.name
+        );
+
+        const oldGlobalVariables = oldExtensionData
+          ? oldExtensionData.globalVariables
+          : [];
+        const newGlobalVariables = newExtensionData.globalVariables;
+
+        if (oldGlobalVariables.length > 0 || newGlobalVariables.length > 0) {
+          const currentVariables = runtimeGame.getVariablesForExtension(
+            newExtensionData.name
+          );
+          if (currentVariables) {
+            this._hotReloadVariablesContainer(
+              oldGlobalVariables,
+              newGlobalVariables,
+              currentVariables
+            );
+          } else {
+            runtimeGame._variablesByExtensionName.set(
+              newExtensionData.name,
+              new gdjs.VariablesContainer(newGlobalVariables)
+            );
+          }
+        }
+      }
+    }
+
     async _hotReloadRuntimeGame(
       oldProjectData: ProjectData,
       newProjectData: ProjectData,
@@ -567,35 +646,11 @@ namespace gdjs {
         runtimeGame.getVariables()
       );
 
-      // Update extension's global variables.
-      for (const newExtensionData of newProjectData.eventsFunctionsExtensions) {
-        const oldExtensionData = oldProjectData.eventsFunctionsExtensions.find(
-          (oldExtensionData) => oldExtensionData.name === newExtensionData.name
-        );
-
-        const oldGlobalVariables = oldExtensionData
-          ? oldExtensionData.globalVariables
-          : [];
-        const newGlobalVariables = newExtensionData.globalVariables;
-
-        if (oldGlobalVariables.length > 0 || newGlobalVariables.length > 0) {
-          const currentVariables = runtimeGame.getVariablesForExtension(
-            newExtensionData.name
-          );
-          if (currentVariables) {
-            this._hotReloadVariablesContainer(
-              oldGlobalVariables,
-              newGlobalVariables,
-              currentVariables
-            );
-          } else {
-            runtimeGame._variablesByExtensionName.set(
-              newExtensionData.name,
-              new gdjs.VariablesContainer(newGlobalVariables)
-            );
-          }
-        }
-      }
+      this._hotReloadExtensionsGlobalVariables(
+        oldProjectData,
+        newProjectData,
+        runtimeGame
+      );
 
       const oldlayoutDataMap = HotReloader.indexByName(oldProjectData.layouts);
       const newlayoutDataMap = HotReloader.indexByName(newProjectData.layouts);
@@ -1603,6 +1658,8 @@ namespace gdjs {
         runtimeLayer.setCamera3DNearPlaneDistance(
           newLayer.camera3DNearPlaneDistance
         );
+        runtimeLayer._initialCamera3DNearPlaneDistance =
+          newLayer.camera3DNearPlaneDistance;
       }
       if (
         newLayer.camera3DFarPlaneDistance &&
@@ -1611,12 +1668,18 @@ namespace gdjs {
         runtimeLayer.setCamera3DFarPlaneDistance(
           newLayer.camera3DFarPlaneDistance
         );
+        // The in-game editor sets the far plane from this value at every frame,
+        // and the renderer resets the near and far planes from these values
+        // when the world scale changes.
+        runtimeLayer._initialCamera3DFarPlaneDistance =
+          newLayer.camera3DFarPlaneDistance;
       }
       if (
         newLayer.camera3DFieldOfView &&
         newLayer.camera3DFieldOfView !== oldLayer.camera3DFieldOfView
       ) {
         runtimeLayer.setCamera3DFieldOfView(newLayer.camera3DFieldOfView);
+        runtimeLayer._initialCamera3DFieldOfView = newLayer.camera3DFieldOfView;
       }
       if (
         newLayer.camera2DPlaneMaxDrawingDistance &&
@@ -2141,7 +2204,11 @@ namespace gdjs {
           if (existingBehavior) {
             continue;
           }
-          const behavior = findByName(oldObjectData.behaviors, name);
+          const behavior =
+            findByName(oldObjectData.behaviors, name) ||
+            // A behavior just added to the object was already added to the
+            // instance by the hot-reload of objects: only override it.
+            findByName(newObjectData.behaviors, name);
           if (behavior) {
             oldBehaviors.push(behavior);
           }

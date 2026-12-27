@@ -29,6 +29,8 @@ declare class gdLoadingScreen {
   setProgressBarHeight(value: number): gdLoadingScreen;
   getProgressBarColor(): number;
   setProgressBarColor(value: number): gdLoadingScreen;
+  getWarmUpScenes(): boolean;
+  setWarmUpScenes(value: boolean): gdLoadingScreen;
   serializeTo(element: gdSerializerElement): void;
   unserializeFrom(element: gdSerializerElement): void;
   delete(): void;

@@ -4,7 +4,7 @@ import {
   type EventsFunctionCodeWriterCallbacks,
 } from '..';
 import {
-  putFile,
+  putFiles,
   getBrowserSWPreviewBaseUrl,
   getBrowserSWPreviewRootUrl,
 } from '../../ExportAndShare/BrowserExporters/BrowserSWPreviewLauncher/BrowserSWPreviewIndexedDB';
@@ -28,29 +28,25 @@ const flushBatchedWrites = debounce(async () => {
 
   batchedWrites = [];
 
-  // Write all files to IndexedDB in parallel
-  const results = await Promise.allSettled(
-    writes.map(async write => {
-      const encoder = new TextEncoder();
-      const bytes = encoder.encode(write.content).buffer;
-      await putFile(write.path, bytes, 'text/javascript; charset=utf-8');
-      return write;
-    })
-  );
-
-  // Process results and call callbacks
-  results.forEach((result, index) => {
-    const write = writes[index];
-    if (result.status === 'fulfilled') {
-      write.onSuccess();
-    } else {
-      console.error(
-        `[BrowserSWEventsFunctionCodeWriter] Failed to store: ${write.path}`,
-        result.reason
-      );
-      write.onError(result.reason);
-    }
-  });
+  try {
+    const encoder = new TextEncoder();
+    await putFiles(
+      writes.map(({ path, content }) => ({
+        path,
+        bytes: encoder.encode(content).buffer,
+        contentType: 'text/javascript; charset=utf-8',
+      }))
+    );
+    writes.forEach(({ onSuccess }) => onSuccess());
+  } catch (error) {
+    console.error(
+      `[BrowserSWEventsFunctionCodeWriter] Failed to store ${
+        writes.length
+      } files:`,
+      error
+    );
+    writes.forEach(({ onError }) => onError(error));
+  }
 }, 10); // Wait for up to 10ms, to avoid adding more latency to extension generation.
 
 /**

@@ -425,3 +425,148 @@ describe('gdjs.RuntimeObject.cursorOnObject', () => {
     expect(object.cursorOnObject(runtimeScene)).to.be(false);
   });
 });
+
+describe('gdjs.RuntimeGamePixiRenderer keyboard events', () => {
+  const shiftKeyCode = 16;
+  const leftShift = gdjs.InputManager.getLocationAwareKeyCode(shiftKeyCode, 1);
+  const rightShift = gdjs.InputManager.getLocationAwareKeyCode(shiftKeyCode, 2);
+
+  const bindKeyboardEvents = () => {
+    const runtimeGame = gdjs.getPixiRuntimeGame();
+    runtimeGame
+      .getRenderer()
+      .createStandardCanvas(document.createElement('div'));
+    const inputManager = runtimeGame.getInputManager();
+
+    // Use fake window and document to get the keyboard event handlers
+    // without listening to the real events of the test page.
+    const fakeWindow = { addEventListener: () => {}, focus: () => {} };
+    const fakeDocument = {
+      activeElement: null,
+      body: document.body,
+      documentElement: document.documentElement,
+      onkeydown: null,
+      onkeyup: null,
+    };
+    runtimeGame
+      .getRenderer()
+      // @ts-ignore - fake window and document.
+      .bindStandardEvents(inputManager, fakeWindow, fakeDocument);
+
+    /**
+     * @param {'keydown' | 'keyup'} type
+     * @param {number} keyCode
+     * @param {number} location
+     * @param {boolean} shiftKey
+     * @param {boolean} [repeat]
+     */
+    const sendKeyEvent = (type, keyCode, location, shiftKey, repeat) => {
+      const event = new KeyboardEvent(type, {
+        keyCode,
+        location,
+        shiftKey,
+        repeat: !!repeat,
+      });
+      if (type === 'keydown') fakeDocument.onkeydown(event);
+      else fakeDocument.onkeyup(event);
+    };
+
+    /**
+     * @param {'keydown' | 'keyup'} type
+     * @param {number} location
+     * @param {boolean} shiftKey
+     * @param {boolean} [repeat]
+     */
+    const sendShiftKeyEvent = (type, location, shiftKey, repeat) =>
+      sendKeyEvent(type, shiftKeyCode, location, shiftKey, repeat);
+
+    return { inputManager, sendKeyEvent, sendShiftKeyEvent };
+  };
+
+  it('releases both Shift keys when the last one is released, even if a "keyup" event was missing (Windows)', () => {
+    const { inputManager, sendShiftKeyEvent } = bindKeyboardEvents();
+
+    sendShiftKeyEvent('keydown', 1, true);
+    sendShiftKeyEvent('keydown', 2, true);
+    expect(inputManager.isKeyPressed(leftShift)).to.be(true);
+    expect(inputManager.isKeyPressed(rightShift)).to.be(true);
+
+    // On Windows, releasing the left Shift key while the right one is pressed
+    // sends no event. Then releasing the right Shift key sends a "keyup" event
+    // where no Shift key is pressed anymore.
+    sendShiftKeyEvent('keyup', 2, false);
+    expect(inputManager.isKeyPressed(leftShift)).to.be(false);
+    expect(inputManager.isKeyPressed(rightShift)).to.be(false);
+    expect(inputManager.wasKeyReleased(leftShift)).to.be(true);
+    expect(inputManager.wasKeyReleased(rightShift)).to.be(true);
+  });
+
+  it('detects a Shift key pressed while the other one is pressed, even if its "keydown" event is flagged as a repeat (Windows)', () => {
+    const { inputManager, sendShiftKeyEvent } = bindKeyboardEvents();
+
+    sendShiftKeyEvent('keydown', 1, true);
+    // On Windows, the "keydown" event of the second Shift key is flagged as a repeat.
+    sendShiftKeyEvent('keydown', 2, true, true);
+    expect(inputManager.isKeyPressed(leftShift)).to.be(true);
+    expect(inputManager.isKeyPressed(rightShift)).to.be(true);
+  });
+
+  [
+    { name: 'Ctrl', keyCode: 17 },
+    { name: 'Alt', keyCode: 18 },
+  ].forEach(({ name, keyCode }) => {
+    it(`detects a ${name} key pressed while the other one is pressed, even if its "keydown" event is flagged as a repeat (Windows)`, () => {
+      const { inputManager, sendKeyEvent } = bindKeyboardEvents();
+
+      sendKeyEvent('keydown', keyCode, 1, false);
+      sendKeyEvent('keydown', keyCode, 2, false, true);
+      expect(
+        inputManager.isKeyPressed(
+          gdjs.InputManager.getLocationAwareKeyCode(keyCode, 1)
+        )
+      ).to.be(true);
+      expect(
+        inputManager.isKeyPressed(
+          gdjs.InputManager.getLocationAwareKeyCode(keyCode, 2)
+        )
+      ).to.be(true);
+    });
+  });
+
+  it('ignores a repeated "keydown" event of a key that is not Shift, Ctrl or Alt, even if the key is not considered as pressed', () => {
+    const { inputManager, sendKeyEvent } = bindKeyboardEvents();
+    const aKeyCode = 65;
+
+    sendKeyEvent('keydown', aKeyCode, 0, false, true);
+    expect(inputManager.isKeyPressed(aKeyCode)).to.be(false);
+  });
+
+  it('does not consider a Shift key as just pressed again when its "keydown" event is repeated', () => {
+    const { inputManager, sendShiftKeyEvent } = bindKeyboardEvents();
+
+    sendShiftKeyEvent('keydown', 1, true);
+    inputManager.onFrameEnded();
+    sendShiftKeyEvent('keydown', 1, true, true);
+    expect(inputManager.isKeyPressed(leftShift)).to.be(true);
+    expect(inputManager.wasKeyJustPressed(leftShift)).to.be(false);
+  });
+
+  it('keeps the other Shift key pressed if it is still pressed', () => {
+    const { inputManager, sendShiftKeyEvent } = bindKeyboardEvents();
+
+    sendShiftKeyEvent('keydown', 1, true);
+    sendShiftKeyEvent('keydown', 2, true);
+    sendShiftKeyEvent('keyup', 1, true);
+    expect(inputManager.isKeyPressed(leftShift)).to.be(false);
+    expect(inputManager.isKeyPressed(rightShift)).to.be(true);
+  });
+
+  it('does not mark as released a Shift key that was not pressed', () => {
+    const { inputManager, sendShiftKeyEvent } = bindKeyboardEvents();
+
+    sendShiftKeyEvent('keydown', 1, true);
+    sendShiftKeyEvent('keyup', 1, false);
+    expect(inputManager.wasKeyReleased(leftShift)).to.be(true);
+    expect(inputManager.wasKeyReleased(rightShift)).to.be(false);
+  });
+});

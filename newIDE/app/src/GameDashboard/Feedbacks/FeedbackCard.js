@@ -227,7 +227,7 @@ const FeedbackCard = ({
                     </IconButton>
                     <IconButton
                       size="small"
-                      tooltip={t`Generic message, insult or spam`}
+                      tooltip={t`Insult or spam`}
                       onClick={() => setOwnerQualityRating('harmful', i18n)}
                     >
                       <div style={styles.rateIcon}>

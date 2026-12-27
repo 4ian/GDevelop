@@ -444,6 +444,7 @@ const PreferencesDialog = ({
     setShowDeprecatedInstructionWarning,
     setUse3DEditor,
     setUseLegacy2DEditor,
+    setSceneEditorDoubleClickBehavior,
     setShowBasicProfilingCounters,
     setNewProjectsDefaultFolder,
     setUseShortcutToClosePreviewWindow,
@@ -1136,6 +1137,34 @@ const PreferencesDialog = ({
                   setUseLegacy2DEditor,
                   !is3DRenderingSupported
                 ),
+            },
+            {
+              id: 'scene-editor-double-click-behavior',
+              label: i18n._(t`Double-clicking an object in the scene editor`),
+              renderControl: () => (
+                <div style={styles.fullWidthControl}>
+                  <CompactSelectField
+                    value={values.sceneEditorDoubleClickBehavior}
+                    onChange={(value: string) => {
+                      if (
+                        value === 'object-properties-panel' ||
+                        value === 'object-editor-dialog'
+                      ) {
+                        setSceneEditorDoubleClickBehavior(value);
+                      }
+                    }}
+                  >
+                    <SelectOption
+                      value="object-properties-panel"
+                      label={t`Show the object in the properties panel`}
+                    />
+                    <SelectOption
+                      value="object-editor-dialog"
+                      label={t`Open the object editor window`}
+                    />
+                  </CompactSelectField>
+                </div>
+              ),
             },
           ],
           renderFooter: () =>

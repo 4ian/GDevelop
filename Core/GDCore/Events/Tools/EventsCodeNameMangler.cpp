@@ -8,6 +8,30 @@
 #include "GDCore/CommonTools.h"
 #include "GDCore/String.h"
 
+namespace {
+/**
+ * Replace all unallowed characters by an underscore and the number of the
+ * character.
+ */
+gd::String ReplaceUnallowedCharacters(const gd::String &name,
+                                      bool isUnderscoreAllowed) {
+  gd::String mangledName;
+  for (const char32_t character : name) {
+    const bool isAllowed = (character >= 'a' && character <= 'z') ||
+                           (character >= 'A' && character <= 'Z') ||
+                           (character >= '0' && character <= '9') ||
+                           (character == '_' && isUnderscoreAllowed);
+    if (isAllowed) {
+      mangledName += character;
+    } else {
+      mangledName += "_";
+      mangledName += gd::String::From(static_cast<unsigned int>(character));
+    }
+  }
+  return mangledName;
+}
+}  // namespace
+
 EventsCodeNameMangler *EventsCodeNameMangler::_singleton = nullptr;
 
 const gd::String& EventsCodeNameMangler::GetMangledObjectsListName(
@@ -17,20 +41,10 @@ const gd::String& EventsCodeNameMangler::GetMangledObjectsListName(
     return it->second;
   }
 
-  gd::String partiallyMangledName = GetMangledNameWithForbiddenUnderscore(originalObjectName);
-  static const gd::String allowedCharacters =
-      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-
-  for (size_t i = 0; i < partiallyMangledName.size();
-       ++i)  // Replace all unallowed letter by an underscore and the ascii
-             // number of the letter
-  {
-    if (allowedCharacters.find_first_of(
-            std::u32string(1, partiallyMangledName[i])) == gd::String::npos) {
-      char32_t unallowedChar = partiallyMangledName[i];
-      partiallyMangledName.replace(i, 1, "_" + gd::String::From(unallowedChar));
-    }
-  }
+  // The name is mangled twice (so "My Object" gives "My_9532Object"). This must
+  // be kept, as the generated names must not change.
+  gd::String partiallyMangledName = GetMangledNameWithForbiddenUnderscore(
+      GetMangledNameWithForbiddenUnderscore(originalObjectName));
 
   mangledObjectNames[originalObjectName] = "GD" + partiallyMangledName + "Objects";
   return mangledObjectNames[originalObjectName];
@@ -51,43 +65,13 @@ const gd::String& EventsCodeNameMangler::GetExternalEventsFunctionMangledName(
 
 gd::String EventsCodeNameMangler::GetMangledNameWithForbiddenUnderscore(
     const gd::String &name) {
-  gd::String partiallyMangledName = name;
-  static const gd::String allowedCharacters =
-      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-
-  for (size_t i = 0; i < partiallyMangledName.size();
-       ++i)  // Replace all unallowed letter by an underscore and the ascii
-             // number of the letter
-  {
-    if (allowedCharacters.find_first_of(
-            std::u32string(1, partiallyMangledName[i])) == gd::String::npos) {
-      char32_t unallowedChar = partiallyMangledName[i];
-      partiallyMangledName.replace(i, 1, "_" + gd::String::From(unallowedChar));
-    }
-  }
-  return partiallyMangledName;
+  return ReplaceUnallowedCharacters(name, /*isUnderscoreAllowed=*/false);
 }
 
 gd::String EventsCodeNameMangler::GetMangledName(
     const gd::String &name) {
-  gd::String partiallyMangledName = name;
-  static const gd::String allowedCharacters =
-      "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
-
-  for (size_t i = 0; i < partiallyMangledName.size();
-       ++i)  // Replace all unallowed letter by an underscore and the ascii
-             // number of the letter
-  {
-    if (allowedCharacters.find_first_of(
-            std::u32string(1, partiallyMangledName[i])) == gd::String::npos) {
-      char32_t unallowedChar = partiallyMangledName[i];
-      partiallyMangledName.replace(i, 1, "_" + gd::String::From(unallowedChar));
-    }
-  }
-  return partiallyMangledName;
+  return ReplaceUnallowedCharacters(name, /*isUnderscoreAllowed=*/true);
 }
-
-
 
 const gd::String& ManObjListName(const gd::String &objectName) {
   return EventsCodeNameMangler::Get()->GetMangledObjectsListName(objectName);

@@ -305,6 +305,13 @@ export function getMuiOverrides({
         minHeight: 35,
       },
     },
+    MuiSnackbar: {
+      root: {
+        // Snackbars can be rendered in the center pane, which lets the pointer
+        // go through to the in-game editor.
+        pointerEvents: 'all',
+      },
+    },
     MuiSnackbarContent: {
       root: {
         flexWrap: 'none', // To prevent action to be put under the text when it's long.

@@ -78,6 +78,8 @@ class TextObjectJsExtension : public gd::PlatformExtension {
 
     GetAllActionsForObject("TextObject::Text")["TextObject::ChangeColor"]
         .SetFunctionName("setColor");
+    GetAllStrExpressionsForObject("TextObject::Text")["Color"]
+        .SetFunctionName("getColor");
 
     GetAllActionsForObject("TextObject::Text")["TextObject::SetGradient"]
         .SetFunctionName("setGradient");

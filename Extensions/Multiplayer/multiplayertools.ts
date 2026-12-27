@@ -50,7 +50,7 @@ namespace gdjs {
 
   const getTimeNow =
     window.performance && typeof window.performance.now === 'function'
-      ? window.performance.now.bind(window.performance)
+      ? () => window.performance.now()
       : Date.now;
 
   const fetchAsPlayer = async ({
@@ -146,6 +146,11 @@ namespace gdjs {
       | null = null;
     let _isQuickJoiningOrStartingAGame = false;
     let _lastQuickJoinRequestDoneAt: number | null = null;
+    // Changed when a quick join starts or is cancelled, to ignore the answers to the previous ones.
+    let _currentQuickJoinId = 0;
+    // A player joining a game in progress gives up if not connected to the host by then.
+    const JOIN_GAME_TIMEOUT_IN_MS = 10000;
+    let _joinGameTimeout: ReturnType<typeof setTimeout> | null = null;
 
     // Communication methods.
     let _lobbiesMessageCallback: ((event: MessageEvent) => void) | null = null;
@@ -168,6 +173,36 @@ namespace gdjs {
     // The number of times per second an object should be synchronized if it keeps changing.
     export let _objectMaxSyncRate = DEFAULT_OBJECT_MAX_SYNC_RATE;
 
+    // The data going through relay (TURN) servers is limited and has a cost. When a player is
+    // reached through one of them, send fewer updates, and even fewer if they are inactive.
+    export const RELAYED_PEER_MAX_SYNC_RATE = 10;
+    // At least 3: instances without a network ID are destroyed after 500ms.
+    export const INACTIVE_RELAYED_PEER_MAX_SYNC_RATE = 3;
+
+    const INACTIVITY_CHECK_INTERVAL_IN_MS = 1000;
+    const INACTIVITY_BEFORE_REDUCED_SYNC_IN_MS = 60 * 1000;
+    const DEFAULT_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES = 5;
+    const MIN_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES = 1;
+    // Nothing else stops an inactive player from using a relay, so it can't be unlimited.
+    const MAX_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES = 30;
+    // The warning is displayed during the last part of the inactivity duration.
+    const WARNING_DURATION_RATIO = 0.1;
+    // Closing a connection loses the messages not sent yet.
+    const TIME_TO_INFORM_PLAYERS_BEFORE_DISCONNECTION_IN_MS = 500;
+    // Time left to a player who is back to read that they were disconnected.
+    const INACTIVITY_DISCONNECTION_MIN_READING_TIME_IN_MS = 5000;
+    const GAMEPAD_AXIS_MIN_MOVEMENT = 0.2;
+    let _inactivityBeforeDisconnectionInMs =
+      DEFAULT_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES * 60 * 1000;
+    let _inactivityCheckInterval: ReturnType<typeof setInterval> | null = null;
+    let _lastInputAt = 0;
+    let _lastGamepadsState: number[] = [];
+    let _inactivityWarningDisplayedAt: number | null = null;
+    // The host knowing that the current player is inactive, if any.
+    let _hostPeerIdAwareOfInactivity: string | null = null;
+    let _isDisconnectedForInactivity = false;
+    let _backAfterDisconnectionAt: number | null = null;
+
     // Save if we are on dev environment so we don't need to use the runtimeGame every time.
     let isUsingGDevelopDevelopmentEnvironment = false;
 
@@ -183,6 +218,7 @@ namespace gdjs {
         if (disableMultiplayerForTesting) return;
 
         gdjs.multiplayerMessageManager.handleHeartbeatsToSend();
+        gdjs.multiplayerMessageManager.handlePlayerInactivityMessagesReceived();
         gdjs.multiplayerMessageManager.handleJustDisconnectedPeers(
           runtimeScene
         );
@@ -245,6 +281,7 @@ namespace gdjs {
         gdjs.multiplayerMessageManager.handleUpdateSceneMessagesToSend(
           runtimeScene
         );
+        gdjs.multiplayerMessageManager.sendPendingUpdates();
       }
     );
 
@@ -400,6 +437,23 @@ namespace gdjs {
       _shouldEndLobbyWhenHostLeaves;
 
     /**
+     * Action to choose after how long without input the players connected
+     * through a relay (TURN) server are disconnected.
+     * @param minutes Brought back between 1 and 30 minutes.
+     */
+    export const setInactivityDurationBeforeDisconnection = (
+      minutes: number
+    ) => {
+      const validMinutes = Number.isNaN(minutes)
+        ? DEFAULT_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES
+        : Math.max(
+            MIN_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES,
+            Math.min(MAX_INACTIVITY_BEFORE_DISCONNECTION_IN_MINUTES, minutes)
+          );
+      _inactivityBeforeDisconnectionInMs = validMinutes * 60 * 1000;
+    };
+
+    /**
      * Returns the player username at the given number in the lobby.
      * The number is shifted by one, so that the first player has number 1.
      */
@@ -422,7 +476,10 @@ namespace gdjs {
         const playerUsername = getPlayerUsername(lastestPlayerWhoJustLeft);
         gdjs.multiplayerComponents.displayPlayerLeftNotification(
           runtimeScene,
-          playerUsername
+          playerUsername,
+          gdjs.multiplayerMessageManager.isPlayerLeavingForInactivity(
+            lastestPlayerWhoJustLeft
+          )
         );
         // We remove the players who just left 1 by 1, so that they can be treated in different frames.
         // This is especially important if the expression to know the latest player who just left is used,
@@ -772,7 +829,7 @@ namespace gdjs {
         onLobbyQuickJoinFinished(runtimeScene);
         return;
       } else if (_actionAfterJoiningLobby === 'JOIN_GAME') {
-        handleJoinGameMessage();
+        handleJoinGameMessage(runtimeScene);
         return;
       } else if (_actionAfterJoiningLobby === 'START_GAME') {
         const retryData = { times: 2, delayInMs: 500 };
@@ -816,7 +873,15 @@ namespace gdjs {
       );
     };
 
+    const clearJoinGameTimeout = () => {
+      if (_joinGameTimeout) {
+        clearTimeout(_joinGameTimeout);
+        _joinGameTimeout = null;
+      }
+    };
+
     const handleLeaveLobbyEvent = function () {
+      clearJoinGameTimeout();
       if (_websocket) {
         _websocket.close();
       }
@@ -825,6 +890,9 @@ namespace gdjs {
       hostPeerId = null;
       _lobbyId = null;
       _websocket = null;
+      // Players are connected to each other before the game starts: without this,
+      // the connections (and the TURN relays they use) would stay open.
+      gdjs.multiplayerPeerJsHelper.disconnectFromAllPeers();
     };
 
     const handleLobbyUpdatedEvent = function ({
@@ -945,6 +1013,7 @@ namespace gdjs {
     }: {
       runtimeScene: gdjs.RuntimeScene;
     }) {
+      clearJoinGameTimeout();
       // It is possible the connection to other players didn't work.
       // If that's the case, show an error message and leave the lobby.
       // If we are the host, still start the game, as this allows a player to test the game alone.
@@ -972,12 +1041,219 @@ namespace gdjs {
       if (_isQuickJoiningOrStartingAGame)
         onLobbyQuickJoinFinished(runtimeScene);
       markLobbyGameAsStarted(runtimeScene);
+      startWatchingInactivity(runtimeScene);
       removeLobbiesContainer(runtimeScene);
       // Close the websocket, as we don't need it anymore.
       if (_websocket) {
         _websocket.close();
       }
       focusOnGame(runtimeScene);
+    };
+
+    const playerInputEventNames = [
+      'keydown',
+      'mousedown',
+      'mousemove',
+      'wheel',
+      'touchstart',
+      'touchmove',
+    ];
+
+    const onPlayerInput = (event?: Event) => {
+      // Browsers can send "mousemove" events even if the mouse is still.
+      if (
+        event instanceof MouseEvent &&
+        event.type === 'mousemove' &&
+        !event.movementX &&
+        !event.movementY
+      ) {
+        return;
+      }
+
+      _lastInputAt = getTimeNow();
+      if (_isDisconnectedForInactivity && _backAfterDisconnectionAt === null) {
+        _backAfterDisconnectionAt = _lastInputAt;
+      }
+      if (_inactivityWarningDisplayedAt !== null) {
+        _inactivityWarningDisplayedAt = null;
+        gdjs.multiplayerComponents.removeInactivityNotification();
+      }
+    };
+
+    const listenToPlayerInputs = () => {
+      for (const eventName of playerInputEventNames) {
+        window.addEventListener(eventName, onPlayerInput, {
+          capture: true,
+          passive: true,
+        });
+      }
+    };
+
+    const stopListeningToPlayerInputs = () => {
+      for (const eventName of playerInputEventNames) {
+        window.removeEventListener(eventName, onPlayerInput, {
+          capture: true,
+        });
+      }
+    };
+
+    /**
+     * Gamepads don't send events: compare their state with the last known one.
+     */
+    const hasAnyGamepadChanged = (): boolean => {
+      if (typeof navigator.getGamepads !== 'function') return false;
+
+      const gamepadsState: number[] = [];
+      for (const gamepad of Array.from(navigator.getGamepads())) {
+        if (!gamepad) continue;
+        gamepadsState.push(
+          ...gamepad.axes,
+          ...gamepad.buttons.map((button) => button.value)
+        );
+      }
+      const hasChanged =
+        gamepadsState.length !== _lastGamepadsState.length ||
+        gamepadsState.some(
+          (value, index) =>
+            Math.abs(value - _lastGamepadsState[index]) >
+            GAMEPAD_AXIS_MIN_MOVEMENT
+        );
+      // Keep the same reference otherwise, to ignore sticks slightly drifting.
+      if (hasChanged) _lastGamepadsState = gamepadsState;
+      return hasChanged;
+    };
+
+    /**
+     * Tell the host when the current player becomes inactive, or is active again,
+     * so that both send fewer updates to each other.
+     */
+    const updateInactivityKnownByHost = (isInactive: boolean) => {
+      const hostPeerIdToInform =
+        isInactive &&
+        // The other players need the updates of the host, even if it is inactive.
+        !isCurrentPlayerHost() &&
+        gdjs.multiplayerPeerJsHelper.isAnyPeerRelayed()
+          ? hostPeerId
+          : null;
+      if (hostPeerIdToInform === _hostPeerIdAwareOfInactivity) return;
+
+      _hostPeerIdAwareOfInactivity = hostPeerIdToInform;
+      gdjs.multiplayerMessageManager.setCurrentPlayerInactive(
+        !!hostPeerIdToInform
+      );
+      if (hostPeerIdToInform) {
+        logger.info(
+          `No input for 1 minute (AFK): synchronization reduced to ${INACTIVE_RELAYED_PEER_MAX_SYNC_RATE} updates per second.`
+        );
+      } else if (!isInactive) {
+        logger.info('Player is active again: synchronization restored.');
+      }
+    };
+
+    const checkInactivity = (runtimeScene: gdjs.RuntimeScene) => {
+      if (hasAnyGamepadChanged()) onPlayerInput();
+
+      const now = getTimeNow();
+      const inactivityDuration = now - _lastInputAt;
+      updateInactivityKnownByHost(
+        inactivityDuration >= INACTIVITY_BEFORE_REDUCED_SYNC_IN_MS
+      );
+
+      const warningDurationInMs =
+        _inactivityBeforeDisconnectionInMs * WARNING_DURATION_RATIO;
+      if (
+        inactivityDuration <
+          _inactivityBeforeDisconnectionInMs - warningDurationInMs ||
+        // Being inactive has no cost when all the connections are direct.
+        !gdjs.multiplayerPeerJsHelper.isAnyPeerRelayed() ||
+        // Disconnecting the host would end the game of the active players.
+        (isCurrentPlayerHost() && shouldEndLobbyWhenHostLeaves())
+      ) {
+        if (_inactivityWarningDisplayedAt !== null) {
+          _inactivityWarningDisplayedAt = null;
+          gdjs.multiplayerComponents.removeInactivityNotification();
+        }
+        return;
+      }
+
+      if (_inactivityWarningDisplayedAt === null) {
+        _inactivityWarningDisplayedAt = now;
+        gdjs.multiplayerComponents.displayInactivityWarningNotification(
+          runtimeScene
+        );
+        return;
+      }
+
+      if (now - _inactivityWarningDisplayedAt >= warningDurationInMs) {
+        disconnectForInactivity(runtimeScene);
+      }
+    };
+
+    const disconnectForInactivity = async (runtimeScene: gdjs.RuntimeScene) => {
+      stopWatchingInactivity();
+      gdjs.multiplayerMessageManager.sendPlayerLeavingForInactivity();
+      await new Promise((resolve) =>
+        setTimeout(resolve, TIME_TO_INFORM_PLAYERS_BEFORE_DISCONNECTION_IN_MS)
+      );
+      // The game can have ended in the meantime.
+      if (!_isLobbyGameRunning) return;
+
+      leaveGameLobby();
+      logger.info(
+        'Disconnected from the lobby game after being inactive for too long (AFK).'
+      );
+      _isDisconnectedForInactivity = true;
+      _backAfterDisconnectionAt = null;
+      listenToPlayerInputs();
+      gdjs.multiplayerComponents.displayInactivityDisconnectionNotification(
+        runtimeScene,
+        dismissInactivityDisconnection
+      );
+    };
+
+    const dismissInactivityDisconnection = () => {
+      if (!_isDisconnectedForInactivity) return;
+      _isDisconnectedForInactivity = false;
+      _backAfterDisconnectionAt = null;
+      if (!_inactivityCheckInterval) stopListeningToPlayerInputs();
+      gdjs.multiplayerComponents.removeInactivityNotification();
+    };
+
+    gdjs.registerRuntimeSceneLoadedCallback(() => {
+      // Keep the notification if the scene changed because of the disconnection (to go back
+      // to a menu for example), as the player would not have the time to see it.
+      if (
+        _backAfterDisconnectionAt !== null &&
+        getTimeNow() - _backAfterDisconnectionAt >=
+          INACTIVITY_DISCONNECTION_MIN_READING_TIME_IN_MS
+      ) {
+        dismissInactivityDisconnection();
+      }
+    });
+
+    const startWatchingInactivity = (runtimeScene: gdjs.RuntimeScene) => {
+      stopWatchingInactivity();
+      dismissInactivityDisconnection();
+      _lastInputAt = getTimeNow();
+      _hostPeerIdAwareOfInactivity = null;
+      listenToPlayerInputs();
+      // Not done in the game loop, because it's paused when the game is in a hidden tab
+      // while the other players continue to send updates.
+      _inactivityCheckInterval = setInterval(
+        () => checkInactivity(runtimeScene),
+        INACTIVITY_CHECK_INTERVAL_IN_MS
+      );
+    };
+
+    const stopWatchingInactivity = () => {
+      if (!_inactivityCheckInterval) return;
+      clearInterval(_inactivityCheckInterval);
+      _inactivityCheckInterval = null;
+      stopListeningToPlayerInputs();
+      if (_inactivityWarningDisplayedAt !== null) {
+        _inactivityWarningDisplayedAt = null;
+        gdjs.multiplayerComponents.removeInactivityNotification();
+      }
     };
 
     const markLobbyGameAsStarted = (runtimeScene: gdjs.RuntimeScene) => {
@@ -1034,6 +1310,7 @@ namespace gdjs {
       playerNumber = null;
       hostPeerId = null;
       _isReadyToSendOrReceiveGameUpdateMessages = false;
+      stopWatchingInactivity();
       if (_lobbyHeartbeatIntervalFunction) {
         clearInterval(_lobbyHeartbeatIntervalFunction);
         _lobbyHeartbeatIntervalFunction = null;
@@ -1125,25 +1402,61 @@ namespace gdjs {
      * When the game receives a join game message from the lobby, send it via the WS
      * waiting for a peerId to be received and that the connection happens automatically.
      */
-    const handleJoinGameMessage = function () {
+    const handleJoinGameMessage = function (runtimeScene: gdjs.RuntimeScene) {
       if (!_websocket) {
         logger.error(
           'No connection to send the join game message. Are you connected to a lobby?'
         );
         return;
       }
-      // TODO: When the message is sent, it is expected to then receive a "peerId" message
-      // from the websocket. This "peerId" message might not be sent for different reasons.
-      // Should there be a security that checks if the "peerId" message has been received
-      // in the next 10s or something more global that checks the lobby status after the player
-      // has committed to open a connection with it?
-
       _websocket.send(
         JSON.stringify({
           action: 'joinGame',
           connectionType: 'lobby',
         })
       );
+
+      // A "peerId" message is then expected, then a P2P connection to the host, then the
+      // "gameStarted" message. Any of them can never come (e.g. no route to the host when
+      // the TURN relays are unreachable): give up after a while instead of waiting forever.
+      clearJoinGameTimeout();
+      _joinGameTimeout = setTimeout(() => {
+        _joinGameTimeout = null;
+        if (_isLobbyGameRunning) return;
+        logger.error(
+          `Could not connect to the game host within ${JOIN_GAME_TIMEOUT_IN_MS}ms. Leaving the lobby.`
+        );
+        gdjs.multiplayerComponents.displayConnectionErrorNotification(
+          runtimeScene
+        );
+        _quickJoinLobbyJustFailed = true;
+        _quickJoinLobbyFailureReason = 'UNKNOWN';
+        abortJoinInProgress(runtimeScene);
+      }, JOIN_GAME_TIMEOUT_IN_MS);
+    };
+
+    /**
+     * Stops a join still in progress: leaves the lobby being joined, closes the P2P
+     * connection attempts and removes the loader, so that another join can be started.
+     */
+    const abortJoinInProgress = (runtimeScene: gdjs.RuntimeScene) => {
+      _currentQuickJoinId++;
+      handleLeaveLobbyEvent();
+      _actionAfterJoiningLobby = null;
+      onLobbyQuickJoinFinished(runtimeScene);
+      removeLobbiesContainer(runtimeScene);
+      focusOnGame(runtimeScene);
+    };
+
+    /**
+     * Action to cancel a lobby join still in progress (quick join or join with a lobby ID).
+     * Does nothing if there is none, or once the lobby game is running (use leaveGameLobby).
+     */
+    export const cancelLobbyJoin = (runtimeScene: gdjs.RuntimeScene) => {
+      if (_isLobbyGameRunning) return;
+      // Don't make the player leave a lobby where they are waiting for the game to start.
+      if (!_isQuickJoiningOrStartingAGame && !_joinGameTimeout) return;
+      abortJoinInProgress(runtimeScene);
     };
 
     /**
@@ -1596,7 +1909,7 @@ namespace gdjs {
           break;
         }
         case 'joinGame': {
-          handleJoinGameMessage();
+          handleJoinGameMessage(runtimeScene);
           break;
         }
       }
@@ -1687,6 +2000,7 @@ namespace gdjs {
 
       _quickJoinLobbyFailureReason = null;
       _isQuickJoiningOrStartingAGame = true;
+      const quickJoinId = ++_currentQuickJoinId;
       if (displayLoader) {
         gdjs.multiplayerComponents.displayLoader(runtimeScene, true);
       }
@@ -1710,6 +2024,7 @@ namespace gdjs {
               }),
             })
           );
+        if (quickJoinId !== _currentQuickJoinId) return;
 
         if (
           quickJoinLobbyResponse.status === 'full' ||
@@ -1749,6 +2064,7 @@ namespace gdjs {
         }
         handleJoinLobbyEvent(runtimeScene, quickJoinLobbyResponse.lobby.id);
       } catch (error) {
+        if (quickJoinId !== _currentQuickJoinId) return;
         logger.error('An error occurred while joining a lobby:', error);
         _quickJoinLobbyJustFailed = true;
         _quickJoinLobbyFailureReason = 'UNKNOWN';
@@ -1780,6 +2096,7 @@ namespace gdjs {
 
       _quickJoinLobbyFailureReason = null;
       _isQuickJoiningOrStartingAGame = true;
+      const quickJoinId = ++_currentQuickJoinId;
       if (displayLoader) {
         gdjs.multiplayerComponents.displayLoader(runtimeScene, true);
       }
@@ -1796,6 +2113,7 @@ namespace gdjs {
               dev: isUsingGDevelopDevelopmentEnvironment,
             })
         );
+        if (quickJoinId !== _currentQuickJoinId) return;
 
         const isFull = lobby.players.length === lobby.maxPlayers;
         if (isFull) {
@@ -1823,6 +2141,7 @@ namespace gdjs {
 
         handleJoinLobbyEvent(runtimeScene, lobbyID);
       } catch (error) {
+        if (quickJoinId !== _currentQuickJoinId) return;
         const errorCode = parseInt(
           (error as Error).message.match(/\d{3}/)?.[0] || ''
         );

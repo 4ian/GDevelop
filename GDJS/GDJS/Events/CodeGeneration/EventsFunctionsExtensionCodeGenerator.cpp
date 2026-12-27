@@ -6,6 +6,7 @@
 #include "EventsFunctionsExtensionCodeGenerator.h"
 
 #include "EventsCodeGenerator.h"
+#include "GDCore/Extensions/Metadata/MetadataProvider.h"
 #include "GDCore/Tools/Log.h"
 
 namespace gdjs {
@@ -16,6 +17,7 @@ EventsFunctionsExtensionCodeGenerator::GenerateFreeEventsFunctionCompleteCode(
     const gd::String& codeNamespace,
     std::set<gd::String>& includeFiles,
     bool compilationForRuntime) {
+  gd::MetadataProvider::SearchCache metadataSearchCache;
   gd::String lifecycleCleanupCode =
       gd::String(R"jscode_template(
 if (typeof CODE_NAMESPACE !== "undefined") {

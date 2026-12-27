@@ -32,7 +32,8 @@ const EffectCompositer = {
         'fogNear': { value: Infinity },
         'fogFar': { value: Infinity },
         'colorMultiply': { value: true },
-        'aoTones': { value: 0.0 }
+        'aoTones': { value: 0.0 },
+        'brightAreasPreservation': { value: 0.0 }
 
     },
     depthWrite: false,
@@ -61,6 +62,7 @@ const EffectCompositer = {
     uniform float near;
     uniform float far;
     uniform float aoTones;
+    uniform float brightAreasPreservation;
     uniform bool gammaCorrection;
     uniform bool ortho;
     uniform bool screenSpaceRadius;
@@ -192,12 +194,16 @@ const EffectCompositer = {
       ) : radius;
       float distanceFalloffToUse =screenSpaceRadius ?
           radiusToUse * distanceFalloff
-      : distanceFalloff;
+      // GDevelop: scale the falloff with the radius, like in the other shaders.
+      // Otherwise, the occlusion bleeds on surfaces in front or behind.
+      : radiusToUse * distanceFalloff * 0.2;
+        // GDevelop: reading out of the texture gives black pixels on the edges.
+        ivec2 lastTexel = textureSize(downsampledDepth, 0) - 1;
         for(float x = -1.0; x <= 1.0; x++) {
             for(float y = -1.0; y <= 1.0; y++) {
                 vec2 offset = vec2(x, y);
-                ivec2 p = ivec2(
-                    (vUv * resolution * 0.5) + offset
+                ivec2 p = clamp(
+                    ivec2((vUv * resolution * 0.5) + offset), ivec2(0), lastTexel
                 );
                 vec2 pUv = vec2(p) / (resolution * 0.5);
                 float sampleDepth = texelFetch(downsampledDepth,p, 0).x;
@@ -211,7 +217,7 @@ const EffectCompositer = {
                 texel += sampleInfo * weight;
             }
         }
-        if (totalWeight == 0.0) {
+        if (totalWeight < 0.0001) {
             texel = texture2D(tDiffuse, vUv);
         } else {
             texel /= totalWeight;
@@ -254,6 +260,8 @@ const EffectCompositer = {
             finalAo = mix(finalAo, 1.0, adjustmentFactor);
         }
         finalAo = mix(finalAo, 1.0, fogFactor);
+        // GDevelop: only the ambient light is occluded, not the light of the sun.
+        finalAo = mix(finalAo, 1.0, brightAreasPreservation * smoothstep(0.0, 0.7, luminance(sceneTexel.rgb)));
         vec3 aoApplied = color * mix(vec3(1.0), sceneTexel.rgb, float(colorMultiply));
         if (renderMode == 0.0) {
             gl_FragColor = vec4( mix(sceneTexel.rgb, aoApplied, 1.0 - finalAo), sceneTexel.a);

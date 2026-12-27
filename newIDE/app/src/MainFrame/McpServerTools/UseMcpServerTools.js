@@ -23,7 +23,10 @@ import {
   startAutomatedAiRequest,
   getAutomatedAiRequestRun,
 } from '../../AiGeneration/AskAiAutomation';
-import { type OpenAskAiOptions } from '../../AiGeneration/Utils';
+import {
+  type OpenAskAiOptions,
+  BUILTIN_EXTENSIONS_API_VERSION,
+} from '../../AiGeneration/Utils';
 
 const gd: libGDevelop = global.gd;
 
@@ -92,6 +95,7 @@ export const useMcpServerTools = ({
             name,
             args,
             toolsVersion: getPublicApi().toolsVersion,
+            builtinExtensionsApiVersion: BUILTIN_EXTENSIONS_API_VERSION,
             projectSpecificExtensionsSummaryJson:
               preparedAiUserContent.projectSpecificExtensionsSummaryJson,
             projectSpecificExtensionsSummaryJsonUserRelativeKey:

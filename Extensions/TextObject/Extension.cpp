@@ -67,6 +67,13 @@ void DeclareTextObjectExtension(gd::PlatformExtension& extension) {
       .AddParameter("color", _("Color"))
       .SetFunctionName("SetColor");
 
+  obj.AddStrExpression("Color",
+                       _("Color"),
+                       _("Color of the text, in the format \"R;G;B\"."),
+                       _("Effects"),
+                       "res/actions/color24.png")
+      .AddParameter("object", _("Object"), "Text");
+
   obj.AddAction("SetGradient",
                 _("Gradient"),
                 _("Change the gradient of the text."),

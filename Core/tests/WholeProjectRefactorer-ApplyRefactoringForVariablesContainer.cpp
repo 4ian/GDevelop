@@ -1987,6 +1987,99 @@ TEST_CASE("WholeProjectRefactorer::ApplyRefactoringForVariablesContainer",
     REQUIRE(subEvent.GetActions()[0].GetParameter(0).GetPlainString() == "MyLocalVariable");
   }
 
+  SECTION("Can rename local variables in nested events of extension functions") {
+    gd::Project project;
+    gd::Platform platform;
+    SetupProjectWithDummyPlatform(project, platform);
+    auto &extension = project.InsertNewEventsFunctionsExtension("Extension", 0);
+
+    const auto insertStandardEvent =
+        [&](gd::EventsList &events) -> gd::StandardEvent & {
+      return dynamic_cast<gd::StandardEvent &>(events.InsertNewEvent(
+          project, "BuiltinCommonInstructions::Standard",
+          events.GetEventsCount()));
+    };
+    const auto insertActionUsingVariable = [](gd::StandardEvent &event) {
+      gd::Instruction action;
+      action.SetType("SetNumberVariable");
+      action.SetParametersCount(3);
+      action.SetParameter(0, gd::Expression("MyVariable"));
+      action.SetParameter(1, gd::Expression("="));
+      action.SetParameter(2, gd::Expression("MyVariable + 1"));
+      event.GetActions().Insert(action);
+    };
+    const auto getUsedVariable = [](gd::StandardEvent &event) {
+      const auto &action = event.GetActions()[0];
+      const gd::String &name = action.GetParameter(0).GetPlainString();
+      REQUIRE(action.GetParameter(2).GetPlainString() == name + " + 1");
+      return name;
+    };
+    const auto renameVariable = [&](gd::StandardEvent &event,
+                                    const gd::String &newName) {
+      event.GetVariables().ResetPersistentUuid();
+      gd::SerializerElement originalSerializedVariables;
+      event.GetVariables().SerializeTo(originalSerializedVariables);
+      event.GetVariables().Rename("MyVariable", newName);
+      auto changeset =
+          gd::WholeProjectRefactorer::ComputeChangesetForVariablesContainer(
+              originalSerializedVariables, event.GetVariables());
+      gd::WholeProjectRefactorer::ApplyRefactoringForVariablesContainer(
+          project, event.GetVariables(), changeset,
+          originalSerializedVariables);
+    };
+
+    const auto checkRenamingIn = [&](gd::EventsFunction &function) {
+      // The parent event does not use its variable: its scope is only needed by
+      // its sub-events.
+      auto &parent = insertStandardEvent(function.GetEvents());
+      parent.GetVariables().InsertNew("MyVariable").SetValue(1);
+
+      // This event hides the variable of the parent...
+      auto &hiding = insertStandardEvent(parent.GetSubEvents());
+      hiding.GetVariables().InsertNew("MyVariable").SetValue(2);
+      insertActionUsingVariable(hiding);
+      auto &insideHiding = insertStandardEvent(hiding.GetSubEvents());
+      insideHiding.GetVariables().InsertNew("OtherVariable").SetValue(3);
+      insertActionUsingVariable(insideHiding);
+
+      // ...but not for the next events.
+      auto &notHiding = insertStandardEvent(parent.GetSubEvents());
+      notHiding.GetVariables().InsertNew("OtherVariable").SetValue(4);
+      insertActionUsingVariable(notHiding);
+      auto &withoutVariables = insertStandardEvent(parent.GetSubEvents());
+      insertActionUsingVariable(withoutVariables);
+
+      // This event is out of the scope of all the variables.
+      auto &outside = insertStandardEvent(function.GetEvents());
+      insertActionUsingVariable(outside);
+
+      renameVariable(parent, "ParentVariable");
+      REQUIRE(getUsedVariable(hiding) == "MyVariable");
+      REQUIRE(getUsedVariable(insideHiding) == "MyVariable");
+      REQUIRE(getUsedVariable(notHiding) == "ParentVariable");
+      REQUIRE(getUsedVariable(withoutVariables) == "ParentVariable");
+      REQUIRE(getUsedVariable(outside) == "MyVariable");
+
+      renameVariable(hiding, "HidingVariable");
+      REQUIRE(getUsedVariable(hiding) == "HidingVariable");
+      REQUIRE(getUsedVariable(insideHiding) == "HidingVariable");
+      REQUIRE(getUsedVariable(notHiding) == "ParentVariable");
+      REQUIRE(getUsedVariable(withoutVariables) == "ParentVariable");
+      REQUIRE(getUsedVariable(outside) == "MyVariable");
+    };
+
+    checkRenamingIn(extension.GetEventsFunctions().InsertNewEventsFunction(
+        "MyFunction", 0));
+    checkRenamingIn(extension.GetEventsBasedBehaviors()
+                        .InsertNew("MyBehavior", 0)
+                        .GetEventsFunctions()
+                        .InsertNewEventsFunction("MyFunction", 0));
+    checkRenamingIn(extension.GetEventsBasedObjects()
+                        .InsertNew("MyObject", 0)
+                        .GetEventsFunctions()
+                        .InsertNewEventsFunction("MyFunction", 0));
+  }
+
   SECTION("Can change the instruction type of variable occurrences (function)") {
     gd::Project project;
     gd::Platform platform;

@@ -33,7 +33,7 @@ namespace gdjs {
         if (
           runtimeScene
             .getGame()
-            .getExtensionProperty('Steamworks', 'RequireSteam') &&
+            .getExtensionProperty('Steamworks', 'RequireSteam') === 'true' &&
           !runtimeScene.getGame().isPreview() &&
           steamworks_js.restartAppIfNecessary(appID)
         ) {

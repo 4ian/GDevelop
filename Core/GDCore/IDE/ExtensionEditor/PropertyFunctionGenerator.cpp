@@ -114,7 +114,6 @@ void PropertyFunctionGenerator::GenerateGetterAndSetter(
       condition.SetType("BooleanVariable");
       condition.AddParameter(propertyName);
       condition.AddParameter("True");
-      condition.AddParameter("");
       event.GetConditions().Insert(condition, 0);
 
       gd::Instruction action;
@@ -185,14 +184,12 @@ void PropertyFunctionGenerator::GenerateGetterAndSetter(
         condition.SetType("BooleanVariable");
         condition.AddParameter("Value");
         condition.AddParameter("True");
-        condition.AddParameter("");
         event.GetConditions().Insert(condition, 0);
 
         gd::Instruction action;
         action.SetType("SetBooleanVariable");
         action.AddParameter(propertyName);
         action.AddParameter("True");
-        action.AddParameter("");
         event.GetActions().Insert(action, 0);
       }
       {
@@ -204,14 +201,12 @@ void PropertyFunctionGenerator::GenerateGetterAndSetter(
         condition.SetType("BooleanVariable");
         condition.AddParameter("Value");
         condition.AddParameter("False");
-        condition.AddParameter("");
         event.GetConditions().Insert(condition, 0);
 
         gd::Instruction action;
         action.SetType("SetBooleanVariable");
         action.AddParameter(propertyName);
         action.AddParameter("False");
-        action.AddParameter("");
         event.GetActions().Insert(action, 0);
       }
     } else {

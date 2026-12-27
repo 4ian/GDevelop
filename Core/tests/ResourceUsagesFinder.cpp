@@ -342,6 +342,58 @@ TEST_CASE("ResourceUsagesFinder", "[common][resources]") {
     REQUIRE(FindUsageDescriptions(project, "image1").empty());
   }
 
+  SECTION("Finds events nested in events with local variables in functions") {
+    gd::Platform platform;
+    gd::Project project;
+    SetupProjectWithDummyPlatform(project, platform);
+    AddResources(project);
+    const auto action = MakeDoSomethingWithResourcesAction("", "image1", "");
+    const auto insertNestedEvents = [&](gd::EventsFunction &function) {
+      auto &parent = InsertEventWithAction(function.GetEvents(), action);
+      parent.GetVariables().InsertNew("MyVariable");
+      auto &child = InsertEventWithAction(parent.GetSubEvents(), action);
+      child.GetVariables().InsertNew("MyVariable");
+      InsertEventWithAction(child.GetSubEvents(), action);
+    };
+
+    auto &extension =
+        project.InsertNewEventsFunctionsExtension("MyEventsExtension", 0);
+    auto &functions = extension.GetEventsFunctions();
+    auto &functionWithParameter =
+        functions.InsertNewEventsFunction("FunctionWithParameter", 0);
+    functionWithParameter.GetParameters()
+        .AddNewParameter("image1")
+        .GetValueTypeMetadata()
+        .SetName("imageResource");
+    insertNestedEvents(functionWithParameter);
+    insertNestedEvents(functions.InsertNewEventsFunction("MyFunction", 1));
+
+    // In the first function, the name refers to the parameter.
+    REQUIRE(FindUsageDescriptions(project, "image1") ==
+            (std::vector<gd::String>{
+                "events extension=MyEventsExtension function=MyFunction path=0",
+                "events extension=MyEventsExtension function=MyFunction "
+                "path=0.0",
+                "events extension=MyEventsExtension function=MyFunction "
+                "path=0.0.0",
+            }));
+  }
+
+  SECTION("Ignores resource names used in unknown instructions") {
+    gd::Platform platform;
+    gd::Project project;
+    SetupProjectWithDummyPlatform(project, platform);
+    AddResources(project);
+    auto &layout = project.InsertNewLayout("Scene", 0);
+    auto action = MakeDoSomethingWithResourcesAction("", "image1", "");
+    InsertEventWithAction(layout.GetEvents(), action);
+    action.SetType("MissingExtension::MissingAction");
+    InsertEventWithAction(layout.GetEvents(), action);
+
+    REQUIRE(FindUsageDescriptions(project, "image1") ==
+            (std::vector<gd::String>{"events scene=Scene path=0"}));
+  }
+
   SECTION("Ignores a resource name given where another kind is expected") {
     gd::Platform platform;
     gd::Project project;

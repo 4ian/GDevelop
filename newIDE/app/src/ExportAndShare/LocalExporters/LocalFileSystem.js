@@ -50,6 +50,24 @@ export type UrlFileDescriptor = {|
 const pathPosix = path.posix || path;
 
 /**
+ * Copy a regular file to a destination that does not exist yet, which is the
+ * case of almost all the (hundreds of) files copied by a preview or an export.
+ * It avoids the numerous file system calls made by `copySync` of `fs-extra`.
+ *
+ * Returns false if nothing was copied (not a regular file, existing destination,
+ * destination folder not created yet, missing source...).
+ */
+const copyFileToNewFile = (source: string, dest: string): boolean => {
+  try {
+    if (!fs.lstatSync(source).isFile()) return false;
+    fs.copyFileSync(source, dest, fs.constants.COPYFILE_EXCL);
+    return true;
+  } catch (error) {
+    return false;
+  }
+};
+
+/**
  * Gives access to the local filesystem, but returns paths
  * that are using "/" as a path separator, even on Windows
  * (so that in exported games, paths are slashs, which is
@@ -193,7 +211,8 @@ class LocalFileSystem {
     }
 
     try {
-      if (source !== dest) fs.copySync(source, dest);
+      if (source !== dest && !copyFileToNewFile(source, dest))
+        fs.copySync(source, dest);
     } catch (e) {
       if (e.code === 'ENOENT') {
         // If the file does not exist, it's possible it is meant to be downloaded.

@@ -313,6 +313,69 @@ describe('gdjs.HotReloader._hotReloadRuntimeGame', () => {
     expect(instances[1].getY()).to.be(234);
   });
 
+  it('adds a behavior once, with the instance overriding, when it is added to the object at hot-reload', async () => {
+    const oldProjectData = createProjectData({
+      layouts: [createSceneData({ instances: [{ persistentUuid: '1' }] })],
+    });
+    const runtimeGame = new gdjs.RuntimeGame(oldProjectData);
+    const hotReloader = new gdjs.HotReloader(runtimeGame);
+    await runtimeGame.loadFirstAssetsAndStartBackgroundLoading(
+      'Scene1',
+      () => {}
+    );
+    runtimeGame._sceneStack.push('Scene1');
+    const scene = runtimeGame.getSceneStack().getCurrentScene();
+    if (!scene) throw new Error("Couldn't set a current scene for testing.");
+    const [instance] = scene.getInstancesOf('MyObject');
+    const addNewBehavior = sinon.spy(instance, 'addNewBehavior');
+
+    const newProjectData = createProjectData({
+      layouts: [
+        createSceneData({
+          objects: [
+            {
+              ...createSpriteData({ name: 'MyObject', image: 'ResourceA' }),
+              behaviors: [
+                {
+                  name: 'PlatformerObject',
+                  type: 'PlatformBehavior::PlatformerObjectBehavior',
+                  gravity: 1000,
+                  maxFallingSpeed: 700,
+                  acceleration: 1500,
+                  deceleration: 1500,
+                  maxSpeed: 250,
+                  jumpSpeed: 600,
+                  slopeMaxAngle: 60,
+                },
+              ],
+            },
+          ],
+          instances: [
+            {
+              persistentUuid: '1',
+              behaviorOverridings: [
+                { name: 'PlatformerObject', maxSpeed: 500 },
+              ],
+            },
+          ],
+        }),
+      ],
+    });
+
+    await hotReloader._hotReloadRuntimeGame(
+      oldProjectData,
+      newProjectData,
+      [],
+      runtimeGame
+    );
+
+    expect(addNewBehavior.callCount).to.be(1);
+    const platformerBehavior = instance.getBehavior('PlatformerObject');
+    if (!(platformerBehavior instanceof gdjs.PlatformerObjectRuntimeBehavior))
+      throw new Error('The behavior is not a platformer character.');
+    expect(platformerBehavior.getMaxSpeed()).to.be(500);
+  });
+
   it('can hide then show again an instance at hot-reload', async () => {
     const oldProjectData = createProjectData({
       layouts: [
@@ -1794,5 +1857,64 @@ describe('gdjs.HotReloader._hotReloadVariablesContainer', () => {
     expect(array.getChild('0').getAsNumber()).to.be(123);
     expect(array.getChild('1').getType()).to.be('string');
     expect(array.getChild('1').getAsString()).to.be('Hello World');
+  });
+});
+
+describe('gdjs.HotReloader script files', () => {
+  /**
+   * @param {string} path
+   * @returns {Promise<string[]>} The logs of the hot-reload adding the script back.
+   */
+  const removeThenAddBackScriptFile = async (path) => {
+    const projectData = gdjs.createProjectData({});
+    const scriptFile = { path, hash: 123 };
+    const runtimeGame = new gdjs.RuntimeGame(projectData, {
+      scriptFiles: [scriptFile],
+    });
+    const hotReloader = new gdjs.HotReloader(runtimeGame);
+    // Like the last behavior using a library removed from its object...
+    await hotReloader.hotReload({
+      shouldReloadResources: false,
+      projectData,
+      runtimeGameOptions: { scriptFiles: [], shouldReloadLibraries: true },
+    });
+    // ...then added back.
+    const logs = await hotReloader.hotReload({
+      shouldReloadResources: false,
+      projectData,
+      runtimeGameOptions: {
+        scriptFiles: [scriptFile],
+        shouldReloadLibraries: true,
+      },
+    });
+    return logs.map((log) => log.message);
+  };
+
+  [
+    'Extensions/Physics2Behavior/Box2D_v2.3.1_min.wasm.js',
+    'Extensions/Physics3DBehavior/Physics3DRuntimeBehavior.js',
+    'Extensions/NavMeshPathfinding/A_recast-navigation-generators.js',
+    'Extensions/NavMeshPathfinding/NavMeshCharacterRuntimeBehavior.js',
+    'Extensions/NavMeshPathfinding/NavMeshTileBuilder.js',
+    'Extensions/Spine/spine-pixi-v7/B_spine-pixi-v7.js',
+    'Extensions/TileMap/pako/dist/pako.min.js',
+  ].forEach((path) => {
+    it(`does not run ${path} again when it is added back`, async () => {
+      const logMessages = await removeThenAddBackScriptFile(path);
+
+      expect(logMessages).to.contain(
+        'Not reloading ' + path + ' as it is blocked for hot-reloading.'
+      );
+    });
+  });
+
+  it('runs a script file of the game again when it is added back', async () => {
+    const path = 'Extensions/Physics3DBehavior/PhysicsCar3DRuntimeBehavior.js';
+
+    const logMessages = await removeThenAddBackScriptFile(path);
+
+    expect(logMessages).not.to.contain(
+      'Not reloading ' + path + ' as it is blocked for hot-reloading.'
+    );
   });
 });

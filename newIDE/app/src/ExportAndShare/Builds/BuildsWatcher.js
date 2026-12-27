@@ -5,7 +5,8 @@ import { type AuthenticatedUser } from '../../Profile/AuthenticatedUserContext';
 
 const waitTime = 1500;
 const bulkWaitTime = 5000;
-const maxTimeBeforeIgnoring = 30 * 60 * 1000; // 30 mins in milliseconds
+// The server marks a pending build as errored after about 25 minutes.
+export const maxTimeBeforeIgnoring = 30 * 60 * 1000; // 30 mins in milliseconds
 
 export default class BuildsWatcher {
   runningWatchers: { [string]: boolean } = {};

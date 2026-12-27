@@ -231,9 +231,6 @@ void SetupProjectWithDummyPlatform(gd::Project& project,
       .AddParameter("object", "Object")
       .AddParameter("objectvar", "Variable")
       .AddParameter("operator", "Value", "boolean")
-      // This parameter allows to keep the operand expression
-      // when the editor switch between variable instructions.
-      .AddCodeOnlyParameter("yesorno", "Value")
       .SetRelevantForLayoutEventsOnly();
 
 // Declare default behaviors that are used by event-based objects to avoid
@@ -357,10 +354,7 @@ void SetupProjectWithDummyPlatform(gd::Project& project,
           "")
       .AddParameter("variableOrPropertyOrParameter", _("Variable"))
       .AddParameter("trueorfalse", _("Check if the value is"))
-      .SetDefaultValue("true")
-      // This parameter allows to keep the operand expression
-      // when the editor switch between variable instructions.
-      .AddCodeOnlyParameter("trueorfalse", "");
+      .SetDefaultValue("true");
 
   extension
       ->AddAction("SetNumberVariable",
@@ -398,9 +392,6 @@ void SetupProjectWithDummyPlatform(gd::Project& project,
                   "")
       .AddParameter("variableOrProperty", "Variable")
       .AddParameter("operator", "Operator", "boolean")
-      // This parameter allows to keep the operand expression
-      // when the editor switch between variable instructions.
-      .AddCodeOnlyParameter("trueorfalse", "")
       .SetFunctionName("setBooleanVariable");
 
   extension->AddStrExpression("ToString",

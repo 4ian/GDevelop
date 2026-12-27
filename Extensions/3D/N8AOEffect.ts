@@ -4,6 +4,7 @@ namespace gdjs {
     d: number;
     i: number;
     c: number;
+    b?: number;
   }
   gdjs.PixiFiltersTools.registerFilterCreator(
     'Scene3D::N8AO',
@@ -97,6 +98,9 @@ namespace gdjs {
             if (parameterName === 'intensity') {
               this.shaderPass.configuration.intensity = value;
             }
+            if (parameterName === 'brightAreasPreservation') {
+              this.shaderPass.configuration.brightAreasPreservation = value;
+            }
           }
           getDoubleParameter(parameterName: string): number {
             if (parameterName === 'radius') {
@@ -107,6 +111,9 @@ namespace gdjs {
             }
             if (parameterName === 'intensity') {
               return this.shaderPass.configuration.intensity;
+            }
+            if (parameterName === 'brightAreasPreservation') {
+              return this.shaderPass.configuration.brightAreasPreservation;
             }
             return 0;
           }
@@ -146,6 +153,7 @@ namespace gdjs {
               d: this.shaderPass.configuration.distanceFalloff,
               i: this.shaderPass.configuration.intensity,
               c: this.shaderPass.configuration.color.getHex(),
+              b: this.shaderPass.configuration.brightAreasPreservation,
             };
           }
           updateFromNetworkSyncData(data: N8AOFilterNetworkSyncData) {
@@ -154,6 +162,7 @@ namespace gdjs {
             this.shaderPass.configuration.distanceFalloff = data.d;
             this.shaderPass.configuration.intensity = data.i;
             this.shaderPass.configuration.color.setHex(data.c);
+            this.shaderPass.configuration.brightAreasPreservation = data.b || 0;
           }
         })();
       }

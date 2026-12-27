@@ -7,6 +7,7 @@ import {
   GDevelopGenerationApi,
   GDevelopPlayApi,
   GDevelopUsageApi,
+  GDevelopProjectApi,
   GDevelopUserApi,
 } from './ApiConfigs';
 import { extractGDevelopApiErrorStatusAndCode } from './Errors';
@@ -68,6 +69,7 @@ const baseUrlByApi: { [string]: string } = {
   'build-api': GDevelopBuildApi.baseUrl,
   'game-api': GDevelopGameApi.baseUrl,
   'play-api': GDevelopPlayApi.baseUrl,
+  'project-api': GDevelopProjectApi.baseUrl,
   'usage-api': GDevelopUsageApi.baseUrl,
   'user-api': GDevelopUserApi.baseUrl,
 };

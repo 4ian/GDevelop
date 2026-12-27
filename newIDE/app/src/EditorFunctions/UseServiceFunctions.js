@@ -7,6 +7,8 @@ import AuthenticatedUserContext from '../Profile/AuthenticatedUserContext';
 import { SubscriptionContext } from '../Profile/Subscription/SubscriptionContext';
 import EventsFunctionsExtensionsContext from '../EventsFunctionsExtensionsLoader/EventsFunctionsExtensionsContext';
 import OnlineWebExportPipelineContext from '../ExportAndShare/OnlineWebExportPipelineContext';
+import OpenProjectContext from '../MainFrame/OpenProjectContext';
+import UnsavedChangesContext from '../MainFrame/UnsavedChangesContext';
 import useAlertDialog from '../UI/Alert/useAlertDialog';
 import {
   makeServiceFunctions,
@@ -23,11 +25,13 @@ export const useServiceFunctions = ({
   project,
   i18n,
   confirmationTitle,
+  shouldOpenAskAiWithProject,
 }: {|
   project: ?gdProject,
   i18n: I18nType,
   // Tells the user who is asking: the AI of GDevelop or an external agent.
   confirmationTitle: MessageDescriptor,
+  shouldOpenAskAiWithProject: boolean,
 |}): ServiceFunctions => {
   const authenticatedUser = React.useContext(AuthenticatedUserContext);
   const { openSubscriptionDialog } = React.useContext(SubscriptionContext);
@@ -37,6 +41,8 @@ export const useServiceFunctions = ({
   const onlineWebExportPipeline = React.useContext(
     OnlineWebExportPipelineContext
   );
+  const openProject = React.useContext(OpenProjectContext);
+  const { hasUnsavedChanges } = React.useContext(UnsavedChangesContext);
   const { showConfirmation } = useAlertDialog();
 
   const latest = {
@@ -46,6 +52,8 @@ export const useServiceFunctions = ({
     openSubscriptionDialog,
     ensureLoadFinished,
     onlineWebExportPipeline,
+    openProject,
+    hasUnsavedChanges,
     showConfirmation,
     confirmationTitle,
   };
@@ -86,8 +94,18 @@ export const useServiceFunctions = ({
           ensureExtensionsLoaded: () => latestRef.current.ensureLoadFinished(),
           openSubscriptionDialog: ({ analyticsMetadata }) =>
             latestRef.current.openSubscriptionDialog({ analyticsMetadata }),
+          getOpenProject: () => latestRef.current.openProject,
+          shouldOpenAskAiWithProject,
+          confirmReplacingOpenedProject: ({ openedProjectName, projectName }) =>
+            latestRef.current.showConfirmation({
+              title: latestRef.current.confirmationTitle,
+              message: latestRef.current.hasUnsavedChanges
+                ? t`Open the project "${projectName}"? It replaces "${openedProjectName}", and the changes of "${openedProjectName}" which are not saved will be lost.`
+                : t`Open the project "${projectName}"? It replaces "${openedProjectName}".`,
+              confirmButtonLabel: t`Open the project`,
+            }),
         }),
       }),
-    []
+    [shouldOpenAskAiWithProject]
   );
 };

@@ -2,6 +2,7 @@
 import { makeEditorServiceOperationRunners } from './EditorServiceOperations';
 import { getGame } from '../Utils/GDevelopServices/Game';
 import { waitForBuild } from '../Utils/GDevelopServices/Build';
+import { getCloudProject } from '../Utils/GDevelopServices/Project';
 import { fakeSilverAuthenticatedUser } from '../fixtures/GDevelopServicesTestData';
 import { makeFakeI18n } from './TestHelpers';
 
@@ -14,7 +15,9 @@ jest.mock('../Utils/GDevelopServices/Build', () => ({
   waitForBuild: jest.fn(),
 }));
 const mockedGetGame: JestMockFn<any, any> = (getGame: any);
+jest.mock('../Utils/GDevelopServices/Project');
 const mockedWaitForBuild: JestMockFn<any, any> = (waitForBuild: any);
+const mockedGetCloudProject: JestMockFn<any, any> = (getCloudProject: any);
 
 const createFakeBuild = (status: 'pending' | 'complete' | 'error') => ({
   id: 'fake-build-id',
@@ -24,7 +27,27 @@ const createFakeBuild = (status: 'pending' | 'complete' | 'error') => ({
   updatedAt: 0,
 });
 
-const makeFakeRunners = (project: gdProject) => {
+const fakeCloudProject = {
+  id: 'fake-cloud-project-id',
+  name: 'Other game',
+  gameId: 'other-game-id',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-02T00:00:00.000Z',
+  lastModifiedAt: '2026-01-02T00:00:00.000Z',
+  currentVersion: 'fake-version-id',
+};
+
+const makeFakeRunners = (
+  project: gdProject,
+  { isReplacingConfirmed }: {| isReplacingConfirmed: boolean |} = {
+    isReplacingConfirmed: true,
+  }
+) => {
+  let openedProject = project;
+  const openProject: JestMockFn<any, any> = jest.fn(async () => {
+    // $FlowFixMe[incompatible-type] - only what is read of the new project.
+    openedProject = { getName: () => fakeCloudProject.name };
+  });
   const launchOnlineBuild = jest.fn(async () => createFakeBuild('pending'));
   const onlineWebExportPipeline: any = {
     getInitialExportState: () => null,
@@ -36,16 +59,21 @@ const makeFakeRunners = (project: gdProject) => {
     launchOnlineBuild,
   };
   const runners = makeEditorServiceOperationRunners({
-    getProject: () => project,
+    getProject: () => openedProject,
     getI18n: () => makeFakeI18n(),
     getAuthenticatedUser: () => fakeSilverAuthenticatedUser,
     getOnlineWebExportPipeline: () => onlineWebExportPipeline,
     ensureExtensionsLoaded: async () => {},
     openSubscriptionDialog: () => {},
+    getOpenProject: () => openProject,
+    shouldOpenAskAiWithProject: true,
+    confirmReplacingOpenedProject: async () => isReplacingConfirmed,
   });
   return {
     buildGameForWeb: runners['builds.buildGameForWeb'],
     launchOnlineBuild,
+    openCloudProject: runners['projects.openProject'],
+    openProject,
   };
 };
 
@@ -59,6 +87,7 @@ describe('EditorServiceOperations', () => {
   beforeEach(() => {
     mockedGetGame.mockReset();
     mockedWaitForBuild.mockReset();
+    mockedGetCloudProject.mockReset();
   });
 
   it('builds the opened project for its game, and waits for the build to be complete', async () => {
@@ -105,5 +134,40 @@ describe('EditorServiceOperations', () => {
       success: false,
       message: 'The build fake-build-id failed.',
     });
+  });
+
+  it('opens a cloud project in place of the opened one, once the user agreed', async () => {
+    mockedGetCloudProject.mockResolvedValue(fakeCloudProject);
+    const { openCloudProject, openProject } = makeFakeRunners(project);
+
+    const result = await openCloudProject({ projectId: fakeCloudProject.id });
+
+    expect(result).toEqual({
+      success: true,
+      data: fakeCloudProject,
+      links: {},
+    });
+    expect(openProject).toHaveBeenCalledWith(
+      {
+        storageProviderName: 'Cloud',
+        fileMetadata: expect.objectContaining({
+          fileIdentifier: fakeCloudProject.id,
+          gameId: fakeCloudProject.gameId,
+        }),
+      },
+      { ignoreUnsavedChanges: true, forceOpenAskAiEditor: true }
+    );
+  });
+
+  it('keeps the opened project when the user refuses to replace it', async () => {
+    mockedGetCloudProject.mockResolvedValue(fakeCloudProject);
+    const { openCloudProject, openProject } = makeFakeRunners(project, {
+      isReplacingConfirmed: false,
+    });
+
+    const result = await openCloudProject({ projectId: fakeCloudProject.id });
+
+    expect(result.success).toBe(false);
+    expect(openProject).not.toHaveBeenCalled();
   });
 });

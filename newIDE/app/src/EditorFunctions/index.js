@@ -12522,6 +12522,9 @@ const searchResourceStore: EditorFunction = {
   modifiesProject: false,
 };
 
+// About 5000 tokens.
+const MAX_SERVICE_RESULT_LENGTH = 20000;
+
 const servicesUnavailableMessage =
   'The GDevelop online services are not available here.';
 
@@ -12545,15 +12548,78 @@ const callService: EditorFunctionWithoutProject = {
       </Trans>
     ),
   }),
-  launchFunction: async ({ args, serviceFunctions, runScriptReadOnly }) =>
+  launchFunction: async ({
+    args,
+    serviceFunctions,
+    runScriptReadOnly,
+    isCalledFromScript,
+  }) =>
     serviceFunctions
       ? {
-          // A script allowed to read the project only reads the services too.
           ...(await serviceFunctions.callService(args, {
+            // A script allowed to read the project only reads the services too.
             onlyReads: !!runScriptReadOnly,
+            // A script reads a result of any size: only what it logs is
+            // given to the AI.
+            maxResultLength: isCalledFromScript
+              ? undefined
+              : MAX_SERVICE_RESULT_LENGTH,
           })),
         }
       : makeGenericFailure(servicesUnavailableMessage),
+  modifiesProject: false,
+};
+
+/**
+ * A script calling `call_service` only, for what takes several calls of the
+ * services (every page of a list, each game of the user...). It is given to
+ * the AI which has no `run_script`, and works without a project.
+ */
+const runServicesScript: EditorFunctionWithoutProject = {
+  renderForEditor: ({ args }) => ({
+    text:
+      SafeExtractor.extractStringProperty(args, 'title') ||
+      'Use the GDevelop online services',
+    hasDetailsToShow: false,
+  }),
+  launchFunction: async launchOptions => {
+    const jsCode = SafeExtractor.extractStringProperty(
+      launchOptions.args,
+      'js_code'
+    );
+    if (!jsCode) return makeGenericFailure('Missing "js_code".');
+
+    const result = await executeScript({
+      jsCode,
+      exposedFunctions: [
+        {
+          name: 'call_service',
+          launch: args =>
+            callService.launchFunction({
+              ...launchOptions,
+              args,
+              isCalledFromScript: true,
+            }),
+          modifiesProject: false,
+        },
+      ],
+    });
+    const {
+      success,
+      functionCallRecords,
+      consoleLogs,
+      returnValue,
+      error,
+    } = capScriptExecutionResult({
+      ...result,
+      // What the calls returned stays in the script.
+      functionCallRecords: result.functionCallRecords.map(record => ({
+        ...record,
+        output: record.success ? {} : { message: record.output.message },
+      })),
+    });
+    return { success, functionCallRecords, consoleLogs, returnValue, error };
+  },
   modifiesProject: false,
 };
 
@@ -12627,4 +12693,5 @@ export const editorFunctionsWithoutProject: {
   get_game_starter_summary: getGameStarterSummary,
   search_services: searchServices,
   call_service: callService,
+  run_services_script: runServicesScript,
 };

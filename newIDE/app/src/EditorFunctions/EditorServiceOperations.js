@@ -7,6 +7,10 @@ import { runExportPipeline } from '../ExportAndShare/RunExportPipeline';
 import { getProjectPropertiesErrors } from '../Utils/ProjectErrorsChecker';
 import { waitForBuild } from '../Utils/GDevelopServices/Build';
 import { getGame } from '../Utils/GDevelopServices/Game';
+import { getCloudProject } from '../Utils/GDevelopServices/Project';
+import { transformCloudProjectsIntoFileMetadataWithStorageProviderName } from '../MainFrame/EditorContainers/HomePage/CreateSection/utils';
+import { type OpenProject } from '../MainFrame/OpenProjectContext';
+import { delay } from '../Utils/Delay';
 import { extractGDevelopApiErrorStatusAndCode } from '../Utils/GDevelopServices/Errors';
 import { type ServiceOperationCallResult } from '../Utils/GDevelopServices/ServiceOperations';
 
@@ -38,7 +42,28 @@ export type EditorServiceOperationsDependencies = {|
   openSubscriptionDialog: ({|
     analyticsMetadata: SubscriptionAnalyticsMetadata,
   |}) => void,
+  getOpenProject: () => OpenProject | null,
+  // For the AI of GDevelop: its chat follows the project it opens.
+  shouldOpenAskAiWithProject: boolean,
+  // Asks the user before a project replaces the one they have opened.
+  confirmReplacingOpenedProject: ({|
+    openedProjectName: string,
+    projectName: string,
+  |}) => Promise<boolean>,
 |};
+
+const waitForOpenedProjectToChange = async (
+  getProject: () => ?gdProject,
+  previousProject: ?gdProject
+): Promise<?gdProject> => {
+  // The project is in the state of the editor a moment after it is opened.
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const project = getProject();
+    if (project && project !== previousProject) return project;
+    await delay(100);
+  }
+  return null;
+};
 
 export const makeEditorServiceOperationRunners = ({
   getProject,
@@ -47,6 +72,9 @@ export const makeEditorServiceOperationRunners = ({
   getOnlineWebExportPipeline,
   ensureExtensionsLoaded,
   openSubscriptionDialog,
+  getOpenProject,
+  shouldOpenAskAiWithProject,
+  confirmReplacingOpenedProject,
 }: EditorServiceOperationsDependencies): EditorServiceOperationRunners => {
   // The desktop app uses the same temporary files for every export.
   let isBuilding = false;
@@ -153,6 +181,54 @@ export const makeEditorServiceOperationRunners = ({
         data: 'The dialog is shown to the user: they choose there.',
         links: {},
       };
+    },
+
+    'projects.openProject': async ({ projectId }) => {
+      const openProject = getOpenProject();
+      if (!openProject) {
+        return { success: false, message: 'A project cannot be opened here.' };
+      }
+      const cloudProject = await getCloudProject(
+        getAuthenticatedUser(),
+        projectId
+      ).catch(() => null);
+      const [
+        fileMetadataAndStorageProviderName,
+      ] = transformCloudProjectsIntoFileMetadataWithStorageProviderName(
+        cloudProject ? [cloudProject] : []
+      );
+      if (!cloudProject || !fileMetadataAndStorageProviderName) {
+        return {
+          success: false,
+          message: `No project "${projectId}" can be opened: find the projects with projects.listProjects (one in the trash must be restored first).`,
+        };
+      }
+
+      const openedProject = getProject();
+      if (
+        openedProject &&
+        !(await confirmReplacingOpenedProject({
+          openedProjectName: openedProject.getName(),
+          projectName: cloudProject.name,
+        }))
+      ) {
+        return {
+          success: false,
+          message: 'The user refused to open this project. Do not try again.',
+        };
+      }
+
+      await openProject(fileMetadataAndStorageProviderName, {
+        ignoreUnsavedChanges: true,
+        forceOpenAskAiEditor: shouldOpenAskAiWithProject,
+      });
+      const project = await waitForOpenedProjectToChange(
+        getProject,
+        openedProject
+      );
+      return project
+        ? { success: true, data: cloudProject, links: {} }
+        : { success: false, message: 'The project could not be opened.' };
     },
   };
 };

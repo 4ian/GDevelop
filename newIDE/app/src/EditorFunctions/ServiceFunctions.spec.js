@@ -556,4 +556,31 @@ describe('ServiceFunctions', () => {
       );
     });
   });
+
+  it('gives the first items of a list too large to be read by a model, and nothing of another result', async () => {
+    const { serviceFunctions } = makeFakeServiceFunctions();
+    const earnings = [1, 2, 3].map(index => ({ id: `earning-${index}` }));
+    mockedAxiosRequest.mockResolvedValue({ data: earnings, headers: {} });
+
+    const listOutput = await serviceFunctions.callService(
+      {
+        operation: 'earnings.listGameAdEarnings',
+        parameters: { startIsoDate: '2026-01-01' },
+      },
+      { onlyReads: true, maxResultLength: 40 }
+    );
+    expect(listOutput.result).toEqual(earnings.slice(0, 2));
+    expect(listOutput.message).toContain('Only the first 2 of 3 are given');
+
+    mockedAxiosRequest.mockResolvedValue({
+      data: { description: 'a'.repeat(100) },
+      headers: {},
+    });
+    const profileOutput = await serviceFunctions.callService(
+      { operation: 'account.getProfile', parameters: {} },
+      { onlyReads: true, maxResultLength: 40 }
+    );
+    expect(profileOutput.success).toBe(false);
+    expect(profileOutput.message).toContain('run_services_script');
+  });
 });

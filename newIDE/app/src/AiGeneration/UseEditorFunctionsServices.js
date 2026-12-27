@@ -128,6 +128,7 @@ export const useEditorFunctionsServices = ({
     project,
     i18n,
     confirmationTitle: t`Allow the AI to do this?`,
+    shouldOpenAskAiWithProject: true,
   });
 
   return {

@@ -1,6 +1,11 @@
 .pill {
   border-radius: 6px;
   padding: 2px 6px;
+  /* Translations can be much longer than the English names. */
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pillAsk {

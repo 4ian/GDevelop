@@ -51,7 +51,7 @@ const modes: Array<{|
 |}> = [
   {
     aiPermissionMode: 'ask-before-edits',
-    name: <Trans>Ask before edits</Trans>,
+    name: <Trans>Ask</Trans>,
     description: <Trans>The AI asks before each change to your game.</Trans>,
     pillClassName: classes.pillAsk,
   },
@@ -68,7 +68,7 @@ const modes: Array<{|
   },
   {
     aiPermissionMode: 'allow-all',
-    name: <Trans>Allow everything</Trans>,
+    name: <Trans>Allow all</Trans>,
     description: (
       <Trans>
         The AI also publishes and deletes online without asking. It still asks

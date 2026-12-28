@@ -4,9 +4,9 @@ import { type BuildType } from '../Utils/GDevelopServices/Build';
 import { getProjectPropertiesErrors } from '../Utils/ProjectErrorsChecker';
 import { scanProjectForValidationErrors } from '../Utils/EventsValidationScanner';
 import {
-  androidIconSizes,
-  desktopIconSizes,
-} from '../PlatformSpecificAssetsEditor/PlatformSpecificAssets';
+  getProjectBuildWarnings,
+  type ProjectBuildWarningKind,
+} from '../Utils/ProjectBuildWarnings';
 
 const gd: libGDevelop = global.gd;
 
@@ -56,53 +56,15 @@ const getPropertiesProblems = (
   );
 };
 
-const getPackageNameProblems = (
-  project: gdProject,
-  buildTypes: Array<BuildType>
-): Array<ProjectBuildProblem> => {
-  const packageName = project.getPackageName();
-  const isForMobile = buildTypes.includes('cordova-build');
-  if (
-    !packageName.includes('com.example') ||
-    (!isForMobile && !buildTypes.includes('electron-build'))
-  )
-    return [];
-  return [
-    {
-      severity: 'warning',
-      problem: isForMobile
-        ? `The package name is still the default one ("${packageName}"): Google Play refuses an app whose package name has com.example, and it cannot be changed once the app is published.`
-        : `The package name is still the default one ("${packageName}"): it identifies the app on the computer of the players.`,
-      fix:
-        'Set a unique `packageName` like com.studioname.gamename with change_project_properties_resources (ask the user for the studio name).',
-    },
-  ];
-};
-
-const getIconProblems = (
-  project: gdProject,
-  buildTypes: Array<BuildType>
-): Array<ProjectBuildProblem> => {
-  const platformSpecificAssets = project.getPlatformSpecificAssets();
-  const hasIcon = (platform: string, sizes: Array<number>) =>
-    sizes.some(size => !!platformSpecificAssets.get(platform, `icon-${size}`));
-  return [
-    buildTypes.includes('cordova-build') &&
-    !hasIcon('android', androidIconSizes)
-      ? 'Android'
-      : null,
-    buildTypes.includes('electron-build') &&
-    !hasIcon('desktop', desktopIconSizes)
-      ? 'desktop'
-      : null,
-  ]
-    .filter(Boolean)
-    .map(platformName => ({
-      severity: 'warning',
-      problem: `The game has no ${platformName} icon: the build will have the GDevelop icon.`,
-      fix:
-        'Icons are set by the user: tell them to open the game properties, tab "Icons", and to generate the icons from one image.',
-    }));
+const fixByBuildWarningKind: {
+  [ProjectBuildWarningKind]: string,
+} = {
+  'default-package-name':
+    'Set a unique `packageName` like com.studioname.gamename with change_project_properties_resources (ask the user for the studio name).',
+  'missing-icon':
+    'Icons are set by the user: tell them to open the game properties, tab "Icons", and to generate the icons from one image.',
+  'resources-without-file':
+    'Add them again with change_project_properties_resources, or change what uses them.',
 };
 
 const getEventsProblems = (project: gdProject): Array<ProjectBuildProblem> =>
@@ -166,32 +128,6 @@ const getRequiredBehaviorsProblems = (
   return limitProblems(problems, 'behaviors with a missing required behavior');
 };
 
-const getResourcesProblems = (
-  project: gdProject
-): Array<ProjectBuildProblem> => {
-  const resourcesManager = project.getResourcesManager();
-  const resourcesInUse = new gd.ResourcesInUseHelper(resourcesManager);
-  gd.ResourceExposer.exposeWholeProjectResources(project, resourcesInUse);
-  const usedResourceNames = resourcesInUse.getAllResources().toJSArray();
-  resourcesInUse.delete();
-  return limitProblems(
-    usedResourceNames
-      .filter(
-        resourceName =>
-          !!resourceName &&
-          (!resourcesManager.hasResource(resourceName) ||
-            !resourcesManager.getResource(resourceName).getFile())
-      )
-      .map(resourceName => ({
-        severity: 'warning',
-        problem: `The resource "${resourceName}" is used by the game but has no file in the project: it will be missing in the build.`,
-        fix:
-          'Add it again with change_project_properties_resources, or change what uses it.',
-      })),
-    'resources without a file'
-  );
-};
-
 /**
  * The problems of a project to solve before building it for these kinds of
  * builds.
@@ -206,9 +142,13 @@ export const getProjectBuildProblems = ({
   buildTypes: Array<BuildType>,
 |}): Array<ProjectBuildProblem> => [
   ...getPropertiesProblems(i18n, project),
-  ...getPackageNameProblems(project, buildTypes),
-  ...getIconProblems(project, buildTypes),
-  ...getResourcesProblems(project),
+  ...getProjectBuildWarnings(i18n, project, buildTypes).map(
+    ({ kind, message }): ProjectBuildProblem => ({
+      severity: 'warning',
+      problem: message,
+      fix: fixByBuildWarningKind[kind],
+    })
+  ),
   ...getRequiredBehaviorsProblems(project),
   ...getEventsProblems(project),
 ];

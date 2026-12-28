@@ -57,6 +57,33 @@ const getEditDistance = (a: string, b: string): number => {
 };
 
 /**
+ * The names `name` is probably a misspelling of. Stricter than
+ * `findClosestNames`: a short name ("UI" next to "GUI") or a name with
+ * another number ("Layer2" next to "Layer1") is wanted as a new name.
+ */
+export const findMisspelledNames = (
+  names: Array<string>,
+  name: string
+): Array<string> => {
+  const simplifiedName = simplifyName(name);
+  return names.filter(otherName => {
+    const simplifiedOtherName = simplifyName(otherName);
+    if (!simplifiedOtherName) return false;
+    // Several names written the same way but for the case and separators:
+    // `findTolerantName` could not choose one of them.
+    if (simplifiedName === simplifiedOtherName) return true;
+    return (
+      simplifiedName.replace(/\d/g, '') !==
+        simplifiedOtherName.replace(/\d/g, '') &&
+      getEditDistance(simplifiedName, simplifiedOtherName) <=
+        Math.floor(
+          Math.min(simplifiedName.length, simplifiedOtherName.length) / 4
+        )
+    );
+  });
+};
+
+/**
  * The names the closest to `name`, closest first: those containing it or
  * contained in it, then those within a third of its letters.
  */

@@ -117,6 +117,63 @@ describe('put_2d_instances (modifications of existing instances)', () => {
     expect(getInstances(testScene)[0].layer).toBe('UI');
   });
 
+  it('refuses a missing layer written almost like an existing one', async () => {
+    testScene.insertNewLayer('Background', testScene.getLayersCount());
+    const layersCount = testScene.getLayersCount();
+
+    const result = await launchPutInstances({
+      object_name: 'Player',
+      layer_name: 'Backgroud',
+      brush_kind: 'point',
+      brush_position: '10,20',
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain(
+      'Layer "Backgroud" does not exist in scene "TestScene" and was not created: its name is close to "Background".'
+    );
+    expect(testScene.getLayersCount()).toBe(layersCount);
+    expect(getInstances(testScene)).toEqual([]);
+  });
+
+  it('refuses a missing layer written like several existing ones but for the case', async () => {
+    testScene.insertNewLayer('UI', testScene.getLayersCount());
+    testScene.insertNewLayer('ui', testScene.getLayersCount());
+    const layersCount = testScene.getLayersCount();
+
+    const result = await launchPutInstances({
+      object_name: 'Player',
+      layer_name: 'Ui',
+      brush_kind: 'point',
+      brush_position: '10,20',
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain('its name is close to "UI", "ui".');
+    expect(testScene.getLayersCount()).toBe(layersCount);
+    expect(getInstances(testScene)).toEqual([]);
+  });
+
+  it('creates a missing layer which resembles no existing one', async () => {
+    testScene.insertNewLayer('Background', testScene.getLayersCount());
+    testScene.insertNewLayer('GUI', testScene.getLayersCount());
+
+    const result = await launchPutInstances({
+      object_name: 'Player',
+      layer_name: 'UI',
+      brush_kind: 'point',
+      brush_position: '10,20',
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.message).toContain(
+      'Layer "UI" did not exist in scene "TestScene": it was created, in front of the other layers.'
+    );
+    expect(getInstances(testScene).map(instance => instance.layer)).toEqual([
+      'UI',
+    ]);
+  });
+
   it('does not create a layer for a call that places nothing', async () => {
     const layersCount = testScene.getLayersCount();
 

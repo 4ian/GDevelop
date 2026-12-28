@@ -4,6 +4,7 @@ import { mapFor, mapVector } from '../Utils/MapFor';
 import { SafeExtractor } from '../Utils/SafeExtractor';
 import { serializeToJSObject } from '../Utils/Serializer';
 import { type EditorFunctionGenericOutput } from './index';
+import { findMisspelledNames, listNames } from './NameMatching';
 import {
   ensureModel3DMeasurementLoaded,
   getModel3DObjectSizeInfo,
@@ -384,6 +385,33 @@ export const makeLayerNotFoundFailure = (
     `Layer not found: ${layerName} in ${scopeLabel}. ` +
       `Existing layers: ${existingLayerNames.join(', ')}. ` +
       'Use one of them, or add the layer first with ' +
+      '`change_scene_properties_layers_effects_groups` (a `changed_layers` ' +
+      'entry creates the layer when its `layer_name` does not exist yet).'
+  );
+};
+
+/**
+ * The failure for a layer which does not exist but is written almost like
+ * existing ones, null otherwise: creating it would silently split the
+ * instances between "Background" and a misspelled "Backgroud".
+ */
+export const makeMisspelledLayerFailure = (
+  layerName: string,
+  scopeLabel: string,
+  layersContainer: gdLayersContainer
+): EditorFunctionGenericOutput | null => {
+  const closeLayerNames = findMisspelledNames(
+    mapFor(0, layersContainer.getLayersCount(), i =>
+      layersContainer.getLayerAt(i).getName()
+    ),
+    layerName
+  );
+  if (closeLayerNames.length === 0) return null;
+
+  return makeGenericFailure(
+    `Layer "${layerName}" does not exist in ${scopeLabel} and was not created: its name is close to ${listNames(
+      closeLayerNames
+    )}. Nothing was changed. Use that name, or if a new layer is really wanted, add it first with ` +
       '`change_scene_properties_layers_effects_groups` (a `changed_layers` ' +
       'entry creates the layer when its `layer_name` does not exist yet).'
   );

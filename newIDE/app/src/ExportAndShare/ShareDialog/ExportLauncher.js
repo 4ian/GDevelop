@@ -15,6 +15,10 @@ import {
   getProjectPropertiesErrors,
 } from '../../Utils/ProjectErrorsChecker';
 import {
+  getProjectBuildWarnings,
+  type ProjectBuildWarning,
+} from '../../Utils/ProjectBuildWarnings';
+import {
   type Quota,
   type UsagePrice,
 } from '../../Utils/GDevelopServices/Usage';
@@ -132,6 +136,7 @@ export default class ExportLauncher extends Component<Props, State> {
     ): any),
   };
   _candidateBumpedVersionNumber = '';
+  _projectBuildWarnings: Array<ProjectBuildWarning> = [];
   buildsWatcher: BuildsWatcher = new BuildsWatcher();
   launchWholeExport: ({|
     payWithCredits?: boolean,
@@ -153,6 +158,22 @@ export default class ExportLauncher extends Component<Props, State> {
 
     this._candidateBumpedVersionNumber = getIncrementedVersionNumber(
       props.project
+    );
+
+    // Computed once: the project cannot change while this dialog is opened,
+    // and finding the resources in use reads the whole project.
+    const { onlineBuildType, packageNameWarningType } = props.exportPipeline;
+    const buildType =
+      onlineBuildType ||
+      (packageNameWarningType === 'mobile'
+        ? 'cordova-build'
+        : packageNameWarningType === 'desktop'
+        ? 'electron-build'
+        : null);
+    this._projectBuildWarnings = getProjectBuildWarnings(
+      props.i18n,
+      props.project,
+      buildType ? [buildType] : []
     );
   }
   componentDidUpdate(prevProps: Props, prevState: State) {
@@ -358,7 +379,6 @@ export default class ExportLauncher extends Component<Props, State> {
       exportState,
     } = this.state;
     const {
-      i18n,
       project,
       authenticatedUser,
       exportPipeline,
@@ -428,25 +448,20 @@ export default class ExportLauncher extends Component<Props, State> {
                   </Trans>
                 </AlertMessage>
               )}
-            {!!exportPipeline.packageNameWarningType &&
-              project.getPackageName().indexOf('com.example') !== -1 && (
-                <Line>
+            {this._projectBuildWarnings.map(({ kind, message }) => (
+              <Line key={message}>
+                {kind === 'default-package-name' ? (
                   <DismissableAlertMessage
                     identifier="project-should-have-unique-package-name"
                     kind="warning"
                   >
-                    {i18n._(
-                      exportPipeline.packageNameWarningType === 'mobile'
-                        ? t`The package name begins with com.example, make sure you
-                    replace it with an unique one to be able to publish your
-                    game on app stores.`
-                        : t`The package name begins with
-                    com.example, make sure you replace it with an unique one,
-                    else installing your game might overwrite other games.`
-                    )}
+                    {message}
                   </DismissableAlertMessage>
-                </Line>
-              )}
+                ) : (
+                  <AlertMessage kind="warning">{message}</AlertMessage>
+                )}
+              </Line>
+            ))}
             {exportPipeline.renderTutorial && exportPipeline.renderTutorial()}
           </Column>
         )}

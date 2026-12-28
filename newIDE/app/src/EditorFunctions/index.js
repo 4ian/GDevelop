@@ -118,6 +118,7 @@ import {
   getSimplifiedInstance,
   makeGenericFailure,
   makeLayerNotFoundFailure,
+  makeMisspelledLayerFailure,
   shouldHideProperty,
   type ObjectSizeInfo,
 } from './Utils';
@@ -5152,6 +5153,14 @@ const put2dInstances: EditorFunction = {
         layersContainer
       );
     }
+    const misspelledLayerFailure = isLayerMissing
+      ? makeMisspelledLayerFailure(
+          layerName,
+          resolvedScope.label,
+          layersContainer
+        )
+      : null;
+    if (misspelledLayerFailure) return misspelledLayerFailure;
 
     // An empty id would match every instance (`uuid.startsWith('')` is always
     // true), so a trailing comma or a blank entry must never survive parsing.
@@ -6289,6 +6298,14 @@ const put3dInstances: EditorFunction = {
         layersContainer
       );
     }
+    const misspelledLayerFailure = isLayerMissing
+      ? makeMisspelledLayerFailure(
+          layerName,
+          resolvedScope.label,
+          layersContainer
+        )
+      : null;
+    if (misspelledLayerFailure) return misspelledLayerFailure;
 
     const dropToSurfaceParsing = parseSurfaceOptions({
       args,

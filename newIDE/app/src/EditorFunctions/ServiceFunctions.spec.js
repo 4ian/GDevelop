@@ -316,42 +316,6 @@ describe('ServiceFunctions', () => {
       );
     });
 
-    it('gives the links to download or play the builds, made from the keys of their files', async () => {
-      const { serviceFunctions } = makeFakeServiceFunctions();
-      mockedAxiosRequest.mockResolvedValueOnce({
-        data: [
-          {
-            id: 'android-build-id',
-            status: 'complete',
-            apkKey: 'game-builds/My game 1.0.0.apk',
-            logsKey: 'game-builds/logs.txt',
-          },
-          { id: 'web-build-id', status: 'complete', s3Key: 'web-build-id' },
-          { id: 'pending-build-id', status: 'pending' },
-        ],
-      });
-
-      const output = await serviceFunctions.callService({
-        operation: 'builds.listBuilds',
-      });
-
-      expect(output.result).toEqual([
-        expect.objectContaining({
-          downloadUrls: {
-            androidApk:
-              'https://builds.gdevelop-app.com/game-builds/My%20game%201.0.0.apk',
-          },
-          logsUrl: 'https://builds.gdevelop-app.com/game-builds/logs.txt',
-        }),
-        expect.objectContaining({
-          playUrl: expect.stringMatching(
-            /^https:\/\/gd\.games\/instant-builds\/web-build-id/
-          ),
-        }),
-        { id: 'pending-build-id', status: 'pending' },
-      ]);
-    });
-
     it('sends the parameters of a POST which are all in the query, with an empty body', async () => {
       const { serviceFunctions } = makeFakeServiceFunctions();
 

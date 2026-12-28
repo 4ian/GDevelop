@@ -1,6 +1,6 @@
 // @flow
 import { getProjectBuildProblems } from './ProjectBuildCheck';
-import { makeFakeI18n } from './TestHelpers';
+import { type I18n as I18nType } from '@lingui/core';
 import { type BuildType } from '../Utils/GDevelopServices/Build';
 
 // The editor of icons loads the storage of projects, which does not load in
@@ -27,8 +27,13 @@ describe('ProjectBuildCheck', () => {
     project.delete();
   });
 
+  // $FlowFixMe[incompatible-type]
+  const i18n: I18nType = {
+    _: (message: any) =>
+      message.id.replace(/\{(\w+)\}/g, (match, name) => message.values[name]),
+  };
   const getProblems = (buildTypes: Array<BuildType>) =>
-    getProjectBuildProblems({ project, i18n: makeFakeI18n(), buildTypes });
+    getProjectBuildProblems({ project, i18n, buildTypes });
 
   it('finds nothing wrong in a project ready for the web', () => {
     expect(getProblems(['web-build'])).toEqual([]);
@@ -43,9 +48,11 @@ describe('ProjectBuildCheck', () => {
       'warning',
       'warning',
     ]);
-    expect(problems[0].problem).toContain('com.example.mygame');
+    expect(problems[0].problem).toContain('com.example');
     expect(problems[0].fix).toContain('change_project_properties_resources');
     expect(problems[1].problem).toContain('no Android icon');
+    // An iOS build needs the package name, not the Android icon.
+    expect(getProblems(['cordova-ios-build'])).toHaveLength(1);
 
     const iconResource = new gd.ImageResource();
     iconResource.setName('Icon.png');
@@ -88,6 +95,7 @@ describe('ProjectBuildCheck', () => {
       expect.objectContaining({
         severity: 'warning',
         problem: expect.stringContaining('"Missing.png"'),
+        fix: expect.stringContaining('change_project_properties_resources'),
       }),
     ]);
   });

@@ -292,6 +292,48 @@ describe('put_3d_instances (modifications of existing instances)', () => {
     expect(getInstances(testScene)).toHaveLength(0);
   });
 
+  it('refuses a missing layer written almost like an existing one', async () => {
+    testScene.insertNewLayer('Background', testScene.getLayersCount());
+    const layersCount = testScene.getLayersCount();
+
+    const result = await editorFunctions.put_3d_instances.launchFunction({
+      ...makeFakeLaunchFunctionOptionsWithProject(project),
+      args: {
+        scene_name: 'TestScene',
+        object_name: 'Cube',
+        layer_name: 'Backgroud',
+        brush_kind: 'point',
+        brush_position: '10,20,30',
+        new_instances_count: 1,
+      },
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain(
+      'Layer "Backgroud" does not exist in scene "TestScene" and was not created: its name is close to "Background".'
+    );
+    expect(testScene.getLayersCount()).toBe(layersCount);
+    expect(getInstances(testScene)).toHaveLength(0);
+  });
+
+  it('creates a missing layer which resembles no existing one', async () => {
+    testScene.insertNewLayer('Background', testScene.getLayersCount());
+
+    const result = await putInstances({
+      layer_name: 'Props',
+      brush_kind: 'point',
+      brush_position: '10,20,30',
+      new_instances_count: 1,
+    });
+
+    expect(result.message).toContain(
+      'Layer "Props" did not exist in scene "TestScene": it was created, in front of the other layers.'
+    );
+    expect(getInstances(testScene).map(instance => instance.layer)).toEqual([
+      'Props',
+    ]);
+  });
+
   // Without a radius, the random brush would silently stack every instance
   // at the exact brush position.
   it('fails when using the random_in_sphere brush without a brush_size', async () => {

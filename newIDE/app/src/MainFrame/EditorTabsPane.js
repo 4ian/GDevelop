@@ -730,8 +730,10 @@ const EditorTabsPane: React.ComponentType<{
           )}
           displayAskAi={
             !askAiPaneIdentifier
-              ? // If Ask AI is closed, display the button on the right most part of the window.
-                isRightMostPane
+              ? // If Ask AI is closed, display the button on the right most part of the window
+                // (not in the right pane when it is empty: it is not displayed).
+                isRightMostPane &&
+                (paneIdentifier === 'center' || paneEditorTabs.length > 0)
               : // If it's open in a drawer, only show the button when the drawer is closed,
                 // so the button re-appears (with a glow) when the user dismisses the panel.
                 areSidePanesDrawers &&

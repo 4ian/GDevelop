@@ -163,12 +163,17 @@ export const moveInstancesToScope = ({
       } cannot hold instances.`,
     };
   }
+  // The instances are already where they are asked to be: nothing to do,
+  // which must not stop the script making the call.
   if (targetInstances.ptr === sourceInstances.ptr) {
     return {
-      success: false,
+      success: true,
       message: `\`move_instances.to_scope\` is the same container as \`scope\` (${
         sourceScope.label
       }): nothing to move. To change the layer of instances, use \`put_2d_instances\`/\`put_3d_instances\` with \`existing_instance_ids\`.`,
+      targetScope,
+      movedInstancesCount: 0,
+      movedInstancesCountByObjectName: {},
     };
   }
 

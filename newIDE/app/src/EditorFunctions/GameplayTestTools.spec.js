@@ -1,6 +1,7 @@
 // @flow
 import { editorFunctions, type EditorFunctionGenericOutput } from './index';
 import { makeFakeLaunchFunctionOptionsWithProject } from './TestHelpers';
+import { getGameplayTestScreenshotFileDataUrl } from './GameplayTestTools';
 
 // The real runner needs a preview launcher (and a browser): only the call it
 // receives matters here, so it is replaced by a fake recording it.
@@ -223,6 +224,57 @@ describe('run_gameplay_test', () => {
         .getSource()
     ).toBe(STORED_SOURCE);
     expect(result.meta).toBe(undefined);
+  });
+
+  it('gives each screenshot a file name, and keeps the images of the 20 last ones', async () => {
+    mockRunProjectGameplayTests.mockImplementation(({ tests }) =>
+      Promise.resolve([
+        {
+          ...makePassedResult(tests[0].testName),
+          screenshots: [
+            {
+              label: 'start',
+              frame: 1,
+              jpegBase64: 'first' + tests[0].testName,
+            },
+            { label: 'end', frame: 9, jpegBase64: 'last' + tests[0].testName },
+          ],
+        },
+      ])
+    );
+    const runTemporaryTest = (testName: string) =>
+      launch({
+        scope: { type: 'project' },
+        test_name: testName,
+        source: STORED_SOURCE,
+        persist: false,
+      });
+
+    const result = await runTemporaryTest('My test 0');
+
+    expect(result.screenshots).toEqual([
+      expect.objectContaining({
+        label: 'start',
+        file: 'screenshots/My-test-0-1.jpg',
+      }),
+      expect.objectContaining({
+        label: 'end',
+        file: 'screenshots/My-test-0-2.jpg',
+      }),
+    ]);
+    expect(
+      getGameplayTestScreenshotFileDataUrl('screenshots/My-test-0-2.jpg')
+    ).toBe('data:image/jpeg;base64,lastMy test 0');
+
+    for (let index = 1; index <= 10; index++) {
+      await runTemporaryTest(`My test ${index}`);
+    }
+    expect(
+      getGameplayTestScreenshotFileDataUrl('screenshots/My-test-0-2.jpg')
+    ).toBe(undefined);
+    expect(
+      getGameplayTestScreenshotFileDataUrl('screenshots/My-test-1-1.jpg')
+    ).toBe('data:image/jpeg;base64,firstMy test 1');
   });
 
   describe('getModifiesProject', () => {

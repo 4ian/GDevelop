@@ -115,6 +115,50 @@ const fakeOperationOfNewerEditor = createFakeServiceOperation({
   parameters: {},
 });
 
+const fakeBuildGame = createFakeServiceOperation({
+  id: 'builds.buildGame',
+  api: 'editor',
+  path: '',
+  parameters: {
+    targets: { in: 'body', required: true },
+    payWithCredits: { in: 'body', required: false },
+  },
+  returns: 'Build',
+  effectByParameter: { payWithCredits: 'spend' },
+});
+
+const fakeListBuilds = createFakeServiceOperation({
+  id: 'builds.listBuilds',
+  effect: 'read',
+  api: 'build-api',
+  method: 'GET',
+  path: 'build',
+  parameters: { gameId: { in: 'query', required: false } },
+  returns: 'Build[]',
+});
+
+const fakeBuyGameFeaturing = createFakeServiceOperation({
+  id: 'marketing.buyGameFeaturing',
+  effect: 'spend',
+  api: 'game-api',
+  path: 'game/action/buy-with-credits',
+  parameters: {
+    gameId: { in: 'query', required: true },
+    usageType: { in: 'query', required: true },
+  },
+  returns: 'void',
+});
+
+const fakeGetWebPage = createFakeServiceOperation({
+  id: 'web.getPage',
+  effect: 'read',
+  api: 'generation-api',
+  method: 'GET',
+  path: 'web-page',
+  parameters: { url: { in: 'query', required: true } },
+  returns: 'WebPage',
+});
+
 const makeFakeServiceFunctions = ({
   isLoggedIn = true,
   doesUserConfirm = true,
@@ -135,6 +179,10 @@ const makeFakeServiceFunctions = ({
     fakeListComments,
     fakeGetProfile,
     fakeBuildGameForWeb,
+    fakeBuildGame,
+    fakeListBuilds,
+    fakeBuyGameFeaturing,
+    fakeGetWebPage,
     fakeOperationOfNewerEditor,
   ];
   const serviceFunctions = makeServiceFunctions({
@@ -153,11 +201,21 @@ const makeFakeServiceFunctions = ({
         data: { id: 'fake-build-id' },
         links: {},
       }),
+      'builds.buildGame': async (parameters, { confirm }) =>
+        (await confirm('publish'))
+          ? {
+              success: true,
+              data: { id: 'fake-build-id', status: 'pending' },
+              links: {},
+              message: 'Read it later with builds.getBuild.',
+            }
+          : { success: false, message: 'Refused.' },
     },
     listServiceOperations: async () => serviceOperations,
     searchServiceOperations: async search =>
       serviceOperations.filter(({ id }) => id.includes(search)),
-    callServiceOperation,
+    callServiceOperation: options =>
+      callServiceOperation({ ...options, retryDelayInMs: 1 }),
   });
   return { serviceFunctions, confirmServiceOperation };
 };
@@ -213,6 +271,87 @@ describe('ServiceFunctions', () => {
         result: { id: 'fake-build-id' },
       });
       expect(mockedAxiosRequest).not.toHaveBeenCalled();
+    });
+
+    it('tells what an operation of the editor says to do with its result, and lets it ask the user', async () => {
+      const {
+        serviceFunctions,
+        confirmServiceOperation,
+      } = makeFakeServiceFunctions();
+
+      const output = await serviceFunctions.callService({
+        operation: 'builds.buildGame',
+        // No credits are used: the user is not asked for them.
+        parameters: { targets: ['androidApk'], payWithCredits: false },
+      });
+
+      expect(output).toEqual({
+        success: true,
+        result: { id: 'fake-build-id', status: 'pending' },
+        message: 'Read it later with builds.getBuild.',
+      });
+      expect(confirmServiceOperation).toHaveBeenCalledTimes(1);
+      expect(confirmServiceOperation).toHaveBeenCalledWith(
+        fakeBuildGame,
+        { targets: ['androidApk'], payWithCredits: false },
+        'publish'
+      );
+    });
+
+    it('asks the user before a build paid with credits', async () => {
+      const {
+        serviceFunctions,
+        confirmServiceOperation,
+      } = makeFakeServiceFunctions();
+
+      await serviceFunctions.callService({
+        operation: 'builds.buildGame',
+        parameters: { targets: ['androidApk'], payWithCredits: true },
+      });
+
+      expect(confirmServiceOperation).toHaveBeenCalledWith(
+        fakeBuildGame,
+        { targets: ['androidApk'], payWithCredits: true },
+        'spend'
+      );
+    });
+
+    it('sends the parameters of a POST which are all in the query, with an empty body', async () => {
+      const { serviceFunctions } = makeFakeServiceFunctions();
+
+      await serviceFunctions.callService({
+        operation: 'marketing.buyGameFeaturing',
+        parameters: { usageType: 'featuring-basic' },
+      });
+
+      expect(mockedAxiosRequest).toHaveBeenCalledWith({
+        method: 'POST',
+        url: expect.stringMatching(/\/game\/game\/action\/buy-with-credits$/),
+        params: {
+          userId: 'fake-user-id',
+          gameId: 'fake-game-id',
+          usageType: 'featuring-basic',
+        },
+        data: {},
+        headers: { Authorization: 'Bearer fake-token' },
+      });
+    });
+
+    it('calls an operation of the generation API', async () => {
+      const { serviceFunctions } = makeFakeServiceFunctions();
+
+      const output = await serviceFunctions.callService({
+        operation: 'web.getPage',
+        parameters: { url: 'https://example.com' },
+      });
+
+      expect(output.success).toBe(true);
+      expect(mockedAxiosRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: expect.stringMatching(/\/generation\/web-page$/),
+          params: { userId: 'fake-user-id', url: 'https://example.com' },
+        })
+      );
     });
 
     it('asks to update GDevelop for an editor operation it does not know', async () => {
@@ -375,6 +514,57 @@ describe('ServiceFunctions', () => {
       expect(output.message).toContain(
         'leaderboard-creation/too-many-leaderboards'
       );
+    });
+
+    it('tries again a read or a deletion which got no answer, up to 2 times', async () => {
+      const networkError = new Error('Network Error');
+      mockedAxiosRequest.mockRejectedValueOnce(networkError);
+      mockedAxiosRequest.mockRejectedValueOnce(networkError);
+      const { serviceFunctions } = makeFakeServiceFunctions();
+
+      const readOutput = await serviceFunctions.callService({
+        operation: 'feedback.listComments',
+      });
+
+      expect(readOutput.success).toBe(true);
+      expect(mockedAxiosRequest).toHaveBeenCalledTimes(3);
+
+      mockedAxiosRequest.mockReset();
+      mockedAxiosRequest.mockRejectedValue(networkError);
+
+      const deletionOutput = await serviceFunctions.callService({
+        operation: 'leaderboards.deleteLeaderboard',
+        parameters: { leaderboardId: 'fake-leaderboard-id' },
+      });
+
+      expect(deletionOutput).toEqual({
+        success: false,
+        message: 'The call could not be made (Network Error). Try again.',
+      });
+      expect(mockedAxiosRequest).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not try again a creation which got no answer, nor a call which was refused', async () => {
+      mockedAxiosRequest.mockRejectedValue(new Error('Network Error'));
+      const { serviceFunctions } = makeFakeServiceFunctions();
+
+      const creationOutput = await serviceFunctions.callService({
+        operation: 'leaderboards.createLeaderboard',
+        parameters: { name: 'Best times' },
+      });
+
+      expect(creationOutput.success).toBe(false);
+      expect(mockedAxiosRequest).toHaveBeenCalledTimes(1);
+
+      mockedAxiosRequest.mockReset();
+      mockedAxiosRequest.mockRejectedValue({ response: { status: 500 } });
+
+      const readOutput = await serviceFunctions.callService({
+        operation: 'feedback.listComments',
+      });
+
+      expect(readOutput.success).toBe(false);
+      expect(mockedAxiosRequest).toHaveBeenCalledTimes(1);
     });
 
     it('refuses an operation which is not in the list', async () => {
@@ -552,7 +742,7 @@ describe('ServiceFunctions', () => {
       });
 
       expect(output.message).toBe(
-        'Nothing found for "teleportation". The domains are: leaderboards, earnings, games, feedback, account, builds.'
+        'Nothing found for "teleportation". The domains are: leaderboards, earnings, games, feedback, account, builds, marketing, web. If none of them fits, the services cannot do it: tell the user instead of searching again.'
       );
     });
   });

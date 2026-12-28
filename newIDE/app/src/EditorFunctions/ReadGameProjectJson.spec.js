@@ -48,6 +48,25 @@ describe('read_game_project_json', () => {
     ]);
   });
 
+  it('gives the real data, whatever its depth, to a script', async () => {
+    const toolResult = await launch({ path: 'scenes' });
+    const scriptResult = await editorFunctions.read_game_project_json.launchFunction(
+      {
+        ...makeFakeLaunchFunctionOptionsWithProject(project),
+        isCalledFromScript: true,
+        args: { path: 'scenes' },
+      }
+    );
+
+    // The tool call is summarized for the AI reading it...
+    expect((toolResult.result || [])[0].objects).toBe('[2 items]');
+    // ...which a script would use as an array: `objects.map` must work.
+    expect(
+      (scriptResult.result || [])[0].objects.map(object => object.objectName)
+    ).toEqual(['Player', 'Enemy']);
+    expect(scriptResult.message).toBeUndefined();
+  });
+
   it('counts an array with countOnly', async () => {
     const result = await launch({
       path: 'scenes[0].objects',

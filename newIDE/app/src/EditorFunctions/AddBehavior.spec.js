@@ -68,7 +68,7 @@ describe('add_behavior', () => {
 
     expect(result.success).toBe(false);
     expect(result.message).toBe(
-      'Behavior type "Bogus::NopeBehavior" does not exist.'
+      'Behavior type "Bogus::NopeBehavior" does not exist. A type is written "ExtensionName::BehaviorName".'
     );
   });
 

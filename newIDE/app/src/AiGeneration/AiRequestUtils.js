@@ -377,6 +377,54 @@ export const aiRequestHasWorkInProgress = (
   return false;
 };
 
+/**
+ * The request changing the project. Only one does it at a time: its changes
+ * are made from the project as it was described to it, so two requests
+ * changing the project in the same period would overwrite each other.
+ */
+export type ProjectWriter = {|
+  // Never a sub-agent: the request the user talks to.
+  aiRequestId: string,
+  // The batches of function calls of this request, or of its sub-agents,
+  // being run by the editor.
+  runningBatchesCount: number,
+|};
+
+/**
+ * Whether another request can start changing the project: the request which
+ * was changing it has nothing left to do (its turn is finished, or it was
+ * stopped) and the editor is not running any of its function calls anymore.
+ */
+export const isProjectWriterDone = ({
+  projectWriter,
+  aiRequest,
+  editorFunctionCallResults,
+}: {|
+  projectWriter: ProjectWriter,
+  aiRequest: ?AiRequest,
+  editorFunctionCallResults: Array<EditorFunctionCallResult> | null,
+|}): boolean =>
+  projectWriter.runningBatchesCount === 0 &&
+  (!aiRequest ||
+    !aiRequestHasWorkInProgress(aiRequest, editorFunctionCallResults));
+
+/** The id of the request the user talks to, for a request or a sub-agent. */
+export const getRootAiRequestId = (
+  aiRequest: AiRequest,
+  aiRequests: { [string]: AiRequest }
+): string => {
+  let rootAiRequest = aiRequest;
+  // Bounded, in case of a cycle in corrupted data.
+  for (let depth = 0; depth < 10; depth++) {
+    const parentAiRequestId = rootAiRequest.parentAiRequestId;
+    if (!parentAiRequestId) return rootAiRequest.id;
+    const parentAiRequest = aiRequests[parentAiRequestId];
+    if (!parentAiRequest) return parentAiRequestId;
+    rootAiRequest = parentAiRequest;
+  }
+  return rootAiRequest.id;
+};
+
 export const getFunctionCallOutputsFromEditorFunctionCallResults = (
   editorFunctionCallResults: Array<EditorFunctionCallResult> | null
 ): {|

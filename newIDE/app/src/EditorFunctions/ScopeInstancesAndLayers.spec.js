@@ -138,7 +138,7 @@ describe('scoped instances, layers and groups', () => {
       );
     });
 
-    it('fails when the layer is not one of the associated scene', async () => {
+    it('creates in the associated scene a layer which is not one of its layers', async () => {
       const result: EditorFunctionGenericOutput = await editorFunctions.put_2d_instances.launchFunction(
         {
           ...makeFakeLaunchFunctionOptionsWithProject(project),
@@ -155,22 +155,16 @@ describe('scoped instances, layers and groups', () => {
         }
       );
 
-      expect(result.success).toBe(false);
-      // The layers of the associated scene are listed, so the next call can
-      // use an existing one instead of guessing another name.
-      expect(result.message).toBe(
-        'Layer not found: NotALayer in external layout "LevelChunk". ' +
-          'Existing layers: "" (the base layer), "Background". ' +
-          'Use one of them, or add the layer first with ' +
-          '`change_scene_properties_layers_effects_groups` (a `changed_layers` ' +
-          'entry creates the layer when its `layer_name` does not exist yet).'
+      expect(result.success).toBe(true);
+      expect(result.message).toContain(
+        'Layer "NotALayer" did not exist in external layout "LevelChunk": it was created, in front of the other layers.'
       );
       expect(
         project
           .getExternalLayout('LevelChunk')
           .getInitialInstances()
           .getInstancesCount()
-      ).toBe(0);
+      ).toBe(1);
     });
 
     it('fails when the external layout has no associated scene', async () => {
@@ -341,7 +335,7 @@ describe('scoped instances, layers and groups', () => {
 
       expect(result.success).toBe(false);
       expect(result.message).toBe(
-        'Object "Player" not in custom object "UI::Dialog" (default variant). Use only existing objects (create them first if needed).'
+        'Object "Player" not in custom object "UI::Dialog" (default variant). Use only existing objects (create them first if needed). Existing objects and groups: "Back", "Label".'
       );
     });
 

@@ -3,6 +3,7 @@ import { type ExposedScriptFunction } from './ScriptRunner';
 import { NON_SCRIPTABLE_FUNCTION_NAMES } from './NonScriptableFunctionNames';
 import { type LaunchFunctionCollaborators } from '..';
 import { normalizeLegacyArguments } from '../Scope';
+import { getPublicApi } from '../PublicApi';
 
 /**
  * Builds the list of editor functions exposed to a `run_script` script, from
@@ -18,6 +19,37 @@ type EditorFunctionLike = {
   +launchFunction: (options: any) => Promise<any>,
   +modifiesProject: boolean,
   ...
+};
+
+const MAX_SIGNATURE_ARGUMENTS_COUNT = 12;
+
+/**
+ * How each function is called (`name({ argument, optional_argument? })`), for
+ * the error of a script calling a name that is not a function.
+ */
+const getFunctionSignatures = (): { [string]: string } => {
+  const signatures: { [string]: string } = {};
+  getPublicApi().functions.forEach(({ name, inputSchema }) => {
+    const argumentNames = Object.keys(
+      (inputSchema && inputSchema.properties) || {}
+    );
+    const requiredNames: Array<string> =
+      (inputSchema && inputSchema.required) || [];
+    const listedArguments = [
+      ...argumentNames.filter(argumentName =>
+        requiredNames.includes(argumentName)
+      ),
+      ...argumentNames
+        .filter(argumentName => !requiredNames.includes(argumentName))
+        .map(argumentName => `${argumentName}?`),
+    ];
+    signatures[name] = `${name}({ ${listedArguments
+      .slice(0, MAX_SIGNATURE_ARGUMENTS_COUNT)
+      .join(', ')}${
+      listedArguments.length > MAX_SIGNATURE_ARGUMENTS_COUNT ? ', ...' : ''
+    } })`;
+  });
+  return signatures;
 };
 
 export const buildExposedScriptFunctions = ({
@@ -48,6 +80,7 @@ export const buildExposedScriptFunctions = ({
     return true;
   };
 
+  const signatures = getFunctionSignatures();
   const exposedFunctions: Array<ExposedScriptFunction> = [];
 
   for (const name of Object.keys(editorFunctions)) {
@@ -55,6 +88,7 @@ export const buildExposedScriptFunctions = ({
     const editorFunction = editorFunctions[name];
     exposedFunctions.push({
       name,
+      signature: signatures[name],
       modifiesProject: !!editorFunction.modifiesProject,
       launch: (args: any) =>
         editorFunction.launchFunction({
@@ -72,6 +106,7 @@ export const buildExposedScriptFunctions = ({
     const editorFunctionWithoutProject = editorFunctionsWithoutProject[name];
     exposedFunctions.push({
       name,
+      signature: signatures[name],
       modifiesProject: !!editorFunctionWithoutProject.modifiesProject,
       launch: (args: any) =>
         editorFunctionWithoutProject.launchFunction({

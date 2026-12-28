@@ -292,6 +292,48 @@ describe('put_3d_instances (modifications of existing instances)', () => {
     expect(getInstances(testScene)).toHaveLength(0);
   });
 
+  it('refuses a missing layer written almost like an existing one', async () => {
+    testScene.insertNewLayer('Background', testScene.getLayersCount());
+    const layersCount = testScene.getLayersCount();
+
+    const result = await editorFunctions.put_3d_instances.launchFunction({
+      ...makeFakeLaunchFunctionOptionsWithProject(project),
+      args: {
+        scene_name: 'TestScene',
+        object_name: 'Cube',
+        layer_name: 'Backgroud',
+        brush_kind: 'point',
+        brush_position: '10,20,30',
+        new_instances_count: 1,
+      },
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.message).toContain(
+      'Layer "Backgroud" does not exist in scene "TestScene" and was not created: its name is close to "Background".'
+    );
+    expect(testScene.getLayersCount()).toBe(layersCount);
+    expect(getInstances(testScene)).toHaveLength(0);
+  });
+
+  it('creates a missing layer which resembles no existing one', async () => {
+    testScene.insertNewLayer('Background', testScene.getLayersCount());
+
+    const result = await putInstances({
+      layer_name: 'Props',
+      brush_kind: 'point',
+      brush_position: '10,20,30',
+      new_instances_count: 1,
+    });
+
+    expect(result.message).toContain(
+      'Layer "Props" did not exist in scene "TestScene": it was created, in front of the other layers.'
+    );
+    expect(getInstances(testScene).map(instance => instance.layer)).toEqual([
+      'Props',
+    ]);
+  });
+
   // Without a radius, the random brush would silently stack every instance
   // at the exact brush position.
   it('fails when using the random_in_sphere brush without a brush_size', async () => {
@@ -623,20 +665,33 @@ describe('put_3d_instances (brush_position_anchor)', () => {
     );
   });
 
-  it('refuses an anchor when the box of the object is unknown', async () => {
+  it('places by the origin, and says so, when the box of the object is unknown', async () => {
     const result = await putInstances({
       object_name: 'Player',
-      brush_position: '0,0,0',
+      brush_position: '10,20,0',
       brush_position_anchor: 'center',
     });
 
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
     expect(result.message).toEqual(
       expect.stringContaining(
-        '`brush_position_anchor: "center"` needs the box of "Player", which is unknown'
+        '`brush_position_anchor: "center"` was NOT applied: the box of "Player" is unknown'
       )
     );
-    expect(getPlacedPosition()).toBe(undefined);
+    expect(getPlacedPosition()).toEqual([10, 20, 0]);
+  });
+
+  it('puts on the ground a position given without z, and says so', async () => {
+    const result = await putInstances({
+      object_name: 'Player',
+      brush_position: '10,20',
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.message).toContain(
+      '`brush_position` "10,20" has no z: z = 0 was used.'
+    );
+    expect(getPlacedPosition()).toEqual([10, 20, 0]);
   });
 
   it('refuses an anchor it does not know', async () => {

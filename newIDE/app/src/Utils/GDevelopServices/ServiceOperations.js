@@ -11,6 +11,7 @@ import {
   GDevelopUserApi,
 } from './ApiConfigs';
 import { extractGDevelopApiErrorStatusAndCode } from './Errors';
+import { delay } from '../Delay';
 
 /**
  * A route of the GDevelop services an agent can call (a leaderboard to
@@ -61,6 +62,8 @@ export type ServiceOperationCallResult =
       success: true,
       data: any,
       links: { [relation: string]: { [string]: any } },
+      // Told to the agent with the result: what to do with it next.
+      message?: string,
       // For an operation of the editor which opened a project.
       openedProject?: gdProject,
     |}
@@ -70,6 +73,7 @@ const baseUrlByApi: { [string]: string } = {
   'analytics-api': GDevelopAnalyticsApi.baseUrl,
   'build-api': GDevelopBuildApi.baseUrl,
   'game-api': GDevelopGameApi.baseUrl,
+  'generation-api': GDevelopGenerationApi.baseUrl,
   'play-api': GDevelopPlayApi.baseUrl,
   'project-api': GDevelopProjectApi.baseUrl,
   'usage-api': GDevelopUsageApi.baseUrl,
@@ -149,7 +153,11 @@ export const getServiceOperationCallEffect = (
 ): ServiceOperationEffect =>
   Object.keys(parameters)
     .filter(name => parameters[name] !== undefined)
-    .map(name => serviceOperation.effectByParameter[name])
+    .map(name => {
+      const effect = serviceOperation.effectByParameter[name];
+      // Nothing is spent by a flag (`payWithCredits`) which is not set.
+      return effect === 'spend' && parameters[name] === false ? null : effect;
+    })
     .filter(Boolean)
     .reduce(
       (strongestEffect, effect) =>
@@ -194,16 +202,29 @@ const getLinksParameters = (
   return links;
 };
 
+// A call answered without a status (an error of the gateway sent without
+// CORS headers, a throttled or lost request) is tried again, when calling it
+// twice changes nothing more than calling it once.
+const retriedMethods = ['GET', 'PUT', 'DELETE'];
+const MAX_RETRIES_COUNT = 2;
+const callNotMadeMessageStart = 'The call could not be made';
+
+export const isCallNotMadeMessage = (message: ?string): boolean =>
+  !!message && message.startsWith(callNotMadeMessageStart);
+
 export const callServiceOperation = async ({
   serviceOperation,
   parameters,
   getAuthorizationHeader,
   userId,
+  retryDelayInMs = 500,
 }: {|
   serviceOperation: ServiceOperation,
   parameters: { [string]: any },
   getAuthorizationHeader: () => Promise<string>,
   userId: string,
+  // Replaced in tests.
+  retryDelayInMs?: number,
 |}): Promise<ServiceOperationCallResult> => {
   const baseUrl = baseUrlByApi[serviceOperation.api];
   if (!baseUrl) {
@@ -267,15 +288,30 @@ export const callServiceOperation = async ({
   try {
     const hasBody =
       serviceOperation.method !== 'GET' && serviceOperation.method !== 'DELETE';
-    const response = await axios.request({
-      method: serviceOperation.method,
-      url: `${baseUrl}/${path}`,
-      params: requestQuery,
-      data: hasBody ? body : undefined,
-      headers: serviceOperation.isAuthenticated
-        ? { Authorization: await getAuthorizationHeader() }
-        : {},
-    });
+    const request = async (retriesCount: number): Promise<any> => {
+      try {
+        return await axios.request({
+          method: serviceOperation.method,
+          url: `${baseUrl}/${path}`,
+          params: requestQuery,
+          data: hasBody ? body : undefined,
+          headers: serviceOperation.isAuthenticated
+            ? { Authorization: await getAuthorizationHeader() }
+            : {},
+        });
+      } catch (error) {
+        if (
+          retriesCount >= MAX_RETRIES_COUNT ||
+          !retriedMethods.includes(serviceOperation.method) ||
+          extractGDevelopApiErrorStatusAndCode(error)
+        ) {
+          throw error;
+        }
+        await delay(retryDelayInMs * (retriesCount + 1));
+        return request(retriesCount + 1);
+      }
+    };
+    const response = await request(0);
     return {
       success: true,
       data: response.data,
@@ -290,7 +326,7 @@ export const callServiceOperation = async ({
     if (!statusAndCode) {
       return {
         success: false,
-        message: `The call could not be made (${error.message ||
+        message: `${callNotMadeMessageStart} (${error.message ||
           'network error'}). Try again.`,
       };
     }

@@ -2910,10 +2910,9 @@ describe('editorFunctions', () => {
       });
     });
 
-    // The "none" brush is for modifying existing instances only: creating with
-    // it used to silently pile up instances at a default position, leaving
-    // unwanted duplicates.
-    it('fails instead of creating instances with the none brush', async () => {
+    // The "none" brush is for modifying existing instances only: with a
+    // position and no instance to modify, it is read as the "point" brush.
+    it('creates the instances at the position, and says so, with the none brush', async () => {
       const result = await editorFunctions.put_2d_instances.launchFunction({
         ...makeFakeLaunchFunctionOptionsWithProject(project),
         args: {
@@ -2926,11 +2925,13 @@ describe('editorFunctions', () => {
         },
       });
 
-      expect(result.success).toBe(false);
+      expect(result.success).toBe(true);
       expect(result.message).toEqual(
-        expect.stringContaining('cannot create new ones')
+        expect.stringContaining(
+          'The "none" brush cannot create instances: the "point" brush was used.'
+        )
       );
-      expect(getInstancePositions(testScene)).toEqual([]);
+      expect(getInstancePositions(testScene)).toHaveLength(2);
     });
 
     // A call asking to create nothing and modify nothing used to silently
@@ -3764,10 +3765,9 @@ describe('editorFunctions', () => {
       expect(getInstancePositions(testScene)).toEqual([]);
     });
 
-    // The "none" brush is for modifying existing instances only: creating with
-    // it used to silently pile up instances at a default position, leaving
-    // unwanted duplicates.
-    it('fails instead of creating instances with the none brush', async () => {
+    // The "none" brush is for modifying existing instances only: with a
+    // position and no instance to modify, it is read as the "point" brush.
+    it('creates the instances at the position, and says so, with the none brush', async () => {
       const result = await editorFunctions.put_3d_instances.launchFunction({
         ...makeFakeLaunchFunctionOptionsWithProject(project),
         args: {
@@ -3780,11 +3780,13 @@ describe('editorFunctions', () => {
         },
       });
 
-      expect(result.success).toBe(false);
+      expect(result.success).toBe(true);
       expect(result.message).toEqual(
-        expect.stringContaining('cannot create new ones')
+        expect.stringContaining(
+          'The "none" brush cannot create instances: the "point" brush was used.'
+        )
       );
-      expect(getInstancePositions(testScene)).toEqual([]);
+      expect(getInstancePositions(testScene)).toHaveLength(6);
     });
 
     // Same reading as in 2D: "none" + position + ids means "move those there".

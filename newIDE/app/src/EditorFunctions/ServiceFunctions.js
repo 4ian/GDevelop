@@ -128,7 +128,9 @@ export const makeServiceFunctions = ({
         success: true,
         message: `Nothing found for "${query}". The domains are: ${[
           ...domains,
-        ].join(', ')}.`,
+        ].join(
+          ', '
+        )}. If none of them fits, the services cannot do it: tell the user instead of searching again.`,
       };
     }
     const gameId = getOpenedProjectGameId();
@@ -153,9 +155,17 @@ export const makeServiceFunctions = ({
       ({ id }) => id === operationId
     );
     if (!serviceOperation) {
+      const domain = operationId.split('.')[0];
+      const domainOperationIds = serviceOperations
+        .map(({ id }) => id)
+        .filter(id => id.split('.')[0] === domain);
       return {
         success: false,
-        message: `No operation "${operationId}": find one with \`search_services\`.`,
+        message: domainOperationIds.length
+          ? `No operation "${operationId}". "${domain}" only has: ${domainOperationIds.join(
+              ', '
+            )}. Do not guess a name.`
+          : `No operation "${operationId}": find one with \`search_services\`.`,
       };
     }
 
@@ -202,7 +212,14 @@ export const makeServiceFunctions = ({
       };
     }
     const result: ServiceOperationCallResult = runInEditor
-      ? await runInEditor(parameters)
+      ? await runInEditor(parameters, {
+          confirm: dynamicEffect =>
+            confirmServiceOperation(
+              serviceOperation,
+              parameters,
+              dynamicEffect
+            ),
+        })
       : await callOperation({
           serviceOperation,
           parameters,
@@ -212,14 +229,12 @@ export const makeServiceFunctions = ({
           userId: user ? user.id : '',
         });
     if (!result.success) return { success: false, message: result.message };
-    const { links } = result;
+    const { links, data } = result;
     const maxResultLength = options && options.maxResultLength;
-    const resultLength = JSON.stringify(result.data || null).length;
+    const resultLength = JSON.stringify(data || null).length;
     const isTooLarge = !!maxResultLength && resultLength > maxResultLength;
     const keptItems =
-      isTooLarge && maxResultLength
-        ? cutResult(result.data, maxResultLength)
-        : null;
+      isTooLarge && maxResultLength ? cutResult(data, maxResultLength) : null;
     if (isTooLarge && !keptItems) {
       return {
         success: false,
@@ -229,9 +244,10 @@ export const makeServiceFunctions = ({
     const message = [
       serviceOperation.returnsUntrustedText ? untrustedTextNotice : '',
       serviceOperation.resultUsage || '',
+      result.message || '',
       keptItems
         ? `Only the first ${keptItems.length} of ${
-            result.data.length
+            data.length
           } are given, the result being too large: read them all with \`run_services_script\`, logging only what you need.`
         : '',
       links.next
@@ -242,7 +258,7 @@ export const makeServiceFunctions = ({
       .join(' ');
     const output: ServiceFunctionOutput = {
       success: true,
-      result: keptItems || result.data,
+      result: keptItems || data,
     };
     if (message) output.message = message;
     if (Object.keys(links).length) output.links = links;

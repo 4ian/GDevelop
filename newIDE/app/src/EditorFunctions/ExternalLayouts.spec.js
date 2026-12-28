@@ -586,8 +586,7 @@ describe('external layouts as a scope of the container tools', () => {
           args: { scope: GAME_SCOPE, move_instances: { to_scope: GAME_SCOPE } },
         }
       );
-      expect(sameContainer.success).toBe(false);
-      expect(sameContainer.message).toContain(
+      expect(sameContainer.warnings).toContain(
         '`move_instances.to_scope` is the same container as `scope` (scene "Game"): nothing to move.'
       );
 

@@ -8,6 +8,7 @@ import { getMatchingCollisionMask } from '../ObjectEditor/Editors/SpriteEditor/C
 import { setCollisionMaskOnAllFrames } from '../ObjectEditor/Editors/SpriteEditor/Utils/SpriteObjectHelper';
 import { type EditorFunction } from './index';
 import { makeGenericFailure } from './Utils';
+import { isNoOpConsideredSuccess } from './IsNoOpConsideredSuccess';
 import {
   OBJECTS_SCOPE_TYPES,
   complyVariantsAfterStructuralEdit,
@@ -197,6 +198,7 @@ export const createImageFromCode: EditorFunction = {
   launchFunction: async ({
     project,
     args,
+    toolsVersion,
     attachmentsForResources,
     onObjectsModifiedOutsideEditor,
   }) => {
@@ -243,10 +245,16 @@ export const createImageFromCode: EditorFunction = {
         : globalObjects && globalObjects.hasObjectNamed(objectName)
         ? globalObjects.getObject(objectName)
         : null;
-      if (existingObject && !shouldReplaceExistingObject)
-        return makeGenericFailure(
-          `An object "${objectName}" already exists (${existingObject.getType()}): it was kept unchanged. Set \`replace_existing_object\` to true to give it the image, or use another \`object_name\`. Nothing was created.`
-        );
+      if (existingObject && !shouldReplaceExistingObject) {
+        // The object asked for is there: a script creating its objects again
+        // goes on, and reads that this one was kept.
+        const isSuccess = isNoOpConsideredSuccess(toolsVersion);
+        return {
+          success: isSuccess,
+          message: `An object "${objectName}" already exists (${existingObject.getType()}): it was kept unchanged. Set \`replace_existing_object\` to true to give it the image, or use another \`object_name\`. Nothing was created.`,
+          ...(isSuccess ? { nothingChanged: true } : {}),
+        };
+      }
       if (existingObject && existingObject.getType() !== objectType)
         return makeGenericFailure(
           `The object "${objectName}" is a ${existingObject.getType()}, not a ${objectType}: use another \`object_name\`. Nothing was created.`

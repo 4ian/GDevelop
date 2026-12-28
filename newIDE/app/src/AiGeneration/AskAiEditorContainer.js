@@ -447,6 +447,8 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
         selectedAiRequest,
         setSelectedAiRequestId,
         activeSubAgents,
+        backgroundAiRequestIds,
+        keepAiRequestInBackground,
       } = React.useContext(AiRequestContext);
       const {
         isFetchingSuggestions,
@@ -564,6 +566,7 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
         requestEditApproval,
         resolveEditApproval,
         setIsFetchingSuggestions,
+        getWorkingAiRequests,
       } = React.useContext(AiRequestContext);
       const {
         getEditorFunctionCallResults,
@@ -741,6 +744,8 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
               // in the meantime.
               if (!upToDateSelectedAiRequestId.current) {
                 setSelectedAiRequestId(aiRequest.id);
+              } else {
+                keepAiRequestInBackground(aiRequest.id);
               }
 
               const aiRequestChatRefCurrent = aiRequestChatRef.current;
@@ -788,6 +793,7 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
           selectedAiRequestId,
           setLastSendError,
           setSelectedAiRequestId,
+          keepAiRequestInBackground,
           setSendingAiRequest,
           setIsSendingUserMessage,
           upToDateSelectedAiRequestId,
@@ -1115,7 +1121,28 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
         ]
       );
 
-      useActivatePendingSubAgents({ selectedAiRequest });
+      /**
+       * The requests the user talks to which are worked on: the selected one
+       * and the ones kept in the background.
+       */
+      const selectedAndBackgroundAiRequests = React.useMemo(
+        () =>
+          [
+            selectedAiRequest,
+            ...backgroundAiRequestIds
+              .filter(aiRequestId => aiRequestId !== selectedAiRequestId)
+              .map(aiRequestId => aiRequests[aiRequestId]),
+          ].filter(Boolean),
+        [
+          selectedAiRequest,
+          selectedAiRequestId,
+          backgroundAiRequestIds,
+          aiRequests,
+        ]
+      );
+      useActivatePendingSubAgents({
+        aiRequests: selectedAndBackgroundAiRequests,
+      });
       useLoadSubAgentRequests({ selectedAiRequest });
 
       const onSendEditorFunctionCallResults = React.useCallback(
@@ -1141,14 +1168,12 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
       );
 
       /**
-       * Collect all AI requests to process: the selected request, and all sub-agent requests.
+       * Collect all AI requests to process: the selected request, the ones
+       * kept in the background, and all sub-agent requests.
        */
       const aiRequestsToProcess = React.useMemo(
         () => {
-          const result = [];
-          if (selectedAiRequest) {
-            result.push(selectedAiRequest);
-          }
+          const result = [...selectedAndBackgroundAiRequests];
           const subAgentIds = Object.keys(activeSubAgents);
           for (const subAgentId of subAgentIds) {
             const subAgentRequest = aiRequests[subAgentId];
@@ -1158,12 +1183,13 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
           }
           return result;
         },
-        [selectedAiRequest, activeSubAgents, aiRequests]
+        [selectedAndBackgroundAiRequests, activeSubAgents, aiRequests]
       );
 
       const {
         onProcessFunctionCalls,
         clearApprovedEditBatches,
+        projectChangesWaitReasons,
       } = useProcessFunctionCalls({
         project,
         fileMetadata,
@@ -1208,6 +1234,19 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
         setIsReadyToProcessFunctionCalls(true);
       }, []);
 
+      const getHasWorkInProgress = React.useCallback(
+        () => {
+          if (!selectedAiRequest) return false;
+          const editorFunctionCallResultsForRequest =
+            getEditorFunctionCallResults(selectedAiRequest.id) || [];
+          return aiRequestHasWorkInProgress(
+            selectedAiRequest,
+            editorFunctionCallResultsForRequest
+          );
+        },
+        [selectedAiRequest, getEditorFunctionCallResults]
+      );
+
       const onStartOrOpenChat = React.useCallback(
         (
           options: ?{|
@@ -1216,29 +1255,30 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
         ) => {
           if (!options) return;
           const { aiRequestId } = options;
-          // When navigating away from a working request, ask the user to confirm
-          // stopping it (or to cancel). Unlike closing the editor, we do NOT
-          // offer to keep it running in the background here: a request you have
-          // navigated away from while opening another chat would be confusing.
           if (selectedAiRequest && aiRequestId !== selectedAiRequest.id) {
-            // upToDateConfirmStopping is declared below this callback, but it is
-            // only ever called at event-handler time (post-render), so it is
-            // always initialised by the time this runs.
-            // eslint-disable-next-line no-use-before-define
-            upToDateConfirmStopping
-              .current({
-                title: t`Open another chat?`,
-                message: t`The AI is currently working on your project. Opening another chat will stop it. Do you want to continue?`,
-              })
-              .then(shouldProceed => {
-                if (shouldProceed) setSelectedAiRequestId(aiRequestId);
-              });
-            return;
+            if (pendingEditApproval) {
+              // Leaving refuses the change waiting for an approval, which
+              // suspends the request.
+              resolveEditApproval(false);
+            } else if (
+              getHasWorkInProgress() ||
+              // Its message is being sent: it will be working.
+              isSendingAiRequest(selectedAiRequest.id)
+            ) {
+              keepAiRequestInBackground(selectedAiRequest.id);
+            }
           }
           setSelectedAiRequestId(aiRequestId);
         },
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-        [setSelectedAiRequestId, selectedAiRequest]
+        [
+          setSelectedAiRequestId,
+          selectedAiRequest,
+          pendingEditApproval,
+          resolveEditApproval,
+          getHasWorkInProgress,
+          isSendingAiRequest,
+          keepAiRequestInBackground,
+        ]
       );
       // Start a new chat with a pre-filled user request, when asked from
       // elsewhere in the editor ("Edit with AI" buttons...).
@@ -1350,19 +1390,6 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
         [getAuthorizationHeader, profile]
       );
 
-      const getHasWorkInProgress = React.useCallback(
-        () => {
-          if (!selectedAiRequest) return false;
-          const editorFunctionCallResultsForRequest =
-            getEditorFunctionCallResults(selectedAiRequest.id) || [];
-          return aiRequestHasWorkInProgress(
-            selectedAiRequest,
-            editorFunctionCallResultsForRequest
-          );
-        },
-        [selectedAiRequest, getEditorFunctionCallResults]
-      );
-
       // Let a request be run from start to end without a user (see
       // `AskAiAutomation`), with what a user would do in the chat.
       const automationRef = useStableUpToDateRef({
@@ -1446,6 +1473,39 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
 
       const upToDateOnStop = useStableUpToDateRef(onStop);
 
+      // The requests kept in the background work on the opened project: stop
+      // them when it is closed or replaced, so that they don't change another
+      // project. (The user is asked for the selected one, see `MainFrame`.)
+      const upToDateBackgroundStopping = useStableUpToDateRef({
+        getWorkingAiRequests,
+        selectedAiRequestId,
+        suspendAiRequest,
+      });
+      const previousProjectRef = React.useRef<?gdProject>(project);
+      React.useEffect(
+        () => {
+          const previousProject = previousProjectRef.current;
+          previousProjectRef.current = project;
+          if (!previousProject || previousProject === project) return;
+          const {
+            getWorkingAiRequests,
+            selectedAiRequestId,
+            suspendAiRequest,
+          } = upToDateBackgroundStopping.current;
+          getWorkingAiRequests()
+            .filter(aiRequest => aiRequest.id !== selectedAiRequestId)
+            .forEach(aiRequest => {
+              suspendAiRequest(aiRequest.id).catch(error => {
+                console.error(
+                  'Error while suspending an AI request kept in the background:',
+                  error
+                );
+              });
+            });
+        },
+        [project, upToDateBackgroundStopping]
+      );
+
       // Shared confirmation used whenever the user leaves a working AI request —
       // either by closing the editor or by opening another chat. Asks whether
       // the AI should keep working in the background, be stopped, or whether the
@@ -1513,48 +1573,6 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
             message: t`The AI is currently working on your project. Should it continue working while the tab is closed?`,
           }),
         [confirmLeavingWorkingRequest]
-      );
-
-      // Used when leaving a working request in a context where keeping it
-      // running in the background would be confusing (opening another chat, or
-      // closing the project that the AI is working on). Only offers to stop the
-      // request or cancel. Returns true if the action should proceed.
-      const confirmStoppingWorkingRequest = React.useCallback(
-        async ({
-          title,
-          message,
-        }: {|
-          title: MessageDescriptor,
-          message: MessageDescriptor,
-        |}): Promise<boolean> => {
-          if (pendingEditApproval) {
-            // Paused on an inline edit approval (not actively working): leaving
-            // refuses the pending change, which suspends the request. Don't show
-            // the "is working" prompt.
-            resolveEditApproval(false);
-            return true;
-          }
-          if (!getHasWorkInProgress()) return true;
-          const shouldStop = await showConfirmation({
-            title,
-            message,
-            confirmButtonLabel: t`Stop working`,
-            dismissButtonLabel: t`Cancel`,
-          });
-          if (!shouldStop) return false;
-          await upToDateOnStop.current();
-          return true;
-        },
-        [
-          pendingEditApproval,
-          resolveEditApproval,
-          getHasWorkInProgress,
-          showConfirmation,
-          upToDateOnStop,
-        ]
-      );
-      const upToDateConfirmStopping = useStableUpToDateRef(
-        confirmStoppingWorkingRequest
       );
 
       // Do a full fetch when the tab is opened to ensure the UI starts with
@@ -1855,6 +1873,13 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
             onStartNewChat={onStartNewChat}
             canStartNewChat={canStartNewChat}
             selectedAiRequestId={selectedAiRequestId}
+            aiRequestIdsWaitingForUser={Object.keys(
+              projectChangesWaitReasons
+            ).filter(
+              aiRequestId =>
+                projectChangesWaitReasons[aiRequestId] ===
+                'edit-approval-in-its-chat'
+            )}
           />
           <Paper square background="dark" style={styles.paper}>
             <div style={styles.chatContainer}>
@@ -1908,6 +1933,11 @@ export const AskAiEditor: React.ComponentType<Props> = React.memo<Props>(
                 }}
                 pendingEditApproval={pendingEditApproval}
                 onResolveEditApproval={resolveEditApproval}
+                isWaitingForOtherChatProjectChanges={
+                  !!selectedAiRequestId &&
+                  projectChangesWaitReasons[selectedAiRequestId] ===
+                    'other-chat-changing-project'
+                }
                 isSending={isSendingAiRequest(selectedAiRequestId)}
                 isSendingUserMessage={isSendingUserMessage}
                 lastSendError={getLastSendError(selectedAiRequestId)}

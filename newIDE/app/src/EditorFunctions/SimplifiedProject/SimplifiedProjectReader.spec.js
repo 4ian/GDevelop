@@ -152,17 +152,52 @@ describe('navigateSimplifiedProjectJson', () => {
   it('lists the available keys for a missing key', () => {
     const result = navigateSimplifiedProjectJson({
       project: fakeProject,
-      path: 'scenes[0].name',
+      path: 'scenes[0].title',
       maxDepth: 5,
     });
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.message).toBe(
-        'Key "name" not found. Available keys: sceneName, objects. ' +
+        'Key "title" not found. Available keys: sceneName, objects. ' +
           'scenes[0] is the item with sceneName "Home". The items of scenes are: [0] "Home", [1] "Level1", [2] "Level2", [3] "BossLevel", [4] "Level3". ' +
           'To read one by its name: { path: "scenes", filter: { property: "sceneName", value: "..." } }.'
       );
     }
+  });
+
+  it('reads `name` as the name of the item, in a path and in a filter', () => {
+    const names = navigateSimplifiedProjectJson({
+      project: fakeProject,
+      path: 'scenes[1].objects[*].name',
+    });
+    const filtered = navigateSimplifiedProjectJson({
+      project: fakeProject,
+      path: 'scenes',
+      filter: { property: 'name', value: 'Level2' },
+    });
+
+    expect(names).toEqual({ success: true, result: ['Player', 'Enemy'] });
+    expect(filtered.success && filtered.result).toEqual([
+      { sceneName: 'Level2', objects: '[0 items]' },
+    ]);
+  });
+
+  it('gives the function to call for the instances and the events, which are not in the JSON', () => {
+    const instances = navigateSimplifiedProjectJson({
+      project: fakeProject,
+      path: 'scenes[0].instances',
+    });
+    const events = navigateSimplifiedProjectJson({
+      project: fakeProject,
+      path: 'events',
+    });
+
+    expect(!instances.success && instances.message).toContain(
+      'Available keys: sceneName, objects. Instances are not in this JSON: call `describe_instances` with the scene.'
+    );
+    expect(!events.success && events.message).toContain(
+      'Events are not in this JSON: call `read_events_source` with the scene.'
+    );
   });
 
   it('truncates to maxDepth with the exact summary markers', () => {

@@ -22,11 +22,13 @@ function AlertDialog(props: Props): React.Node {
     <I18n>
       {({ i18n }) => (
         <Dialog
+          id="alert-dialog"
           title={i18n._(props.title)}
           open={props.open}
           fullscreen="never-even-on-mobile"
           actions={[
             <FlatButton
+              id="alert-dialog-dismiss-button"
               key="dismiss"
               keyboardFocused
               label={

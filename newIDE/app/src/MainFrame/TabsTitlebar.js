@@ -296,6 +296,7 @@ export default function TabsTitlebar({
                   rotating={isAskAiIconAnimated || isAiWorking}
                 />
               }
+              id="ask-ai-open-button"
               label={'Ask AI'}
               onClick={onAskAiClicked}
             />

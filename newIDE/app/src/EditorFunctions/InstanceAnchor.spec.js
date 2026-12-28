@@ -1,5 +1,5 @@
 // @flow
-import { getAnchorOffset } from './InstanceAnchor';
+import { getAnchorOffset, getOffsetInstanceBounds } from './InstanceAnchor';
 import { type ObjectSizeInfo } from './Utils';
 
 // A 3D model 80x40x20 whose origin is in the middle of its width, a quarter
@@ -109,5 +109,30 @@ describe('getAnchorOffset', () => {
     expect(getAnchorOffset('center', [Number.NaN, 40, 20], modelSizeInfo)).toBe(
       null
     );
+  });
+});
+
+describe('getOffsetInstanceBounds', () => {
+  it('gives the box of an instance whose origin is not its top-left corner, at the size of the instance', () => {
+    // A button of 80x80 with its origin at its centre, resized to 160x160.
+    const centredSizeInfo: ObjectSizeInfo = {
+      ...cornerSizeInfo,
+      width: 80,
+      height: 80,
+      originX: 40,
+      originY: 40,
+    };
+    expect(
+      getOffsetInstanceBounds(
+        { x: 816, y: 420, width: 160, height: 160 },
+        centredSizeInfo
+      )
+    ).toEqual({ left: 736, top: 340, right: 896, bottom: 500 });
+  });
+
+  it('gives nothing for a box starting at the position of the instance, or unknown', () => {
+    const instance = { x: 10, y: 20, width: 100, height: 50 };
+    expect(getOffsetInstanceBounds(instance, cornerSizeInfo)).toBe(null);
+    expect(getOffsetInstanceBounds(instance, null)).toBe(null);
   });
 });

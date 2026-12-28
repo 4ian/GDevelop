@@ -554,7 +554,7 @@ describe('Objects and behaviors in a custom object variant', () => {
 
       expect(result.success).toBe(false);
       expect(result.message).toBe(
-        'Object not found: "Missing" in custom object "UI::Dialog" (default variant).'
+        'Object not found: "Missing" in custom object "UI::Dialog" (default variant). Existing objects and groups: "Back", "Label".'
       );
     });
   });
@@ -585,7 +585,7 @@ describe('Objects and behaviors in a custom object variant', () => {
 
       expect(result.success).toBe(false);
       expect(result.message).toBe(
-        'Object not found: "Missing" in custom object "UI::Dialog" (default variant).'
+        'Object not found: "Missing" in custom object "UI::Dialog" (default variant). Existing objects and groups: "Back", "Label".'
       );
     });
   });
@@ -726,7 +726,7 @@ describe('Objects and behaviors in a custom object variant', () => {
 
       expect(result.success).toBe(false);
       expect(result.message).toBe(
-        'Object or group not found: "Missing" in custom object "UI::Dialog" (default variant).'
+        'Object or group not found: "Missing" in custom object "UI::Dialog" (default variant). Existing objects and groups: "Back", "Label".'
       );
     });
   });

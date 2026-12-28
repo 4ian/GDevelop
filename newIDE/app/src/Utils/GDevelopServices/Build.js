@@ -61,6 +61,10 @@ export type Build = {
   // Common errors detected by analyzing the build log (e.g. a wrong app icon
   // size). Empty or undefined when nothing known was detected.
   detectedErrors?: Array<BuildDetectedError>,
+  // Links computed by the Build API (not sent by its older versions).
+  downloadUrls?: { [targetName: string]: string },
+  playUrl?: string,
+  logsUrl?: string,
 };
 
 export type BuildArtifactKeyName =

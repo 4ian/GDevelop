@@ -392,13 +392,23 @@ describe('finding surfaces with the in-game editor', () => {
       );
     });
 
-    it('refuses unknown objects and anchors other than bottom_center', async () => {
+    it('refuses unknown objects', async () => {
       const unknownObjectResult = await putInstances('put_3d_instances', {
         object_name: 'House',
         brush_kind: 'point',
         brush_position: '300,400',
         drop_to_surface: { include_objects: 'Lava' },
       });
+
+      expect(unknownObjectResult.success).toBe(false);
+      expect(unknownObjectResult.message).toEqual(
+        'No object or group named "Lava" (in `drop_to_surface`).'
+      );
+      expect(getInstancePositions()).toEqual([]);
+      expect(mockRaycastInGameEditor).not.toHaveBeenCalled();
+    });
+
+    it('drops the instances, saying that the anchor is not used, when one is given', async () => {
       const anchorResult = await putInstances('put_3d_instances', {
         object_name: 'House',
         brush_kind: 'point',
@@ -407,13 +417,11 @@ describe('finding surfaces with the in-game editor', () => {
         drop_to_surface: {},
       });
 
-      expect(unknownObjectResult.success).toBe(false);
-      expect(unknownObjectResult.message).toEqual(
-        'No object or group named "Lava" (in `drop_to_surface`).'
+      expect(anchorResult.success).toBe(true);
+      expect(anchorResult.message).toContain(
+        '`brush_position_anchor: "center"` is not used with `drop_to_surface`'
       );
-      expect(anchorResult.success).toBe(false);
-      expect(getInstancePositions()).toEqual([]);
-      expect(mockRaycastInGameEditor).not.toHaveBeenCalled();
+      expect(getInstancePositions()).toHaveLength(1);
     });
   });
 

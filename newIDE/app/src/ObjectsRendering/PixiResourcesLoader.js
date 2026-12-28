@@ -202,18 +202,62 @@ const createInvalidModel = (): GLTF => {
 // $FlowFixMe[value-as-type]
 const invalidModel: GLTF = createInvalidModel();
 
+const delayBeforeDisposingDracoLoaderInMs = 2000;
+let dracoLoader = null;
+let dracoLoaderUsersCount = 0;
+let disposeDracoLoaderTimeoutId: ?TimeoutID = null;
+
+/**
+ * Get the Draco loader, shared by every 3D model loaded in the main thread.
+ * `releaseDracoLoader` must be called once the model is loaded.
+ */
+// $FlowFixMe[value-as-type]
+const acquireDracoLoader = (): DRACOLoader => {
+  dracoLoaderUsersCount++;
+  if (disposeDracoLoaderTimeoutId) clearTimeout(disposeDracoLoaderTimeoutId);
+  disposeDracoLoaderTimeoutId = null;
+
+  if (!dracoLoader) {
+    dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath(dracoDecoderPath);
+  }
+  return dracoLoader;
+};
+
+/**
+ * To be called once a model is loaded (or failed to load) with the Draco
+ * loader.
+ *
+ * The Draco decoder runs in several web workers, each keeping the memory
+ * needed by the biggest model it decoded: they are stopped once models are
+ * loaded (like in the game engine, see Model3DManager.ts). A new loader is
+ * created if a model is loaded later.
+ */
+const releaseDracoLoader = () => {
+  dracoLoaderUsersCount--;
+  if (dracoLoaderUsersCount > 0) return;
+
+  disposeDracoLoaderTimeoutId = setTimeout(() => {
+    disposeDracoLoaderTimeoutId = null;
+    if (dracoLoaderUsersCount > 0 || !dracoLoader) return;
+    dracoLoader.dispose();
+    dracoLoader = null;
+  }, delayBeforeDisposingDracoLoaderInMs);
+};
+
 let gltfLoader = null;
 const getOrCreateGltfLoader = () => {
   if (!gltfLoader) {
     gltfLoader = new GLTFLoader();
-    const dracoLoader = new DRACOLoader();
-    dracoLoader.setDecoderPath(dracoDecoderPath);
-    gltfLoader.setDRACOLoader(dracoLoader);
   }
   return gltfLoader;
 };
 
-const load3DModel = (
+/**
+ * Load a 3D model, without caching it: the caller owns the model and must
+ * free it. Use `PixiResourcesLoader.get3DModel` to get the cached one.
+ */
+export const load3DModel = (
   project: gdProject,
   resourceName: string
   // $FlowFixMe[value-as-type]
@@ -233,15 +277,21 @@ const load3DModel = (
 
   const gltfLoader = getOrCreateGltfLoader();
   gltfLoader.withCredentials = checkIfCredentialsRequired(url);
+  // The Draco loader can have been disposed since the last model was loaded.
+  gltfLoader.setDRACOLoader(acquireDracoLoader());
   return new Promise((resolve, reject) => {
     gltfLoader.load(
       url,
       gltf => {
+        // This throws if the file has no scene: the error callback is then
+        // called, and the Draco loader must be released only once.
         traverseToRemoveMetalnessFromMeshes(gltf.scene);
+        releaseDracoLoader();
         resolve(gltf);
       },
       undefined,
       error => {
+        releaseDracoLoader();
         reject(error);
       }
     );

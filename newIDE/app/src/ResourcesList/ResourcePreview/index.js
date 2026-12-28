@@ -6,7 +6,7 @@ import GenericIconPreview from './GenericIconPreview';
 import FontDownload from '@material-ui/icons/FontDownload';
 import File from '../../UI/CustomSvgIcons/File';
 import Video from '../../UI/CustomSvgIcons/Video';
-import Model3DPreview from './Model3DPreview';
+import Model3DViewer from './Model3DViewer';
 import AudioPreview from './AudioPreview';
 
 type Props = {|
@@ -52,17 +52,22 @@ const ResourcePreview = (props: Props): null | React.Node => {
           )}
         />
       );
-    case 'model3D':
+    case 'model3D': {
+      const modelUrl = props.resourcesLoader.getResourceFullUrl(
+        project,
+        resourceName,
+        {}
+      );
       return (
-        <Model3DPreview
-          modelUrl={props.resourcesLoader.getResourceFullUrl(
-            project,
-            resourceName,
-            {}
-          )}
-          expand
+        <Model3DViewer
+          // Start from a new viewer for every model.
+          key={modelUrl}
+          project={project}
+          resourceName={resourceName}
+          modelUrl={modelUrl}
         />
       );
+    }
     case 'json':
     case 'tilemap':
     case 'tileset':

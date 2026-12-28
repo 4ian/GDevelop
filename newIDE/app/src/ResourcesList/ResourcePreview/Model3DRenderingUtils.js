@@ -51,6 +51,40 @@ const forEachTexture = (model /*: any */, callback /*: any => void */) => {
 };
 
 /**
+ * Downscale the images of the textures bigger than the given size. To be called
+ * before the textures are uploaded to the GPU.
+ */
+export const downscaleTextures = async (
+  modelFileScenes /*: Array<any> */,
+  maxSize /*: number */
+) /*: Promise<void> */ => {
+  // Textures with different settings can share the same image.
+  const sources /*: Set<any> */ = new Set();
+  modelFileScenes.forEach(scene =>
+    forEachTexture(scene, texture => {
+      sources.add(texture.source);
+    })
+  );
+
+  // Images are downscaled one at a time to limit the memory used.
+  for (const source of sources) {
+    const image = source.data;
+    if (!image) continue;
+    const scale = maxSize / Math.max(image.width, image.height);
+    if (scale >= 1) continue;
+
+    // $FlowFixMe[cannot-resolve-name]
+    source.data = await createImageBitmap(image, {
+      resizeWidth: Math.max(1, Math.round(image.width * scale)),
+      resizeHeight: Math.max(1, Math.round(image.height * scale)),
+      resizeQuality: 'high',
+      premultiplyAlpha: 'none',
+    });
+    if (typeof image.close === 'function') image.close();
+  }
+};
+
+/**
  * Upload the textures of the displayed model to the GPU now, and free the
  * decoded images of all the scenes of its file: they would otherwise stay in
  * memory for as long as the model, in addition to the GPU copy (like in the

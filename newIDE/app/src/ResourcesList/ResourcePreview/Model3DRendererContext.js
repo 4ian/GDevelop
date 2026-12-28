@@ -4,9 +4,21 @@ import * as THREE from 'three';
 import {
   createLight,
   disposeModel,
+  downscaleTextures,
   uploadTexturesAndFreeImages,
 } from './Model3DRenderingUtils';
 import { load3DModel } from '../../ObjectsRendering/PixiResourcesLoader';
+import { isMobile } from '../../Utils/Platform';
+import { useIsPageHidden } from '../../Utils/PageVisibility';
+
+export type LoadedModel3D = {|
+  /** The scene to display. */
+  // $FlowFixMe[value-as-type]
+  scene: THREE.Object3D,
+  /** All the scenes of the file, which must be freed with the displayed one. */
+  // $FlowFixMe[value-as-type]
+  scenes: Array<THREE.Object3D>,
+|};
 
 type Model3DStage = {|
   // $FlowFixMe[value-as-type]
@@ -29,8 +41,7 @@ export type SharedModel3DRenderer = {|
   loadModel: (
     project: gdProject,
     resourceName: string
-    // $FlowFixMe[value-as-type]
-  ) => Promise<THREE.THREE_ADDONS.GLTF>,
+  ) => Promise<LoadedModel3D>,
   /**
    * Put the canvas of the renderer in the container, and the model in the
    * scene. The renderer, the scene (with its light) and the camera are created
@@ -67,6 +78,27 @@ const createStage = (): Model3DStage => {
   return { renderer, scene, camera };
 };
 
+// Same limit as the game engine for the 3D scene editor (see Model3DManager.ts).
+const maxTextureSizeOnMobile = 512;
+
+const loadModelScenes = async (
+  project: gdProject,
+  resourceName: string
+): Promise<LoadedModel3D> => {
+  // Only keep the scenes: the parser, also returned by the loader, keeps the
+  // content of the whole file in memory.
+  const { scene, scenes } = await load3DModel(project, resourceName);
+  if (isMobile()) {
+    try {
+      await downscaleTextures(scenes, maxTextureSizeOnMobile);
+    } catch (error) {
+      scenes.forEach(disposeModel);
+      throw error;
+    }
+  }
+  return { scene, scenes };
+};
+
 // Don't load all the models the cursor goes over when it crosses the list.
 const preloadingDelayInMs = 60;
 
@@ -78,8 +110,7 @@ const createSharedModel3DRenderer = (): SharedModel3DRenderer => {
   let currentOnContextLost: ?() => void = null;
   let preloadedResourceName: ?string = null;
   let preloadingTimeoutId: ?TimeoutID = null;
-  // $FlowFixMe[value-as-type]
-  let preloadingPromise: ?Promise<THREE.THREE_ADDONS.GLTF> = null;
+  let preloadingPromise: ?Promise<LoadedModel3D> = null;
 
   const detach = (container: HTMLElement) => {
     // Another viewer may already be using the renderer.
@@ -139,7 +170,7 @@ const createSharedModel3DRenderer = (): SharedModel3DRenderer => {
     if (preloadingTimeoutId) clearTimeout(preloadingTimeoutId);
     if (preloadingPromise) {
       preloadingPromise.then(
-        gltf => gltf.scenes.forEach(disposeModel),
+        ({ scenes }) => scenes.forEach(disposeModel),
         () => {}
       );
     }
@@ -152,15 +183,15 @@ const createSharedModel3DRenderer = (): SharedModel3DRenderer => {
     cancelPreloading();
     preloadedResourceName = resourceName;
     preloadingTimeoutId = setTimeout(async () => {
-      const promise = load3DModel(project, resourceName);
+      const promise = loadModelScenes(project, resourceName);
       preloadingPromise = promise;
       try {
-        const gltf = await promise;
+        const { scene: model, scenes } = await promise;
         // The model may have been freed or displayed in the meantime.
         if (preloadingPromise !== promise) return;
         const { renderer, scene, camera } = getOrCreateStage();
-        renderer.compile(gltf.scene, camera, scene);
-        uploadTexturesAndFreeImages(renderer, gltf.scene, gltf.scenes);
+        renderer.compile(model, camera, scene);
+        uploadTexturesAndFreeImages(renderer, model, scenes);
       } catch (error) {
         // The error will be handled if the model is displayed.
         console.warn('Unable to preload the 3D model:', error);
@@ -170,10 +201,10 @@ const createSharedModel3DRenderer = (): SharedModel3DRenderer => {
 
   const loadModel = (project: gdProject, resourceName: string) => {
     if (resourceName !== preloadedResourceName) {
-      return load3DModel(project, resourceName);
+      return loadModelScenes(project, resourceName);
     }
     if (preloadingTimeoutId) clearTimeout(preloadingTimeoutId);
-    const promise = preloadingPromise || load3DModel(project, resourceName);
+    const promise = preloadingPromise || loadModelScenes(project, resourceName);
     preloadingPromise = null;
     return promise;
   };
@@ -220,16 +251,19 @@ type Model3DRendererProviderProps = {|
  * the children, so that only the model changes when another one is displayed,
  * even if other kinds of resources were displayed in between.
  * The renderer is created when a first model is preloaded or displayed, and freed
- * when the provider is unmounted or not active.
+ * when the provider is unmounted or not active, or when the page is hidden (on
+ * mobile, the memory used by an app in the background can get it closed).
  */
 export const Model3DRendererProvider = ({
   isActive,
   children,
 }: Model3DRendererProviderProps): React.Node => {
+  const isPageHidden = useIsPageHidden();
+  const canRender = isActive && !isPageHidden;
   // Changing the value lets the viewer know that its renderer is freed.
   const sharedRenderer = React.useMemo(
-    () => (isActive ? createSharedModel3DRenderer() : null),
-    [isActive]
+    () => (canRender ? createSharedModel3DRenderer() : null),
+    [canRender]
   );
 
   React.useEffect(

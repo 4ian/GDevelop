@@ -488,7 +488,10 @@ const ResourcesList: React.ComponentType<{
       );
 
       const sharedModel3DRenderer = React.useContext(Model3DRendererContext);
-      const preloadHoveredModel = (event: SyntheticMouseEvent<>) => {
+      const preloadHoveredModel = (event: SyntheticPointerEvent<>) => {
+        // On touch screens, there is no hovering: a tap would preload the model
+        // and nothing would free it.
+        if (event.pointerType !== 'mouse') return;
         if (!sharedModel3DRenderer || !(event.target instanceof Element))
           return;
         const row = event.target.closest('[data-model-name]');
@@ -1042,8 +1045,8 @@ const ResourcesList: React.ComponentType<{
             tabIndex={viewMode === 'flat-list' ? 0 : -1}
             onKeyDown={handleKeyDown}
             onKeyUp={keyboardShortcutsRef.current.onKeyUp}
-            onMouseOver={preloadHoveredModel}
-            onMouseLeave={
+            onPointerOver={preloadHoveredModel}
+            onPointerLeave={
               sharedModel3DRenderer
                 ? sharedModel3DRenderer.cancelPreloading
                 : undefined

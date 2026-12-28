@@ -3,7 +3,9 @@ import * as React from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls';
 import Model3DPreview from './Model3DPreview';
-import Model3DRendererContext from './Model3DRendererContext';
+import Model3DRendererContext, {
+  type LoadedModel3D,
+} from './Model3DRendererContext';
 import {
   disposeModel,
   uploadTexturesAndFreeImages,
@@ -29,6 +31,10 @@ const styles = {
     cursor: 'grab',
   },
 };
+
+// A context lost sooner after the model is displayed was probably lost because
+// of the model itself (not enough memory): it would be lost again and again.
+const delayBeforeDisplayIsSuccessfulInMs = 5000;
 
 /**
  * Place the camera so that the whole model is visible, seen from the same
@@ -82,8 +88,8 @@ type Props = {|
  * would otherwise be briefly visible before each model.
  *
  * The model only exists while the viewer is visible: it's freed when it's
- * hidden (like when the editor tab is not the active one). The model is not the
- * one cached for the scene editor, so that it can be entirely freed.
+ * hidden (like when the editor tab or the page is not visible). The model is not
+ * the one cached for the scene editor, so that it can be entirely freed.
  * The renderer, the scene and the camera are shared with the viewers displayed
  * before and after this one (see Model3DRendererProvider).
  */
@@ -98,7 +104,8 @@ const Model3DViewer = ({
   const [modelStatus, setModelStatus] = React.useState<
     'loading' | 'displayed' | 'failed'
   >('loading');
-  const [hasLostContext, setHasLostContext] = React.useState(false);
+  const hasLostContextRef = React.useRef<boolean>(false);
+  const [reloadsCount, setReloadsCount] = React.useState<number>(0);
 
   React.useLayoutEffect(() => {
     const viewerContainer = viewerContainerRef.current;
@@ -126,24 +133,29 @@ const Model3DViewer = ({
       setModelStatus('loading');
 
       let isCancelled = false;
-      let gltf = null;
+      let loadedModel: ?LoadedModel3D = null;
       let controls = null;
       let resizeObserver = null;
       let animationFrameId: ?AnimationFrameID = null;
+      let successfulDisplayTimeoutId: ?TimeoutID = null;
 
       const onContextLost = () => {
-        // The model is only loaded again after the first loss.
-        setModelStatus(hasLostContext ? 'failed' : 'loading');
         // The textures can't be uploaded again to another context.
         releaseModel();
-        // Load the model again, but only once, with a new context.
-        setHasLostContext(true);
+        if (hasLostContextRef.current) {
+          setModelStatus('failed');
+          return;
+        }
+        // Load the model again, but only once until it's successfully displayed,
+        // with a new context.
+        hasLostContextRef.current = true;
+        setModelStatus('loading');
+        setReloadsCount(count => count + 1);
       };
 
       const displayModel = () => {
-        const displayedGltf = gltf;
-        if (!displayedGltf) return;
-        const model = displayedGltf.scene;
+        if (!loadedModel) return;
+        const { scene: model, scenes } = loadedModel;
         const { renderer, scene, camera } = sharedRenderer.attach(
           viewerContainer,
           model,
@@ -169,9 +181,12 @@ const Model3DViewer = ({
 
         updateSize();
         frameModel(model, camera, newControls);
-        uploadTexturesAndFreeImages(renderer, model, displayedGltf.scenes);
+        uploadTexturesAndFreeImages(renderer, model, scenes);
         render();
         setModelStatus('displayed');
+        successfulDisplayTimeoutId = setTimeout(() => {
+          hasLostContextRef.current = false;
+        }, delayBeforeDisplayIsSuccessfulInMs);
 
         // The scene is only rendered when something changed.
         newControls.addEventListener('change', () => {
@@ -191,27 +206,30 @@ const Model3DViewer = ({
       const releaseModel = () => {
         if (animationFrameId) cancelAnimationFrame(animationFrameId);
         animationFrameId = null;
+        if (successfulDisplayTimeoutId)
+          clearTimeout(successfulDisplayTimeoutId);
+        successfulDisplayTimeoutId = null;
         if (resizeObserver) resizeObserver.disconnect();
         if (controls) controls.dispose();
         sharedRenderer.detach(viewerContainer);
         // All the scenes of the file are loaded, even if only one is displayed.
-        if (gltf) gltf.scenes.forEach(disposeModel);
+        if (loadedModel) loadedModel.scenes.forEach(disposeModel);
         resizeObserver = null;
         controls = null;
-        gltf = null;
+        loadedModel = null;
       };
 
       const loadModel = async () => {
         try {
-          const loadedGltf = await sharedRenderer.loadModel(
+          const newModel = await sharedRenderer.loadModel(
             project,
             resourceName
           );
           if (isCancelled) {
-            loadedGltf.scenes.forEach(disposeModel);
+            newModel.scenes.forEach(disposeModel);
             return;
           }
-          gltf = loadedGltf;
+          loadedModel = newModel;
           displayModel();
         } catch (error) {
           if (isCancelled) return;
@@ -228,7 +246,7 @@ const Model3DViewer = ({
         releaseModel();
       };
     },
-    [project, resourceName, isContainerVisible, hasLostContext, sharedRenderer]
+    [project, resourceName, isContainerVisible, reloadsCount, sharedRenderer]
   );
 
   const isViewerDisplayed = modelStatus === 'displayed' && isContainerVisible;

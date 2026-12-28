@@ -155,6 +155,27 @@ describe('create_image_from_code', () => {
     expect([panelSprite.getWidth(), panelSprite.getHeight()]).toEqual([40, 20]);
   });
 
+  it('lets a script go on when the object already exists, saying that it was kept', async () => {
+    await createImageFromCode({ svg: shipSvg, object_name: 'Ship' });
+
+    const result = await editorFunctions.create_image_from_code.launchFunction({
+      ...makeFakeLaunchFunctionOptionsWithProject(project),
+      toolsVersion: 'v25',
+      args: {
+        scope: { type: 'scene', scene_name: 'Level' },
+        svg: shipSvg,
+        object_name: 'Ship',
+      },
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.nothingChanged).toBe(true);
+    expect(result.message).toContain(
+      'An object "Ship" already exists (Sprite): it was kept unchanged.'
+    );
+    expect(project.getResourcesManager().hasResource('Ship2.png')).toBe(false);
+  });
+
   it('keeps an existing object unless asked to replace its image', async () => {
     await createImageFromCode({ svg: shipSvg, object_name: 'Ship' });
 

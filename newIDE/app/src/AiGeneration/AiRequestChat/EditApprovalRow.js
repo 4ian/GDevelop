@@ -54,11 +54,13 @@ export const EditApprovalRow = ({
       <ChatActionButton
         emphasis="primary"
         icon={<Check fontSize="inherit" />}
+        id="ask-ai-edit-approval-apply-button"
         label={<Trans>Apply</Trans>}
         onClick={() => onResolveEditApproval(true)}
       />
       <ChatActionButton
         icon={<Sparkle fontSize="inherit" />}
+        id="ask-ai-edit-approval-always-apply-button"
         label={<Trans>Always apply</Trans>}
         tooltip={
           <Trans>
@@ -71,6 +73,7 @@ export const EditApprovalRow = ({
       <ChatActionButton
         emphasis="quiet"
         icon={<Cross fontSize="inherit" />}
+        id="ask-ai-edit-approval-refuse-button"
         label={<Trans>Don't apply</Trans>}
         onClick={() => onResolveEditApproval(false)}
       />

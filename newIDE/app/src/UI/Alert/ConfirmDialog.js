@@ -34,6 +34,7 @@ function ConfirmDialog(props: Props): React.Node {
         );
         const dismissActionButton = props.makeDismissButtonPrimary ? (
           <DialogPrimaryButton
+            id="confirm-dialog-dismiss-button"
             key="dismiss"
             keyboardFocused
             label={dismissButtonLabel}
@@ -42,6 +43,7 @@ function ConfirmDialog(props: Props): React.Node {
           />
         ) : (
           <FlatButton
+            id="confirm-dialog-dismiss-button"
             key="dismiss"
             keyboardFocused
             label={dismissButtonLabel}
@@ -55,12 +57,14 @@ function ConfirmDialog(props: Props): React.Node {
         );
         const confirmActionButton = props.makeDismissButtonPrimary ? (
           <FlatButton
+            id="confirm-dialog-confirm-button"
             key="confirm"
             label={confirmButtonLabel}
             onClick={props.onConfirm}
           />
         ) : (
           <DialogPrimaryButton
+            id="confirm-dialog-confirm-button"
             key="confirm"
             label={confirmButtonLabel}
             onClick={props.onConfirm}
@@ -77,6 +81,7 @@ function ConfirmDialog(props: Props): React.Node {
                 ? 'danger'
                 : undefined
             }
+            id="confirm-dialog"
             title={i18n._(props.title)}
             open={props.open}
             // $FlowFixMe[incompatible-type]

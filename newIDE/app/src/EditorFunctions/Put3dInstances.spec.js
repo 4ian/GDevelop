@@ -623,20 +623,33 @@ describe('put_3d_instances (brush_position_anchor)', () => {
     );
   });
 
-  it('refuses an anchor when the box of the object is unknown', async () => {
+  it('places by the origin, and says so, when the box of the object is unknown', async () => {
     const result = await putInstances({
       object_name: 'Player',
-      brush_position: '0,0,0',
+      brush_position: '10,20,0',
       brush_position_anchor: 'center',
     });
 
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
     expect(result.message).toEqual(
       expect.stringContaining(
-        '`brush_position_anchor: "center"` needs the box of "Player", which is unknown'
+        '`brush_position_anchor: "center"` was NOT applied: the box of "Player" is unknown'
       )
     );
-    expect(getPlacedPosition()).toBe(undefined);
+    expect(getPlacedPosition()).toEqual([10, 20, 0]);
+  });
+
+  it('puts on the ground a position given without z, and says so', async () => {
+    const result = await putInstances({
+      object_name: 'Player',
+      brush_position: '10,20',
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.message).toContain(
+      '`brush_position` "10,20" has no z: z = 0 was used.'
+    );
+    expect(getPlacedPosition()).toEqual([10, 20, 0]);
   });
 
   it('refuses an anchor it does not know', async () => {

@@ -49,6 +49,8 @@ type Props = {|
   onStartNewChat: () => void,
   canStartNewChat: boolean,
   selectedAiRequestId: string | null,
+  // The chats not selected which wait for the user to open them.
+  aiRequestIdsWaitingForUser?: Array<string>,
 |};
 
 type ChatStatus =
@@ -60,10 +62,14 @@ type ChatStatus =
 
 const getChatStatus = (
   aiRequestSummary: AiRequestSummary,
-  isWaitingForUser: boolean
+  isWaitingForUser: boolean,
+  // The editor has work to do for it (function calls to run or to send),
+  // which the status of the request does not tell.
+  hasWorkInProgress: boolean
 ): ChatStatus => {
   if (isWaitingForUser) return 'waiting-for-user';
-  if (aiRequestSummary.status === 'working') return 'working';
+  if (hasWorkInProgress || aiRequestSummary.status === 'working')
+    return 'working';
   if (aiRequestSummary.status === 'error') return 'error';
   if (aiRequestSummary.status === 'suspended') return 'suspended';
   return 'ready';
@@ -99,6 +105,7 @@ const ChatItem = ({
   aiRequestSummary,
   isSelected,
   isWaitingForUser,
+  hasWorkInProgress,
   isRenaming,
   showMenuButton,
   onOpen,
@@ -108,6 +115,7 @@ const ChatItem = ({
   aiRequestSummary: AiRequestSummary,
   isSelected: boolean,
   isWaitingForUser: boolean,
+  hasWorkInProgress: boolean,
   isRenaming: boolean,
   showMenuButton: boolean,
   onOpen: () => void,
@@ -163,7 +171,11 @@ const ChatItem = ({
             {title || <Trans>Untitled chat</Trans>}
           </span>
           <ChatStatusDot
-            status={getChatStatus(aiRequestSummary, isWaitingForUser)}
+            status={getChatStatus(
+              aiRequestSummary,
+              isWaitingForUser,
+              hasWorkInProgress
+            )}
           />
         </button>
       )}
@@ -242,6 +254,7 @@ type AskAiHistoryContentProps = {|
   onStartNewChat: () => void,
   canStartNewChat: boolean,
   selectedAiRequestId: string | null,
+  aiRequestIdsWaitingForUser?: Array<string>,
   className?: string,
 |};
 
@@ -250,6 +263,7 @@ export const AskAiHistoryContent = ({
   onStartNewChat,
   canStartNewChat,
   selectedAiRequestId,
+  aiRequestIdsWaitingForUser,
   className,
 }: AskAiHistoryContentProps): React.Node => {
   const {
@@ -262,7 +276,11 @@ export const AskAiHistoryContent = ({
       error,
     },
     pendingEditApproval,
+    getWorkingAiRequests,
   } = React.useContext(AiRequestContext);
+  const workingAiRequestIds = getWorkingAiRequests().map(
+    aiRequest => aiRequest.id
+  );
   const {
     renameAiRequest,
     setAiRequestArchived,
@@ -367,12 +385,23 @@ export const AskAiHistoryContent = ({
   const renderChatItems = (summaries: Array<AiRequestSummary>) =>
     summaries.map(aiRequestSummary => {
       const isSelected = selectedAiRequestId === aiRequestSummary.id;
+      const hasWorkInProgress = workingAiRequestIds.includes(
+        aiRequestSummary.id
+      );
       return (
         <ChatItem
           key={aiRequestSummary.id}
           aiRequestSummary={aiRequestSummary}
           isSelected={isSelected}
-          isWaitingForUser={isSelected && !!pendingEditApproval}
+          isWaitingForUser={
+            isSelected
+              ? !!pendingEditApproval
+              : // Still working: not stopped while it was waiting.
+                hasWorkInProgress &&
+                !!aiRequestIdsWaitingForUser &&
+                aiRequestIdsWaitingForUser.includes(aiRequestSummary.id)
+          }
+          hasWorkInProgress={hasWorkInProgress}
           isRenaming={renamedAiRequestId === aiRequestSummary.id}
           // On touch screens, a long press opens the menu.
           showMenuButton={!isMobile}
@@ -494,6 +523,7 @@ export const AskAiHistory = ({
   onStartNewChat,
   canStartNewChat,
   selectedAiRequestId,
+  aiRequestIdsWaitingForUser,
 }: Props): React.Node => {
   const isDrawer = layout !== 'side-panel';
   // In a drawer, choosing a chat is the end of the interaction: close it.
@@ -512,6 +542,7 @@ export const AskAiHistory = ({
       }}
       canStartNewChat={canStartNewChat}
       selectedAiRequestId={selectedAiRequestId}
+      aiRequestIdsWaitingForUser={aiRequestIdsWaitingForUser}
       className={isDrawer ? undefined : classes.sidePanel}
     />
   );

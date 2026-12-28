@@ -230,29 +230,152 @@ describe('executeScript', () => {
     );
     expect(error.message).toContain('outside of any script');
     expect(error.message).toContain(
-      'Functions available inside a script: create_scene.'
+      "Functions available inside a script: create_scene. At line 2, column 14: `const docs = await search_docs({ query: 'platformer' });`"
     );
     // The calls made before the error stay reported, and applied.
     expect(result.functionCallRecords).toHaveLength(1);
     expect(result.functionCallRecords[0].functionName).toBe('create_scene');
   });
 
-  it('lists the available functions when the script calls an unknown name', async () => {
+  it('lists the available functions when the script uses an unknown name', async () => {
     const createScene = makeFakeFunction({ name: 'create_scene' });
 
     const result = await executeScript({
-      jsCode: `await creaate_scene({ scene_name: 'Level' });`,
+      jsCode: `await create_scene({ sceneName });`,
       exposedFunctions: [createScene],
     });
 
     expect(result.success).toBe(false);
     const error = getErrorOrThrow(result);
-    expect(error.message).toContain('"creaate_scene" is not defined');
+    expect(error.message).toContain('"sceneName" is not defined');
     expect(error.message).toContain('object shorthand');
     expect(error.message).toContain(
       'Functions available inside a script: create_scene.'
     );
     expect(error.lineNumber).toBe(1);
+  });
+
+  it('gives the closest functions, with how to call them, for a misspelled function name', async () => {
+    const result = await executeScript({
+      jsCode: `await put_instances({ object_name: 'Player' });`,
+      exposedFunctions: [
+        {
+          ...makeFakeFunction({ name: 'put_2d_instances' }),
+          signature: 'put_2d_instances({ object_name, brush_kind? })',
+        },
+        makeFakeFunction({ name: 'put_3d_instances' }),
+        makeFakeFunction({ name: 'create_scene' }),
+      ],
+    });
+
+    expect(getErrorOrThrow(result).message).toBe(
+      '"put_instances" is not a function available inside a script. Did you mean: put_2d_instances({ object_name, brush_kind? }) or put_3d_instances({ ... })? At line 1, column 1: `await put_instances({ object_name: \'Player\' });`'
+    );
+  });
+
+  it('calls the only function that a name which is not one can mean', async () => {
+    const result = await executeScript({
+      jsCode: [
+        // The real names are these, without and with `_groups`.
+        `await change_scene_properties_layers_effects({});`,
+        `await functions.inspect_scene_properties_layers_effects_groups({});`,
+        `console.log(functions);`,
+        `await inspectVariables({});`,
+      ].join('\n'),
+      exposedFunctions: [
+        makeFakeFunction({
+          name: 'change_scene_properties_layers_effects_groups',
+        }),
+        makeFakeFunction({ name: 'inspect_scene_properties_layers_effects' }),
+        makeFakeFunction({ name: 'inspect_variables' }),
+      ],
+    });
+
+    expect(result.success).toBe(true);
+    expect(
+      result.functionCallRecords.map(record => record.functionName)
+    ).toEqual([
+      'change_scene_properties_layers_effects_groups',
+      'inspect_scene_properties_layers_effects',
+      'inspect_variables',
+    ]);
+  });
+
+  it('does not guess a function for a name that several functions start with', async () => {
+    const result = await executeScript({
+      jsCode: `await functions.change_object({});`,
+      exposedFunctions: [
+        makeFakeFunction({ name: 'change_object_property' }),
+        makeFakeFunction({ name: 'change_object_properties_effects' }),
+      ],
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.functionCallRecords).toEqual([]);
+    expect(getErrorOrThrow(result).message).toContain('Did you mean');
+  });
+
+  it('gives the line, the column and the source line of a syntax error', async () => {
+    const result = await executeScript({
+      jsCode: [
+        `const position = { x: 1, y: 2 };`,
+        `await create_scene({ scene_name: 'Level', });`,
+        `await create_scene({ scene_name: 'Menu' ));`,
+        `return position;`,
+      ].join('\n'),
+      exposedFunctions: [makeFakeFunction({ name: 'create_scene' })],
+    });
+
+    const error = getErrorOrThrow(result);
+    expect(error.message).toBe(
+      "SyntaxError: Unexpected token ')'. At line 3, column 41: `await create_scene({ scene_name: 'Menu' ));`"
+    );
+    expect(error.lineNumber).toBe(3);
+    expect(result.functionCallRecords).toEqual([]);
+  });
+
+  it('says that something is not closed for a syntax error on the end of the script', async () => {
+    const result = await executeScript({
+      jsCode: [`if (true) {`, `  await create_scene({});`].join('\n'),
+      exposedFunctions: [makeFakeFunction({ name: 'create_scene' })],
+    });
+
+    const error = getErrorOrThrow(result);
+    expect(error.message).toContain('SyntaxError: ');
+    expect(error.message).toContain('is not closed');
+    expect(error.lineNumber).toBe(null);
+  });
+
+  it('gives the source line of a runtime error', async () => {
+    const result = await executeScript({
+      jsCode: [`const scenes = undefined;`, `return scenes.length;`].join('\n'),
+      exposedFunctions: [],
+    });
+
+    const error = getErrorOrThrow(result);
+    expect(error.message).toBe(
+      "Cannot read properties of undefined (reading 'length'). At line 2, column 15: `return scenes.length;`"
+    );
+    expect(error.lineNumber).toBe(2);
+  });
+
+  it('gives the line of the call of a function that failed', async () => {
+    const result = await executeScript({
+      jsCode: [
+        `await create_scene({ scene_name: 'Level' });`,
+        ``,
+        `await failing_function({});`,
+      ].join('\n'),
+      exposedFunctions: [
+        makeFakeFunction({ name: 'create_scene' }),
+        makeFakeFunction({
+          name: 'failing_function',
+          launch: async () => ({ success: false, message: 'No.' }),
+        }),
+      ],
+    });
+
+    expect(getErrorOrThrow(result).lineNumber).toBe(3);
   });
 
   it('reports syntax errors without crashing', async () => {
@@ -266,27 +389,97 @@ describe('executeScript', () => {
     expect(error.message.length).toBeGreaterThan(0);
   });
 
-  it('refuses concurrent function calls (missing await, Promise.all)', async () => {
+  it('runs one after the other the calls made together (missing await, Promise.all)', async () => {
+    const events: Array<string> = [];
     const slow = makeFakeFunction({
       name: 'slow_function',
-      launch: async () => {
+      launch: async args => {
+        events.push(`start ${args.id}`);
         await new Promise(resolve => setTimeout(resolve, 10));
-        return { success: true };
+        events.push(`end ${args.id}`);
+        return { success: true, id: args.id };
       },
     });
 
     const result = await executeScript({
       jsCode: [
-        `const first = slow_function({}); // no await`,
-        `await slow_function({});`,
-        `await first;`,
+        `const first = slow_function({ id: 1 }); // no await`,
+        `const others = await Promise.all([2, 3].map(id => slow_function({ id })));`,
+        `return [(await first).id, ...others.map(other => other.id)];`,
       ].join('\n'),
       exposedFunctions: [slow],
     });
 
+    expect(result.success).toBe(true);
+    expect(result.returnValue).toEqual([1, 2, 3]);
+    expect(events).toEqual([
+      'start 1',
+      'end 1',
+      'start 2',
+      'end 2',
+      'start 3',
+      'end 3',
+    ]);
+  });
+
+  it('does not run the calls made together with a call that failed', async () => {
+    const calledIds: Array<number> = [];
+    const mayFail = makeFakeFunction({
+      name: 'may_fail',
+      modifiesProject: true,
+      launch: async args => {
+        calledIds.push(args.id);
+        return args.id === 2
+          ? { success: false, message: 'No.' }
+          : { success: true };
+      },
+    });
+
+    const result = await executeScript({
+      jsCode: `await Promise.all([1, 2, 3, 4].map(id => may_fail({ id })));`,
+      exposedFunctions: [mayFail],
+    });
+    // Let a call wrongly left waiting start, if any.
+    await new Promise(resolve => setTimeout(resolve, 10));
+
     expect(result.success).toBe(false);
-    const error = getErrorOrThrow(result);
-    expect(error.message).toContain('sequentially');
+    expect(getErrorOrThrow(result).message).toContain(
+      'Function "may_fail" failed: No.'
+    );
+    expect(calledIds).toEqual([1, 2]);
+  });
+
+  it('runs the calls that were not awaited before giving the result', async () => {
+    const result = await executeScript({
+      jsCode: [1, 2].map(id => `slow_function({ id: ${id} });`).join('\n'),
+      exposedFunctions: [
+        makeFakeFunction({
+          name: 'slow_function',
+          launch: async () => {
+            await new Promise(resolve => setTimeout(resolve, 5));
+            return { success: true };
+          },
+        }),
+      ],
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.functionCallRecords.map(record => record.args)).toEqual([
+      { id: 1 },
+      { id: 2 },
+    ]);
+  });
+
+  it('does not take a name that starts with the name of a function for it', async () => {
+    const result = await executeScript({
+      jsCode: `await create_scene_events({ scene_name: 'Level' });`,
+      exposedFunctions: [makeFakeFunction({ name: 'create_scene' })],
+    });
+
+    expect(result.functionCallRecords).toEqual([]);
+    expect(getErrorOrThrow(result).message).toContain(
+      'Did you mean: create_scene({ ... })?'
+    );
   });
 
   it('stops runaway loops after the maximum number of function calls', async () => {

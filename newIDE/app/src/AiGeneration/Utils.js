@@ -40,6 +40,9 @@ import {
   getLastMessagesFromAiRequestOutput,
   getLatestActivePlan,
   getSubAgentKind,
+  getRootAiRequestId,
+  isProjectWriterDone,
+  type ProjectWriter,
 } from './AiRequestUtils';
 import { useEditorFunctionsServices } from './UseEditorFunctionsServices';
 import { type ResourceManagementProps } from '../ResourcesList/ResourceSource';
@@ -234,6 +237,21 @@ const getEditApprovalLabel = ({
   ));
 };
 
+/** The test preview is unique: tests are run by one request at a time. */
+const doesFunctionCallRunTests = (
+  functionCall: AiRequestMessageAssistantFunctionCall
+): boolean =>
+  functionCall.name === 'run_tests' ||
+  functionCall.name === 'run_gameplay_test';
+
+/**
+ * Why the function calls of a request are not run yet, when several requests
+ * work at the same time.
+ */
+export type ProjectChangesWaitReason =
+  | 'other-chat-changing-project'
+  | 'edit-approval-in-its-chat';
+
 export const useProcessFunctionCalls = ({
   i18n,
   project,
@@ -335,6 +353,9 @@ export const useProcessFunctionCalls = ({
     functionCalls: Array<AiRequestMessageAssistantFunctionCall>
   ) => Promise<void>,
   clearApprovedEditBatches: () => void,
+  projectChangesWaitReasons: {
+    [aiRequestId: string]: ProjectChangesWaitReason,
+  },
 } => {
   const {
     ensureExtensionInstalled,
@@ -360,9 +381,106 @@ export const useProcessFunctionCalls = ({
   // Latest map of all AI requests, kept in a ref so the (heavily-memoized)
   // onProcessFunctionCalls callback can look up a sub-agent's parent at edit
   // approval time without taking a dependency on the frequently-changing map.
-  const { aiRequestStorage } = React.useContext(AiRequestContext);
+  const {
+    aiRequestStorage,
+    selectedAiRequestId,
+    backgroundAiRequestIds,
+  } = React.useContext(AiRequestContext);
   const aiRequestsRef = React.useRef(aiRequestStorage.aiRequests);
   aiRequestsRef.current = aiRequestStorage.aiRequests;
+  const selectedAiRequestIdRef = React.useRef(selectedAiRequestId);
+  selectedAiRequestIdRef.current = selectedAiRequestId;
+  const backgroundAiRequestIdsRef = React.useRef(backgroundAiRequestIds);
+  backgroundAiRequestIdsRef.current = backgroundAiRequestIds;
+
+  // Several requests can work at the same time (see `backgroundAiRequestIds`),
+  // but only one of them changes the project or runs tests.
+  const projectWriterRef = React.useRef<?ProjectWriter>(null);
+  const [
+    projectChangesWaitReasons,
+    setProjectChangesWaitReasons,
+  ] = React.useState<{ [aiRequestId: string]: ProjectChangesWaitReason }>({});
+  const setProjectChangesWaitReason = React.useCallback(
+    (aiRequestId: string, waitReason: ?ProjectChangesWaitReason) => {
+      setProjectChangesWaitReasons(waitReasons => {
+        if ((waitReasons[aiRequestId] || null) === (waitReason || null))
+          return waitReasons;
+        const { [aiRequestId]: _, ...otherWaitReasons } = waitReasons;
+        return waitReason
+          ? { ...otherWaitReasons, [aiRequestId]: waitReason }
+          : otherWaitReasons;
+      });
+    },
+    []
+  );
+  // Function calls which wait are tried again regularly: nothing else tells
+  // when the request changing the project has finished.
+  const [waitingRetryCount, setWaitingRetryCount] = React.useState(0);
+  const waitingRetryTimeoutIdRef = React.useRef<?TimeoutID>(null);
+  const retryWaitingFunctionCallsLater = React.useCallback(() => {
+    if (waitingRetryTimeoutIdRef.current) return;
+    waitingRetryTimeoutIdRef.current = setTimeout(() => {
+      waitingRetryTimeoutIdRef.current = null;
+      setWaitingRetryCount(count => count + 1);
+    }, 2000);
+  }, []);
+  React.useEffect(
+    () => () => {
+      if (waitingRetryTimeoutIdRef.current)
+        clearTimeout(waitingRetryTimeoutIdRef.current);
+    },
+    []
+  );
+  /**
+   * Makes the request the one changing the project, or returns why it must
+   * wait.
+   */
+  const takeProjectWriter = React.useCallback(
+    (
+      rootAiRequestId: string,
+      needsEditApproval: boolean
+    ): ProjectWriter | ProjectChangesWaitReason => {
+      // The approval is asked in the chat of the request: not while the user
+      // is in another one.
+      if (
+        needsEditApproval &&
+        rootAiRequestId !== selectedAiRequestIdRef.current
+      )
+        return 'edit-approval-in-its-chat';
+      const projectWriter = projectWriterRef.current;
+      if (projectWriter && projectWriter.aiRequestId === rootAiRequestId)
+        return projectWriter;
+      // A request left without being kept in the background (new chat of the
+      // automation, project replaced...) is not watched anymore: its status
+      // stays "working", and would make the others wait forever.
+      const isProjectWriterStillProcessed =
+        !!projectWriter &&
+        (projectWriter.aiRequestId === selectedAiRequestIdRef.current ||
+          backgroundAiRequestIdsRef.current.includes(
+            projectWriter.aiRequestId
+          ));
+      if (
+        projectWriter &&
+        !isProjectWriterDone({
+          projectWriter,
+          aiRequest: isProjectWriterStillProcessed
+            ? aiRequestsRef.current[projectWriter.aiRequestId]
+            : null,
+          editorFunctionCallResults: getEditorFunctionCallResults(
+            projectWriter.aiRequestId
+          ),
+        })
+      )
+        return 'other-chat-changing-project';
+      const newProjectWriter = {
+        aiRequestId: rootAiRequestId,
+        runningBatchesCount: 0,
+      };
+      projectWriterRef.current = newProjectWriter;
+      return newProjectWriter;
+    },
+    [getEditorFunctionCallResults]
+  );
 
   React.useEffect(
     () => {
@@ -421,13 +539,6 @@ export const useProcessFunctionCalls = ({
         return;
       }
 
-      // Lock these call IDs so concurrent invocations skip them.
-      functionCallsToProcess.forEach(functionCall => {
-        inFlightFunctionCallIdsRef.current.add(
-          `${aiRequest.id}:${functionCall.call_id}`
-        );
-      });
-
       // An explorer sub-agent's script is read-only (see below: it is exposed
       // only non-mutating functions). Knowing this lets us both skip its edit
       // approval and restrict the functions its `run_script` can call.
@@ -436,6 +547,43 @@ export const useProcessFunctionCalls = ({
         aiRequests: aiRequestsRef.current,
       });
       const isReadOnlyScriptContext = subAgentKind === 'explorer';
+
+      const doesFunctionCallChangeProject = (
+        functionCall: AiRequestMessageAssistantFunctionCall
+      ) =>
+        doesFunctionCallModifyProject(functionCall) &&
+        // An explorer sub-agent's `run_script` is read-only (exposed only
+        // non-mutating functions), so it never needs an edit approval even
+        // though `run_script` is declared as project-modifying.
+        !(isReadOnlyScriptContext && functionCall.name === 'run_script');
+      const rootAiRequestId = getRootAiRequestId(
+        aiRequest,
+        aiRequestsRef.current
+      );
+      const changesProject = functionCallsToProcess.some(
+        doesFunctionCallChangeProject
+      );
+      const projectWriterOrWaitReason =
+        changesProject || functionCallsToProcess.some(doesFunctionCallRunTests)
+          ? takeProjectWriter(
+              rootAiRequestId,
+              changesProject && !getIsAutoEditEnabled()
+            )
+          : null;
+      if (typeof projectWriterOrWaitReason === 'string') {
+        setProjectChangesWaitReason(rootAiRequestId, projectWriterOrWaitReason);
+        retryWaitingFunctionCallsLater();
+        return;
+      }
+      setProjectChangesWaitReason(rootAiRequestId, null);
+      const projectWriter = projectWriterOrWaitReason;
+
+      // Lock these call IDs so concurrent invocations skip them.
+      functionCallsToProcess.forEach(functionCall => {
+        inFlightFunctionCallIdsRef.current.add(
+          `${aiRequest.id}:${functionCall.call_id}`
+        );
+      });
 
       // Gate project-modifying calls behind a user confirmation when auto-edit
       // is off. Read-only calls (exploration, inspection) always run. The first
@@ -460,11 +608,7 @@ export const useProcessFunctionCalls = ({
 
         const modifyingFunctionCalls = functionCallsToProcess.filter(
           functionCall =>
-            doesFunctionCallModifyProject(functionCall) &&
-            // An explorer sub-agent's `run_script` is read-only (exposed only
-            // non-mutating functions), so it never needs an edit approval even
-            // though `run_script` is declared as project-modifying.
-            !(isReadOnlyScriptContext && functionCall.name === 'run_script') &&
+            doesFunctionCallChangeProject(functionCall) &&
             !isCallApproved(functionCall)
         );
 
@@ -546,6 +690,7 @@ export const useProcessFunctionCalls = ({
         onExtensionsRegenerated: triggerUnsavedChanges,
       });
 
+      if (projectWriter) projectWriter.runningBatchesCount++;
       try {
         const {
           results,
@@ -652,6 +797,8 @@ export const useProcessFunctionCalls = ({
           );
         }
 
+        if (projectWriter) projectWriter.runningBatchesCount--;
+
         // Release the lock so these calls can be retried if needed
         // (e.g. after an error or a suspension).
         functionCallsToProcess.forEach(functionCall => {
@@ -694,6 +841,9 @@ export const useProcessFunctionCalls = ({
       getIsAutoEditEnabled,
       suspendAiRequest,
       requestEditApproval,
+      takeProjectWriter,
+      setProjectChangesWaitReason,
+      retryWaitingFunctionCallsLater,
     ]
   );
 
@@ -734,44 +884,43 @@ export const useProcessFunctionCalls = ({
         }
       })();
     },
-    [onProcessFunctionCalls, allFunctionCallsToProcess]
+    [onProcessFunctionCalls, allFunctionCallsToProcess, waitingRetryCount]
   );
 
   return {
     onProcessFunctionCalls,
     clearApprovedEditBatches,
+    projectChangesWaitReasons,
   };
 };
 
 /**
- * Detects sub-agent function calls in the selected AI request and activates
- * them so that AiRequestContext starts polling and processing them.
+ * Detects sub-agent function calls in the selected AI request, and in the ones
+ * kept in the background, and activates them so that AiRequestContext starts
+ * polling and processing them.
  */
 export const useActivatePendingSubAgents = ({
-  selectedAiRequest,
+  aiRequests,
 }: {|
-  selectedAiRequest: ?AiRequest,
+  aiRequests: Array<AiRequest>,
 |}) => {
   const { activateSubAgent } = React.useContext(AiRequestContext);
 
   React.useEffect(
     () => {
-      if (!selectedAiRequest) return;
-
-      const subAgentCalls = getPendingSubAgentFunctionCalls({
-        aiRequest: selectedAiRequest,
-      });
-      subAgentCalls.forEach(call => {
-        if (call.subAgentAiRequestId) {
-          activateSubAgent(
-            call.subAgentAiRequestId,
-            selectedAiRequest.id,
-            call.call_id
-          );
-        }
+      aiRequests.forEach(aiRequest => {
+        getPendingSubAgentFunctionCalls({ aiRequest }).forEach(call => {
+          if (call.subAgentAiRequestId) {
+            activateSubAgent(
+              call.subAgentAiRequestId,
+              aiRequest.id,
+              call.call_id
+            );
+          }
+        });
       });
     },
-    [selectedAiRequest, activateSubAgent]
+    [aiRequests, activateSubAgent]
   );
 };
 

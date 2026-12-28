@@ -56,6 +56,39 @@ const parseSourceArgument = (sourceArgument: mixed): string | null =>
     ? sourceArgument
     : null;
 
+// The AI gives a screenshot back as a file (to set the thumbnail of the
+// game...): the last ones are kept, in memory only, by their file name.
+const MAX_SCREENSHOT_FILES_COUNT = 20;
+const screenshotFileDataUrls = new Map<string, string>();
+
+export const getGameplayTestScreenshotFileDataUrl = (file: string): ?string =>
+  screenshotFileDataUrls.get(file);
+
+const makeReadableOutputWithScreenshotFiles = (
+  result: GameplayTestResult
+): Object => {
+  const output = makeGameplayTestResultReadableOutput(result);
+  return {
+    ...output,
+    screenshots: output.screenshots.map((screenshot, index) => {
+      const file = `screenshots/${result.testName.replace(
+        /[^\w-]+/g,
+        '-'
+      )}-${index + 1}.jpg`;
+      // Deleted first, so that the oldest files are the first ones of the map.
+      screenshotFileDataUrls.delete(file);
+      screenshotFileDataUrls.set(
+        file,
+        `data:image/jpeg;base64,${screenshot.jpegBase64}`
+      );
+      if (screenshotFileDataUrls.size > MAX_SCREENSHOT_FILES_COUNT) {
+        screenshotFileDataUrls.delete([...screenshotFileDataUrls.keys()][0]);
+      }
+      return { ...screenshot, file };
+    }),
+  };
+};
+
 /**
  * The output sent to the AI for a gameplay test run: the full result of the
  * run, with console logs flattened to strings.
@@ -72,7 +105,7 @@ const makeGameplayTestOutput = (
   if (result.status === 'paused') {
     return {
       success: false,
-      ...makeGameplayTestResultReadableOutput(result),
+      ...makeReadableOutputWithScreenshotFiles(result),
       message:
         'The test was PAUSED, not failed: it could not run to the end ' +
         'because the GDevelop window was in the background (browsers stop ' +
@@ -90,7 +123,7 @@ const makeGameplayTestOutput = (
   if (result.status === 'unavailable') {
     return {
       success: false,
-      ...makeGameplayTestResultReadableOutput(result),
+      ...makeReadableOutputWithScreenshotFiles(result),
       message:
         'The test did NOT run: the game preview could not be started (see `errors`). ' +
         'This says nothing about the game nor the test. Do NOT change them, do not run ' +
@@ -102,7 +135,7 @@ const makeGameplayTestOutput = (
 
   return {
     success: result.status === 'passed',
-    ...makeGameplayTestResultReadableOutput(result),
+    ...makeReadableOutputWithScreenshotFiles(result),
     // When the test script could not execute, give back the code that was
     // run: the repair (by the AI tester agent) can then be a minimal edit of
     // the real source instead of a rewrite from scratch - the only option

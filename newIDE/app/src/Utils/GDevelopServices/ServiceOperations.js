@@ -61,6 +61,8 @@ export type ServiceOperationCallResult =
       success: true,
       data: any,
       links: { [relation: string]: { [string]: any } },
+      // Told to the agent with the result: what to do with it next.
+      message?: string,
       // For an operation of the editor which opened a project.
       openedProject?: gdProject,
     |}
@@ -70,6 +72,7 @@ const baseUrlByApi: { [string]: string } = {
   'analytics-api': GDevelopAnalyticsApi.baseUrl,
   'build-api': GDevelopBuildApi.baseUrl,
   'game-api': GDevelopGameApi.baseUrl,
+  'generation-api': GDevelopGenerationApi.baseUrl,
   'play-api': GDevelopPlayApi.baseUrl,
   'project-api': GDevelopProjectApi.baseUrl,
   'usage-api': GDevelopUsageApi.baseUrl,
@@ -149,7 +152,11 @@ export const getServiceOperationCallEffect = (
 ): ServiceOperationEffect =>
   Object.keys(parameters)
     .filter(name => parameters[name] !== undefined)
-    .map(name => serviceOperation.effectByParameter[name])
+    .map(name => {
+      const effect = serviceOperation.effectByParameter[name];
+      // Nothing is spent by a flag (`payWithCredits`) which is not set.
+      return effect === 'spend' && parameters[name] === false ? null : effect;
+    })
     .filter(Boolean)
     .reduce(
       (strongestEffect, effect) =>

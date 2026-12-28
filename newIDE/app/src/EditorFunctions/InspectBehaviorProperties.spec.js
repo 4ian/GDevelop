@@ -32,7 +32,7 @@ describe('inspect_behavior_properties (not found and shared properties)', () => 
 
     expect(result.success).toBe(false);
     expect(result.message).toBe(
-      'Object or group not found: "MissingObject" in scene "TestScene" nor globally.'
+      'Object or group not found: "MissingObject" in scene "TestScene" nor globally. Existing objects and groups: none.'
     );
   });
 

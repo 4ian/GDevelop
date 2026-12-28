@@ -27,6 +27,22 @@ const makeFakeEditorFunction = ({
 });
 
 describe('buildExposedScriptFunctions', () => {
+  it('says how to call a function when a script calls a name close to it', async () => {
+    const result = await executeScript({
+      jsCode: `await creat_scene({ scene_name: 'Level' });`,
+      exposedFunctions: buildExposedScriptFunctions({
+        editorFunctions: { create_scene: makeFakeEditorFunction({}) },
+        editorFunctionsWithoutProject: {},
+        launchOptions: asCollaborators({}),
+        project: asProject({}),
+      }),
+    });
+
+    expect(result.error && result.error.message).toContain(
+      'Did you mean: create_scene({ scene_name, '
+    );
+  });
+
   it('exposes client-side functions, excluding non-scriptable ones', () => {
     const editorFunctions = {
       create_scene: makeFakeEditorFunction({ modifiesProject: true }),

@@ -206,6 +206,9 @@ type Props = {|
   // (e.g. the standalone form).
   pendingEditApproval?: EditApprovalRequest | null,
   onResolveEditApproval?: (accepted: boolean) => void,
+  // Another chat, working at the same time, is changing the project: the
+  // changes of this one are made after.
+  isWaitingForOtherChatProjectChanges?: boolean,
 |};
 
 export type AiRequestChatInterface = {|
@@ -251,6 +254,7 @@ export const AiRequestChat: React.ComponentType<{
       onIsAutoEditEnabledChange,
       pendingEditApproval,
       onResolveEditApproval,
+      isWaitingForOtherChatProjectChanges,
       onRetryAfterError,
       onCompactAiRequest,
     }: Props,
@@ -812,6 +816,8 @@ export const AiRequestChat: React.ComponentType<{
     if (!aiRequest || standAloneForm) {
       return (
         <div
+          id={standAloneForm ? undefined : 'ask-ai-new-chat'}
+          data-is-working={isWorking ? 'true' : 'false'}
           className={classNames({
             [classes.newChatContainer]: true,
             // Move the entire screen up when the soft keyboard is open:
@@ -846,6 +852,9 @@ export const AiRequestChat: React.ComponentType<{
                 {!shouldReplaceFormWithCreditsOrSubscriptionPrompt ? (
                   <CompactTextAreaFieldWithControls
                     ref={newChatTextFieldRef}
+                    id={
+                      standAloneForm ? undefined : 'ask-ai-new-chat-text-field'
+                    }
                     maxLength={6000}
                     value={userRequestTextPerAiRequestId[''] || ''}
                     disabled={isWorking}
@@ -884,6 +893,11 @@ export const AiRequestChat: React.ComponentType<{
                             onFilesChosen={addAttachmentFilesToMessage}
                           />
                           <RaisedButton
+                            id={
+                              standAloneForm
+                                ? undefined
+                                : 'ask-ai-new-chat-send-button'
+                            }
                             color="primary"
                             icon={sendButtonIcon}
                             style={{ flexShrink: 0 }}
@@ -1097,6 +1111,10 @@ export const AiRequestChat: React.ComponentType<{
 
     return (
       <div
+        id="ask-ai-chat"
+        data-ai-request-id={aiRequest.id}
+        data-ai-request-status={aiRequest.status}
+        data-is-working={isWorking ? 'true' : 'false'}
         className={classNames({
           [classes.aiRequestChatContainer]: true,
         })}
@@ -1141,6 +1159,14 @@ export const AiRequestChat: React.ComponentType<{
                 onAcceptAndEnableAutoEdit={acceptEditAndEnableAutoEdit}
               />
             ) : null}
+            {isWaitingForOtherChatProjectChanges && isWorking ? (
+              <Text size="body-small" color="secondary" noMargin>
+                <Trans>
+                  Another chat is changing the project. This chat will continue
+                  when the other one has finished.
+                </Trans>
+              </Text>
+            ) : null}
           </ColumnStackLayout>
         </ScrollView>
         <form
@@ -1162,6 +1188,7 @@ export const AiRequestChat: React.ComponentType<{
             {!standAloneForm && (
               <CompactTextAreaFieldWithControls
                 ref={existingChatTextFieldRef}
+                id="ask-ai-chat-text-field"
                 maxLength={6000}
                 value={userRequestTextPerAiRequestId[aiRequestId] || ''}
                 disabled={isWorking || isForAnotherProject}
@@ -1205,6 +1232,7 @@ export const AiRequestChat: React.ComponentType<{
                         onFilesChosen={addAttachmentFilesToMessage}
                       />
                       <RaisedButton
+                        id="ask-ai-chat-send-button"
                         primary={!canRequestBeStopped}
                         disabled={
                           isButtonLoading ||

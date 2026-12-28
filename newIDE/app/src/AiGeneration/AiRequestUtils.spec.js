@@ -5,6 +5,8 @@ import {
   getPendingSubAgentFunctionCalls,
   aiRequestPollSawActivity,
   canRetryAiRequest,
+  getRootAiRequestId,
+  isProjectWriterDone,
   MAX_AI_REQUEST_RETRIES_IN_A_ROW,
 } from './AiRequestUtils';
 import { type AiRequest } from '../Utils/GDevelopServices/Generation';
@@ -255,5 +257,100 @@ describe('canRetryAiRequest', () => {
         })
       )
     ).toBe(true);
+  });
+});
+
+describe('isProjectWriterDone', () => {
+  const projectWriter = { aiRequestId: 'request-1', runningBatchesCount: 0 };
+  const makeAiRequestWithStatus = (
+    status: 'ready' | 'suspended',
+    output: Array<any>
+  ): AiRequest => ({ ...makeAiRequest(output), status });
+
+  it('is not done while the request works on the backend', () => {
+    expect(
+      isProjectWriterDone({
+        projectWriter,
+        aiRequest: makeAiRequest([]),
+        editorFunctionCallResults: null,
+      })
+    ).toBe(false);
+  });
+
+  it('is not done while the request waits for the editor or for a sub-agent', () => {
+    expect(
+      isProjectWriterDone({
+        projectWriter,
+        aiRequest: makeAiRequestWithStatus('ready', [
+          makeAssistantMessage([makeFunctionCall('call-1', 'create_object')]),
+        ]),
+        editorFunctionCallResults: null,
+      })
+    ).toBe(false);
+    expect(
+      isProjectWriterDone({
+        projectWriter,
+        aiRequest: makeAiRequestWithStatus('ready', [
+          makeAssistantMessage([
+            makeSubAgentFunctionCall('call-1', 'run_edit_agent', 'sub-1'),
+          ]),
+        ]),
+        editorFunctionCallResults: null,
+      })
+    ).toBe(false);
+  });
+
+  it('is not done while the editor still runs a batch of a stopped request', () => {
+    expect(
+      isProjectWriterDone({
+        projectWriter: { aiRequestId: 'request-1', runningBatchesCount: 1 },
+        aiRequest: makeAiRequestWithStatus('suspended', []),
+        editorFunctionCallResults: null,
+      })
+    ).toBe(false);
+  });
+
+  it('is done when the request has finished its turn, was stopped or is unknown', () => {
+    const output = [
+      makeAssistantMessage([makeFunctionCall('call-1', 'create_object')]),
+      makeFunctionCallOutput('call-1'),
+    ];
+    expect(
+      isProjectWriterDone({
+        projectWriter,
+        aiRequest: makeAiRequestWithStatus('ready', output),
+        editorFunctionCallResults: [],
+      })
+    ).toBe(true);
+    expect(
+      isProjectWriterDone({
+        projectWriter,
+        aiRequest: makeAiRequestWithStatus('suspended', []),
+        editorFunctionCallResults: null,
+      })
+    ).toBe(true);
+    expect(
+      isProjectWriterDone({
+        projectWriter,
+        aiRequest: null,
+        editorFunctionCallResults: null,
+      })
+    ).toBe(true);
+  });
+});
+
+describe('getRootAiRequestId', () => {
+  it('gives the request the user talks to for a sub-agent', () => {
+    const rootAiRequest: AiRequest = { ...makeAiRequest([]), id: 'root' };
+    const subAgentAiRequest: AiRequest = {
+      ...makeAiRequest([]),
+      id: 'sub-1',
+      parentAiRequestId: 'root',
+    };
+    const aiRequests = { root: rootAiRequest, 'sub-1': subAgentAiRequest };
+    expect(getRootAiRequestId(rootAiRequest, aiRequests)).toBe('root');
+    expect(getRootAiRequestId(subAgentAiRequest, aiRequests)).toBe('root');
+    // The parent is not loaded: its id is still known.
+    expect(getRootAiRequestId(subAgentAiRequest, {})).toBe('root');
   });
 });

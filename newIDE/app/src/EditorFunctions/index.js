@@ -125,6 +125,20 @@ import {
   isModel3DObjectMeasured,
 } from './Model3DSizeInfo';
 import {
+  addNotesToOutput,
+  findBehaviorType,
+  getExistingBehaviorsText,
+  getExistingObjectsText,
+} from './TolerantNames';
+import {
+  behaviorNameArguments,
+  fillInstancesArguments,
+  fillVariableArguments,
+  instancesNameArguments,
+  objectNameArgument,
+  withTolerantArguments,
+} from './TolerantArguments';
+import {
   getAnchorOffset,
   INSTANCE_ANCHORS_2D,
   INSTANCE_ANCHORS_3D,
@@ -865,25 +879,38 @@ const resolveInstanceAnchor = ({
   objectSizeInfo: ObjectSizeInfo | null,
   size: $ReadOnlyArray<number> | null,
 |}):
-  | {| success: true, anchor: InstanceAnchor |}
+  | {| success: true, anchor: InstanceAnchor, note?: string |}
   | {| success: false, failure: EditorFunctionGenericOutput |} => {
-  const anchorName = SafeExtractor.extractStringProperty(
+  const givenAnchorName = SafeExtractor.extractStringProperty(
     args,
     'brush_position_anchor'
   );
-  if (!anchorName) return { success: true, anchor: 'origin' };
-  if (!allowedAnchors.includes(anchorName)) {
+  if (!givenAnchorName) return { success: true, anchor: 'origin' };
+  const anchorName = givenAnchorName
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  if (!INSTANCE_ANCHORS_3D.some(anchor => anchor === anchorName)) {
     return {
       success: false,
       failure: makeGenericFailure(
         `\`brush_position_anchor\` must be one of: ${allowedAnchors.join(
           ', '
-        )} (got "${anchorName}").`
+        )} (got "${givenAnchorName}").`
       ),
     };
   }
   const anchor = ((anchorName: any): InstanceAnchor);
   if (anchor === 'origin') return { success: true, anchor };
+  // The only anchors refused here are those of a call with `drop_to_surface`,
+  // which places the instances itself on the axis of the drop.
+  if (!allowedAnchors.includes(anchor)) {
+    return {
+      success: true,
+      anchor: 'origin',
+      note: `\`brush_position_anchor: "${anchor}"\` is not used with \`drop_to_surface\`: \`brush_position\` is where the origin of the instances is before the drop.`,
+    };
+  }
 
   const isModelRead = !object || isModel3DObjectMeasured(object, project);
   if (size && isModelRead && !getAnchorOffset(anchor, size, objectSizeInfo)) {
@@ -891,12 +918,11 @@ const resolveInstanceAnchor = ({
     // the origin of the object is in its box: asking for a size again would
     // not help.
     return {
-      success: false,
-      failure: makeGenericFailure(
-        `\`brush_position_anchor: "${anchor}"\` needs the position of the origin of ${
-          objectName ? `"${objectName}"` : 'the object'
-        } in its box, which is unknown (\`instances_size\` does not give it). Place the instances by their \`origin\` (the default anchor): omit \`brush_position_anchor\`.`
-      ),
+      success: true,
+      anchor: 'origin',
+      note: `\`brush_position_anchor: "${anchor}"\` was NOT applied: the position of the origin of ${
+        objectName ? `"${objectName}"` : 'the object'
+      } in its box is unknown. \`brush_position\` is where the ORIGIN of the instances is: read the result with \`describe_instances\` and move them if needed.`,
     };
   }
   if (!size || !isModelRead) {
@@ -905,13 +931,14 @@ const resolveInstanceAnchor = ({
       : object && isModel3DObjectWithoutModel(object)
       ? ' (it has no 3D model: set its `modelResourceName` property first)'
       : ' (its 3D model could not be read)';
+    // Refusing the call costs a whole script for a position that is, at
+    // worst, off by the size of the object: place by the origin and say it.
     return {
-      success: false,
-      failure: makeGenericFailure(
-        `\`brush_position_anchor: "${anchor}"\` needs the box of ${
-          objectName ? `"${objectName}"` : 'the object'
-        }, which is unknown${unknownBoxReason}. Give the instances a size with \`instances_size\`, or place them by their \`origin\` (the default anchor).`
-      ),
+      success: true,
+      anchor: 'origin',
+      note: `\`brush_position_anchor: "${anchor}"\` was NOT applied: the box of ${
+        objectName ? `"${objectName}"` : 'the object'
+      } is unknown${unknownBoxReason}. \`brush_position\` is where the ORIGIN of the instances is. To place them by their ${anchor}, call again with \`existing_instance_ids\` and \`instances_size\`.`,
     };
   }
   return { success: true, anchor };
@@ -2542,7 +2569,7 @@ const inspectObjectPropertiesEffects: EditorFunction = {
       return makeGenericFailure(
         `Object not found: "${object_name}" ${getObjectLookupScopeText(
           resolvedScope
-        )}.`
+        )}.${getExistingObjectsText(resolvedScope)}`
       );
     }
 
@@ -2914,7 +2941,7 @@ const changeObjectPropertiesEffects: EditorFunction = {
       return makeGenericFailure(
         `Object not found: "${object_name}" ${getObjectLookupScopeText(
           resolvedScope
-        )}.`
+        )}.${getExistingObjectsText(resolvedScope)}`
       );
     }
 
@@ -3182,6 +3209,16 @@ const changeObjectPropertiesEffects: EditorFunction = {
   modifiesProject: true,
 };
 
+// One wrapped function for the current and the old name of each.
+const tolerantInspectObjectPropertiesEffects = withTolerantArguments(
+  inspectObjectPropertiesEffects,
+  objectNameArgument
+);
+const tolerantChangeObjectPropertiesEffects = withTolerantArguments(
+  changeObjectPropertiesEffects,
+  objectNameArgument
+);
+
 /**
  * Resolve a name to the object(s) it refers to.
  *
@@ -3402,7 +3439,15 @@ const addBehavior: EditorFunction = {
     onExtensionInstalled,
   }) => {
     const object_name = extractRequiredString(args, 'object_name');
-    const behavior_type = extractRequiredString(args, 'behavior_type');
+    const given_behavior_type = extractRequiredString(args, 'behavior_type');
+    // A type without its extension is a behavior NAME, or the type written
+    // from memory: it can only be one of the types already there.
+    const foundBehaviorType = given_behavior_type.includes('::')
+      ? null
+      : findBehaviorType(project, given_behavior_type);
+    const behavior_type =
+      (foundBehaviorType && foundBehaviorType.behaviorType) ||
+      given_behavior_type;
     const optionalBehaviorName = SafeExtractor.extractStringProperty(
       args,
       'behavior_name'
@@ -3432,7 +3477,7 @@ const addBehavior: EditorFunction = {
       return makeGenericFailure(
         `Object or group not found: "${object_name}" ${getObjectLookupScopeText(
           resolvedScope
-        )}.`
+        )}.${getExistingObjectsText(resolvedScope)}`
       );
     }
     if (concerned.objects.length === 0) {
@@ -3470,8 +3515,16 @@ const addBehavior: EditorFunction = {
       behavior_type
     );
     if (gd.MetadataProvider.isBadBehaviorMetadata(behaviorMetadata)) {
+      const { closestTypes } =
+        foundBehaviorType || findBehaviorType(project, behavior_type);
       return makeGenericFailure(
-        `Behavior type "${behavior_type}" does not exist.`
+        `Behavior type "${behavior_type}" does not exist.${
+          closestTypes.length > 0
+            ? ` Closest existing types: ${closestTypes
+                .map(type => `"${type}"`)
+                .join(', ')}.`
+            : ''
+        } A type is written "ExtensionName::BehaviorName".`
       );
     }
 
@@ -3613,10 +3666,17 @@ const addBehavior: EditorFunction = {
     // The named variants inherit the behaviors of the default one.
     complyVariantsAfterStructuralEdit(project, resolvedScope);
 
-    return {
-      ...makeMultipleChangesOutput(changes, warnings, toolsVersion),
-      addedBehaviors,
-    };
+    return addNotesToOutput(
+      {
+        ...makeMultipleChangesOutput(changes, warnings, toolsVersion),
+        addedBehaviors,
+      },
+      behavior_type === given_behavior_type
+        ? []
+        : [
+            `Behavior type "${given_behavior_type}" does not exist: used "${behavior_type}".`,
+          ]
+    );
   },
   modifiesProject: true,
 };
@@ -3681,7 +3741,7 @@ const removeBehavior: EditorFunction = {
       return makeGenericFailure(
         `Object or group not found: "${object_name}" ${getObjectLookupScopeText(
           resolvedScope
-        )}.`
+        )}.${getExistingObjectsText(resolvedScope)}`
       );
     }
 
@@ -3778,7 +3838,7 @@ const inspectBehaviorProperties: EditorFunction = {
       return makeGenericFailure(
         `Object or group not found: "${object_name}" ${getObjectLookupScopeText(
           resolvedScope
-        )}.`
+        )}.${getExistingObjectsText(resolvedScope)}`
       );
     }
 
@@ -3787,7 +3847,9 @@ const inspectBehaviorProperties: EditorFunction = {
     );
     if (!object) {
       return makeGenericFailure(
-        `Behavior "${behavior_name}" not on "${object_name}".`
+        `Behavior "${behavior_name}" not on "${object_name}".${getExistingBehaviorsText(
+          concerned.objects
+        )}`
       );
     }
 
@@ -4057,7 +4119,7 @@ const changeBehaviorProperty: EditorFunction = {
       return makeGenericFailure(
         `Object or group not found: "${object_name}" ${getObjectLookupScopeText(
           resolvedScope
-        )}.`
+        )}.${getExistingObjectsText(resolvedScope)}`
       );
     }
 
@@ -4113,7 +4175,9 @@ const changeBehaviorProperty: EditorFunction = {
     );
     if (objectsWithBehavior.length === 0) {
       return makeGenericFailure(
-        `Behavior "${behavior_name}" not on "${object_name}".`
+        `Behavior "${behavior_name}" not on "${object_name}".${getExistingBehaviorsText(
+          concerned.objects
+        )}`
       );
     }
 
@@ -4987,16 +5051,26 @@ const put2dInstances: EditorFunction = {
       args,
       'existing_instance_ids'
     );
-    // A "none" brush with both a `brush_position` and `existing_instance_ids`
-    // is contradictory ("none" never positions anything) but unambiguous: move
-    // THOSE instances there. Read it as the "point" brush, which is what the
-    // failure this replaces told the caller to do — every such call observed in
-    // production meant exactly that. Without `existing_instance_ids` the intent
-    // is genuinely unclear (create one? move all?), so that still fails.
+    // A "none" brush with a `brush_position` is contradictory ("none" never
+    // positions anything) but unambiguous with `existing_instance_ids` (move
+    // THOSE instances there) or a `new_instances_count` (create them there).
+    // Read it as the "point" brush, which is what the failure this replaces
+    // told the caller to do. With neither, the intent is unclear (create one?
+    // move all?), so that still fails.
     const brush_kind =
-      requested_brush_kind === 'none' && brush_position && existing_instance_ids
+      requested_brush_kind === 'none' &&
+      brush_position &&
+      (existing_instance_ids ||
+        (SafeExtractor.extractNumberProperty(args, 'new_instances_count') ||
+          0) > 0)
         ? 'point'
         : requested_brush_kind;
+    // What was done differently from what was asked, for the caller to read.
+    const notes: Array<string> = [];
+    if (brush_kind !== requested_brush_kind && !existing_instance_ids)
+      notes.push(
+        'The "none" brush cannot create instances: the "point" brush was used.'
+      );
     const brush_size = SafeExtractor.extractNumberProperty(args, 'brush_size');
     const brush_end_position = SafeExtractor.extractStringProperty(
       args,
@@ -5061,8 +5135,11 @@ const put2dInstances: EditorFunction = {
         ? ''
         : layer_name;
 
-    // Check if layer exists (empty string is allowed for base layer)
-    if (layerName !== '' && !layersContainer.hasLayerNamed(layerName)) {
+    // A layer that does not exist is created when instances are put on it
+    // ("UI" on a scene with only the base layer is the most frequent case).
+    const isLayerMissing =
+      layerName !== '' && !layersContainer.hasLayerNamed(layerName);
+    if (isLayerMissing && brush_kind === 'erase') {
       return makeLayerNotFoundFailure(
         layerName,
         resolvedScope.label,
@@ -5179,13 +5256,12 @@ const put2dInstances: EditorFunction = {
         );
       }
 
-      // An erase call that removed nothing is a failure: return a real error
-      // signal instead of a misleading "Erased 0 instances." success that
-      // could make the agent retry the same call in a loop, or believe the
-      // instances are gone.
+      // Nothing to erase stops a script for no reason when it is a failure:
+      // the message says that nothing was erased and how to check.
       if (instancesToDelete.size === 0) {
-        return makeGenericFailure(
-          [
+        return makeNothingChangedOutput({
+          toolsVersion,
+          message: [
             'No instance was erased.',
             notFoundExistingInstanceIds.size > 0
               ? `None of the specified instance ids were found: ${Array.from(
@@ -5193,8 +5269,8 @@ const put2dInstances: EditorFunction = {
                 ).join(', ')}.`
               : 'No instance matched the brush (check `object_name`, the layer and the brush position/size).',
             'Call `describe_instances` to get valid ids (the `id` field of each instance), and check the scene and layer names.',
-          ].join(' ')
-        );
+          ].join(' '),
+        });
       }
 
       const erasedInstanceIds = [];
@@ -5231,12 +5307,14 @@ const put2dInstances: EditorFunction = {
       return eraseResult;
     } else {
       // An explicit `new_instances_count: 0` with no instances to modify means
-      // the call has nothing to do. Fail instead of silently creating one
-      // instance, which would end up as an unwanted duplicate.
+      // the call has nothing to do: creating one instance would end up as an
+      // unwanted duplicate.
       if (new_instances_count === 0 && existingInstanceIds.length === 0) {
-        return makeGenericFailure(
-          'Nothing to do: `new_instances_count` is 0 and no `existing_instance_ids` were given. Pass `new_instances_count` greater than 0 to create instances, or `existing_instance_ids` (from `describe_instances`) to modify existing ones.'
-        );
+        return makeNothingChangedOutput({
+          toolsVersion,
+          message:
+            'Nothing to do: `new_instances_count` is 0 and no `existing_instance_ids` were given. Pass `new_instances_count` greater than 0 to create instances, or `existing_instance_ids` (from `describe_instances`) to modify existing ones.',
+        });
       }
 
       const parsedBrushPosition = brush_position
@@ -5276,6 +5354,7 @@ const put2dInstances: EditorFunction = {
         );
       }
       const { anchor } = anchorResolution;
+      if (anchorResolution.note) notes.push(anchorResolution.note);
 
       // The `line` and `grid` brushes need an end position to spread instances.
       // Fail early (before creating any instance) so the caller retries with a
@@ -5345,8 +5424,12 @@ const put2dInstances: EditorFunction = {
       ) {
         return makeGenericFailure(
           newInstancesCount > 0
-            ? `A valid \`brush_position\` is required to create ${newInstancesCount} new instance(s) (or pass \`existing_instance_ids\` from \`describe_instances\` if you meant to modify existing instances).`
-            : `A valid \`brush_position\` is required for the "${brush_kind}" brush (or use the "none" brush to modify existing instances without moving them).`
+            ? `A valid \`brush_position\` is required to create ${newInstancesCount} new instance(s): a string "x,y" like "100,200" (got ${JSON.stringify(
+                brush_position
+              )}). Or pass \`existing_instance_ids\` from \`describe_instances\` if you meant to modify existing instances.`
+            : `A valid \`brush_position\` is required for the "${brush_kind}" brush: a string "x,y" like "100,200" (got ${JSON.stringify(
+                brush_position
+              )}). Or use the "none" brush to modify existing instances without moving them.`
         );
       }
       // After the guard, a missing position can only happen when nothing is
@@ -5368,7 +5451,9 @@ const put2dInstances: EditorFunction = {
         return makeGenericFailure(
           `Object "${object_name}" not in ${
             resolvedScope.label
-          }. Use only existing objects (create them first if needed).`
+          }. Use only existing objects (create them first if needed).${getExistingObjectsText(
+            resolvedScope
+          )}`
         );
       }
 
@@ -5419,6 +5504,21 @@ const put2dInstances: EditorFunction = {
         return makeWrongObjectInstanceIdsFailure(
           object_name,
           wrongObjectIdDescriptions
+        );
+      }
+
+      if (
+        isLayerMissing &&
+        (newInstancesCount > 0 || modifiedAndCreatedInstances.length > 0)
+      ) {
+        layersContainer.insertNewLayer(
+          layerName,
+          layersContainer.getLayersCount()
+        );
+        notes.push(
+          `Layer "${layerName}" did not exist in ${
+            resolvedScope.label
+          }: it was created, in front of the other layers.`
         );
       }
 
@@ -5886,7 +5986,9 @@ const put2dInstances: EditorFunction = {
           : '';
       const put2dResult: EditorFunctionGenericOutput = {
         success: true,
-        message: `${changes.join(' ')}${is3dObjectNotice}`,
+        message: [`${changes.join(' ')}${is3dObjectNotice}`, ...notes].join(
+          ' '
+        ),
       };
       if (object_name && objectSizeInfo)
         injectObjectSizeInfo(put2dResult, { [object_name]: objectSizeInfo });
@@ -6059,16 +6161,26 @@ const put3dInstances: EditorFunction = {
       args,
       'existing_instance_ids'
     );
-    // A "none" brush with both a `brush_position` and `existing_instance_ids`
-    // is contradictory ("none" never positions anything) but unambiguous: move
-    // THOSE instances there. Read it as the "point" brush, which is what the
-    // failure this replaces told the caller to do — every such call observed in
-    // production meant exactly that. Without `existing_instance_ids` the intent
-    // is genuinely unclear (create one? move all?), so that still fails.
+    // A "none" brush with a `brush_position` is contradictory ("none" never
+    // positions anything) but unambiguous with `existing_instance_ids` (move
+    // THOSE instances there) or a `new_instances_count` (create them there).
+    // Read it as the "point" brush, which is what the failure this replaces
+    // told the caller to do. With neither, the intent is unclear (create one?
+    // move all?), so that still fails.
     const brush_kind =
-      requested_brush_kind === 'none' && brush_position && existing_instance_ids
+      requested_brush_kind === 'none' &&
+      brush_position &&
+      (existing_instance_ids ||
+        (SafeExtractor.extractNumberProperty(args, 'new_instances_count') ||
+          0) > 0)
         ? 'point'
         : requested_brush_kind;
+    // What was done differently from what was asked, for the caller to read.
+    const notes: Array<string> = [];
+    if (brush_kind !== requested_brush_kind && !existing_instance_ids)
+      notes.push(
+        'The "none" brush cannot create instances: the "point" brush was used.'
+      );
     const brush_size = SafeExtractor.extractNumberProperty(args, 'brush_size');
     const brush_end_position = SafeExtractor.extractStringProperty(
       args,
@@ -6160,8 +6272,11 @@ const put3dInstances: EditorFunction = {
         ? ''
         : layer_name;
 
-    // Check if layer exists (empty string is allowed for base layer)
-    if (layerName !== '' && !layersContainer.hasLayerNamed(layerName)) {
+    // A layer that does not exist is created when instances are put on it
+    // ("UI" on a scene with only the base layer is the most frequent case).
+    const isLayerMissing =
+      layerName !== '' && !layersContainer.hasLayerNamed(layerName);
+    if (isLayerMissing && brush_kind === 'erase') {
       return makeLayerNotFoundFailure(
         layerName,
         resolvedScope.label,
@@ -6193,11 +6308,23 @@ const put3dInstances: EditorFunction = {
     const parseBrushPosition = (
       position: ?string
     ): [number, number, number] | null => {
-      if (!isFromAboveEverything)
-        return SafeExtractor.parseCommaSeparatedThreeFiniteNumbers(position);
+      const xyz = isFromAboveEverything
+        ? null
+        : SafeExtractor.parseCommaSeparatedThreeFiniteNumbers(position);
+      if (xyz) return xyz;
+      // A position given as "x,y" is on the ground.
       const xy = SafeExtractor.parseCommaSeparatedTwoFiniteNumbers(position);
       return xy ? [xy[0], xy[1], 0] : null;
     };
+    if (
+      !isFromAboveEverything &&
+      brush_position &&
+      !SafeExtractor.parseCommaSeparatedThreeFiniteNumbers(brush_position) &&
+      SafeExtractor.parseCommaSeparatedTwoFiniteNumbers(brush_position)
+    )
+      notes.push(
+        `\`brush_position\` "${brush_position}" has no z: z = 0 was used.`
+      );
 
     let existingInstanceIds = requestedInstanceIds;
     if (
@@ -6286,13 +6413,12 @@ const put3dInstances: EditorFunction = {
         );
       }
 
-      // An erase call that removed nothing is a failure: return a real error
-      // signal instead of a misleading "Erased 0 instances." success that
-      // could make the agent retry the same call in a loop, or believe the
-      // instances are gone.
+      // Nothing to erase stops a script for no reason when it is a failure:
+      // the message says that nothing was erased and how to check.
       if (instancesToDelete.size === 0) {
-        return makeGenericFailure(
-          [
+        return makeNothingChangedOutput({
+          toolsVersion,
+          message: [
             'No instance was erased.',
             notFoundExistingInstanceIds.size > 0
               ? `None of the specified instance ids were found: ${Array.from(
@@ -6300,8 +6426,8 @@ const put3dInstances: EditorFunction = {
                 ).join(', ')}.`
               : 'No instance matched the brush (check `object_name`, the layer and the brush position/size).',
             'Call `describe_instances` to get valid ids (the `id` field of each instance), and check the scene and layer names.',
-          ].join(' ')
-        );
+          ].join(' '),
+        });
       }
 
       const erasedInstanceIds = [];
@@ -6340,12 +6466,14 @@ const put3dInstances: EditorFunction = {
       return eraseResult;
     } else {
       // An explicit `new_instances_count: 0` with no instances to modify means
-      // the call has nothing to do. Fail instead of silently creating one
-      // instance, which would end up as an unwanted duplicate.
+      // the call has nothing to do: creating one instance would end up as an
+      // unwanted duplicate.
       if (new_instances_count === 0 && existingInstanceIds.length === 0) {
-        return makeGenericFailure(
-          'Nothing to do: `new_instances_count` is 0 and no `existing_instance_ids` were given. Pass `new_instances_count` greater than 0 to create instances, or `existing_instance_ids` (from `describe_instances`) to modify existing ones.'
-        );
+        return makeNothingChangedOutput({
+          toolsVersion,
+          message:
+            'Nothing to do: `new_instances_count` is 0 and no `existing_instance_ids` were given. Pass `new_instances_count` greater than 0 to create instances, or `existing_instance_ids` (from `describe_instances`) to modify existing ones.',
+        });
       }
 
       const parsedBrushPosition = brush_position
@@ -6388,6 +6516,7 @@ const put3dInstances: EditorFunction = {
       // Dropped instances are placed by the bottom of their box, after
       // they were put at the brush positions.
       const anchor = dropOptions ? 'origin' : anchorResolution.anchor;
+      if (anchorResolution.note) notes.push(anchorResolution.note);
 
       // The `line` brush needs an end position to spread instances. Fail early
       // (before creating any instance) so the caller retries with a valid
@@ -6445,8 +6574,12 @@ const put3dInstances: EditorFunction = {
       ) {
         return makeGenericFailure(
           newInstancesCount > 0
-            ? `A valid \`brush_position\` is required to create ${newInstancesCount} new instance(s) (or pass \`existing_instance_ids\` from \`describe_instances\` if you meant to modify existing instances).`
-            : `A valid \`brush_position\` is required for the "${brush_kind}" brush (or use the "none" brush to modify existing instances without moving them).`
+            ? `A valid \`brush_position\` is required to create ${newInstancesCount} new instance(s): a string "x,y,z" like "100,200,0" (got ${JSON.stringify(
+                brush_position
+              )}). Or pass \`existing_instance_ids\` from \`describe_instances\` if you meant to modify existing instances.`
+            : `A valid \`brush_position\` is required for the "${brush_kind}" brush: a string "x,y,z" like "100,200,0" (got ${JSON.stringify(
+                brush_position
+              )}). Or use the "none" brush to modify existing instances without moving them.`
         );
       }
       // After the guard, a missing position can only happen when nothing is
@@ -6472,7 +6605,9 @@ const put3dInstances: EditorFunction = {
         return makeGenericFailure(
           `Object "${object_name}" not in ${
             resolvedScope.label
-          }. Use only existing objects (create them first if needed).`
+          }. Use only existing objects (create them first if needed).${getExistingObjectsText(
+            resolvedScope
+          )}`
         );
       }
 
@@ -6526,6 +6661,21 @@ const put3dInstances: EditorFunction = {
         return makeWrongObjectInstanceIdsFailure(
           object_name,
           wrongObjectIdDescriptions
+        );
+      }
+
+      if (
+        isLayerMissing &&
+        (newInstancesCount > 0 || modifiedAndCreatedInstances.length > 0)
+      ) {
+        layersContainer.insertNewLayer(
+          layerName,
+          layersContainer.getLayersCount()
+        );
+        notes.push(
+          `Layer "${layerName}" did not exist in ${
+            resolvedScope.label
+          }: it was created, in front of the other layers.`
         );
       }
 
@@ -6990,7 +7140,7 @@ const put3dInstances: EditorFunction = {
       }
       const put3dResult: EditorFunctionGenericOutput = {
         success: true,
-        message: changes.join(' '),
+        message: [...changes, ...notes].join(' '),
       };
       if (sizedObjectName && objectSizeInfo)
         injectObjectSizeInfo(put3dResult, {
@@ -12347,7 +12497,7 @@ const readGameProjectJson: EditorFunction = {
       text: <Trans>Inspect the game structure.</Trans>,
     };
   },
-  launchFunction: async ({ project, args }) => {
+  launchFunction: async ({ project, args, isCalledFromScript }) => {
     const simplifiedProject = makeSimplifiedProjectBuilder(
       gd
     ).getSimplifiedProject(project, {});
@@ -12377,8 +12527,16 @@ const readGameProjectJson: EditorFunction = {
       offset,
       limit,
       countOnly,
-      maxDepth,
-      maxStringLength,
+      // A script gets the real data, whatever its depth: only what it logs is
+      // given to the AI, and a "[7 items]" summary used as an array there
+      // throws or, worse, gives wrong data.
+      ...(isCalledFromScript
+        ? {
+            maxDepth: Infinity,
+            maxStringLength: Infinity,
+            maxTokens: Infinity,
+          }
+        : { maxDepth, maxStringLength }),
     });
 
     if (!navigationResult.success) {
@@ -12584,6 +12742,70 @@ const callService: EditorFunctionWithoutProject = {
   modifiesProject: false,
 };
 
+// Enough to read hundreds of games in seconds, without flooding the services.
+const SERVICE_CALLS_CONCURRENCY = 8;
+const MAX_SERVICE_CALL_RECORDS = 20;
+// Above them, a script calling the services one at a time is told how to
+// call them together.
+const SLOW_SERVICES_SCRIPT_CALLS_COUNT = 10;
+const SLOW_SERVICES_SCRIPT_DURATION_IN_MS = 10000;
+
+const callServicesUsage =
+  '`const { result } = await call_services({ calls: [{ operation, parameters }, ...] })` runs them together, a few at a time: `result[i]` is the `{ success, result, links }` (or `{ success: false, message }`) of `calls[i]`.';
+
+const mapWithConcurrency = async <Item, Output>(
+  items: Array<Item>,
+  concurrency: number,
+  mapItem: Item => Promise<Output>
+): Promise<Array<Output>> => {
+  const outputs: Array<Output> = [];
+  let nextIndex = 0;
+  const mapNextItems = async () => {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      outputs[index] = await mapItem(items[index]);
+    }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, mapNextItems)
+  );
+  return outputs;
+};
+
+/**
+ * What tells the AI that a part of what its script made is not given, and
+ * how to get all of it: without it, the AI runs the same script again.
+ */
+const getServicesScriptReductionMessages = ({
+  consoleLogs,
+  cappedConsoleLogs,
+  cappedReturnValue,
+}: {|
+  consoleLogs: Array<string>,
+  cappedConsoleLogs: Array<string>,
+  cappedReturnValue: any,
+|}): Array<string> => {
+  const lastLog = cappedConsoleLogs[cappedConsoleLogs.length - 1] || '';
+  // The mark left by `capScriptExecutionResult` on a value it cut.
+  const returnValueCut =
+    typeof cappedReturnValue === 'string'
+      ? cappedReturnValue.match(/…\[truncated from (\d+) chars\]$/)
+      : null;
+  return [
+    lastLog.startsWith('…[console output truncated')
+      ? `The script logged ${consoleLogs.length} lines (${
+          consoleLogs.join('').length
+        } characters): only the first ${cappedConsoleLogs.length -
+          1} are given. Running the same script again gives the same: log less (a count, the items answering the question only, their name instead of the whole item).`
+      : '',
+    returnValueCut
+      ? `The value returned by the script is cut (${
+          returnValueCut[1]
+        } characters): return less (a count, the items answering the question only, with the fields needed only).`
+      : '',
+  ].filter(Boolean);
+};
+
 /**
  * A script calling `call_service` only, for what takes several calls of the
  * services (every page of a list, each game of the user...). It is given to
@@ -12604,26 +12826,68 @@ const runServicesScript: EditorFunctionWithoutProject = {
     if (!jsCode) return makeGenericFailure('Missing "js_code".');
 
     let openedProject: ?gdProject = null;
+    const callServiceFromScript = async (args: any) => {
+      const output = await callService.launchFunction({
+        ...launchOptions,
+        args,
+        isCalledFromScript: true,
+      });
+      if (output.meta && output.meta.createdProject) {
+        openedProject = output.meta.createdProject;
+      }
+      return output;
+    };
+    const startTime = Date.now();
     const result = await executeScript({
       jsCode,
       exposedFunctions: [
         {
           name: 'call_service',
+          launch: callServiceFromScript,
+          modifiesProject: false,
+        },
+        {
+          // The calls of a script run one after the other: this one runs
+          // many together, for a script reading each game of the user.
+          name: 'call_services',
           launch: async args => {
-            const output = await callService.launchFunction({
-              ...launchOptions,
-              args,
-              isCalledFromScript: true,
-            });
-            if (output.meta && output.meta.createdProject) {
-              openedProject = output.meta.createdProject;
+            const calls = Array.isArray(args) ? args : args && args.calls;
+            if (!Array.isArray(calls)) {
+              return makeGenericFailure(
+                `Missing "calls". ${callServicesUsage}`
+              );
             }
-            return output;
+            const outputs = await mapWithConcurrency(
+              calls,
+              SERVICE_CALLS_CONCURRENCY,
+              async call => {
+                try {
+                  const { meta, ...output } = await callServiceFromScript(call);
+                  return output;
+                } catch (error) {
+                  return { success: false, message: error.message };
+                }
+              }
+            );
+            const failedCallsCount = outputs.filter(({ success }) => !success)
+              .length;
+            return {
+              success: true,
+              result: outputs,
+              ...(failedCallsCount
+                ? {
+                    message: `${failedCallsCount} of the ${
+                      calls.length
+                    } calls failed: their \`success\` is false and their \`message\` tells why.`,
+                  }
+                : {}),
+            };
           },
           modifiesProject: false,
         },
       ],
     });
+    const durationInMs = Date.now() - startTime;
     const {
       success,
       functionCallRecords,
@@ -12638,14 +12902,48 @@ const runServicesScript: EditorFunctionWithoutProject = {
         output: record.success ? {} : { message: record.output.message },
       })),
     });
-    return {
+    // A script reading each game of a user makes hundreds of calls: the
+    // list of them all is more than what the script logs.
+    const listedFunctionCallRecords =
+      functionCallRecords.length <= MAX_SERVICE_CALL_RECORDS
+        ? functionCallRecords
+        : functionCallRecords.filter(
+            (record, index) =>
+              !record.success || index < MAX_SERVICE_CALL_RECORDS
+          );
+    const sequentialCallsCount = functionCallRecords.filter(
+      ({ functionName }) => functionName === 'call_service'
+    ).length;
+    const message = [
+      ...getServicesScriptReductionMessages({
+        consoleLogs: result.consoleLogs,
+        cappedConsoleLogs: consoleLogs,
+        cappedReturnValue: returnValue,
+      }),
+      listedFunctionCallRecords.length < functionCallRecords.length
+        ? `The script made ${
+            functionCallRecords.length
+          } calls: only the first ${MAX_SERVICE_CALL_RECORDS} and the failed ones are listed.`
+        : '',
+      sequentialCallsCount >= SLOW_SERVICES_SCRIPT_CALLS_COUNT &&
+      durationInMs >= SLOW_SERVICES_SCRIPT_DURATION_IN_MS
+        ? `The ${sequentialCallsCount} calls of call_service ran one after the other in ${Math.round(
+            durationInMs / 1000
+          )} seconds. Next time, for many calls: ${callServicesUsage}`
+        : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const output: EditorFunctionGenericOutput = {
       success,
-      functionCallRecords,
+      functionCallRecords: listedFunctionCallRecords,
       consoleLogs,
       returnValue,
       error,
-      ...(openedProject ? { meta: { createdProject: openedProject } } : {}),
     };
+    if (message) output.message = message;
+    if (openedProject) output.meta = { createdProject: openedProject };
+    return output;
   },
   modifiesProject: false,
 };
@@ -12656,31 +12954,59 @@ export const editorFunctions: { [string]: EditorFunction } = {
   create_or_replace_object: createOrReplaceObject,
   // Old tool names, kept for AI requests still using an older toolsVersion:
   // redirected to the same (backward-compatible) implementation as the new names.
-  inspect_object_properties: inspectObjectPropertiesEffects,
-  change_object_property: changeObjectPropertiesEffects,
-  inspect_object_properties_effects: inspectObjectPropertiesEffects,
-  change_object_properties_effects: changeObjectPropertiesEffects,
-  add_behavior: addBehavior,
+  inspect_object_properties: tolerantInspectObjectPropertiesEffects,
+  change_object_property: tolerantChangeObjectPropertiesEffects,
+  inspect_object_properties_effects: tolerantInspectObjectPropertiesEffects,
+  change_object_properties_effects: tolerantChangeObjectPropertiesEffects,
+  add_behavior: withTolerantArguments(addBehavior, objectNameArgument),
   // Not offered to the AI anymore since toolsVersion v6 (behavior deletion is
   // now done via `change_behavior_property`'s `delete_this_behavior`), but kept
   // here for AI requests still using an older toolsVersion.
-  remove_behavior: removeBehavior,
-  inspect_behavior_properties: inspectBehaviorProperties,
-  change_behavior_property: changeBehaviorProperty,
-  describe_instances: describeInstances,
-  change_instances_raw_json: changeInstancesRawJson,
-  put_2d_instances: put2dInstances,
-  put_3d_instances: put3dInstances,
+  remove_behavior: withTolerantArguments(removeBehavior, behaviorNameArguments),
+  inspect_behavior_properties: withTolerantArguments(
+    inspectBehaviorProperties,
+    behaviorNameArguments
+  ),
+  change_behavior_property: withTolerantArguments(
+    changeBehaviorProperty,
+    behaviorNameArguments
+  ),
+  describe_instances: withTolerantArguments(describeInstances, {}),
+  change_instances_raw_json: withTolerantArguments(changeInstancesRawJson, {}),
+  put_2d_instances: withTolerantArguments(
+    put2dInstances,
+    instancesNameArguments,
+    fillInstancesArguments
+  ),
+  put_3d_instances: withTolerantArguments(
+    put3dInstances,
+    instancesNameArguments,
+    fillInstancesArguments
+  ),
   read_scene_events: readSceneEvents,
   read_events_source: readEventsSource,
   add_scene_events: addSceneEvents,
   create_scene: createScene,
-  inspect_scene_properties_layers_effects: inspectScenePropertiesLayersEffects,
-  change_scene_properties_layers_effects_groups: changeScenePropertiesLayersEffectsGroups,
+  inspect_scene_properties_layers_effects: withTolerantArguments(
+    inspectScenePropertiesLayersEffects,
+    {}
+  ),
+  change_scene_properties_layers_effects_groups: withTolerantArguments(
+    changeScenePropertiesLayersEffectsGroups,
+    {}
+  ),
   inspect_project_properties_resources: inspectProjectPropertiesResources,
   change_project_properties_resources: changeProjectPropertiesResources,
-  add_or_edit_variable: addOrEditVariable,
-  inspect_variables: inspectVariables,
+  add_or_edit_variable: withTolerantArguments(
+    addOrEditVariable,
+    objectNameArgument,
+    fillVariableArguments
+  ),
+  inspect_variables: withTolerantArguments(
+    inspectVariables,
+    objectNameArgument,
+    fillVariableArguments
+  ),
   inspect_extension: inspectExtension,
   create_extension: createExtension,
   change_extension_properties: changeExtensionProperties,

@@ -27,10 +27,12 @@ function YesNoCancelDialog(props: Props): React.Node {
     <I18n>
       {({ i18n }) => (
         <Dialog
+          id="yes-no-cancel-dialog"
           title={i18n._(props.title)}
           open={props.open}
           actions={[
             <FlatButton
+              id="yes-no-cancel-dialog-no-button"
               key="no"
               keyboardFocused
               label={
@@ -43,6 +45,7 @@ function YesNoCancelDialog(props: Props): React.Node {
               onClick={props.onClickNo}
             />,
             <DialogPrimaryButton
+              id="yes-no-cancel-dialog-yes-button"
               key="yes"
               label={
                 props.yesButtonLabel ? (
@@ -57,6 +60,7 @@ function YesNoCancelDialog(props: Props): React.Node {
           ]}
           secondaryActions={[
             <FlatButton
+              id="yes-no-cancel-dialog-cancel-button"
               key="cancel"
               keyboardFocused
               label={

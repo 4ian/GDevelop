@@ -1,13 +1,20 @@
 // @flow
 import { type EditorFunctionGenericOutput } from '..';
 import { NON_SCRIPTABLE_FUNCTION_NAMES } from './NonScriptableFunctionNames';
+import { findClosestNames, simplifyName } from '../NameMatching';
+import {
+  addLocationToMessage,
+  locateSyntaxError,
+  type ScriptErrorLocation,
+} from './ScriptErrorLocation';
 
 /**
  * Runs an AI-written JavaScript script whose editor functions are exposed as
  * plain async functions, replacing N tool calls (N LLM round trips) by one.
  * Mirrors `EditorFunctionCallRunner.processEditorFunctionCalls`: calls run
- * strictly sequentially and the script stops at the first failure, with
- * everything executed before it left applied and reported.
+ * strictly sequentially (calls made together, as with `Promise.all`, wait for
+ * each other) and the script stops at the first failure, with everything
+ * executed before it left applied and reported.
  *
  * `evaluateScript`'s shadowing of the browser globals is hygiene, NOT a
  * security boundary: the script comes from our own backend LLM and can do no
@@ -20,6 +27,8 @@ export type ExposedScriptFunction = {|
   /** Same contract as `EditorFunction.launchFunction`, already bound to the project and collaborators. */
   launch: (args: any) => Promise<EditorFunctionGenericOutput>,
   modifiesProject: boolean,
+  /** `name({ argument, optional_argument? })`, to say how to call it in an error. */
+  signature?: string,
 |};
 
 export type ScriptFunctionCallRecord = {|
@@ -110,20 +119,22 @@ const SCRIPT_SOURCE_LINE_OFFSET = 4;
  * from a V8-style stack trace (Chrome, Electron, Node). Returns null when
  * it cannot be determined (other engines, native frames...).
  */
-const extractScriptLineNumber = (error: Error): number | null => {
+const extractScriptLocation = (error: Error): ScriptErrorLocation | null => {
   const stack = error.stack;
   if (!stack) return null;
 
   // The evaluated function frames appear as `<anonymous>:line:column`
   // (or `eval at ...` in some engines). Take the first such frame.
-  const match = stack.match(/<anonymous>:(\d+):\d+/);
+  const match = stack.match(/<anonymous>:(\d+):(\d+)/);
   if (!match) return null;
 
   const rawLineNumber = parseInt(match[1], 10);
   if (Number.isNaN(rawLineNumber)) return null;
 
   const lineNumber = rawLineNumber - SCRIPT_SOURCE_LINE_OFFSET;
-  return lineNumber >= 1 ? lineNumber : null;
+  return lineNumber >= 1
+    ? { lineNumber, columnNumber: parseInt(match[2], 10) }
+    : null;
 };
 
 /**
@@ -140,27 +151,110 @@ const extractUndefinedName = (error: Error): string | null => {
   return match ? match[1] : null;
 };
 
+const getSignature = (exposedFunction: ExposedScriptFunction): string =>
+  exposedFunction.signature || `${exposedFunction.name}({ ... })`;
+
+// The two functions of the scene properties are named differently: the name of
+// one with the ending of the other is the most frequent wrong name.
+const FUNCTION_NAME_ALIASES: { [string]: string } = {
+  inspect_scene_properties_layers_effects_groups:
+    'inspect_scene_properties_layers_effects',
+};
+
 /**
- * The two causes seen in the failure reports, both of which the agent can
- * correct on the next turn once named: calling one of its own tools from inside
- * a script, and an object shorthand with no variable of that name.
+ * The exposed function that a name which is not one can only mean: the same
+ * name but for the case and separators, or the only function whose name
+ * starts with it (`change_scene_properties_layers_effects` for
+ * `change_scene_properties_layers_effects_groups`). A name that starts with
+ * the name of a function is not it: `create_scene_events` is not `create_scene`.
+ */
+const findFunctionMeantBy = (
+  name: string,
+  exposedFunctions: Array<ExposedScriptFunction>
+): ExposedScriptFunction | null => {
+  const simplifiedName = simplifyName(FUNCTION_NAME_ALIASES[name] || name);
+  // Short names are the variables of the script, not attempts at a function.
+  if (simplifiedName.length < 8) return null;
+  const sameNameFunctions = exposedFunctions.filter(
+    exposedFunction => simplifyName(exposedFunction.name) === simplifiedName
+  );
+  if (sameNameFunctions.length === 1) return sameNameFunctions[0];
+  const sameStartFunctions = exposedFunctions.filter(exposedFunction =>
+    simplifyName(exposedFunction.name).startsWith(simplifiedName)
+  );
+  return sameStartFunctions.length === 1 ? sameStartFunctions[0] : null;
+};
+
+const isValidParameterName = (name: string): boolean => {
+  try {
+    // eslint-disable-next-line no-new-func
+    new Function(name, '"use strict";');
+    return true;
+  } catch (error) {
+    return false;
+  }
+};
+
+/**
+ * The names used in a script that are not a function, each with the function
+ * it can only mean. Defining a name the script declares itself, or never
+ * calls, changes nothing: its own declaration comes first.
+ */
+const findFunctionAliases = (
+  jsCode: string,
+  exposedFunctions: Array<ExposedScriptFunction>
+): Map<string, ExposedScriptFunction> => {
+  const exposedFunctionNames = new Set(
+    exposedFunctions.map(({ name }) => name)
+  );
+  const aliases = new Map<string, ExposedScriptFunction>();
+  new Set(jsCode.match(/[A-Za-z_$][\w$]*/g) || []).forEach(name => {
+    if (
+      exposedFunctionNames.has(name) ||
+      NON_SCRIPTABLE_FUNCTION_NAMES.has(name) ||
+      shadowedGlobalNames.includes(name)
+    )
+      return;
+    const meantFunction = findFunctionMeantBy(name, exposedFunctions);
+    if (meantFunction && isValidParameterName(name))
+      aliases.set(name, meantFunction);
+  });
+  return aliases;
+};
+
+/**
+ * The causes seen in the failure reports, each of which the agent can correct
+ * on the next turn once named: calling one of its own tools from inside a
+ * script, a function name which does not exist, and an object shorthand with
+ * no variable of that name.
  */
 const buildUndefinedNameMessage = ({
   undefinedName,
-  exposedFunctionNames,
+  exposedFunctions,
 }: {|
   undefinedName: string,
-  exposedFunctionNames: Array<string>,
+  exposedFunctions: Array<ExposedScriptFunction>,
 |}): string => {
-  const availableFunctions = `Functions available inside a script: ${exposedFunctionNames.join(
-    ', '
-  )}.`;
+  const availableFunctions = `Functions available inside a script: ${exposedFunctions
+    .map(({ name }) => name)
+    .join(', ')}.`;
   if (NON_SCRIPTABLE_FUNCTION_NAMES.has(undefinedName)) {
     return (
       `"${undefinedName}" is a tool, not a function available inside a script: ` +
       'call it directly as a tool call, outside of any script. ' +
       availableFunctions
     );
+  }
+  const closestNames = findClosestNames(
+    exposedFunctions.map(({ name }) => name),
+    undefinedName,
+    3
+  );
+  if (closestNames.length > 0) {
+    return `"${undefinedName}" is not a function available inside a script. Did you mean: ${exposedFunctions
+      .filter(({ name }) => closestNames.includes(name))
+      .map(getSignature)
+      .join(' or ')}?`;
   }
   return (
     `"${undefinedName}" is not defined — check for a typo, or for an object ` +
@@ -183,17 +277,17 @@ const formatLoggedValue = (value: any): string => {
 };
 
 /**
- * Evaluates the script source as the body of an async function, with the
+ * Compiles the script source as the body of an async function, with the
  * exposed functions and `console` in scope and the browser globals shadowed.
+ * Throws a `SyntaxError` for a script that can not be parsed.
  */
-const evaluateScript = ({
+const compileScript = ({
   jsCode,
-  scopedValues,
+  scopedNames,
 }: {|
   jsCode: string,
-  scopedValues: { [string]: any },
-|}): Promise<any> => {
-  const scopedNames = Object.keys(scopedValues);
+  scopedNames: Array<string>,
+|}): ((...scopedArguments: Array<any>) => Promise<any>) => {
   const parameterNames = [...scopedNames, ...shadowedGlobalNames];
 
   // Keep in sync with SCRIPT_SOURCE_LINE_OFFSET: the script source must
@@ -210,6 +304,30 @@ const evaluateScript = ({
     // $FlowFixMe[incompatible-type] - the Function constructor accepts parameter names then the body.
     ...[...parameterNames, functionBody]
   );
+  return scriptFunction;
+};
+
+const getSyntaxErrorMessage = (
+  jsCode: string,
+  scopedNames: Array<string>
+): string | null => {
+  try {
+    compileScript({ jsCode, scopedNames });
+    return null;
+  } catch (error) {
+    return error.message || null;
+  }
+};
+
+const evaluateScript = ({
+  jsCode,
+  scopedValues,
+}: {|
+  jsCode: string,
+  scopedValues: { [string]: any },
+|}): Promise<any> => {
+  const scopedNames = Object.keys(scopedValues);
+  const scriptFunction = compileScript({ jsCode, scopedNames });
   const scopedArguments = scopedNames.map(name => scopedValues[name]);
 
   // Promise.resolve so that a synchronously thrown error is also converted
@@ -233,23 +351,25 @@ export const executeScript = async ({
   const newExternalLayoutNames: Array<string> = [];
   const maxCallsCount = maxFunctionCallsCount || 600;
 
-  let pendingCallFunctionName: string | null = null;
   let lastCalledFunctionName: string | null = null;
+  // Editor functions run one at a time: a call made while another one runs
+  // (`Promise.all`, a forgotten `await`) waits for it.
+  let lastCall: Promise<void> = Promise.resolve();
+  let failedCallsCount = 0;
+  let failedCallLocation: ScriptErrorLocation | null = null;
+  let isScriptEnded = false;
 
   const scopedValues: { [string]: any } = {};
   for (const exposedFunction of exposedFunctions) {
     const { name, launch, modifiesProject } = exposedFunction;
-    // The closures intentionally share the run-scoped `pendingCallFunctionName`
-    // / `lastCalledFunctionName` state to enforce sequential execution across
-    // all exposed functions (covered by ScriptRunner.spec.js).
+    // The closures intentionally share the run-scoped state above to enforce
+    // sequential execution across all exposed functions (covered by
+    // ScriptRunner.spec.js).
     // eslint-disable-next-line no-loop-func
-    scopedValues[name] = async (args: any) => {
-      if (pendingCallFunctionName) {
-        throw new Error(
-          `Called "${name}" while "${pendingCallFunctionName}" is still running. ` +
-            'Editor functions run sequentially: `await` every call (no Promise.all).'
-        );
-      }
+    const runCall = async (
+      args: any,
+      callLocation: ScriptErrorLocation | null
+    ) => {
       if (functionCallRecords.length >= maxCallsCount) {
         throw new Error(
           `The script made more than ${maxCallsCount} function calls — it was stopped. ` +
@@ -257,7 +377,6 @@ export const executeScript = async ({
         );
       }
 
-      pendingCallFunctionName = name;
       lastCalledFunctionName = name;
       try {
         const result = await launch(args);
@@ -287,6 +406,8 @@ export const executeScript = async ({
         }
         return { success, ...output };
       } catch (error) {
+        failedCallsCount++;
+        failedCallLocation = callLocation;
         if (error instanceof FunctionCallFailedError) throw error;
 
         // A thrown error (bug, invalid arguments...) is recorded like
@@ -302,16 +423,60 @@ export const executeScript = async ({
           `Function "${name}" failed: ${error.message || 'Unknown error'}. ` +
             'The script was stopped (everything executed before is applied).'
         );
-      } finally {
-        pendingCallFunctionName = null;
       }
     };
+
+    // eslint-disable-next-line no-loop-func
+    scopedValues[name] = (args: any) => {
+      // The stack of the call, read now: after the wait, it is not the one of
+      // the script anymore.
+      const callLocation = extractScriptLocation(new Error());
+      const failedCallsCountAtCall = failedCallsCount;
+      const call = lastCall.then(() => {
+        // A script stops at its first failure: the calls made together with
+        // the failed one, and those of a script that has ended, do not run.
+        if (isScriptEnded || failedCallsCount !== failedCallsCountAtCall) {
+          throw new Error(
+            `"${name}" was not run: ${
+              isScriptEnded
+                ? 'the script stopped before it started'
+                : 'a call made before it failed'
+            }.`
+          );
+        }
+        return runCall(args, callLocation);
+      });
+      // Also what makes a call that is never awaited not an unhandled rejection.
+      lastCall = call.then(() => {}, () => {});
+      return call;
+    };
   }
+
+  // A name that is not a function but can only mean one of them calls it:
+  // the record of the call gives the real name.
+  findFunctionAliases(jsCode, exposedFunctions).forEach(
+    (exposedFunction, aliasName) => {
+      scopedValues[aliasName] = scopedValues[exposedFunction.name];
+    }
+  );
 
   // Agents regularly write `await functions.create_scene(...)`, assuming the
   // exposed functions live in a namespace. Give them one, bound to the very
   // same wrappers, instead of failing the script on a `ReferenceError`.
-  scopedValues.functions = { ...scopedValues };
+  const namespacedFunctions = { ...scopedValues };
+  scopedValues.functions = new Proxy(namespacedFunctions, {
+    get: (target, propertyName) => {
+      if (typeof propertyName !== 'string' || propertyName in target)
+        return target[propertyName];
+      const meantFunction = findFunctionMeantBy(propertyName, exposedFunctions);
+      if (meantFunction) return target[meantFunction.name];
+      // Only a name written like the functions is an attempt at one
+      // (`then` and `toJSON` are read by `await` and `JSON.stringify`).
+      if (!/^[a-z0-9]+(_[a-z0-9]+)+$/.test(propertyName)) return undefined;
+      // Same report as for this name called without the namespace.
+      throw new ReferenceError(`${propertyName} is not defined`);
+    },
+  });
 
   scopedValues.console = {
     log: (...values: Array<any>) => {
@@ -330,6 +495,14 @@ export const executeScript = async ({
 
   try {
     const returnValue = await evaluateScript({ jsCode, scopedValues });
+    // The calls that the script did not `await` run before its result is
+    // given: they would else change the project after it is reported.
+    let awaitedCall;
+    do {
+      awaitedCall = lastCall;
+      await awaitedCall;
+    } while (awaitedCall !== lastCall);
+    isScriptEnded = true;
     return {
       success: true,
       functionCallRecords,
@@ -340,27 +513,46 @@ export const executeScript = async ({
       newExternalLayoutNames,
     };
   } catch (error) {
+    isScriptEnded = true;
     const isFunctionCallFailure = error instanceof FunctionCallFailedError;
     const undefinedName = isFunctionCallFailure
       ? null
       : extractUndefinedName(error);
+    const message = undefinedName
+      ? buildUndefinedNameMessage({ undefinedName, exposedFunctions })
+      : error.message || 'Unknown error';
+    const isSyntaxError = error.name === 'SyntaxError';
+    const scopedNames = Object.keys(scopedValues);
+    // For a failed function call, the useful location is the call itself.
+    const location = isFunctionCallFailure
+      ? failedCallLocation
+      : isSyntaxError
+      ? locateSyntaxError({
+          jsCode,
+          syntaxErrorMessage: error.message,
+          getSyntaxErrorMessage: scriptSource =>
+            getSyntaxErrorMessage(scriptSource, scopedNames),
+        })
+      : extractScriptLocation(error);
     return {
       success: false,
       functionCallRecords,
       consoleLogs,
       returnValue: null,
       error: {
-        message: undefinedName
-          ? buildUndefinedNameMessage({
-              undefinedName,
-              exposedFunctionNames: exposedFunctions.map(({ name }) => name),
-            })
-          : error.message || 'Unknown error',
-        // For a failed function call, the interruption is expected: the
-        // useful location is the call itself, already in the records.
-        lineNumber: isFunctionCallFailure
-          ? null
-          : extractScriptLineNumber(error),
+        message: isFunctionCallFailure
+          ? message
+          : addLocationToMessage({
+              // The name of the error tells a script that could not be read
+              // from one that stopped while running.
+              message: isSyntaxError ? `SyntaxError: ${message}` : message,
+              jsCode,
+              location,
+            }) +
+            (isSyntaxError && !location
+              ? ' (a bracket, a parenthesis or a quote is not closed, or is closed too many times).'
+              : ''),
+        lineNumber: location ? location.lineNumber : null,
         lastCalledFunctionName,
       },
       newSceneNames,

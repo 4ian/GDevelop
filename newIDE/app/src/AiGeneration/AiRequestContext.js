@@ -815,8 +815,19 @@ export type AiRequestContextState = {|
   isAiOpeningProjectRef: { current: boolean },
   selectedAiRequest: AiRequest | null,
   /**
-   * Returns the selected AI request if it still has work in progress (server
-   * working, sub-agents running, or function calls left to process). Works even
+   * The requests left by the user while they were working: they are still
+   * watched, and their function calls are still run, like the selected one.
+   */
+  backgroundAiRequestIds: Array<string>,
+  keepAiRequestInBackground: (aiRequestId: string) => void,
+  /**
+   * Returns the selected AI request and the ones kept in the background which
+   * still have work in progress (server working, sub-agents running, or
+   * function calls left to process), the selected one first.
+   */
+  getWorkingAiRequests: () => Array<AiRequest>,
+  /**
+   * Returns the first of the AI requests with work in progress. Works even
    * when the Ask AI editor is closed, since the request lives in this provider —
    * used to guard destructive actions (e.g. closing the project).
    */
@@ -882,6 +893,9 @@ export const initialAiRequestContextState: AiRequestContextState = {
   setSelectedAiRequestId: () => {},
   isAiOpeningProjectRef: { current: false },
   selectedAiRequest: null,
+  backgroundAiRequestIds: [],
+  keepAiRequestInBackground: () => {},
+  getWorkingAiRequests: () => [],
   getWorkingAiRequest: () => null,
   suspendAiRequest: async () => {},
   activeSubAgents: {},
@@ -966,12 +980,63 @@ export const AiRequestProvider = ({
     ]
   );
 
+  const [backgroundAiRequestIds, setBackgroundAiRequestIds] = React.useState<
+    Array<string>
+  >([]);
+  // Also in a ref, to be read by the effects run when the selection changes.
+  const backgroundAiRequestIdsRef = React.useRef<Array<string>>([]);
+  const setBackgroundAiRequestIdsAndRef = React.useCallback(
+    (aiRequestIds: Array<string>) => {
+      backgroundAiRequestIdsRef.current = aiRequestIds;
+      setBackgroundAiRequestIds(aiRequestIds);
+    },
+    []
+  );
+  const keepAiRequestInBackground = React.useCallback(
+    (aiRequestId: string) => {
+      if (backgroundAiRequestIdsRef.current.includes(aiRequestId)) return;
+      setBackgroundAiRequestIdsAndRef([
+        ...backgroundAiRequestIdsRef.current,
+        aiRequestId,
+      ]);
+    },
+    [setBackgroundAiRequestIdsAndRef]
+  );
+  React.useEffect(
+    () => {
+      // The selected request is watched as such.
+      if (
+        selectedAiRequestId &&
+        backgroundAiRequestIdsRef.current.includes(selectedAiRequestId)
+      )
+        setBackgroundAiRequestIdsAndRef(
+          backgroundAiRequestIdsRef.current.filter(
+            aiRequestId => aiRequestId !== selectedAiRequestId
+          )
+        );
+    },
+    [selectedAiRequestId, setBackgroundAiRequestIdsAndRef]
+  );
+  const backgroundAiRequests = React.useMemo(
+    () =>
+      backgroundAiRequestIds
+        .map(aiRequestId => aiRequests[aiRequestId])
+        .filter(Boolean),
+    [backgroundAiRequestIds, aiRequests]
+  );
+  const hasBackgroundAiRequestToWatch = backgroundAiRequests.some(
+    aiRequestShouldBeWatched
+  );
+
   React.useEffect(
     () => {
       // Nothing can be selected when logged out (the AI requests are reset).
-      if (!profile) setSelectedAiRequestId(null);
+      if (!profile) {
+        setSelectedAiRequestId(null);
+        setBackgroundAiRequestIdsAndRef([]);
+      }
     },
-    [profile]
+    [profile, setBackgroundAiRequestIdsAndRef]
   );
 
   const [shouldWatchRequest, setShouldWatchRequest] = React.useState<boolean>(
@@ -1222,10 +1287,10 @@ export const AiRequestProvider = ({
 
     const doFullFetch = async (aiRequestId: string) => {
       const isSubAgent = subAgentIdSet.has(aiRequestId);
-      if (isSubAgent) {
-        subAgentLastFullFetchTimeRef.current[aiRequestId] = now;
-      } else {
+      if (aiRequestId === selectedAiRequestId) {
         lastFullFetchTimeRef.current = now;
+      } else {
+        subAgentLastFullFetchTimeRef.current[aiRequestId] = now;
       }
       // Only fetch the messages we don't have yet: ask for everything from the
       // last message we already have onward (re-fetched so its in-place
@@ -1263,7 +1328,7 @@ export const AiRequestProvider = ({
         ) {
           removeSubAgentIfDone(aiRequestId);
         }
-      } else {
+      } else if (aiRequestId === selectedAiRequestId) {
         clearFetchingSuggestionsIfDone(fetchedAiRequest);
       }
     };
@@ -1284,7 +1349,14 @@ export const AiRequestProvider = ({
         statusOnlyIds.push(selectedAiRequestId);
       }
     }
-    for (const subAgentId of subAgentIds) {
+    // The requests kept in the background are watched like the sub-agents.
+    const backgroundAiRequestIdsToWatch = backgroundAiRequests
+      .filter(aiRequestShouldBeWatched)
+      .map(aiRequest => aiRequest.id);
+    for (const subAgentId of [
+      ...backgroundAiRequestIdsToWatch,
+      ...subAgentIds,
+    ]) {
       const lastFullFetch =
         subAgentLastFullFetchTimeRef.current[subAgentId] || 0;
       if (now - lastFullFetch >= fullFetchIntervalInMs) {
@@ -1346,8 +1418,11 @@ export const AiRequestProvider = ({
   const onWatchRef = React.useRef(onWatch);
   onWatchRef.current = onWatch;
 
+  // A request kept in the background does not wait for the edit approval
+  // shown in the selected chat.
   const isWatching =
-    (shouldWatchRequest || hasActiveSubAgents) && !pendingEditApproval;
+    ((shouldWatchRequest || hasActiveSubAgents) && !pendingEditApproval) ||
+    hasBackgroundAiRequestToWatch;
 
   useInterval(
     () => {
@@ -1373,24 +1448,28 @@ export const AiRequestProvider = ({
   // Clear sub-agents when the parent request is suspended.
   React.useEffect(
     () => {
-      if (selectedAiRequest && selectedAiRequest.status === 'suspended') {
-        const subAgentIds = removeSubAgentsOfRequest(selectedAiRequest.id);
+      [selectedAiRequest, ...backgroundAiRequests].forEach(aiRequest => {
+        if (!aiRequest || aiRequest.status !== 'suspended') return;
+        const subAgentIds = removeSubAgentsOfRequest(aiRequest.id);
         if (subAgentIds.length > 0) {
           console.info(
             `Removed ${subAgentIds.length} sub-agents of parent #${
-              selectedAiRequest.id
+              aiRequest.id
             } as suspended.`
           );
         }
-      }
+      });
     },
-    [selectedAiRequest, removeSubAgentsOfRequest]
+    [selectedAiRequest, backgroundAiRequests, removeSubAgentsOfRequest]
   );
   // Clear sub-agents when the selected AI request is changed.
   React.useEffect(
     () => {
       if (!selectedAiRequestId) return;
       return () => {
+        // Its sub-agents go on with a request kept in the background.
+        if (backgroundAiRequestIdsRef.current.includes(selectedAiRequestId))
+          return;
         const subAgentIds = removeSubAgentsOfRequest(selectedAiRequestId);
         if (subAgentIds.length > 0) {
           console.info(
@@ -1442,19 +1521,21 @@ export const AiRequestProvider = ({
     clearEditorFunctionCallResults,
   } = editorFunctionCallResultsStorage;
 
+  const getWorkingAiRequests = React.useCallback(
+    (): Array<AiRequest> =>
+      [selectedAiRequest, ...backgroundAiRequests]
+        .filter(Boolean)
+        .filter(aiRequest =>
+          aiRequestHasWorkInProgress(
+            aiRequest,
+            getEditorFunctionCallResults(aiRequest.id) || []
+          )
+        ),
+    [selectedAiRequest, backgroundAiRequests, getEditorFunctionCallResults]
+  );
   const getWorkingAiRequest = React.useCallback(
-    (): AiRequest | null => {
-      if (!selectedAiRequest) return null;
-      const editorFunctionCallResults =
-        getEditorFunctionCallResults(selectedAiRequest.id) || [];
-      return aiRequestHasWorkInProgress(
-        selectedAiRequest,
-        editorFunctionCallResults
-      )
-        ? selectedAiRequest
-        : null;
-    },
-    [selectedAiRequest, getEditorFunctionCallResults]
+    (): AiRequest | null => getWorkingAiRequests()[0] || null,
+    [getWorkingAiRequests]
   );
 
   // Keep the app running at full speed while the AI is working, even if the
@@ -1514,6 +1595,9 @@ export const AiRequestProvider = ({
       setSelectedAiRequestId,
       isAiOpeningProjectRef,
       selectedAiRequest,
+      backgroundAiRequestIds,
+      keepAiRequestInBackground,
+      getWorkingAiRequests,
       getWorkingAiRequest,
       suspendAiRequest,
       activeSubAgents,
@@ -1533,6 +1617,9 @@ export const AiRequestProvider = ({
       setSelectedAiRequestId,
       isAiOpeningProjectRef,
       selectedAiRequest,
+      backgroundAiRequestIds,
+      keepAiRequestInBackground,
+      getWorkingAiRequests,
       getWorkingAiRequest,
       suspendAiRequest,
       activeSubAgents,

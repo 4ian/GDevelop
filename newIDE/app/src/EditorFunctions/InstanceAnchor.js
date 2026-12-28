@@ -8,7 +8,8 @@ import { type ObjectSizeInfo } from './Utils';
  * - `min_corner`: the corner of their box with the minimum coordinates.
  * - `center`: the middle of their box on every axis.
  * - `bottom_center`: the middle on X and Y and the minimum on Z, what rests a
- *   3D object on a surface (3D only: in 2D, Y is the axis pointing down).
+ *   3D object on a surface. In 2D, where Y points down: the middle on X and
+ *   the maximum on Y, what rests a character on a platform.
  */
 export type InstanceAnchor =
   | 'origin'
@@ -20,6 +21,7 @@ export const INSTANCE_ANCHORS_2D: Array<InstanceAnchor> = [
   'origin',
   'min_corner',
   'center',
+  'bottom_center',
 ];
 
 export const INSTANCE_ANCHORS_3D: Array<InstanceAnchor> = [
@@ -37,6 +39,8 @@ const ANCHOR_FRACTIONS: { [InstanceAnchor]: Array<number> } = {
   bottom_center: [0.5, 0.5, 0],
 };
 
+const BOTTOM_CENTER_FRACTIONS_2D = [0.5, 1];
+
 /**
  * What to add to a position given by `anchor` to get the position of the
  * origin of an instance of `size`, which is the position an instance holds.
@@ -52,7 +56,10 @@ export const getAnchorOffset = (
   objectSizeInfo: ObjectSizeInfo | null
 ): Array<number> | null => {
   if (anchor === 'origin') return size.map(() => 0);
-  const fractions = ANCHOR_FRACTIONS[anchor];
+  const fractions =
+    anchor === 'bottom_center' && size.length === 2
+      ? BOTTOM_CENTER_FRACTIONS_2D
+      : ANCHOR_FRACTIONS[anchor];
   if (!fractions) return null;
   return getBoxPointOffset(fractions, size, objectSizeInfo);
 };

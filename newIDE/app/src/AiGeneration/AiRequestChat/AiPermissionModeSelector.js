@@ -95,6 +95,8 @@ const AiPermissionModeSelector = ({
         style={{ ...styles.paper, opacity: disabled ? 0.5 : 1 }}
       >
         <ButtonBase
+          id="ask-ai-permission-mode-button"
+          data-ai-permission-mode={aiPermissionMode}
           onClick={event => setAnchorEl(event.currentTarget)}
           disabled={disabled}
           style={styles.button}
@@ -117,6 +119,7 @@ const AiPermissionModeSelector = ({
         {modes.map(mode => (
           <MenuItem
             key={mode.aiPermissionMode}
+            id={`ask-ai-permission-mode-${mode.aiPermissionMode}`}
             selected={mode.aiPermissionMode === aiPermissionMode}
             style={styles.menuItem}
             onClick={() => {

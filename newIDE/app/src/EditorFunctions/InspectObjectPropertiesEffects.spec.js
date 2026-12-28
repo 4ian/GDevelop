@@ -144,7 +144,7 @@ describe('inspect_object_properties_effects (additional cases)', () => {
 
     expect(result.success).toBe(false);
     expect(result.message).toBe(
-      'Object not found: "DoesNotExist" in scene "TestScene" nor globally.'
+      'Object not found: "DoesNotExist" in scene "TestScene" nor globally. Existing objects and groups: none.'
     );
   });
 

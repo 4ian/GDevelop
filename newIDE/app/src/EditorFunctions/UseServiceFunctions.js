@@ -7,6 +7,7 @@ import AuthenticatedUserContext from '../Profile/AuthenticatedUserContext';
 import { SubscriptionContext } from '../Profile/Subscription/SubscriptionContext';
 import EventsFunctionsExtensionsContext from '../EventsFunctionsExtensionsLoader/EventsFunctionsExtensionsContext';
 import OnlineWebExportPipelineContext from '../ExportAndShare/OnlineWebExportPipelineContext';
+import { getOnlineExportPipeline } from '../ExportAndShare/OnlineExportPipelines';
 import OpenProjectContext from '../MainFrame/OpenProjectContext';
 import UnsavedChangesContext from '../MainFrame/UnsavedChangesContext';
 import useAlertDialog from '../UI/Alert/useAlertDialog';
@@ -121,8 +122,10 @@ export const useServiceFunctions = ({
           getProject: () => latestRef.current.project,
           getI18n: () => latestRef.current.i18n,
           getAuthenticatedUser: () => latestRef.current.authenticatedUser,
-          getOnlineWebExportPipeline: () =>
-            latestRef.current.onlineWebExportPipeline,
+          getOnlineExportPipeline: buildType =>
+            buildType === 'web-build'
+              ? latestRef.current.onlineWebExportPipeline
+              : getOnlineExportPipeline(buildType),
           ensureExtensionsLoaded: () => latestRef.current.ensureLoadFinished(),
           openSubscriptionDialog: ({ analyticsMetadata }) =>
             latestRef.current.openSubscriptionDialog({ analyticsMetadata }),

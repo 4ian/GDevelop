@@ -231,7 +231,12 @@ export type ArrayItemsFilter = {
 
 export const matchesFilter = (item: any, filter: ArrayItemsFilter): boolean => {
   if (!item || typeof item !== 'object') return false;
-  const itemValue = String(item[filter.property]);
+  // `name` can only be the name of the item (`sceneName`, `objectName`).
+  const nameKey =
+    filter.property === 'name' && !('name' in item)
+      ? findItemNameKey(item)
+      : null;
+  const itemValue = String(item[nameKey || filter.property]);
   if (filter.value !== undefined) return itemValue === String(filter.value);
   if (filter.startsWith !== undefined) {
     return itemValue
@@ -323,6 +328,14 @@ export const parsePath = (path: string): Array<PathStep> => {
 };
 
 const MAX_LISTED_ITEM_NAMES = 20;
+
+// What is asked for the most in this JSON and is not in it.
+const FUNCTION_TO_CALL_FOR_KEY: { [string]: string } = {
+  instances:
+    ' Instances are not in this JSON: call `describe_instances` with the scene.',
+  events:
+    ' Events are not in this JSON: call `read_events_source` with the scene.',
+};
 
 /** The key holding the name of the items of a list (`extensionName`, `name`...). */
 const findItemNameKey = (item: any): ?string =>
@@ -420,13 +433,19 @@ const walkSteps = ({
       }
       // $FlowFixMe[method-unbinding] - deliberate `.call` on a foreign object.
       if (!Object.prototype.hasOwnProperty.call(value, step.key)) {
+        // `name` can only be the name of the item (`sceneName`, `objectName`).
+        const nameKey = step.key === 'name' ? findItemNameKey(value) : null;
+        if (nameKey) {
+          value = value[nameKey];
+          continue;
+        }
         const availableKeys = Object.keys(value);
         const previousStep = steps[i - 1];
         return {
           success: false,
           message: `Key "${step.key}" not found. Available keys: ${
             availableKeys.length ? availableKeys.join(', ') : '(none)'
-          }.${
+          }.${FUNCTION_TO_CALL_FOR_KEY[step.key] || ''}${
             lastIndexedList && previousStep && previousStep.type === 'index'
               ? describeIndexedItem({
                   items: lastIndexedList,

@@ -16,6 +16,12 @@ import { onlineCordovaExporter } from '../GenericExporters/OnlineCordovaExport';
 import { onlineCordovaIosExporter } from '../GenericExporters/OnlineCordovaIosExport';
 import { onlineElectronExporter } from '../GenericExporters/OnlineElectronExport';
 import { electronExporter } from '../GenericExporters/ElectronExport';
+import { setOnlineExportPipelines } from '../OnlineExportPipelines';
+
+setOnlineExportPipelines([
+  browserOnlineCordovaExportPipeline,
+  browserOnlineElectronExportPipeline,
+]);
 
 // $FlowFixMe[incompatible-type]
 export const browserOnlineWebExporter: Exporter = {

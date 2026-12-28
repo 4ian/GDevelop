@@ -1144,6 +1144,45 @@ const MainFrame = (props: Props): React.MixedElement => {
       });
   };
 
+  const [
+    isInitialFileMetadataReadyToOpen,
+    setIsInitialFileMetadataReadyToOpen,
+  ] = React.useState(false);
+  const [
+    hasWaitedLongForAuthentication,
+    setHasWaitedLongForAuthentication,
+  ] = React.useState(false);
+  // A cloud project given in the URL can only be fetched once the user is known,
+  // which is after the app is mounted. Stop waiting after a while so that an error
+  // is shown if the authentication never loads.
+  const isWaitingForAuthentication =
+    !!props.getStorageProvider().needUserAuthentication &&
+    !authenticatedUser.firebaseUser &&
+    authenticatedUser.loginState !== 'done' &&
+    !hasWaitedLongForAuthentication;
+  React.useEffect(
+    () => {
+      if (!isInitialFileMetadataReadyToOpen) return;
+      // When the user is known, open after the current effects: the storage provider
+      // operations are given the user by an effect of `ProjectStorageProviders`,
+      // which runs after this one.
+      const timeoutId = setTimeout(
+        () => {
+          if (isWaitingForAuthentication) {
+            setHasWaitedLongForAuthentication(true);
+            return;
+          }
+          setIsInitialFileMetadataReadyToOpen(false);
+          openInitialFileMetadata();
+        },
+        isWaitingForAuthentication ? 20000 : 0
+      );
+      return () => clearTimeout(timeoutId);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isInitialFileMetadataReadyToOpen, isWaitingForAuthentication]
+  );
+
   const _languageDidChange = () => {
     // A change in the language will automatically be applied
     // on all React components, as it's handled by GDI18nProvider.
@@ -6102,7 +6141,7 @@ const MainFrame = (props: Props): React.MixedElement => {
             const proceed = await ensureInteractionHappened(
               storageProviderOperations
             );
-            if (proceed) openInitialFileMetadata();
+            if (proceed) setIsInitialFileMetadataReadyToOpen(true);
           } else if (initialExampleSlugToOpen) {
             await fetchAndOpenNewProjectSetupDialogForExample(
               initialExampleSlugToOpen

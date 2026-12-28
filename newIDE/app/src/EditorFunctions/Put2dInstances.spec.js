@@ -71,31 +71,135 @@ describe('put_2d_instances (modifications of existing instances)', () => {
     return result;
   };
 
-  it('lists the existing layers when the layer does not exist', async () => {
+  const launchPutInstances = (
+    args: any
+  ): Promise<EditorFunctionGenericOutput> =>
+    editorFunctions.put_2d_instances.launchFunction({
+      ...makeFakeLaunchFunctionOptionsWithProject(project),
+      toolsVersion: 'v25',
+      args: { scope: { type: 'scene', scene_name: 'TestScene' }, ...args },
+    });
+
+  it('creates the layer of new instances when it does not exist, and says so', async () => {
+    const result = await launchPutInstances({
+      object_name: 'Player',
+      layer_name: 'UI',
+      brush_kind: 'point',
+      brush_position: '10,20',
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.message).toContain(
+      'Layer "UI" did not exist in scene "TestScene": it was created, in front of the other layers.'
+    );
+    expect(testScene.getLayerAt(testScene.getLayersCount() - 1).getName()).toBe(
+      'UI'
+    );
+    expect(getInstances(testScene).map(instance => instance.layer)).toEqual([
+      'UI',
+    ]);
+  });
+
+  it('uses the only layer written with another case instead of creating one', async () => {
     testScene.insertNewLayer('UI', testScene.getLayersCount());
+    const layersCount = testScene.getLayersCount();
 
-    const result: EditorFunctionGenericOutput = await editorFunctions.put_2d_instances.launchFunction(
-      {
-        ...makeFakeLaunchFunctionOptionsWithProject(project),
-        args: {
-          scene_name: 'TestScene',
-          object_name: 'Player',
-          layer_name: 'HUD',
-          brush_kind: 'point',
-          brush_position: '10,20',
-        },
-      }
-    );
+    const result = await launchPutInstances({
+      object_name: 'Player',
+      layer_name: 'ui',
+      brush_kind: 'point',
+      brush_position: '10,20',
+    });
 
-    expect(result.success).toBe(false);
-    expect(result.message).toBe(
-      'Layer not found: HUD in scene "TestScene". ' +
-        'Existing layers: "" (the base layer), "UI". ' +
-        'Use one of them, or add the layer first with ' +
-        '`change_scene_properties_layers_effects_groups` (a `changed_layers` ' +
-        'entry creates the layer when its `layer_name` does not exist yet).'
+    expect(result.success).toBe(true);
+    expect(result.message).toContain('Layer "ui" does not exist: used "UI".');
+    expect(testScene.getLayersCount()).toBe(layersCount);
+    expect(getInstances(testScene)[0].layer).toBe('UI');
+  });
+
+  it('does not create a layer for a call that places nothing', async () => {
+    const layersCount = testScene.getLayersCount();
+
+    const failed = await launchPutInstances({
+      object_name: 'Missing',
+      layer_name: 'UI',
+      brush_kind: 'point',
+      brush_position: '10,20',
+    });
+    const erased = await launchPutInstances({
+      object_name: 'Player',
+      layer_name: 'UI',
+      brush_kind: 'erase',
+    });
+
+    expect(failed.success).toBe(false);
+    expect(failed.message).toContain('Existing objects and groups: "Player".');
+    expect(erased.success).toBe(false);
+    expect(erased.message).toContain('Layer not found: UI');
+    expect(testScene.getLayersCount()).toBe(layersCount);
+  });
+
+  it('fills the brush, the layer and a position given as an array when they can only mean one thing', async () => {
+    const result = await launchPutInstances({
+      object_name: 'player',
+      brush_position: [10, 20],
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.message).toContain(
+      '`brush_kind` was missing: the "point" brush was used.'
     );
-    expect(getInstances(testScene)).toHaveLength(0);
+    expect(result.message).toContain(
+      'Object "player" does not exist: used "Player".'
+    );
+    expect(getInstances(testScene)).toEqual([
+      expect.objectContaining({ x: 10, y: 20, layer: '' }),
+    ]);
+  });
+
+  it('does not guess the layer of existing instances, nor that the none brush creates one', async () => {
+    const created = await launchPutInstances({
+      object_name: 'Player',
+      layer_name: '',
+      brush_kind: 'point',
+      brush_position: '10,20',
+    });
+    expect(created.success).toBe(true);
+    const [{ id }] = getInstances(testScene);
+
+    await expect(
+      launchPutInstances({
+        object_name: 'Player',
+        brush_kind: 'none',
+        existing_instance_ids: id,
+        instances_z_order: 5,
+      })
+    ).rejects.toThrow('layer_name');
+    const noneWithPosition = await launchPutInstances({
+      object_name: 'Player',
+      layer_name: '',
+      brush_kind: 'none',
+      brush_position: '200,300',
+    });
+
+    expect(noneWithPosition.success).toBe(false);
+    expect(getInstances(testScene)).toHaveLength(1);
+  });
+
+  it('succeeds, with what to check, when there is nothing to erase', async () => {
+    const result = await launchPutInstances({
+      object_name: 'Player',
+      layer_name: '',
+      brush_kind: 'erase',
+      brush_position: '500,500',
+      brush_size: 10,
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.nothingChanged).toBe(true);
+    expect(result.message).toContain(
+      'No instance was erased. No instance matched the brush'
+    );
   });
 
   it('moves an existing instance to a different layer with the none brush', async () => {
@@ -592,21 +696,24 @@ describe('put_2d_instances (brush_position_anchor)', () => {
     expect(getPlacedPosition()).toEqual([50, 0]);
   });
 
-  it('refuses an anchor on an object with no size of its own, until the instances get one', async () => {
-    // A text is as big as what it displays: nothing knows its box here.
-    const refused = await putInstances({
+  // A text is as big as what it displays: nothing knows its box here.
+  it('places by the origin, and says so, an object with no size of its own', async () => {
+    const placedByOrigin = await putInstances({
       object_name: 'Title',
       brush_position: '100,100',
       brush_position_anchor: 'center',
     });
 
-    expect(refused.success).toBe(false);
-    expect(refused.message).toEqual(
+    expect(placedByOrigin.success).toBe(true);
+    expect(placedByOrigin.message).toEqual(
       expect.stringContaining(
-        '`brush_position_anchor: "center"` needs the box of "Title", which is unknown. Give the instances a size with `instances_size`'
+        '`brush_position_anchor: "center"` was NOT applied: the box of "Title" is unknown. `brush_position` is where the ORIGIN of the instances is.'
       )
     );
+    expect(getPlacedPosition()).toEqual([100, 100]);
+  });
 
+  it('applies the anchor of an object with no size of its own once its instances get one', async () => {
     const sized = await putInstances({
       object_name: 'Title',
       brush_position: '100,100',
@@ -704,25 +811,36 @@ describe('put_2d_instances (brush_position_anchor)', () => {
         },
       });
 
-      expect(result.success).toBe(false);
+      expect(result.success).toBe(true);
       expect(result.message).toEqual(
         expect.stringContaining(
-          '`brush_position_anchor: "center"` needs the position of the origin of "Door" in its box, which is unknown (`instances_size` does not give it).'
+          '`brush_position_anchor: "center"` was NOT applied: the position of the origin of "Door" in its box is unknown.'
         )
       );
     });
   });
 
-  it('refuses the anchors of 3D objects', async () => {
+  it('puts the middle of the bottom of the box on the position, like in 3D', async () => {
+    const result = await putInstances({
+      brush_position: '100,100',
+      brush_position_anchor: 'bottom_center',
+    });
+
+    expect(result.success).toBe(true);
+    // Y points down: the bottom of the box (40 high) is its maximum Y.
+    expect(getPlacedPosition()).toEqual([100, 60]);
+  });
+
+  it('refuses an anchor it does not know', async () => {
     const result = await putInstances({
       brush_position: '0,0',
-      brush_position_anchor: 'bottom_center',
+      brush_position_anchor: 'feet',
     });
 
     expect(result.success).toBe(false);
     expect(result.message).toEqual(
       expect.stringContaining(
-        '`brush_position_anchor` must be one of: origin, min_corner, center (got "bottom_center").'
+        '`brush_position_anchor` must be one of: origin, min_corner, center, bottom_center (got "feet").'
       )
     );
   });

@@ -16,6 +16,7 @@ type Props = {|
   emphasis?: 'primary' | 'default' | 'quiet' | 'premium',
   disabled?: boolean,
   tooltip?: React.Node,
+  id?: string,
 |};
 
 /**
@@ -30,9 +31,11 @@ export const ChatActionButton = ({
   emphasis = 'default',
   disabled,
   tooltip,
+  id,
 }: Props): React.Node => {
   const button = (
     <ButtonBase
+      id={id}
       className={classNames({
         [classes.button]: true,
         [classes.buttonPrimary]: emphasis === 'primary',

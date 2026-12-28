@@ -115,6 +115,50 @@ const fakeOperationOfNewerEditor = createFakeServiceOperation({
   parameters: {},
 });
 
+const fakeBuildGame = createFakeServiceOperation({
+  id: 'builds.buildGame',
+  api: 'editor',
+  path: '',
+  parameters: {
+    targets: { in: 'body', required: true },
+    payWithCredits: { in: 'body', required: false },
+  },
+  returns: 'Build',
+  effectByParameter: { payWithCredits: 'spend' },
+});
+
+const fakeListBuilds = createFakeServiceOperation({
+  id: 'builds.listBuilds',
+  effect: 'read',
+  api: 'build-api',
+  method: 'GET',
+  path: 'build',
+  parameters: { gameId: { in: 'query', required: false } },
+  returns: 'Build[]',
+});
+
+const fakeBuyGameFeaturing = createFakeServiceOperation({
+  id: 'marketing.buyGameFeaturing',
+  effect: 'spend',
+  api: 'game-api',
+  path: 'game/action/buy-with-credits',
+  parameters: {
+    gameId: { in: 'query', required: true },
+    usageType: { in: 'query', required: true },
+  },
+  returns: 'void',
+});
+
+const fakeGetWebPage = createFakeServiceOperation({
+  id: 'web.getPage',
+  effect: 'read',
+  api: 'generation-api',
+  method: 'GET',
+  path: 'web-page',
+  parameters: { url: { in: 'query', required: true } },
+  returns: 'WebPage',
+});
+
 const makeFakeServiceFunctions = ({
   isLoggedIn = true,
   doesUserConfirm = true,
@@ -135,6 +179,10 @@ const makeFakeServiceFunctions = ({
     fakeListComments,
     fakeGetProfile,
     fakeBuildGameForWeb,
+    fakeBuildGame,
+    fakeListBuilds,
+    fakeBuyGameFeaturing,
+    fakeGetWebPage,
     fakeOperationOfNewerEditor,
   ];
   const serviceFunctions = makeServiceFunctions({
@@ -153,6 +201,15 @@ const makeFakeServiceFunctions = ({
         data: { id: 'fake-build-id' },
         links: {},
       }),
+      'builds.buildGame': async (parameters, { confirm }) =>
+        (await confirm('publish'))
+          ? {
+              success: true,
+              data: { id: 'fake-build-id', status: 'pending' },
+              links: {},
+              message: 'Read it later with builds.getBuild.',
+            }
+          : { success: false, message: 'Refused.' },
     },
     listServiceOperations: async () => serviceOperations,
     searchServiceOperations: async search =>
@@ -213,6 +270,123 @@ describe('ServiceFunctions', () => {
         result: { id: 'fake-build-id' },
       });
       expect(mockedAxiosRequest).not.toHaveBeenCalled();
+    });
+
+    it('tells what an operation of the editor says to do with its result, and lets it ask the user', async () => {
+      const {
+        serviceFunctions,
+        confirmServiceOperation,
+      } = makeFakeServiceFunctions();
+
+      const output = await serviceFunctions.callService({
+        operation: 'builds.buildGame',
+        // No credits are used: the user is not asked for them.
+        parameters: { targets: ['androidApk'], payWithCredits: false },
+      });
+
+      expect(output).toEqual({
+        success: true,
+        result: { id: 'fake-build-id', status: 'pending' },
+        message: 'Read it later with builds.getBuild.',
+      });
+      expect(confirmServiceOperation).toHaveBeenCalledTimes(1);
+      expect(confirmServiceOperation).toHaveBeenCalledWith(
+        fakeBuildGame,
+        { targets: ['androidApk'], payWithCredits: false },
+        'publish'
+      );
+    });
+
+    it('asks the user before a build paid with credits', async () => {
+      const {
+        serviceFunctions,
+        confirmServiceOperation,
+      } = makeFakeServiceFunctions();
+
+      await serviceFunctions.callService({
+        operation: 'builds.buildGame',
+        parameters: { targets: ['androidApk'], payWithCredits: true },
+      });
+
+      expect(confirmServiceOperation).toHaveBeenCalledWith(
+        fakeBuildGame,
+        { targets: ['androidApk'], payWithCredits: true },
+        'spend'
+      );
+    });
+
+    it('gives the links to download or play the builds, made from the keys of their files', async () => {
+      const { serviceFunctions } = makeFakeServiceFunctions();
+      mockedAxiosRequest.mockResolvedValueOnce({
+        data: [
+          {
+            id: 'android-build-id',
+            status: 'complete',
+            apkKey: 'game-builds/My game 1.0.0.apk',
+            logsKey: 'game-builds/logs.txt',
+          },
+          { id: 'web-build-id', status: 'complete', s3Key: 'web-build-id' },
+          { id: 'pending-build-id', status: 'pending' },
+        ],
+      });
+
+      const output = await serviceFunctions.callService({
+        operation: 'builds.listBuilds',
+      });
+
+      expect(output.result).toEqual([
+        expect.objectContaining({
+          downloadUrls: {
+            androidApk:
+              'https://builds.gdevelop-app.com/game-builds/My%20game%201.0.0.apk',
+          },
+          logsUrl: 'https://builds.gdevelop-app.com/game-builds/logs.txt',
+        }),
+        expect.objectContaining({
+          playUrl: expect.stringMatching(
+            /^https:\/\/gd\.games\/instant-builds\/web-build-id/
+          ),
+        }),
+        { id: 'pending-build-id', status: 'pending' },
+      ]);
+    });
+
+    it('sends the parameters of a POST which are all in the query, with an empty body', async () => {
+      const { serviceFunctions } = makeFakeServiceFunctions();
+
+      await serviceFunctions.callService({
+        operation: 'marketing.buyGameFeaturing',
+        parameters: { usageType: 'featuring-basic' },
+      });
+
+      expect(mockedAxiosRequest).toHaveBeenCalledWith({
+        method: 'POST',
+        url: expect.stringMatching(/\/game\/game\/action\/buy-with-credits$/),
+        params: {
+          userId: 'fake-user-id',
+          gameId: 'fake-game-id',
+          usageType: 'featuring-basic',
+        },
+        data: {},
+        headers: { Authorization: 'Bearer fake-token' },
+      });
+    });
+
+    it('calls an operation of the generation API', async () => {
+      const { serviceFunctions } = makeFakeServiceFunctions();
+
+      const output = await serviceFunctions.callService({
+        operation: 'web.getPage',
+        parameters: { url: 'https://example.com' },
+      });
+
+      expect(output.success).toBe(true);
+      expect(mockedAxiosRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: expect.stringMatching(/\/generation\/web-page$/),
+          params: { userId: 'fake-user-id', url: 'https://example.com' },
+        })
+      );
     });
 
     it('asks to update GDevelop for an editor operation it does not know', async () => {
@@ -552,7 +726,7 @@ describe('ServiceFunctions', () => {
       });
 
       expect(output.message).toBe(
-        'Nothing found for "teleportation". The domains are: leaderboards, earnings, games, feedback, account, builds.'
+        'Nothing found for "teleportation". The domains are: leaderboards, earnings, games, feedback, account, builds, marketing, web. If none of them fits, the services cannot do it: tell the user instead of searching again.'
       );
     });
   });

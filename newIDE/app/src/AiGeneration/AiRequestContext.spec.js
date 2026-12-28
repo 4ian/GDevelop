@@ -783,6 +783,135 @@ describe('AiRequestProvider opening a chat from the history', () => {
   });
 });
 
+describe('AiRequestProvider requests kept in the background', () => {
+  let renderer = null;
+  /** Returns a getter of the latest context. */
+  const renderProviderToUnmount = (): (() => AiRequestContextState) => {
+    const rendered = renderProvider();
+    renderer = rendered.renderer;
+    return () => {
+      if (!rendered.contextRef.current) throw new Error('Context not captured');
+      return rendered.contextRef.current;
+    };
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockFn(getAiRequest).mockReset();
+    mockFn(getAiRequestStatuses).mockReset();
+    mockFn(getAiRequestStatuses).mockResolvedValue([]);
+    mockFn(fetchAiSettings).mockReset();
+    mockFn(fetchAiSettings).mockResolvedValue(null);
+    mockFn(getAiRequestSummaries).mockReset();
+    mockFn(getAiRequestSummaries).mockResolvedValue({
+      aiRequestSummaries: [],
+      nextPageUri: null,
+    });
+  });
+
+  afterEach(() => {
+    act(() => {
+      if (renderer) renderer.unmount();
+    });
+    renderer = null;
+    jest.useRealTimers();
+  });
+
+  const selectWorkingChatThenLeaveItInBackground = async (
+    getContext: () => AiRequestContextState,
+    newSelectedAiRequestId: string | null
+  ) => {
+    await act(async () => {
+      getContext().aiRequestStorage.updateAiRequest('chat-1', () =>
+        makeAiRequest('chat-1', 'working')
+      );
+      getContext().aiRequestStorage.updateAiRequest('chat-2', () =>
+        makeAiRequest('chat-2', 'ready')
+      );
+      getContext().setSelectedAiRequestId('chat-1');
+    });
+    await act(async () => {
+      getContext().activateSubAgent('sub-1', 'chat-1', 'call-1');
+    });
+    await act(async () => {
+      getContext().keepAiRequestInBackground('chat-1');
+      getContext().setSelectedAiRequestId(newSelectedAiRequestId);
+    });
+  };
+
+  it('keeps watching the request and its sub-agents when a new chat is opened', async () => {
+    const getContext = renderProviderToUnmount();
+    mockFn(getAiRequest).mockImplementation(async (_, { aiRequestId }) =>
+      makeAiRequest(aiRequestId, 'working')
+    );
+    await selectWorkingChatThenLeaveItInBackground(getContext, null);
+
+    expect(Object.keys(getContext().activeSubAgents)).toEqual(['sub-1']);
+    expect(
+      getContext()
+        .getWorkingAiRequests()
+        .map(({ id }) => id)
+    ).toEqual(['chat-1']);
+
+    await act(async () => {
+      jest.advanceTimersByTime(POLLING_INTERVAL_IN_MS);
+      await flushPromises();
+    });
+    expect(
+      mockFn(getAiRequest)
+        .mock.calls.map(([_, { aiRequestId }]) => aiRequestId)
+        .sort()
+    ).toEqual(['chat-1', 'sub-1']);
+  });
+
+  it('stops watching the request once it has finished', async () => {
+    const getContext = renderProviderToUnmount();
+    mockFn(getAiRequest).mockImplementation(async (_, { aiRequestId }) =>
+      makeAiRequest(aiRequestId, 'ready')
+    );
+    await selectWorkingChatThenLeaveItInBackground(getContext, 'chat-2');
+    await act(async () => {
+      getContext().aiRequestStorage.updateAiRequest('chat-1', () =>
+        makeAiRequest('chat-1', 'ready')
+      );
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(POLLING_INTERVAL_IN_MS);
+      await flushPromises();
+    });
+    expect(getContext().aiRequestStorage.aiRequests['chat-1'].status).toBe(
+      'ready'
+    );
+    expect(getContext().getWorkingAiRequests()).toEqual([]);
+
+    mockFn(getAiRequest).mockClear();
+    await act(async () => {
+      jest.advanceTimersByTime(20000);
+      await flushPromises();
+    });
+    expect(
+      mockFn(getAiRequest).mock.calls.filter(
+        ([_, { aiRequestId }]) => aiRequestId === 'chat-1'
+      )
+    ).toEqual([]);
+  });
+
+  it('is not kept in the background anymore when selected again', async () => {
+    const getContext = renderProviderToUnmount();
+    mockFn(getAiRequest).mockImplementation(async (_, { aiRequestId }) =>
+      makeAiRequest(aiRequestId, 'working')
+    );
+    await selectWorkingChatThenLeaveItInBackground(getContext, 'chat-2');
+    expect(getContext().backgroundAiRequestIds).toEqual(['chat-1']);
+
+    await act(async () => {
+      getContext().setSelectedAiRequestId('chat-1');
+    });
+    expect(getContext().backgroundAiRequestIds).toEqual([]);
+    expect(Object.keys(getContext().activeSubAgents)).toEqual(['sub-1']);
+  });
+});
+
 describe('AiRequestProvider edit approvals', () => {
   let renderer = null;
   const renderProviderToUnmount = () => {

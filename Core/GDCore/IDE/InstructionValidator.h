@@ -7,13 +7,14 @@
 
 #include <vector>
 
+#include "GDCore/String.h"
+
 namespace gd {
 class Platform;
 class ProjectScopedContainers;
 class ObjectsContainersList;
 class Instruction;
 class InstructionMetadata;
-class String;
 } // namespace gd
 
 namespace gd {
@@ -25,6 +26,8 @@ namespace gd {
 struct GD_CORE_API ParameterValidationResult {
   bool isValid = true;
   bool hasDeprecationWarning = false;
+  bool hasFatalError = false;
+  gd::String errorMessage;
 
   ParameterValidationResult() = default;
   ParameterValidationResult(bool isValid_, bool hasDeprecationWarning_)
@@ -32,6 +35,18 @@ struct GD_CORE_API ParameterValidationResult {
 
   bool IsValid() const { return isValid; }
   bool HasDeprecationWarning() const { return hasDeprecationWarning; }
+
+  /**
+   * \brief Return true if the parameter is an expression that can't be
+   * generated: a default value (0 or an empty text) is used by the game instead.
+   */
+  bool HasFatalError() const { return hasFatalError; }
+
+  /**
+   * \brief The most important error of an expression. It's empty for valid
+   * parameters and for parameters that are not expressions.
+   */
+  const gd::String &GetErrorMessage() const { return errorMessage; }
 };
 
 class GD_CORE_API InstructionValidator {

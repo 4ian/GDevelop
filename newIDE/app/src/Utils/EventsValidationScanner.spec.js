@@ -112,6 +112,66 @@ describe('EventsValidationScanner', () => {
       }
     });
 
+    it('explains why a variable can not be used', () => {
+      const { project, testLayout } = makeTestProject(gd);
+      testLayout.getVariables().insertNew('Coins', 0);
+      testLayout.getObjects().insertNewObject(project, 'Sprite', 'Coins', 0);
+      const actions = gd
+        .asStandardEvent(
+          testLayout
+            .getEvents()
+            .insertNewEvent(project, 'BuiltinCommonInstructions::Standard', 0)
+        )
+        .getActions();
+      const addSetNumberVariableAction = (
+        variableName: string,
+        value: string
+      ) => {
+        const action = new gd.Instruction();
+        action.setType('SetNumberVariable');
+        action.setParametersCount(3);
+        action.setParameter(0, variableName);
+        action.setParameter(1, '=');
+        action.setParameter(2, value);
+        actions.insert(action, actions.size());
+        action.delete();
+      };
+      addSetNumberVariableAction('NotDeclared', '1');
+      addSetNumberVariableAction('Coins', '1');
+      addSetNumberVariableAction('NotDeclared', 'Coins + 1');
+
+      const errors = scanProjectForValidationErrors(project)
+        .filter(error => error.eventPath[0] === 0)
+        .map(({ parameterValue, message, isReplacedByDefaultValue }) => ({
+          parameterValue,
+          message,
+          isReplacedByDefaultValue,
+        }));
+
+      const undeclaredVariableError = {
+        parameterValue: 'NotDeclared',
+        message: 'No variable with this name found.',
+        isReplacedByDefaultValue: true,
+      };
+      const nameCollisionMessage =
+        'This variable has the same name as an object. Consider renaming one or the other.';
+      expect(errors).toEqual([
+        undeclaredVariableError,
+        {
+          parameterValue: 'Coins',
+          message: nameCollisionMessage,
+          // The variable is still changed.
+          isReplacedByDefaultValue: false,
+        },
+        undeclaredVariableError,
+        {
+          parameterValue: 'Coins + 1',
+          message: nameCollisionMessage,
+          isReplacedByDefaultValue: true,
+        },
+      ]);
+    });
+
     describe('disabled events', () => {
       it('skips disabled events', () => {
         const { project, testLayout } = makeTestProject(gd);

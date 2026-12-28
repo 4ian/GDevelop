@@ -136,6 +136,18 @@ const InvalidParameterRow = ({
           >
             <span style={styles.typeLabel}>{typeLabel}</span>{' '}
             {error.instructionSentence}
+            {error.message && (
+              <div>
+                <Text
+                  noMargin
+                  size="body-small"
+                  color="error"
+                  style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}
+                >
+                  {error.message}
+                </Text>
+              </div>
+            )}
           </div>
           {couldBeTruncated && (
             <div style={styles.expandButtonContainer}>
@@ -319,6 +331,7 @@ export default function DiagnosticReportDialog({
     (diagnosticReport: gdDiagnosticReport) => {
       // TODO Generalize error aggregation when enough errors are handled to have a clearer view.
       const missingSceneVariables = new Set<string>();
+      const variablesNamedLikeObjects = new Set<string>();
       const unknownObjects = new Set<string>();
       const mismatchedTypeObjects = new Set<string>();
       const missingObjectVariablesByObject = new Map<string, Set<string>>();
@@ -339,6 +352,10 @@ export default function DiagnosticReportDialog({
                 projectDiagnostic.getActualValue()
               );
             }
+            break;
+
+          case gd.ProjectDiagnostic.VariableNameCollision:
+            variablesNamedLikeObjects.add(projectDiagnostic.getActualValue());
             break;
 
           case gd.ProjectDiagnostic.MissingBehavior:
@@ -434,6 +451,25 @@ export default function DiagnosticReportDialog({
                   <TableRowColumn>
                     <Text size="body" allowSelection>
                       {[...missingSceneVariables].join(', ')}
+                    </Text>
+                  </TableRowColumn>
+                </TableRow>
+              )}
+              {variablesNamedLikeObjects.size > 0 && (
+                <TableRow
+                  key="variables-named-like-objects"
+                  style={{
+                    backgroundColor: gdevelopTheme.list.itemsBackgroundColor,
+                  }}
+                >
+                  <TableRowColumn>
+                    <Text size="body">
+                      <Trans>Variables with the same name as an object</Trans>
+                    </Text>
+                  </TableRowColumn>
+                  <TableRowColumn>
+                    <Text size="body" allowSelection>
+                      {[...variablesNamedLikeObjects].join(', ')}
                     </Text>
                   </TableRowColumn>
                 </TableRow>

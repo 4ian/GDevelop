@@ -2,6 +2,8 @@
 declare class gdParameterValidationResult {
   isValid(): boolean;
   hasDeprecationWarning(): boolean;
+  hasFatalError(): boolean;
+  getErrorMessage(): string;
   delete(): void;
   ptr: number;
 };

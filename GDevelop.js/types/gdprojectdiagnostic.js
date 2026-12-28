@@ -4,6 +4,7 @@ declare class gdProjectDiagnostic {
   static MissingBehavior: 1;
   static UnknownObject: 2;
   static MismatchedObjectType: 3;
+  static VariableNameCollision: 4;
   getType(): ProjectDiagnostic_ErrorType;
   getMessage(): string;
   getActualValue(): string;

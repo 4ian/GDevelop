@@ -149,8 +149,18 @@ bool ExpressionValidator::ValidateObjectVariableOrVariableOrProperty(
     [&]() {
       // This represents an object.
       if (childIdentifierName.empty()) {
-        RaiseTypeError(_("An object variable or expression should be entered."),
-                        identifierNameLocation);
+        if (variablesContainersList.Has(identifierName)) {
+          // Objects have the priority over variables in expressions: the value
+          // of the variable can't be read.
+          RaiseVariableNameCollisionError(
+              _("This variable has the same name as an object. Consider "
+                "renaming one or the other."),
+              identifierNameLocation, identifierName, "", true);
+        } else {
+          RaiseTypeError(
+              _("An object variable or expression should be entered."),
+              identifierNameLocation);
+        }
 
         return true; // We should have found a variable.
       }

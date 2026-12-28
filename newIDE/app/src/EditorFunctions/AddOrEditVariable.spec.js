@@ -166,6 +166,35 @@ describe('add_or_edit_variable', () => {
     expect(project.getVariables().has('score')).toBe(false);
   });
 
+  it('warns when a new scene or global variable has the name of an object', async () => {
+    project
+      .getLayout('TestScene')
+      .getObjects()
+      .insertNewObject(project, 'Sprite', 'Coins', 0);
+
+    for (const variable_scope of ['scene', 'global']) {
+      const result: EditorFunctionGenericOutput = await editorFunctions.add_or_edit_variable.launchFunction(
+        {
+          ...makeFakeLaunchFunctionOptionsWithProject(project),
+          args: {
+            scope: { type: 'scene', scene_name: 'TestScene' },
+            variable_scope,
+            variables: [
+              { variable_name_or_path: 'Coins', value: '0' },
+              { variable_name_or_path: 'Score', value: '0' },
+            ],
+          },
+        }
+      );
+
+      expect(result.success).toBe(true);
+      expect(result.message).toContain(
+        `"Coins" is also the name of an object: expressions can't read this variable`
+      );
+      expect(result.message).not.toContain('"Score" is also');
+    }
+  });
+
   it('fails on an invalid variable_scope', async () => {
     const result: EditorFunctionGenericOutput = await editorFunctions.add_or_edit_variable.launchFunction(
       {

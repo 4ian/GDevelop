@@ -1,0 +1,19 @@
+.container {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  padding: 12px;
+}
+
+/* The button wraps below a text too long to stay next to it. */
+.container > :first-child {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.text {
+  font-family: 'Lucida Console', Monaco, monospace;
+  word-break: break-all;
+}

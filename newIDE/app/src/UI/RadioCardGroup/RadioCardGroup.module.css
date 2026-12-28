@@ -1,0 +1,73 @@
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--theme-list-item-separator-color);
+  border-radius: 8px;
+  transition: border-color 0.1s linear, background-color 0.1s linear;
+}
+
+.card:hover:not(.selected):not(.disabled) {
+  background-color: var(--theme-hover-background-color);
+}
+
+.card.selected {
+  border-color: var(--theme-primary-light);
+  background-color: color-mix(
+    in srgb,
+    var(--theme-primary-light) 10%,
+    transparent
+  );
+}
+
+.card.disabled {
+  opacity: 0.6;
+}
+
+/* Invisible but for its focus ring, which is then the one of the card. */
+.input {
+  position: absolute;
+  inset: -1px;
+  margin: 0;
+  border-radius: 8px;
+  appearance: none;
+  cursor: pointer;
+}
+
+.input:disabled {
+  cursor: default;
+}
+
+.input:focus-visible {
+  outline: 2px solid var(--theme-primary-color);
+  /* Drawn over the border of the card: outside, a container that scrolls
+  (like a dialog) would cut it. */
+  outline-offset: -2px;
+}
+
+.radio {
+  box-sizing: border-box;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 2px solid var(--theme-text-secondary-color);
+  border-radius: 50%;
+}
+
+.selected .radio {
+  border: 5px solid var(--theme-primary-light);
+}
+
+.texts {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

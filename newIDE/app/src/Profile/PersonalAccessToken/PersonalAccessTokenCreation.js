@@ -2,19 +2,16 @@
 import * as React from 'react';
 import { Trans, t } from '@lingui/macro';
 import { I18n } from '@lingui/react';
-import classNames from 'classnames';
 import Text from '../../UI/Text';
-import Paper from '../../UI/Paper';
 import TextField from '../../UI/TextField';
 import AlertMessage from '../../UI/AlertMessage';
-import RaisedButton from '../../UI/RaisedButton';
+import RadioCardGroup, { type RadioCardOption } from '../../UI/RadioCardGroup';
+import CopyableText from '../../UI/CopyableText';
+import CodeSnippet from '../../UI/CodeSnippet';
 import SegmentedControl, {
   type SegmentedControlOption,
 } from '../../UI/SegmentedControl';
-import Copy from '../../UI/CustomSvgIcons/Copy';
-import Check from '../../UI/CustomSvgIcons/Check';
 import { ColumnStackLayout } from '../../UI/Layout';
-import { copyTextToClipboard } from '../../Utils/Clipboard';
 import {
   MAX_PERSONAL_ACCESS_TOKEN_NAME_LENGTH,
   type CreatedPersonalAccessToken,
@@ -28,7 +25,6 @@ import {
 import classes from './PersonalAccessTokensDialog.module.css';
 
 const ONE_DAY = 24 * 60 * 60 * 1000;
-const monospaceFontFamily = '"Lucida Console", Monaco, monospace';
 
 export type PersonalAccessTokenCreationFormValues = {|
   name: string,
@@ -45,6 +41,15 @@ export const defaultPersonalAccessTokenCreationFormValues: PersonalAccessTokenCr
 
 export const getExpiresAt = (daysBeforeExpiry: number | null): number | null =>
   daysBeforeExpiry === null ? null : Date.now() + daysBeforeExpiry * ONE_DAY;
+
+const scopeOptions: Array<
+  RadioCardOption<PersonalAccessTokenScope>
+> = personalAccessTokenScopes.map(({ scope, name, description }) => ({
+  value: scope,
+  label: name,
+  description,
+  id: `personal-access-token-scope-${scope}`,
+}));
 
 const expiryOptions: Array<SegmentedControlOption<number | null>> = [
   { value: 30, label: <Trans>30 days</Trans> },
@@ -85,31 +90,13 @@ export const PersonalAccessTokenCreationForm = ({
           <Text size="sub-title" noMargin>
             <Trans>Access</Trans>
           </Text>
-          <div role="radiogroup" className={classes.scopes}>
-            {personalAccessTokenScopes.map(({ scope, name, description }) => (
-              <button
-                key={scope}
-                id={`personal-access-token-scope-${scope}`}
-                type="button"
-                role="radio"
-                aria-checked={scope === values.scope}
-                disabled={disabled}
-                className={classNames({
-                  [classes.scope]: true,
-                  [classes.selected]: scope === values.scope,
-                })}
-                onClick={() => onChange({ ...values, scope })}
-              >
-                <span className={classes.radio} />
-                <span>
-                  <Text noMargin>{name}</Text>
-                  <Text noMargin size="body-small" color="secondary">
-                    {description}
-                  </Text>
-                </span>
-              </button>
-            ))}
-          </div>
+          <RadioCardGroup
+            ariaLabel={i18n._(t`Access`)}
+            options={scopeOptions}
+            value={values.scope}
+            onChange={scope => onChange({ ...values, scope })}
+            disabled={disabled}
+          />
           <Text noMargin size="body-small" color="secondary">
             <Trans>
               Whatever its access, a token can never delete your account, change
@@ -150,22 +137,6 @@ export const PersonalAccessTokenCreationForm = ({
   );
 };
 
-const CodeBlock = ({ children }: {| children: string |}) => (
-  <Paper background="dark" variant="outlined" style={{ overflow: 'hidden' }}>
-    <div className={classes.code}>
-      <Text
-        noMargin
-        allowSelection
-        allowBrowserAutoTranslate={false}
-        size="body-small"
-        style={{ fontFamily: monospaceFontFamily, whiteSpace: 'nowrap' }}
-      >
-        {children}
-      </Text>
-    </div>
-  </Paper>
-);
-
 type CreatedProps = {|
   createdPersonalAccessToken: CreatedPersonalAccessToken,
 |};
@@ -173,7 +144,6 @@ type CreatedProps = {|
 export const CreatedPersonalAccessTokenDetails = ({
   createdPersonalAccessToken,
 }: CreatedProps): React.Node => {
-  const [isCopied, setIsCopied] = React.useState(false);
   const { token } = createdPersonalAccessToken;
 
   return (
@@ -196,25 +166,7 @@ export const CreatedPersonalAccessTokenDetails = ({
           scope={createdPersonalAccessToken.scope}
         />
       </div>
-      <Paper background="dark" variant="outlined">
-        <div className={classes.secret}>
-          <Text noMargin allowSelection allowBrowserAutoTranslate={false}>
-            <span className={classes.secretText}>{token}</span>
-          </Text>
-          <RaisedButton
-            id="copy-personal-access-token"
-            primary
-            icon={
-              isCopied ? <Check fontSize="small" /> : <Copy fontSize="small" />
-            }
-            label={isCopied ? <Trans>Copied</Trans> : <Trans>Copy</Trans>}
-            onClick={async () => {
-              await copyTextToClipboard(token);
-              setIsCopied(true);
-            }}
-          />
-        </div>
-      </Paper>
+      <CopyableText text={token} copyButtonId="copy-personal-access-token" />
       <Text size="sub-title" noMargin>
         <Trans>How to use it</Trans>
       </Text>
@@ -224,15 +176,15 @@ export const CreatedPersonalAccessTokenDetails = ({
           window, in an environment variable:
         </Trans>
       </Text>
-      <CodeBlock>
-        {`${PERSONAL_ACCESS_TOKEN_ENVIRONMENT_VARIABLE}=<token> gdevelop --mcp game.json`}
-      </CodeBlock>
+      <CodeSnippet
+        code={`${PERSONAL_ACCESS_TOKEN_ENVIRONMENT_VARIABLE}=<token> gdevelop --mcp game.json`}
+      />
       <Text noMargin color="secondary">
         <Trans>
           A script calling the GDevelop API sends it in this header:
         </Trans>
       </Text>
-      <CodeBlock>{'Authorization: Bearer <token>'}</CodeBlock>
+      <CodeSnippet code="Authorization: Bearer <token>" />
     </ColumnStackLayout>
   );
 };

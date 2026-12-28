@@ -3,7 +3,6 @@ import * as React from 'react';
 import { Trans, t } from '@lingui/macro';
 import { I18n } from '@lingui/react';
 import { type I18n as I18nType } from '@lingui/core';
-import classNames from 'classnames';
 import Dialog, { DialogPrimaryButton } from '../../UI/Dialog';
 import FlatButton from '../../UI/FlatButton';
 import RaisedButton from '../../UI/RaisedButton';
@@ -12,6 +11,9 @@ import Paper from '../../UI/Paper';
 import AlertMessage from '../../UI/AlertMessage';
 import LeftLoader from '../../UI/LeftLoader';
 import StatusChip from '../../UI/StatusChip';
+import ItemCard from '../../UI/ItemCard';
+import CircledIcon from '../../UI/CircledIcon';
+import DotSeparatedList from '../../UI/DotSeparatedList';
 import PlaceholderLoader from '../../UI/PlaceholderLoader';
 import PlaceholderError from '../../UI/PlaceholderError';
 import Add from '../../UI/CustomSvgIcons/Add';
@@ -83,75 +85,24 @@ const PersonalAccessTokenRow = ({
   const expiryFact = getExpiryFact(i18n, expiresAt);
 
   return (
-    <Paper background="medium" variant="outlined">
-      <div
-        className={classNames({
-          [classes.token]: true,
-          [classes.expired]: isExpired,
-        })}
-      >
-        <span className={classes.tokenIcon}>
-          <Key />
-        </span>
-        <div className={classes.tokenDetails}>
-          <div className={classes.tokenTitle}>
-            <Text
-              noMargin
-              allowBrowserAutoTranslate={false}
-              style={{ overflowWrap: 'anywhere', fontWeight: 'bold' }}
-            >
-              {personalAccessToken.name}
-            </Text>
-            <PersonalAccessTokenScopeChip scope={personalAccessToken.scope} />
-            {isExpired && (
-              <StatusChip
-                size="small"
-                tone="error"
-                label={<Trans>Expired</Trans>}
-              />
-            )}
-          </div>
-          <Text noMargin size="body-small" color="secondary">
-            <span className={classes.facts}>
-              <span className={classNames(classes.fact, classes.secretText)}>
-                gdpat_…{personalAccessToken.tokenEnd}
-              </span>
-              <span className={classes.fact}>
-                <Trans>
-                  Created on{' '}
-                  {i18n.date(personalAccessToken.createdAt, {
-                    dateStyle: 'medium',
-                  })}
-                </Trans>
-              </span>
-              <span className={classNames(classes.fact, expiryFact.className)}>
-                {expiryFact.text}
-              </span>
-              <span className={classes.fact}>
-                {!lastUsedAt ? (
-                  <Trans>Never used</Trans>
-                ) : Date.now() - lastUsedAt < 7 * ONE_DAY ? (
-                  <Trans>
-                    Last used:{' '}
-                    {getRelativeOrAbsoluteDisplayDate({
-                      i18n,
-                      dateAsNumber: lastUsedAt,
-                      relativeLimit: 'currentWeek',
-                      sameDayFormat: 'timeAgo',
-                      sameWeekFormat: 'timeAgo',
-                      dayBeforeFormat: 'yesterday',
-                    })}
-                  </Trans>
-                ) : (
-                  <Trans>
-                    Last used on{' '}
-                    {i18n.date(lastUsedAt, { dateStyle: 'medium' })}
-                  </Trans>
-                )}
-              </span>
-            </span>
-          </Text>
-        </div>
+    <ItemCard
+      icon={<Key />}
+      title={personalAccessToken.name}
+      disableTitleAutoTranslate
+      faded={isExpired}
+      chips={
+        <>
+          <PersonalAccessTokenScopeChip scope={personalAccessToken.scope} />
+          {isExpired && (
+            <StatusChip
+              size="small"
+              tone="error"
+              label={<Trans>Expired</Trans>}
+            />
+          )}
+        </>
+      }
+      action={
         <FlatButton
           label={
             <LeftLoader isLoading={isRevoking}>
@@ -161,8 +112,42 @@ const PersonalAccessTokenRow = ({
           disabled={isRevoking}
           onClick={onRevoke}
         />
-      </div>
-    </Paper>
+      }
+    >
+      <Text noMargin size="body-small" color="secondary">
+        <DotSeparatedList>
+          <span className={classes.tokenEnd}>
+            gdpat_…{personalAccessToken.tokenEnd}
+          </span>
+          <Trans>
+            Created on{' '}
+            {i18n.date(personalAccessToken.createdAt, {
+              dateStyle: 'medium',
+            })}
+          </Trans>
+          <span className={expiryFact.className}>{expiryFact.text}</span>
+          {!lastUsedAt ? (
+            <Trans>Never used</Trans>
+          ) : Date.now() - lastUsedAt < 7 * ONE_DAY ? (
+            <Trans>
+              Last used:{' '}
+              {getRelativeOrAbsoluteDisplayDate({
+                i18n,
+                dateAsNumber: lastUsedAt,
+                relativeLimit: 'currentWeek',
+                sameDayFormat: 'timeAgo',
+                sameWeekFormat: 'timeAgo',
+                dayBeforeFormat: 'yesterday',
+              })}
+            </Trans>
+          ) : (
+            <Trans>
+              Last used on {i18n.date(lastUsedAt, { dateStyle: 'medium' })}
+            </Trans>
+          )}
+        </DotSeparatedList>
+      </Text>
+    </ItemCard>
   );
 };
 
@@ -444,9 +429,9 @@ const PersonalAccessTokensDialog = ({ onClose }: Props): React.Node => {
           ) : personalAccessTokens.length === 0 ? (
             <Paper background="medium" variant="outlined">
               <div className={classes.emptyState}>
-                <span className={classNames(classes.tokenIcon, classes.large)}>
+                <CircledIcon size="large">
                   <Key />
-                </span>
+                </CircledIcon>
                 <Text size="block-title" noMargin>
                   <Trans>No token yet</Trans>
                 </Text>

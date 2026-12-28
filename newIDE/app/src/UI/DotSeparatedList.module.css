@@ -1,0 +1,21 @@
+/* Each item starts with a dot, the one starting a line being clipped out. */
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 2px;
+  margin-left: -16px;
+  clip-path: inset(0 0 0 16px);
+}
+
+.item {
+  position: relative;
+  padding-left: 16px;
+  white-space: nowrap;
+}
+
+.item::before {
+  content: '·';
+  position: absolute;
+  left: 6px;
+  color: var(--theme-text-secondary-color);
+}

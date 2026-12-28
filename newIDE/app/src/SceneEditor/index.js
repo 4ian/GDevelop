@@ -59,6 +59,7 @@ import EventsRootVariablesFinder from '../Utils/EventsRootVariablesFinder';
 import { MOVEMENT_BIG_DELTA } from '../UI/KeyboardShortcuts';
 import { shouldCloseOrCancel } from '../UI/KeyboardShortcuts/InteractionKeys';
 import isDialogOpen from '../UI/OpenedDialogChecker';
+import { type SceneEditorDoubleClickBehavior } from '../MainFrame/Preferences/PreferencesContext';
 import {
   getInstanceInLayoutWithPersistentUuid,
   getInstancesInLayoutForObject,
@@ -225,6 +226,7 @@ type Props = {|
   getInitialInstancesEditorSettings: () => InstancesEditorSettings,
   saveUiSettings: () => void,
   shouldUseRealTime2DEditor: boolean,
+  doubleClickBehavior: SceneEditorDoubleClickBehavior,
 
   onOpenMoreSettings?: ?() => void,
   onOpenEvents: (sceneName: string) => void,
@@ -702,7 +704,16 @@ export default class SceneEditor extends React.Component<Props, State> {
     }
 
     if (changes.objectNameToEdit) {
-      this.editObjectInPropertiesPanel(changes.objectNameToEdit);
+      if (this.props.doubleClickBehavior === 'object-editor-dialog') {
+        this.editObjectByName({
+          objectName: changes.objectNameToEdit,
+          initialTab: 'properties',
+          // Keep the properties of the instance displayed in the panel.
+          shouldSelectTheObject: false,
+        });
+      } else {
+        this.editObjectInPropertiesPanel(changes.objectNameToEdit);
+      }
     }
   }
 

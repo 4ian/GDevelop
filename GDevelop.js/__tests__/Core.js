@@ -1010,6 +1010,55 @@ describe('libGD.js', function () {
       instance.delete();
       model3DConfiguration.delete();
     });
+    it('3D model object tint', function () {
+      const project = gd.ProjectHelper.createNewGDJSProject();
+      const model3DConfiguration = new gd.Model3DObjectConfiguration();
+      expect(model3DConfiguration.getTint()).toBe('255;255;255');
+      expect(model3DConfiguration.getProperties().get('tint').getValue()).toBe(
+        '255;255;255'
+      );
+
+      /**
+       * @param {gdModel3DObjectConfiguration} configuration
+       * @returns {any} The serialized content of the object.
+       */
+      const getSerializedContent = (configuration) => {
+        const element = new gd.SerializerElement();
+        configuration.serializeTo(element);
+        const content = JSON.parse(gd.Serializer.toJSON(element)).content;
+        element.delete();
+        return content;
+      };
+      // Projects without a tint are saved as before.
+      expect(getSerializedContent(model3DConfiguration).tint).toBe(undefined);
+
+      expect(model3DConfiguration.updateProperty('tint', '255;0;0')).toBe(true);
+      expect(model3DConfiguration.getTint()).toBe('255;0;0');
+      expect(model3DConfiguration.getProperties().get('tint').getValue()).toBe(
+        '255;0;0'
+      );
+      const content = getSerializedContent(model3DConfiguration);
+      expect(content.tint).toBe('255;0;0');
+
+      const element = gd.Serializer.fromJSON(JSON.stringify({ content }));
+      const unserializedConfiguration = new gd.Model3DObjectConfiguration();
+      unserializedConfiguration.unserializeFrom(project, element);
+      expect(unserializedConfiguration.getTint()).toBe('255;0;0');
+
+      // Projects saved before the tint existed get the default one.
+      delete content.tint;
+      const elementWithoutTint = gd.Serializer.fromJSON(
+        JSON.stringify({ content })
+      );
+      unserializedConfiguration.unserializeFrom(project, elementWithoutTint);
+      expect(unserializedConfiguration.getTint()).toBe('255;255;255');
+
+      element.delete();
+      elementWithoutTint.delete();
+      unserializedConfiguration.delete();
+      model3DConfiguration.delete();
+      project.delete();
+    });
     it('can be serialized', function () {
       expect(initialInstance.serializeTo).not.toBe(undefined);
       expect(initialInstance.unserializeFrom).not.toBe(undefined);
@@ -4350,6 +4399,102 @@ describe('libGD.js', function () {
       previewExportOptions.delete();
       exporter.delete();
 
+      project.delete();
+      fs.delete();
+    });
+
+    it('gives a hot-reload the same script files as the launched preview', function () {
+      let fs = new gd.AbstractFileSystemJS();
+      let project = new gd.ProjectHelper.createNewGDJSProject();
+      project.insertNewLayout('Scene', 0);
+
+      fs.mkDir = fs.clearDir = fs.copyFile = function () {};
+      fs.getTempDir = function (path) {
+        return '/tmp/';
+      };
+      fs.fileNameFrom = function (fullpath) {
+        return path.basename(fullpath);
+      };
+      fs.dirNameFrom = function (fullpath) {
+        return path.dirname(fullpath);
+      };
+      fs.readDir = function () {
+        return new gd.VectorString();
+      };
+      fs.readFile = function () {
+        return '<!-- GDJS_CODE_FILES -->';
+      };
+      fs.fileExists = fs.dirExists = function () {
+        return true;
+      };
+      fs.isAbsolute = function () {
+        return true;
+      };
+      fs.makeAbsolute = fs.makeRelative = function (path) {
+        return path;
+      };
+      const writtenFiles = {};
+      fs.writeToFile = function (path, content) {
+        writtenFiles[path] = content;
+        return true;
+      };
+      /** @param {any} runtimeGameOptions */
+      const getScriptPaths = (runtimeGameOptions) =>
+        runtimeGameOptions.scriptFiles.map((scriptFile) => scriptFile.path);
+
+      const exporter = new gd.Exporter(fs, 'fake-gdjs-root');
+      const launchOptions = new gd.PreviewExportOptions(
+        project,
+        '/path/for/export/'
+      );
+      launchOptions.setLayoutName('Scene');
+      exporter.exportProjectForPixiPreview(launchOptions);
+      launchOptions.delete();
+      const dataJs = Object.keys(writtenFiles).find((path) =>
+        path.endsWith('data.js')
+      );
+      const launchScriptPaths = getScriptPaths(
+        JSON.parse(
+          writtenFiles[dataJs].match(/gdjs\.runtimeGameOptions = (.*);/)[1]
+        )
+      );
+
+      // Like a hot-reload: the project data are sent with the message,
+      // data.js is not written again.
+      const hotReloadOptions = new gd.PreviewExportOptions(
+        project,
+        '/path/for/export/'
+      );
+      hotReloadOptions.setLayoutName('Scene');
+      hotReloadOptions.setShouldClearExportFolder(false);
+      hotReloadOptions.setShouldReloadProjectData(false);
+      hotReloadOptions.setShouldReloadLibraries(true);
+      hotReloadOptions.setShouldGenerateScenesEventsCode(true);
+      exporter.exportProjectForPixiPreview(hotReloadOptions);
+      const runtimeGameOptionsElement = new gd.SerializerElement();
+      exporter.serializeRuntimeGameOptions(
+        hotReloadOptions,
+        runtimeGameOptionsElement
+      );
+      const hotReloadScriptPaths = getScriptPaths(
+        JSON.parse(gd.Serializer.toJSON(runtimeGameOptionsElement))
+      );
+      runtimeGameOptionsElement.delete();
+      hotReloadOptions.delete();
+
+      // Otherwise, the hot-reload would run the data.js of the launch again,
+      // and give its old project data to the game.
+      expect(hotReloadScriptPaths).toEqual(launchScriptPaths);
+      expect(
+        hotReloadScriptPaths.some((path) => path.endsWith('data.js'))
+      ).toBe(false);
+      // The index file still loads the project data.
+      const indexHtml = Object.keys(writtenFiles).find((path) =>
+        path.endsWith('index.html')
+      );
+      expect(writtenFiles[indexHtml]).toMatch('data.js');
+
+      exporter.delete();
       project.delete();
       fs.delete();
     });

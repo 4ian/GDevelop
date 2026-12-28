@@ -2,7 +2,7 @@
 
 /**
  * Editor functions NEVER exposed inside a script:
- * - `run_script` itself (no recursion),
+ * - `run_script` and `run_services_script` themselves (no recursion),
  * - `initialize_project` (only when no project is open),
  * - the server-side tools (docs/search/sub-agents/plan/report/events): they are
  *   resolved in the Lambda and stay plain tool calls next to `run_script`; their
@@ -16,6 +16,7 @@
  */
 export const NON_SCRIPTABLE_FUNCTION_NAMES: Set<string> = new Set([
   'run_script',
+  'run_services_script',
   'initialize_project',
   // Server-side tools (resolved in the Lambda):
   'read_full_docs',

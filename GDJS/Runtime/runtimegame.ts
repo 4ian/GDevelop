@@ -6,6 +6,18 @@
 namespace gdjs {
   const logger = new gdjs.Logger('Game manager');
 
+  // Percentage of the loading screen reached when the assets are loaded, if the
+  // scene is then warmed up.
+  const assetsLoadingPercent = 80;
+  // Frames run without being drawn before warming up a scene. Two are needed as
+  // some objects are only complete in the second one (for example, the collision
+  // shape of an object made by the events of the first one).
+  const hiddenFramesCount = 2;
+  // Time spent, in milliseconds, warming up a scene at each frame...
+  const warmUpDurationByFrame = 100;
+  // ...or when the loading screen is animated.
+  const warmUpDurationByLoadingScreenFrame = 30;
+
   const sleep = (ms: float) =>
     new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -233,6 +245,18 @@ namespace gdjs {
      */
     _renderer: RuntimeGameRenderer;
     _displayedLoadingScreen: LoadingScreen | null = null;
+    /** The loading screen that is finished, but still displayed for a moment. */
+    private _unloadingLoadingScreen: LoadingScreen | null = null;
+    private _isLoadingAssets: boolean = false;
+    private _currentSceneWarmUp: {
+      scene: gdjs.RuntimeScene;
+      hiddenFramesCount: integer;
+      /** Created once the hidden frames are done. */
+      warmUp: gdjs.SceneWarmUp | null;
+    } | null = null;
+    private _warmedUpScenes = new WeakSet<gdjs.RuntimeScene>();
+    private _wasFirstSceneShown: boolean = false;
+    private _graphicsQualityManager = new gdjs.GraphicsQualityManager();
     _sessionId: string | null;
     _playerId: string | null;
     _watermark: watermark.RuntimeWatermark;
@@ -414,6 +438,12 @@ namespace gdjs {
         projectData.layouts
       );
       this._namedEasingsManager = new gdjs.NamedEasingsManager(projectData);
+      if (this._isInGameEdition) {
+        // The editor shows the game area with the size of the game, which can
+        // be changed in the project properties. Games keep their initial size.
+        this._originalWidth = projectData.properties.windowWidth;
+        this._originalHeight = projectData.properties.windowHeight;
+      }
     }
 
     private _updateSceneAndExtensionsData(): void {
@@ -924,6 +954,11 @@ namespace gdjs {
       if (this._paused === enable) return;
 
       this._paused = enable;
+      if (enable && !this._isInGameEdition && !this._isLoadingAssets) {
+        // The scene must be visible when the game is paused.
+        this._currentSceneWarmUp = null;
+        this._unloadLoadingScreen();
+      }
       if (this._inGameEditor) this._inGameEditor.activate(enable);
       if (this._debuggerClient) {
         this._debuggerClient.sendRuntimeGameStatus();
@@ -1239,21 +1274,19 @@ namespace gdjs {
       // the debugger), to restore that state - not blindly unpause - once
       // the assets are loaded.
       const wasPaused = this._paused;
+      this._isLoadingAssets = true;
+      this._currentSceneWarmUp = null;
       this.pause(true);
-      const loadingScreen = this._isInGameEdition
-        ? new gdjs.InGameEditor.LoadingIndicator(this.getRenderer())
-        : new gdjs.LoadingScreenRenderer(
-            this.getRenderer(),
-            this._resourcesLoader.getImageManager(),
-            this._data.properties.loadingScreen,
-            this._data.properties.watermark.showWatermark,
-            isFirstScene
-          );
-      this._displayedLoadingScreen = loadingScreen;
+      const loadingScreen = this._getOrCreateLoadingScreen(isFirstScene);
+      // A paused game is not warmed up, as its scenes are not started.
+      const willWarmUpScene =
+        this._isSceneWarmUpEnabled() && (this._isInGameEdition || !wasPaused);
 
       const onProgress = async (count: integer, total: integer) => {
         const percent = Math.floor((100 * count) / total);
-        loadingScreen.setPercent(percent);
+        loadingScreen.setPercent(
+          willWarmUpScene ? (percent * assetsLoadingPercent) / 100 : percent
+        );
         if (progressCallback) {
           progressCallback(percent);
         }
@@ -1263,13 +1296,162 @@ namespace gdjs {
           await sleep(1);
         }
       };
-      await loadAssets(onProgress);
+      try {
+        await loadAssets(onProgress);
 
-      await loadingScreen.unload();
-
-      this._displayedLoadingScreen = null;
+        // Otherwise, the loading screen stays until the scene is warmed up.
+        if (!willWarmUpScene) await this._unloadLoadingScreen();
+      } finally {
+        this._isLoadingAssets = false;
+      }
       if (!this._isInGameEdition) {
         this.pause(wasPaused);
+      }
+    }
+
+    private _getOrCreateLoadingScreen(isFirstScene: boolean): LoadingScreen {
+      if (
+        !this._displayedLoadingScreen ||
+        this._displayedLoadingScreen === this._unloadingLoadingScreen
+      ) {
+        this._displayedLoadingScreen = this._isInGameEdition
+          ? new gdjs.InGameEditor.LoadingIndicator(this.getRenderer())
+          : new gdjs.LoadingScreenRenderer(
+              this.getRenderer(),
+              this._resourcesLoader.getImageManager(),
+              this._data.properties.loadingScreen,
+              this._data.properties.watermark.showWatermark,
+              isFirstScene
+            );
+      }
+      return this._displayedLoadingScreen;
+    }
+
+    private async _unloadLoadingScreen(): Promise<void> {
+      const loadingScreen = this._displayedLoadingScreen;
+      if (!loadingScreen || loadingScreen === this._unloadingLoadingScreen) {
+        return;
+      }
+      this._unloadingLoadingScreen = loadingScreen;
+      // It can be displayed for a minimal duration.
+      await loadingScreen.unload();
+      if (this._displayedLoadingScreen === loadingScreen) {
+        this._displayedLoadingScreen = null;
+      }
+      if (this._unloadingLoadingScreen === loadingScreen) {
+        this._unloadingLoadingScreen = null;
+      }
+    }
+
+    private _isSceneWarmUpEnabled(): boolean {
+      return (
+        !!this._data.properties.loadingScreen.warmUpScenes &&
+        // Only 3D objects are warmed up: don't delay the scenes of 2D games.
+        !!this._renderer.getThreeRenderer()
+      );
+    }
+
+    /**
+     * Warm up the current scene if it was just started, to avoid a freeze when
+     * it's shown. Its first frames are run without being drawn, because they can
+     * create objects, and then the warm-up tasks are run. The loading screen
+     * stays in the meantime, or is displayed if it's long.
+     *
+     * @returns true if the scene can't be shown yet: nothing else must be done
+     * during this frame.
+     */
+    _warmUpCurrentSceneIfNeeded(elapsedTime: float): boolean {
+      const inGameEditor = this._isInGameEdition ? this._inGameEditor : null;
+      const getCurrentScene = () =>
+        (inGameEditor || this._sceneStack).getCurrentScene();
+
+      const scene = getCurrentScene();
+      if (
+        !this._currentSceneWarmUp ||
+        this._currentSceneWarmUp.scene !== scene
+      ) {
+        this._currentSceneWarmUp = null;
+        if (
+          !scene ||
+          !this._isSceneWarmUpEnabled() ||
+          this._warmedUpScenes.has(scene)
+        ) {
+          this._unloadLoadingScreen();
+          return !!this._displayedLoadingScreen;
+        }
+        this._warmedUpScenes.add(scene);
+        this._currentSceneWarmUp = {
+          scene,
+          hiddenFramesCount: 0,
+          warmUp: null,
+        };
+      }
+
+      const sceneWarmUp = this._currentSceneWarmUp;
+      if (sceneWarmUp.hiddenFramesCount < hiddenFramesCount) {
+        sceneWarmUp.hiddenFramesCount++;
+        if (inGameEditor) {
+          inGameEditor.updateAndRender({ skipDrawing: true });
+        } else {
+          this._sceneStack.step(elapsedTime, { skipDrawing: true });
+        }
+        return true;
+      }
+
+      if (!sceneWarmUp.warmUp) {
+        sceneWarmUp.warmUp = new gdjs.SceneWarmUp(
+          scene.getRenderer().createWarmUpTasks()
+        );
+      }
+      const { warmUp } = sceneWarmUp;
+      warmUp.run(
+        this._displayedLoadingScreen && !inGameEditor
+          ? warmUpDurationByLoadingScreenFrame
+          : warmUpDurationByFrame
+      );
+      const progress = warmUp.getProgress();
+      if (progress >= 1) {
+        this._currentSceneWarmUp = null;
+        this._unloadLoadingScreen();
+        return true;
+      }
+      const loadingScreen = this._getOrCreateLoadingScreen(
+        /* isFirstScene= */ false
+      );
+      loadingScreen.setPercent(
+        assetsLoadingPercent + (100 - assetsLoadingPercent) * progress
+      );
+      loadingScreen.renderIfNeeded();
+      return true;
+    }
+
+    /**
+     * To be called at each frame where the current scene is shown, and not
+     * hidden by a loading screen. What must start with the first scene seen by
+     * the player is done here, and not in `startGameLoop`: the scene can be
+     * warmed up in the meantime.
+     */
+    private _onSceneShown(): void {
+      // The game is also paused while it loads the assets of another scene.
+      if (this._wasFirstSceneShown || this._displayedLoadingScreen) return;
+      this._wasFirstSceneShown = true;
+
+      this._firstSceneStartTime = Date.now();
+      // Measured from the opening of the page to the first scene starting.
+      if (typeof performance !== 'undefined')
+        this._loadingDurationInSeconds =
+          Math.round(performance.now() / 100) / 10;
+
+      this._watermark.displayAtStartup();
+      if (gdjs.inAppTutorialMessage) {
+        gdjs.inAppTutorialMessage.displayInAppTutorialMessage(
+          this,
+          this._options.inAppTutorialMessageInPreview,
+          this._options.inAppTutorialMessagePositionInPreview || ''
+        );
+      }
+      if (this._captureManager) {
+        this._captureManager.setupCaptureOptions(this._isPreview);
       }
     }
 
@@ -1281,6 +1463,11 @@ namespace gdjs {
         ? firstSceneName
         : // There is always at least a scene
           this.getSceneAndExtensionsData()!.sceneData.name;
+    }
+
+    /** @returns true if a loading screen hides the current scene. */
+    isLoadingScreenDisplayed(): boolean {
+      return !!this._displayedLoadingScreen;
     }
 
     /**
@@ -1330,8 +1517,6 @@ namespace gdjs {
           }
         }
 
-        this._watermark.displayAtStartup();
-
         //Uncomment to profile the first x frames of the game.
         // var x = 500;
         // var startTime = Date.now();
@@ -1345,14 +1530,6 @@ namespace gdjs {
         // return;
 
         this._setupGameVisibilityEvents();
-
-        if (gdjs.inAppTutorialMessage) {
-          gdjs.inAppTutorialMessage.displayInAppTutorialMessage(
-            this,
-            this._options.inAppTutorialMessageInPreview,
-            this._options.inAppTutorialMessagePositionInPreview || ''
-          );
-        }
 
         // The standard game loop
         let lastFrameSceneName: string | null = null;
@@ -1409,11 +1586,15 @@ namespace gdjs {
             // Render and possibly step the game.
             if (this._paused) {
               if (this._inGameEditor) {
-                if (this._displayedLoadingScreen) {
+                if (
+                  this._isLoadingAssets ||
+                  this._warmUpCurrentSceneIfNeeded(elapsedTime)
+                ) {
                   // Nothing to do, the loading screen is rendering itself by
                   // having renderIfNeeded called when there is some progress,
                   // and will directly call into the game renderer.
                 } else {
+                  this._onSceneShown();
                   // The game is paused for edition: the in-game editor runs and render
                   // the scene.
                   this._inGameEditor.updateAndRender();
@@ -1422,13 +1603,23 @@ namespace gdjs {
                 // The game is paused (for debugging): the rendering of the scene is done,
                 // but the game logic is not executed (no full "step").
                 // Note we might want to disable rendering if there is a loading screen?
+                this._onSceneShown();
                 this._sceneStack.renderWithoutStep();
               }
             } else {
               // The game is not paused (and so, not edited): both the rendering
               // and game logic (a full "step") is executed.
-              if (!this._sceneStack.step(elapsedTime)) {
-                return false; // Return if game asked to be stopped.
+              if (this._warmUpCurrentSceneIfNeeded(elapsedTime)) {
+                // The loading screen is still displayed.
+              } else {
+                this._onSceneShown();
+                this._graphicsQualityManager.update(
+                  performance.now(),
+                  this._maxFPS
+                );
+                if (!this._sceneStack.step(elapsedTime)) {
+                  return false; // Return if game asked to be stopped.
+                }
               }
               this._hasJustResumed = false;
             }
@@ -1442,14 +1633,6 @@ namespace gdjs {
             throw e;
           }
         });
-        this._firstSceneStartTime = Date.now();
-        // Measured from the opening of the page to the first scene starting.
-        if (typeof performance !== 'undefined')
-          this._loadingDurationInSeconds =
-            Math.round(performance.now() / 100) / 10;
-        if (this._captureManager) {
-          this._captureManager.setupCaptureOptions(this._isPreview);
-        }
       } catch (e) {
         if (this._debuggerClient)
           this._debuggerClient.onUncaughtException(e as Error);
@@ -1845,6 +2028,20 @@ namespace gdjs {
      */
     setMaximumFps(maximumFps: integer) {
       this._maxFPS = maximumFps;
+    }
+
+    /**
+     * Get the graphics quality, used by the automatic settings and extensions.
+     */
+    getGraphicsQualityManager(): gdjs.GraphicsQualityManager {
+      return this._graphicsQualityManager;
+    }
+
+    /**
+     * @returns The maximum FPS of the game, 0 if there is no limit.
+     */
+    getMaximumFps(): integer {
+      return this._maxFPS;
     }
 
     /**

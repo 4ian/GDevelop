@@ -706,7 +706,8 @@ export type SubscriptionDialogDisplayReason =
   | 'AI requests (upgrade)'
   | 'AI requests history'
   | 'Coupon code entered'
-  | 'Restore deleted project';
+  | 'Restore deleted project'
+  | 'Suggested by the AI agent';
 
 export type SubscriptionPlacementId =
   | 'builds'
@@ -728,7 +729,8 @@ export type SubscriptionPlacementId =
   | 'education'
   | 'ai-requests'
   | 'redeem-code'
-  | 'restore-deleted-project';
+  | 'restore-deleted-project'
+  | 'ai-agent-suggestion';
 
 export const sendSubscriptionDialogShown = (
   metadata: SubscriptionAnalyticsMetadata

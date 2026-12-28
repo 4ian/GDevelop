@@ -810,6 +810,9 @@ export type AiRequestContextState = {|
   resolveEditApproval: (accepted: boolean) => void,
   selectedAiRequestId: string | null,
   setSelectedAiRequestId: (aiRequestId: string | null) => void,
+  // True while the AI opens a project: its chat then stays on the request,
+  // where a project opened by the user starts a new chat.
+  isAiOpeningProjectRef: { current: boolean },
   selectedAiRequest: AiRequest | null,
   /**
    * Returns the selected AI request if it still has work in progress (server
@@ -877,6 +880,7 @@ export const initialAiRequestContextState: AiRequestContextState = {
   resolveEditApproval: () => {},
   selectedAiRequestId: null,
   setSelectedAiRequestId: () => {},
+  isAiOpeningProjectRef: { current: false },
   selectedAiRequest: null,
   getWorkingAiRequest: () => null,
   suspendAiRequest: async () => {},
@@ -930,6 +934,7 @@ export const AiRequestProvider = ({
   const { profile, getAuthorizationHeader } = React.useContext(
     AuthenticatedUserContext
   );
+  const isAiOpeningProjectRef = React.useRef<boolean>(false);
   const [selectedAiRequestId, setSelectedAiRequestId] = React.useState<
     string | null
   >(null);
@@ -1507,6 +1512,7 @@ export const AiRequestProvider = ({
       resolveEditApproval,
       selectedAiRequestId,
       setSelectedAiRequestId,
+      isAiOpeningProjectRef,
       selectedAiRequest,
       getWorkingAiRequest,
       suspendAiRequest,
@@ -1525,6 +1531,7 @@ export const AiRequestProvider = ({
       resolveEditApproval,
       selectedAiRequestId,
       setSelectedAiRequestId,
+      isAiOpeningProjectRef,
       selectedAiRequest,
       getWorkingAiRequest,
       suspendAiRequest,

@@ -6,7 +6,10 @@
 #include "GDCore/Extensions/Metadata/MetadataProvider.h"
 
 #include <algorithm>
+#include <memory>
+#include <unordered_map>
 
+#include "GDCore/Events/Parsers/ExpressionParser2.h"
 #include "GDCore/Extensions/Metadata/BehaviorMetadata.h"
 #include "GDCore/Extensions/Metadata/EffectMetadata.h"
 #include "GDCore/Extensions/Metadata/InstructionMetadata.h"
@@ -16,7 +19,7 @@
 #include "GDCore/Project/Layout.h"  // For GetTypeOfObject and GetTypeOfBehavior
 #include "GDCore/Project/ObjectsContainersList.h"
 #include "GDCore/String.h"
-#include "GDCore/Events/Parsers/ExpressionParser2.h"
+#include "GDCore/Tools/MakeUnique.h"
 
 using namespace std;
 
@@ -29,147 +32,208 @@ gd::InstructionMetadata MetadataProvider::badInstructionMetadata;
 gd::ExpressionMetadata MetadataProvider::badExpressionMetadata;
 gd::PlatformExtension MetadataProvider::badExtension;
 
-ExtensionAndMetadata<BehaviorMetadata>
-MetadataProvider::GetExtensionAndBehaviorMetadata(const gd::Platform& platform,
-                                                  gd::String behaviorType) {
-  for (auto& extension : platform.GetAllPlatformExtensions()) {
-    if (extension->HasBehavior(behaviorType))
-      return ExtensionAndMetadata<BehaviorMetadata>(
-          *extension, extension->GetBehaviorMetadata(behaviorType));
-  }
+namespace {
 
-  return ExtensionAndMetadata<BehaviorMetadata>(badExtension, badBehaviorMetadata);
+template <class T>
+using SearchResults =
+    std::unordered_map<const gd::Platform*,
+                       std::unordered_map<gd::String, ExtensionAndMetadata<T>>>;
+
+struct SearchCacheData {
+  SearchResults<BehaviorMetadata> behaviors;
+  SearchResults<ObjectMetadata> objects;
+  SearchResults<InstructionMetadata> actions;
+  SearchResults<InstructionMetadata> conditions;
+};
+
+// Only set when a gd::MetadataProvider::SearchCache exists.
+std::unique_ptr<SearchCacheData> searchCacheData;
+
+template <class T, class SearchFunction>
+ExtensionAndMetadata<T> SearchWithCache(
+    SearchResults<T> SearchCacheData::*results, const gd::Platform& platform,
+    const gd::String& type, SearchFunction search) {
+  if (!searchCacheData) return search();
+
+  auto& platformResults = ((*searchCacheData).*results)[&platform];
+  const auto it = platformResults.find(type);
+  if (it != platformResults.end()) return it->second;
+
+  return platformResults.emplace(type, search()).first->second;
+}
+
+}  // namespace
+
+MetadataProvider::SearchCache::SearchCache() {
+  searchCacheData = gd::make_unique<SearchCacheData>();
+}
+
+MetadataProvider::SearchCache::~SearchCache() { Discard(); }
+
+void MetadataProvider::SearchCache::Discard() { searchCacheData.reset(); }
+
+ExtensionAndMetadata<BehaviorMetadata>
+MetadataProvider::GetExtensionAndBehaviorMetadata(
+    const gd::Platform& platform, const gd::String& behaviorType) {
+  return SearchWithCache<BehaviorMetadata>(
+      &SearchCacheData::behaviors, platform, behaviorType,
+      [&]() -> ExtensionAndMetadata<BehaviorMetadata> {
+        for (auto& extension : platform.GetAllPlatformExtensions()) {
+          if (extension->HasBehavior(behaviorType))
+            return ExtensionAndMetadata<BehaviorMetadata>(
+                *extension, extension->GetBehaviorMetadata(behaviorType));
+        }
+
+        return ExtensionAndMetadata<BehaviorMetadata>(badExtension,
+                                                      badBehaviorMetadata);
+      });
 }
 
 const BehaviorMetadata& MetadataProvider::GetBehaviorMetadata(
-    const gd::Platform& platform, gd::String behaviorType) {
+    const gd::Platform& platform, const gd::String& behaviorType) {
   return GetExtensionAndBehaviorMetadata(platform, behaviorType).GetMetadata();
 }
 
 ExtensionAndMetadata<ObjectMetadata>
 MetadataProvider::GetExtensionAndObjectMetadata(const gd::Platform& platform,
-                                                gd::String objectType) {
-  for (auto& extension : platform.GetAllPlatformExtensions()) {
-    auto objectsTypes = extension->GetExtensionObjectsTypes();
-    for (std::size_t j = 0; j < objectsTypes.size(); ++j) {
-      if (objectsTypes[j] == objectType)
-        return ExtensionAndMetadata<ObjectMetadata>(
-            *extension, extension->GetObjectMetadata(objectType));
-    }
-  }
+                                                const gd::String& objectType) {
+  return SearchWithCache<ObjectMetadata>(
+      &SearchCacheData::objects, platform, objectType,
+      [&]() -> ExtensionAndMetadata<ObjectMetadata> {
+        for (auto& extension : platform.GetAllPlatformExtensions()) {
+          const auto objectIt = extension->objectsInfos.find(objectType);
+          if (objectIt != extension->objectsInfos.end())
+            return ExtensionAndMetadata<ObjectMetadata>(*extension,
+                                                        objectIt->second);
+        }
 
-  return ExtensionAndMetadata<ObjectMetadata>(badExtension, badObjectInfo);
+        return ExtensionAndMetadata<ObjectMetadata>(badExtension,
+                                                    badObjectInfo);
+      });
 }
 
 const ObjectMetadata& MetadataProvider::GetObjectMetadata(
-    const gd::Platform& platform, gd::String objectType) {
+    const gd::Platform& platform, const gd::String& objectType) {
   return GetExtensionAndObjectMetadata(platform, objectType).GetMetadata();
 }
 
 ExtensionAndMetadata<EffectMetadata>
 MetadataProvider::GetExtensionAndEffectMetadata(const gd::Platform& platform,
-                                                gd::String type) {
+                                                const gd::String& type) {
   for (auto& extension : platform.GetAllPlatformExtensions()) {
-    auto objectsTypes = extension->GetExtensionEffectTypes();
-    for (std::size_t j = 0; j < objectsTypes.size(); ++j) {
-      if (objectsTypes[j] == type)
-        return ExtensionAndMetadata<EffectMetadata>(
-            *extension, extension->GetEffectMetadata(type));
-    }
+    const auto effectIt = extension->effectsMetadata.find(type);
+    if (effectIt != extension->effectsMetadata.end())
+      return ExtensionAndMetadata<EffectMetadata>(*extension, effectIt->second);
   }
 
   return ExtensionAndMetadata<EffectMetadata>(badExtension, badEffectMetadata);
 }
 
 const EffectMetadata& MetadataProvider::GetEffectMetadata(
-    const gd::Platform& platform, gd::String objectType) {
+    const gd::Platform& platform, const gd::String& objectType) {
   return GetExtensionAndEffectMetadata(platform, objectType).GetMetadata();
 }
 
 ExtensionAndMetadata<InstructionMetadata>
 MetadataProvider::GetExtensionAndActionMetadata(const gd::Platform& platform,
-                                                gd::String actionType) {
-  auto& extensions = platform.GetAllPlatformExtensions();
-  for (auto& extension : extensions) {
-    const auto& allActions = extension->GetAllActions();
-    if (allActions.find(actionType) != allActions.end())
-      return ExtensionAndMetadata<InstructionMetadata>(
-          *extension, allActions.find(actionType)->second);
+                                                const gd::String& actionType) {
+  return SearchWithCache<InstructionMetadata>(
+      &SearchCacheData::actions, platform, actionType,
+      [&]() -> ExtensionAndMetadata<InstructionMetadata> {
+        auto& extensions = platform.GetAllPlatformExtensions();
+        for (auto& extension : extensions) {
+          // Iterate directly on the maps of metadata: this is called for every
+          // instruction of a project, so avoid copying the lists of types.
+          const auto& allActions = extension->GetAllActions();
+          const auto actionIt = allActions.find(actionType);
+          if (actionIt != allActions.end())
+            return ExtensionAndMetadata<InstructionMetadata>(*extension,
+                                                             actionIt->second);
 
-    const auto& objects = extension->GetExtensionObjectsTypes();
-    for (const gd::String& extObjectType : objects) {
-      const auto& allObjectsActions =
-          extension->GetAllActionsForObject(extObjectType);
-      if (allObjectsActions.find(actionType) != allObjectsActions.end())
+          for (const auto& typeAndMetadata : extension->objectsInfos) {
+            const auto& allObjectActions = typeAndMetadata.second.actionsInfos;
+            const auto objectActionIt = allObjectActions.find(actionType);
+            if (objectActionIt != allObjectActions.end())
+              return ExtensionAndMetadata<InstructionMetadata>(
+                  *extension, objectActionIt->second);
+          }
+
+          for (const auto& typeAndMetadata : extension->behaviorsInfo) {
+            const auto& allBehaviorActions =
+                typeAndMetadata.second.actionsInfos;
+            const auto behaviorActionIt = allBehaviorActions.find(actionType);
+            if (behaviorActionIt != allBehaviorActions.end())
+              return ExtensionAndMetadata<InstructionMetadata>(
+                  *extension, behaviorActionIt->second);
+          }
+        }
+
         return ExtensionAndMetadata<InstructionMetadata>(
-            *extension, allObjectsActions.find(actionType)->second);
-    }
-
-    const auto& autos = extension->GetBehaviorsTypes();
-    for (std::size_t j = 0; j < autos.size(); ++j) {
-      const auto& allAutosActions =
-          extension->GetAllActionsForBehavior(autos[j]);
-      if (allAutosActions.find(actionType) != allAutosActions.end())
-        return ExtensionAndMetadata<InstructionMetadata>(
-            *extension, allAutosActions.find(actionType)->second);
-    }
-  }
-
-  return ExtensionAndMetadata<InstructionMetadata>(badExtension,
-                                                   badInstructionMetadata);
+            badExtension, badInstructionMetadata);
+      });
 }
 
 const gd::InstructionMetadata& MetadataProvider::GetActionMetadata(
-    const gd::Platform& platform, gd::String actionType) {
+    const gd::Platform& platform, const gd::String& actionType) {
   return GetExtensionAndActionMetadata(platform, actionType).GetMetadata();
 }
 
 ExtensionAndMetadata<InstructionMetadata>
-MetadataProvider::GetExtensionAndConditionMetadata(const gd::Platform& platform,
-                                                   gd::String conditionType) {
-  auto& extensions = platform.GetAllPlatformExtensions();
-  for (auto& extension : extensions) {
-    const auto& allConditions = extension->GetAllConditions();
-    if (allConditions.find(conditionType) != allConditions.end())
-      return ExtensionAndMetadata<InstructionMetadata>(
-          *extension, allConditions.find(conditionType)->second);
+MetadataProvider::GetExtensionAndConditionMetadata(
+    const gd::Platform& platform, const gd::String& conditionType) {
+  return SearchWithCache<InstructionMetadata>(
+      &SearchCacheData::conditions, platform, conditionType,
+      [&]() -> ExtensionAndMetadata<InstructionMetadata> {
+        auto& extensions = platform.GetAllPlatformExtensions();
+        for (auto& extension : extensions) {
+          // Iterate directly on the maps of metadata: this is called for every
+          // instruction of a project, so avoid copying the lists of types.
+          const auto& allConditions = extension->GetAllConditions();
+          const auto conditionIt = allConditions.find(conditionType);
+          if (conditionIt != allConditions.end())
+            return ExtensionAndMetadata<InstructionMetadata>(
+                *extension, conditionIt->second);
 
-    const auto& objects = extension->GetExtensionObjectsTypes();
-    for (const gd::String& extObjectType : objects) {
-      const auto& allObjectsConditions =
-          extension->GetAllConditionsForObject(extObjectType);
-      if (allObjectsConditions.find(conditionType) != allObjectsConditions.end())
+          for (const auto& typeAndMetadata : extension->objectsInfos) {
+            const auto& allObjectConditions =
+                typeAndMetadata.second.conditionsInfos;
+            const auto objectConditionIt =
+                allObjectConditions.find(conditionType);
+            if (objectConditionIt != allObjectConditions.end())
+              return ExtensionAndMetadata<InstructionMetadata>(
+                  *extension, objectConditionIt->second);
+          }
+
+          for (const auto& typeAndMetadata : extension->behaviorsInfo) {
+            const auto& allBehaviorConditions =
+                typeAndMetadata.second.conditionsInfos;
+            const auto behaviorConditionIt =
+                allBehaviorConditions.find(conditionType);
+            if (behaviorConditionIt != allBehaviorConditions.end())
+              return ExtensionAndMetadata<InstructionMetadata>(
+                  *extension, behaviorConditionIt->second);
+          }
+        }
+
         return ExtensionAndMetadata<InstructionMetadata>(
-            *extension, allObjectsConditions.find(conditionType)->second);
-    }
-
-    const auto& autos = extension->GetBehaviorsTypes();
-    for (std::size_t j = 0; j < autos.size(); ++j) {
-      const auto& allAutosConditions =
-          extension->GetAllConditionsForBehavior(autos[j]);
-      if (allAutosConditions.find(conditionType) != allAutosConditions.end())
-        return ExtensionAndMetadata<InstructionMetadata>(
-            *extension, allAutosConditions.find(conditionType)->second);
-    }
-  }
-
-  return ExtensionAndMetadata<InstructionMetadata>(badExtension,
-                                                   badInstructionMetadata);
+            badExtension, badInstructionMetadata);
+      });
 }
 
 const gd::InstructionMetadata& MetadataProvider::GetConditionMetadata(
-    const gd::Platform& platform, gd::String conditionType) {
+    const gd::Platform& platform, const gd::String& conditionType) {
   return GetExtensionAndConditionMetadata(platform, conditionType)
       .GetMetadata();
 }
 
 ExtensionAndMetadata<ExpressionMetadata>
 MetadataProvider::GetExtensionAndObjectExpressionMetadata(
-    const gd::Platform& platform, gd::String objectType, gd::String exprType) {
+    const gd::Platform& platform, const gd::String& objectType,
+    const gd::String& exprType) {
   auto& extensions = platform.GetAllPlatformExtensions();
   for (auto& extension : extensions) {
-    const auto& objects = extension->GetExtensionObjectsTypes();
-    if (find(objects.begin(), objects.end(), objectType) != objects.end()) {
+    if (extension->objectsInfos.find(objectType) !=
+        extension->objectsInfos.end()) {
       const auto& allObjectExpressions =
           extension->GetAllExpressionsForObject(objectType);
       if (allObjectExpressions.find(exprType) != allObjectExpressions.end())
@@ -192,14 +256,16 @@ MetadataProvider::GetExtensionAndObjectExpressionMetadata(
 }
 
 const gd::ExpressionMetadata& MetadataProvider::GetObjectExpressionMetadata(
-    const gd::Platform& platform, gd::String objectType, gd::String exprType) {
+    const gd::Platform& platform, const gd::String& objectType,
+    const gd::String& exprType) {
   return GetExtensionAndObjectExpressionMetadata(platform, objectType, exprType)
       .GetMetadata();
 }
 
 ExtensionAndMetadata<ExpressionMetadata>
 MetadataProvider::GetExtensionAndBehaviorExpressionMetadata(
-    const gd::Platform& platform, gd::String autoType, gd::String exprType) {
+    const gd::Platform& platform, const gd::String& autoType,
+    const gd::String& exprType) {
   auto& extensions = platform.GetAllPlatformExtensions();
   for (auto& extension : extensions) {
     if (extension->HasBehavior(autoType)) {
@@ -225,14 +291,15 @@ MetadataProvider::GetExtensionAndBehaviorExpressionMetadata(
 }
 
 const gd::ExpressionMetadata& MetadataProvider::GetBehaviorExpressionMetadata(
-    const gd::Platform& platform, gd::String autoType, gd::String exprType) {
+    const gd::Platform& platform, const gd::String& autoType,
+    const gd::String& exprType) {
   return GetExtensionAndBehaviorExpressionMetadata(platform, autoType, exprType)
       .GetMetadata();
 }
 
 ExtensionAndMetadata<ExpressionMetadata>
 MetadataProvider::GetExtensionAndExpressionMetadata(
-    const gd::Platform& platform, gd::String exprType) {
+    const gd::Platform& platform, const gd::String& exprType) {
   auto& extensions = platform.GetAllPlatformExtensions();
   for (auto& extension : extensions) {
     const auto& allExpr = extension->GetAllExpressions();
@@ -246,17 +313,18 @@ MetadataProvider::GetExtensionAndExpressionMetadata(
 }
 
 const gd::ExpressionMetadata& MetadataProvider::GetExpressionMetadata(
-    const gd::Platform& platform, gd::String exprType) {
+    const gd::Platform& platform, const gd::String& exprType) {
   return GetExtensionAndExpressionMetadata(platform, exprType).GetMetadata();
 }
 
 ExtensionAndMetadata<ExpressionMetadata>
 MetadataProvider::GetExtensionAndObjectStrExpressionMetadata(
-    const gd::Platform& platform, gd::String objectType, gd::String exprType) {
+    const gd::Platform& platform, const gd::String& objectType,
+    const gd::String& exprType) {
   auto& extensions = platform.GetAllPlatformExtensions();
   for (auto& extension : extensions) {
-    const auto& objects = extension->GetExtensionObjectsTypes();
-    if (find(objects.begin(), objects.end(), objectType) != objects.end()) {
+    if (extension->objectsInfos.find(objectType) !=
+        extension->objectsInfos.end()) {
       const auto& allObjectStrExpressions =
           extension->GetAllStrExpressionsForObject(objectType);
       if (allObjectStrExpressions.find(exprType) !=
@@ -280,7 +348,8 @@ MetadataProvider::GetExtensionAndObjectStrExpressionMetadata(
 }
 
 const gd::ExpressionMetadata& MetadataProvider::GetObjectStrExpressionMetadata(
-    const gd::Platform& platform, gd::String objectType, gd::String exprType) {
+    const gd::Platform& platform, const gd::String& objectType,
+    const gd::String& exprType) {
   return GetExtensionAndObjectStrExpressionMetadata(
              platform, objectType, exprType)
       .GetMetadata();
@@ -288,7 +357,8 @@ const gd::ExpressionMetadata& MetadataProvider::GetObjectStrExpressionMetadata(
 
 ExtensionAndMetadata<ExpressionMetadata>
 MetadataProvider::GetExtensionAndBehaviorStrExpressionMetadata(
-    const gd::Platform& platform, gd::String autoType, gd::String exprType) {
+    const gd::Platform& platform, const gd::String& autoType,
+    const gd::String& exprType) {
   auto& extensions = platform.GetAllPlatformExtensions();
   for (auto& extension : extensions) {
     if (extension->HasBehavior(autoType)) {
@@ -317,8 +387,8 @@ MetadataProvider::GetExtensionAndBehaviorStrExpressionMetadata(
 
 const gd::ExpressionMetadata&
 MetadataProvider::GetBehaviorStrExpressionMetadata(const gd::Platform& platform,
-                                                   gd::String autoType,
-                                                   gd::String exprType) {
+                                                   const gd::String& autoType,
+                                                   const gd::String& exprType) {
   return GetExtensionAndBehaviorStrExpressionMetadata(
              platform, autoType, exprType)
       .GetMetadata();
@@ -326,7 +396,7 @@ MetadataProvider::GetBehaviorStrExpressionMetadata(const gd::Platform& platform,
 
 ExtensionAndMetadata<ExpressionMetadata>
 MetadataProvider::GetExtensionAndStrExpressionMetadata(
-    const gd::Platform& platform, gd::String exprType) {
+    const gd::Platform& platform, const gd::String& exprType) {
   auto& extensions = platform.GetAllPlatformExtensions();
   for (auto& extension : extensions) {
     const auto& allExpr = extension->GetAllStrExpressions();
@@ -340,12 +410,12 @@ MetadataProvider::GetExtensionAndStrExpressionMetadata(
 }
 
 const gd::ExpressionMetadata& MetadataProvider::GetStrExpressionMetadata(
-    const gd::Platform& platform, gd::String exprType) {
+    const gd::Platform& platform, const gd::String& exprType) {
   return GetExtensionAndStrExpressionMetadata(platform, exprType).GetMetadata();
 }
 
 const gd::ExpressionMetadata& MetadataProvider::GetAnyExpressionMetadata(
-    const gd::Platform& platform, gd::String exprType) {
+    const gd::Platform& platform, const gd::String& exprType) {
   const auto& numberExpressionMetadata =
       GetExpressionMetadata(platform, exprType);
   if (&numberExpressionMetadata != &badExpressionMetadata) {
@@ -360,7 +430,8 @@ const gd::ExpressionMetadata& MetadataProvider::GetAnyExpressionMetadata(
 }
 
 const gd::ExpressionMetadata& MetadataProvider::GetObjectAnyExpressionMetadata(
-    const gd::Platform& platform, gd::String objectType, gd::String exprType) {
+    const gd::Platform& platform, const gd::String& objectType,
+    const gd::String& exprType) {
   const auto& numberExpressionMetadata =
       GetObjectExpressionMetadata(platform, objectType, exprType);
   if (&numberExpressionMetadata != &badExpressionMetadata) {
@@ -376,8 +447,8 @@ const gd::ExpressionMetadata& MetadataProvider::GetObjectAnyExpressionMetadata(
 
 const gd::ExpressionMetadata&
 MetadataProvider::GetBehaviorAnyExpressionMetadata(const gd::Platform& platform,
-                                                   gd::String autoType,
-                                                   gd::String exprType) {
+                                                   const gd::String& autoType,
+                                                   const gd::String& exprType) {
   const auto& numberExpressionMetadata =
       GetBehaviorExpressionMetadata(platform, autoType, exprType);
   if (&numberExpressionMetadata != &badExpressionMetadata) {

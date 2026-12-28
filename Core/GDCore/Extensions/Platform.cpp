@@ -5,6 +5,7 @@
  */
 #include "Platform.h"
 
+#include "GDCore/Extensions/Metadata/MetadataProvider.h"
 #include "GDCore/Extensions/PlatformExtension.h"
 #include "GDCore/Project/Object.h"
 #include "GDCore/Project/ObjectConfiguration.h"
@@ -36,6 +37,7 @@ bool Platform::AddExtension(std::shared_ptr<gd::PlatformExtension> extension) {
   }
   if (enableExtensionLoadingLogs) std::cout << std::endl;
 
+  gd::MetadataProvider::SearchCache::Discard();
   extensionsLoaded.push_back(extension);
 
   // Load all creation functions for objects provided by the
@@ -57,6 +59,8 @@ bool Platform::AddExtension(std::shared_ptr<gd::PlatformExtension> extension) {
 }
 
 void Platform::RemoveExtension(const gd::String& name) {
+  gd::MetadataProvider::SearchCache::Discard();
+
   // Unload all creation/destruction functions for objects provided by the
   // extension
   for (std::size_t i = 0; i < extensionsLoaded.size(); ++i) {

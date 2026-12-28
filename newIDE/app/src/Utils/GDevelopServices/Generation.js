@@ -553,6 +553,7 @@ export const createAiRequest = async (
     fileMetadata,
     storageProviderName,
     toolsVersion,
+    builtinExtensionsApiVersion,
   }: {|
     userId: string,
     userRequest: string,
@@ -574,6 +575,7 @@ export const createAiRequest = async (
     },
     storageProviderName: ?string,
     toolsVersion: string,
+    builtinExtensionsApiVersion: number,
   |}
 ): Promise<AiRequest> => {
   const authorizationHeader = await getAuthorizationHeader();
@@ -581,6 +583,7 @@ export const createAiRequest = async (
     '/ai-request',
     {
       gdevelopVersionWithHash: getIDEVersionWithHash(),
+      builtinExtensionsApiVersion,
       userRequest,
       attachmentIds,
       gameProjectJson,
@@ -631,6 +634,7 @@ export const addMessageToAiRequest = async (
     paused,
     mode,
     toolsVersion,
+    builtinExtensionsApiVersion,
   }: {|
     userId: string,
     aiRequestId: string,
@@ -647,6 +651,7 @@ export const addMessageToAiRequest = async (
     paused?: boolean,
     mode?: 'chat' | 'agent' | 'orchestrator',
     toolsVersion?: string,
+    builtinExtensionsApiVersion: number,
   |}
 ): Promise<AiRequest> => {
   const authorizationHeader = await getAuthorizationHeader();
@@ -654,6 +659,7 @@ export const addMessageToAiRequest = async (
     `/ai-request/${aiRequestId}/action/add-message`,
     {
       gdevelopVersionWithHash: getIDEVersionWithHash(),
+      builtinExtensionsApiVersion,
       functionCallOutputs,
       userMessage,
       attachmentIds,
@@ -945,6 +951,7 @@ export const createAiGeneratedEvent = async (
     placementHint,
     relatedAiRequestId,
     estimatedComplexity,
+    builtinExtensionsApiVersion,
   }: {|
     userId: string,
     gameProjectJson: string | null,
@@ -967,6 +974,7 @@ export const createAiGeneratedEvent = async (
     // the events scripts are then only compiled, never handed to an agent.
     relatedAiRequestId: string | null,
     estimatedComplexity: number | null,
+    builtinExtensionsApiVersion: number,
   |}
 ): Promise<CreateAiGeneratedEventResult> => {
   const authorizationHeader = await getAuthorizationHeader();
@@ -974,6 +982,7 @@ export const createAiGeneratedEvent = async (
     `/ai-generated-event`,
     {
       gdevelopVersionWithHash: getIDEVersionWithHash(),
+      builtinExtensionsApiVersion,
       gameProjectJson,
       gameProjectJsonUserRelativeKey,
       projectSpecificExtensionsSummaryJson,
@@ -1162,6 +1171,7 @@ export const createLookupToolCall = async (
     name,
     args,
     toolsVersion,
+    builtinExtensionsApiVersion,
     projectSpecificExtensionsSummaryJson,
     projectSpecificExtensionsSummaryJsonUserRelativeKey,
   }: {|
@@ -1169,6 +1179,7 @@ export const createLookupToolCall = async (
     name: string,
     args: Object,
     toolsVersion: string,
+    builtinExtensionsApiVersion: number,
     projectSpecificExtensionsSummaryJson: string | null,
     projectSpecificExtensionsSummaryJsonUserRelativeKey: string | null,
   |}
@@ -1180,6 +1191,7 @@ export const createLookupToolCall = async (
       name,
       arguments: args,
       gdevelopVersionWithHash: getIDEVersionWithHash(),
+      builtinExtensionsApiVersion,
       toolsVersion,
       projectSpecificExtensionsSummaryJson,
       projectSpecificExtensionsSummaryJsonUserRelativeKey,

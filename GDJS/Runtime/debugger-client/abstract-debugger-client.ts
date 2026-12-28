@@ -192,7 +192,9 @@ namespace gdjs {
       ? runtimeGame.getInGameEditor()?.getCurrentScene()
       : runtimeGame.getSceneStack().getCurrentScene();
     const sceneNames = runtimeGame.isInGameEdition()
-      ? [currentScene?.getName()]
+      ? currentScene
+        ? [currentScene.getName()]
+        : []
       : runtimeGame.getSceneStack().getAllSceneNames();
     return {
       type: 'javascript-uncaught-exception',

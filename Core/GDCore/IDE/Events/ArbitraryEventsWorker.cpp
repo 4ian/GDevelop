@@ -4,17 +4,20 @@
  * reserved. This project is released under the MIT License.
  */
 #include "GDCore/IDE/Events/ArbitraryEventsWorker.h"
+
+#include <iostream>
 #include <map>
 #include <memory>
-#include <iostream>
 #include <vector>
+
 #include "GDCore/Events/Event.h"
 #include "GDCore/Events/EventsList.h"
-#include "GDCore/Events/Instruction.h"
 #include "GDCore/Events/Expression.h"
+#include "GDCore/Events/Instruction.h"
 #include "GDCore/Extensions/Metadata/ParameterMetadata.h"
 #include "GDCore/String.h"
 #include "GDCore/Tools/Log.h"
+#include "GDCore/Tools/MakeUnique.h"
 
 using namespace std;
 
@@ -174,23 +177,43 @@ bool ArbitraryEventsWorker::VisitEvent(gd::BaseEvent &event) {
   return AbstractArbitraryEventsWorker::VisitEvent(event);
 }
 
+const gd::ProjectScopedContainers&
+EventsWorkerScope::GetProjectScopedContainers() {
+  if (!containers) {
+    ownedContainers = gd::make_unique<gd::ProjectScopedContainers>(
+        parentScope ? ProjectScopedContainers::
+                          MakeNewProjectScopedContainersWithLocalVariables(
+                              parentScope->GetProjectScopedContainers(),
+                              *eventWithVariables)
+                    : (*makeContainers)());
+    containers = ownedContainers.get();
+  }
+  return *containers;
+}
+
 ArbitraryEventsWorkerWithContext::~ArbitraryEventsWorkerWithContext() {}
+
+void ArbitraryEventsWorkerWithContext::LaunchInScope(
+    gd::EventsList& events, gd::EventsWorkerScope& scope) {
+  auto* previousScope = currentScope;
+  currentScope = &scope;
+  AbstractArbitraryEventsWorker::VisitEventList(events);
+  currentScope = previousScope;
+}
 
 bool ArbitraryEventsWorkerWithContext::VisitEvent(gd::BaseEvent &event) {
   if (!event.HasVariables()) {
     return AbstractArbitraryEventsWorker::VisitEvent(event);
   }
   // Push local variables
-  auto newProjectScopedContainers =
-      ProjectScopedContainers::MakeNewProjectScopedContainersWithLocalVariables(
-          *currentProjectScopedContainers, event);
-  auto *parentProjectScopedContainers = currentProjectScopedContainers;
-  currentProjectScopedContainers = &newProjectScopedContainers;
+  auto* parentScope = currentScope;
+  gd::EventsWorkerScope scope(*parentScope, event);
+  currentScope = &scope;
 
   bool shouldDelete = AbstractArbitraryEventsWorker::VisitEvent(event);
 
   // Pop local variables
-  currentProjectScopedContainers = parentProjectScopedContainers;
+  currentScope = parentScope;
   return shouldDelete;
 }
 
@@ -203,6 +226,15 @@ void ReadOnlyArbitraryEventsWorker::VisitEvent(
 
 ReadOnlyArbitraryEventsWorkerWithContext::~ReadOnlyArbitraryEventsWorkerWithContext() {}
 
+void ReadOnlyArbitraryEventsWorkerWithContext::LaunchInScope(
+    const gd::EventsList& events, gd::EventsWorkerScope& scope) {
+  auto* previousScope = currentScope;
+  currentScope = &scope;
+  DoOnLaunch(events);
+  AbstractReadOnlyArbitraryEventsWorker::VisitEventList(events);
+  currentScope = previousScope;
+}
+
 void ReadOnlyArbitraryEventsWorkerWithContext::VisitEvent(
     const gd::BaseEvent &event) {
   if (!event.HasVariables()) {
@@ -210,16 +242,14 @@ void ReadOnlyArbitraryEventsWorkerWithContext::VisitEvent(
     return;
   }
   // Push local variables
-  auto newProjectScopedContainers =
-      ProjectScopedContainers::MakeNewProjectScopedContainersWithLocalVariables(
-          *currentProjectScopedContainers, event);
-  auto *parentProjectScopedContainers = currentProjectScopedContainers;
-  currentProjectScopedContainers = &newProjectScopedContainers;
+  auto* parentScope = currentScope;
+  gd::EventsWorkerScope scope(*parentScope, event);
+  currentScope = &scope;
 
   AbstractReadOnlyArbitraryEventsWorker::VisitEvent(event);
 
   // Pop local variables
-  currentProjectScopedContainers = parentProjectScopedContainers;
+  currentScope = parentScope;
 }
 
 }  // namespace gd

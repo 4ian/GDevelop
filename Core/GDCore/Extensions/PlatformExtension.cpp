@@ -487,7 +487,7 @@ std::map<gd::String, gd::EventMetadata>& PlatformExtension::GetAllEvents() {
   return eventsInfos;
 }
 std::map<gd::String, gd::InstructionMetadata>&
-PlatformExtension::GetAllActionsForObject(gd::String objectType) {
+PlatformExtension::GetAllActionsForObject(const gd::String& objectType) {
   if (objectsInfos.find(objectType) != objectsInfos.end())
     return objectsInfos.find(objectType)->second.actionsInfos;
 
@@ -495,7 +495,7 @@ PlatformExtension::GetAllActionsForObject(gd::String objectType) {
 }
 
 std::map<gd::String, gd::InstructionMetadata>&
-PlatformExtension::GetAllConditionsForObject(gd::String objectType) {
+PlatformExtension::GetAllConditionsForObject(const gd::String& objectType) {
   if (objectsInfos.find(objectType) != objectsInfos.end())
     return objectsInfos.find(objectType)->second.conditionsInfos;
 
@@ -503,7 +503,7 @@ PlatformExtension::GetAllConditionsForObject(gd::String objectType) {
 }
 
 std::map<gd::String, gd::ExpressionMetadata>&
-PlatformExtension::GetAllExpressionsForObject(gd::String objectType) {
+PlatformExtension::GetAllExpressionsForObject(const gd::String& objectType) {
   if (objectsInfos.find(objectType) != objectsInfos.end())
     return objectsInfos.find(objectType)->second.expressionsInfos;
 
@@ -511,7 +511,7 @@ PlatformExtension::GetAllExpressionsForObject(gd::String objectType) {
 }
 
 std::map<gd::String, gd::ExpressionMetadata>&
-PlatformExtension::GetAllStrExpressionsForObject(gd::String objectType) {
+PlatformExtension::GetAllStrExpressionsForObject(const gd::String& objectType) {
   if (objectsInfos.find(objectType) != objectsInfos.end())
     return objectsInfos.find(objectType)->second.strExpressionsInfos;
 
@@ -519,7 +519,7 @@ PlatformExtension::GetAllStrExpressionsForObject(gd::String objectType) {
 }
 
 std::map<gd::String, gd::InstructionMetadata>&
-PlatformExtension::GetAllActionsForBehavior(gd::String autoType) {
+PlatformExtension::GetAllActionsForBehavior(const gd::String& autoType) {
   if (behaviorsInfo.find(autoType) != behaviorsInfo.end())
     return behaviorsInfo.find(autoType)->second.actionsInfos;
 
@@ -527,7 +527,7 @@ PlatformExtension::GetAllActionsForBehavior(gd::String autoType) {
 }
 
 std::map<gd::String, gd::InstructionMetadata>&
-PlatformExtension::GetAllConditionsForBehavior(gd::String autoType) {
+PlatformExtension::GetAllConditionsForBehavior(const gd::String& autoType) {
   if (behaviorsInfo.find(autoType) != behaviorsInfo.end())
     return behaviorsInfo.find(autoType)->second.conditionsInfos;
 
@@ -535,7 +535,7 @@ PlatformExtension::GetAllConditionsForBehavior(gd::String autoType) {
 }
 
 std::map<gd::String, gd::ExpressionMetadata>&
-PlatformExtension::GetAllExpressionsForBehavior(gd::String autoType) {
+PlatformExtension::GetAllExpressionsForBehavior(const gd::String& autoType) {
   if (behaviorsInfo.find(autoType) != behaviorsInfo.end())
     return behaviorsInfo.find(autoType)->second.expressionsInfos;
 
@@ -543,7 +543,7 @@ PlatformExtension::GetAllExpressionsForBehavior(gd::String autoType) {
 }
 
 std::map<gd::String, gd::ExpressionMetadata>&
-PlatformExtension::GetAllStrExpressionsForBehavior(gd::String autoType) {
+PlatformExtension::GetAllStrExpressionsForBehavior(const gd::String& autoType) {
   if (behaviorsInfo.find(autoType) != behaviorsInfo.end())
     return behaviorsInfo.find(autoType)->second.strExpressionsInfos;
 

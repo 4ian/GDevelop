@@ -578,6 +578,7 @@ type Props = {|
   onExtensionInstalled: (extensionNames: Array<string>) => void,
   onSceneAdded: () => void,
   onExternalLayoutAdded: () => void,
+  onProjectPropertiesChanged: () => void,
 
   // Main menu
   mainMenuCallbacks: MainMenuCallbacks,
@@ -630,6 +631,7 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
       onExtensionInstalled,
       onSceneAdded,
       onExternalLayoutAdded,
+      onProjectPropertiesChanged,
     },
     ref
   ) => {
@@ -716,13 +718,14 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
     const onProjectPropertiesApplied = React.useCallback(
       (options: { newName?: string }) => {
         triggerUnsavedChanges();
+        onProjectPropertiesChanged();
 
         if (options.newName) {
           onChangeProjectName(options.newName);
         }
         setProjectPropertiesDialogOpen(false);
       },
-      [triggerUnsavedChanges, onChangeProjectName]
+      [triggerUnsavedChanges, onProjectPropertiesChanged, onChangeProjectName]
     );
 
     const { profile } = React.useContext(AuthenticatedUserContext);

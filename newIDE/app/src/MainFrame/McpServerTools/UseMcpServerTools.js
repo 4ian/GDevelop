@@ -16,11 +16,16 @@ import { type McpServerTool } from './McpServerTool';
 import { makeLookupTools } from './LookupTools';
 import { makeProjectCreationTools } from './ProjectCreationTools';
 import { makeAiRequestTools } from './AiRequestTools';
+import { makeServiceTools } from './ServiceTools';
+import { useServiceFunctions } from '../../EditorFunctions/UseServiceFunctions';
 import {
   startAutomatedAiRequest,
   getAutomatedAiRequestRun,
 } from '../../AiGeneration/AskAiAutomation';
-import { type OpenAskAiOptions } from '../../AiGeneration/Utils';
+import {
+  type OpenAskAiOptions,
+  BUILTIN_EXTENSIONS_API_VERSION,
+} from '../../AiGeneration/Utils';
 
 const gd: libGDevelop = global.gd;
 
@@ -42,6 +47,7 @@ export const useMcpServerTools = ({
   lookupTools: Array<McpServerTool>,
   projectCreationTools: Array<McpServerTool>,
   aiRequestTools: Array<McpServerTool>,
+  serviceTools: Array<McpServerTool>,
 |} => {
   const { profile, getAuthorizationHeader } = React.useContext(
     AuthenticatedUserContext
@@ -88,6 +94,7 @@ export const useMcpServerTools = ({
             name,
             args,
             toolsVersion: getPublicApi().toolsVersion,
+            builtinExtensionsApiVersion: BUILTIN_EXTENSIONS_API_VERSION,
             projectSpecificExtensionsSummaryJson:
               preparedAiUserContent.projectSpecificExtensionsSummaryJson,
             projectSpecificExtensionsSummaryJsonUserRelativeKey:
@@ -185,5 +192,13 @@ export const useMcpServerTools = ({
     []
   );
 
-  return { lookupTools, projectCreationTools, aiRequestTools };
+  const serviceFunctions = useServiceFunctions({
+    project,
+    i18n,
+  });
+  const serviceTools = React.useMemo(() => makeServiceTools(serviceFunctions), [
+    serviceFunctions,
+  ]);
+
+  return { lookupTools, projectCreationTools, aiRequestTools, serviceTools };
 };

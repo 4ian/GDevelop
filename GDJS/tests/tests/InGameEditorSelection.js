@@ -65,10 +65,10 @@ describe('gdjs.InGameEditor selection', function () {
 
   /**
    * @param {string} name An object of 100x100 pixels.
-   * @param {{sealed?: boolean}} options
+   * @param {{sealed?: boolean, layer?: string}} options
    * @returns {InstanceData}
    */
-  const createInstanceDataAtCenter = (name, { sealed } = {}) => ({
+  const createInstanceDataAtCenter = (name, { sealed, layer = '' } = {}) => ({
     name,
     persistentUuid: name + '-1',
     // Center of the default 800x600 game area.
@@ -78,7 +78,7 @@ describe('gdjs.InGameEditor selection', function () {
     angle: 0,
     rotationX: 0,
     rotationY: 0,
-    layer: '',
+    layer,
     zOrder: 0,
     customSize: false,
     width: 0,
@@ -129,6 +129,23 @@ describe('gdjs.InGameEditor selection', function () {
         camera3DFieldOfView: 45,
         cameraType: 'perspective',
         isLocked: isLayerLocked,
+      },
+      {
+        name: 'UI',
+        visibility: true,
+        cameras: [],
+        effects: [],
+        ambientLightColorR: 255,
+        ambientLightColorG: 255,
+        ambientLightColorB: 255,
+        isLightingLayer: false,
+        followBaseLayerCamera: false,
+        renderingType: '2d+3d',
+        camera3DNearPlaneDistance: 3,
+        camera3DFarPlaneDistance: 10000,
+        camera3DFieldOfView: 45,
+        cameraType: 'perspective',
+        isLocked: false,
       },
     ],
     objects: [cubeObjectData, spriteObjectData],
@@ -261,6 +278,33 @@ describe('gdjs.InGameEditor selection', function () {
     });
   });
 
+  for (const editorMode of /** @type {const} */ (['2d-editor', '3d-editor'])) {
+    it(`selects the 2D object of a layer above a 3D object in the ${editorMode}`, async () => {
+      const inGameEditor = await createInGameEditor(
+        [
+          createInstanceDataAtCenter('Cube'),
+          createInstanceDataAtCenter('Sprite', { layer: 'UI' }),
+        ],
+        { editorMode }
+      );
+
+      clickAtCenter(inGameEditor);
+
+      expect(getSelectedObjectNames(inGameEditor)).to.eql(['Sprite']);
+    });
+  }
+
+  it('selects the 3D object over a 2D object of the same layer', async () => {
+    const inGameEditor = await createInGameEditor([
+      createInstanceDataAtCenter('Cube'),
+      createInstanceDataAtCenter('Sprite'),
+    ]);
+
+    clickAtCenter(inGameEditor);
+
+    expect(getSelectedObjectNames(inGameEditor)).to.eql(['Cube']);
+  });
+
   it('selects the 2D object clicked over a sealed 3D object', async () => {
     const inGameEditor = await createInGameEditor([
       createInstanceDataAtCenter('Cube', { sealed: true }),
@@ -377,6 +421,83 @@ describe('gdjs.InGameEditor selection', function () {
     });
     expect(cubeBoxes3DCount).to.be(1);
     expect(boxes2DCount).to.be(0);
+  });
+
+  it('draws the 3D selection box over transparent objects', async () => {
+    const inGameEditor = await createInGameEditor([
+      createInstanceDataAtCenter('Cube'),
+    ]);
+    clickAtCenter(inGameEditor);
+    const editedInstanceContainer = inGameEditor.getEditedInstanceContainer();
+    if (!editedInstanceContainer) throw new Error('No scene is edited.');
+    const threeGroup = editedInstanceContainer
+      .getLayer('')
+      .getRenderer()
+      .getThreeGroup();
+    if (!threeGroup) throw new Error('The layer has no 3D rendering.');
+
+    /** @type {Array<string>} */
+    const drawnObjects = [];
+    // Like a road with soft edges or water.
+    const transparentMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1000, 1000, 1),
+      new THREE.MeshBasicMaterial({ transparent: true })
+    );
+    transparentMesh.renderOrder = 10;
+    transparentMesh.frustumCulled = false;
+    transparentMesh.onBeforeRender = () => drawnObjects.push('transparent');
+    threeGroup.add(transparentMesh);
+    const cube3DObject = editedInstanceContainer
+      .getObjects('Cube')[0]
+      .get3DRendererObject();
+    threeGroup.traverse((object3D) => {
+      if (
+        object3D instanceof THREE.BoxHelper &&
+        object3D.object === cube3DObject
+      ) {
+        object3D.onBeforeRender = () => drawnObjects.push('selection box');
+      }
+    });
+    runFrame(inGameEditor);
+
+    expect(drawnObjects).to.eql(['transparent', 'selection box']);
+  });
+
+  it('draws the selection of a 2D object without the fog of its layer', async () => {
+    const inGameEditor = await createInGameEditor(
+      [createInstanceDataAtCenter('Sprite')],
+      { editorMode: '2d-editor' }
+    );
+    // The selection is drawn in the top visible layer.
+    const topVisibleLayer = inGameEditor.getTopVisibleLayer();
+    if (!topVisibleLayer) throw new Error('No layer is visible.');
+    const threeScene = topVisibleLayer.getRenderer().getThreeScene();
+    if (!threeScene) throw new Error('The layer has no 3D rendering.');
+    // Like a fog effect on the layer.
+    threeScene.fog = new THREE.FogExp2(0x8ef0c1, 0.0012);
+    const getFoggedObjects = () => {
+      /** @type {Array<string>} */
+      const foggedObjects = [];
+      threeScene.traverseVisible((object3D) => {
+        const material = /** @type {THREE.Mesh} */ (object3D).material;
+        if (
+          material &&
+          (Array.isArray(material) ? material : [material]).some(
+            (material) => /** @type {THREE.MeshBasicMaterial} */ (material).fog
+          )
+        ) {
+          foggedObjects.push(object3D.type + ' ' + object3D.uuid);
+        }
+      });
+      return foggedObjects;
+    };
+    runFrame(inGameEditor);
+    const foggedObjectsBeforeSelection = getFoggedObjects();
+
+    clickAtCenter(inGameEditor);
+
+    expect(getSelectedObjectNames(inGameEditor)).to.eql(['Sprite']);
+    expect(getFoggedObjects()).to.eql(foggedObjectsBeforeSelection);
   });
 
   it('adds no placeholder when an object unknown to the game is dragged in', async () => {

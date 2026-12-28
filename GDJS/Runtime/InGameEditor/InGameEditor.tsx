@@ -4627,7 +4627,7 @@ namespace gdjs {
       // by the editor: the meshes of custom objects are only updated by their
       // events, and their position before being rendered. Frames are not
       // rendered while the editor is hidden.
-      this._currentScene._updateObjectsForInGameEditor();
+      editedInstanceContainer._updateObjectsForInGameEditor();
       this._currentScene._updateObjectsPreRender();
       const includedObjectNames = request.includedObjectNames
         ? new Set(request.includedObjectNames)
@@ -4839,47 +4839,52 @@ namespace gdjs {
     }
 
     getObjectUnderCursor(): gdjs.RuntimeObject | null {
+      const editedInstanceContainer = this.getEditedInstanceContainer();
+      if (!editedInstanceContainer) {
+        return null;
+      }
+      const getLayerIndex = (object: gdjs.RuntimeObject) =>
+        editedInstanceContainer._orderedLayers.indexOf(
+          editedInstanceContainer.getLayer(object.getLayer())
+        );
       const closestIntersect = this._getClosestIntersectionUnderCursor({
         ignoreUnselectableInstances: true,
       });
-      if (!closestIntersect) {
-        const editedInstanceContainer = this.getEditedInstanceContainer();
-        if (!editedInstanceContainer) {
-          return null;
-        }
-        // Not `_getCursorIn3D`: it would hit the unselectable 3D instances
-        // ignored above and hide the 2D objects in front of them.
-        if (!this._getProjectedCursor()) {
-          return null;
-        }
-        let topObject2D: gdjs.RuntimeObject | null = null;
-        let topVisibleLayer: gdjs.RuntimeLayer | null = null;
-        let topLayerIndex = 0;
-        for (const object of editedInstanceContainer.getAdhocListOfAllInstances()) {
-          if (
-            is3D(object) ||
-            !this._isInstanceSelectable(object) ||
-            !cursorOnObject(object)
-          ) {
-            continue;
-          }
-          const layer = editedInstanceContainer.getLayer(object.getLayer());
-          const layerIndex =
-            editedInstanceContainer._orderedLayers.indexOf(layer);
-          if (
-            !topObject2D ||
-            layerIndex > topLayerIndex ||
-            (layer === topVisibleLayer &&
-              object.getZOrder() > topObject2D.getZOrder())
-          ) {
-            topObject2D = object;
-            topVisibleLayer = layer;
-            topLayerIndex = layerIndex;
-          }
-        }
-        return topObject2D;
+      const object3D = closestIntersect
+        ? this._getObject3D(closestIntersect.object)
+        : null;
+      // Not `_getCursorIn3D`: it would hit the unselectable 3D instances
+      // ignored above and hide the 2D objects in front of them.
+      if (!this._getProjectedCursor()) {
+        return object3D;
       }
-      return this._getObject3D(closestIntersect.object);
+      let topObject2D: gdjs.RuntimeObject | null = null;
+      let topLayerIndex = 0;
+      for (const object of editedInstanceContainer.getAdhocListOfAllInstances()) {
+        if (
+          is3D(object) ||
+          !this._isInstanceSelectable(object) ||
+          !cursorOnObject(object)
+        ) {
+          continue;
+        }
+        const layerIndex = getLayerIndex(object);
+        if (
+          !topObject2D ||
+          layerIndex > topLayerIndex ||
+          (layerIndex === topLayerIndex &&
+            object.getZOrder() > topObject2D.getZOrder())
+        ) {
+          topObject2D = object;
+          topLayerIndex = layerIndex;
+        }
+      }
+      if (!object3D) return topObject2D;
+      // Each layer is drawn over the layers below it, even over their 3D
+      // objects: a 2D object of a layer above the 3D object is in front.
+      return topObject2D && topLayerIndex > getLayerIndex(object3D)
+        ? topObject2D
+        : object3D;
     }
 
     private _getObject3D(
@@ -5021,7 +5026,7 @@ namespace gdjs {
       }
     }
 
-    updateAndRender() {
+    updateAndRender(renderOptions?: gdjs.RuntimeSceneRenderOptions) {
       if (!this._unregisterContextLostListener) {
         this._setupWebGLContextLostListener();
       }
@@ -5107,8 +5112,12 @@ namespace gdjs {
       this._isLeftMouseButtonCaptured = false;
       this._isCustomEditorCapturingInputs = false;
 
-      if (this._currentScene) {
-        this._currentScene._updateObjectsForInGameEditor();
+      const editedInstanceContainer = this.getEditedInstanceContainer();
+      if (this._currentScene && editedInstanceContainer) {
+        // Only the edited container: when a variant is edited, updating the
+        // scene would update its custom object, which steps the behaviors of
+        // the edited instances (like anchors) and moves them.
+        editedInstanceContainer._updateObjectsForInGameEditor();
         for (let i = 0; i < gdjs.callbacksInGameEditorPostStep.length; ++i) {
           try {
             gdjs.callbacksInGameEditorPostStep[i](this);
@@ -5119,7 +5128,7 @@ namespace gdjs {
           }
         }
         this._snapLinesToScreenPixels();
-        this._currentScene.render();
+        this._currentScene.render(renderOptions);
       }
       this._renderExtensionToolbars(domElementContainer);
 
@@ -7998,6 +8007,7 @@ namespace gdjs {
         transparent: true,
         // Nothing to show until the icon texture is loaded.
         visible: false,
+        fog: false,
       });
     }
     if (!hiddenInstanceMarkerTextureLoadStarted) {
@@ -8078,6 +8088,10 @@ namespace gdjs {
       this.boxHelper.rotation.order = 'ZYX';
       this.boxHelper.material.depthTest = false;
       this.boxHelper.material.fog = false;
+      // Transparent objects are always drawn after opaque ones: the box must be
+      // one of them to be drawn last, over roads or water.
+      this.boxHelper.material.transparent = true;
+      this.boxHelper.renderOrder = Number.MAX_SAFE_INTEGER;
       this.container.add(this.boxHelper);
     }
 
@@ -10051,6 +10065,8 @@ namespace gdjs {
             toneMapped: false,
             depthTest: false,
             transparent: true,
+            // The fog effects of the layer must not tint the editor handles.
+            fog: false,
           })
         );
         fillMesh.renderOrder = Number.MAX_SAFE_INTEGER;
@@ -10099,6 +10115,8 @@ namespace gdjs {
             toneMapped: false,
             depthTest: false,
             transparent: true,
+            // The fog effects of the layer must not tint the editor handles.
+            fog: false,
           })
         );
 
@@ -10168,6 +10186,8 @@ namespace gdjs {
             toneMapped: false,
             depthTest: false,
             transparent: true,
+            // The fog effects of the layer must not tint the editor handles.
+            fog: false,
           })
         );
         fillMesh.renderOrder = Number.MAX_SAFE_INTEGER;
@@ -10210,6 +10230,8 @@ namespace gdjs {
             toneMapped: false,
             depthTest: false,
             transparent: true,
+            // The fog effects of the layer must not tint the editor handles.
+            fog: false,
           })
         );
 

@@ -407,6 +407,7 @@ module.exports = {
         .addDefaultBehavior('ScalableCapability::ScalableBehavior')
         .addDefaultBehavior('FlippableCapability::FlippableBehavior')
         .addDefaultBehavior('AnimatableCapability::AnimatableBehavior')
+        .addDefaultBehavior('OpacityCapability::OpacityBehavior')
         .addDefaultBehavior('Scene3D::Base3DBehavior')
         .markAsRenderedIn3D()
         .setIncludeFile('Extensions/3D/A_RuntimeObject3D.js')
@@ -983,6 +984,36 @@ module.exports = {
         .addParameter('object', _('3D model'), 'Model3DObject', false)
         .addParameter('number', _('Crossfade duration (in seconds)'), '', false)
         .setFunctionName('setCrossfadeDuration');
+
+      object
+        .addScopedAction(
+          'SetTint',
+          _('Tint color'),
+          _(
+            'Change the tint of the 3D model: its colors are multiplied by this color. Useful for a hit flash (red), team colors or a selection highlight. White ("255;255;255") gives back the original colors. To fade the model out (transparency, ghost), change its opacity.'
+          ),
+          _('Change the tint of _PARAM0_ to _PARAM1_'),
+          _('Effects'),
+          'res/actions/color24.png',
+          'res/actions/color.png'
+        )
+        .addParameter('object', _('3D model'), 'Model3DObject', false)
+        .addParameter('color', _('Tint'), '', false)
+        .setFunctionName('setColor');
+
+      object
+        .addExpressionAndCondition(
+          'string',
+          'Tint',
+          _('Tint color'),
+          _('the tint of the 3D model, as "R;G;B" ("255;255;255" is no tint)'),
+          _('the tint'),
+          _('Effects'),
+          'res/actions/color24.png'
+        )
+        .addParameter('object', _('3D model'), 'Model3DObject', false)
+        .useStandardParameters('string', gd.ParameterOptions.makeNewOptions())
+        .setFunctionName('getColor');
     }
 
     const Cube3DObject = new gd.ObjectJsImplementation();
@@ -1859,6 +1890,20 @@ module.exports = {
       .getCodeExtraInformation()
       .setFunctionName('setColor');
 
+    object
+      .addExpressionAndCondition(
+        'string',
+        'Tint',
+        _('Tint color'),
+        _('the tint of the cube, as "R;G;B" ("255;255;255" is no tint)'),
+        _('the tint'),
+        _('Effects'),
+        'res/actions/color24.png'
+      )
+      .addParameter('object', _('3D Cube'), 'Cube3DObject', false)
+      .useStandardParameters('string', gd.ParameterOptions.makeNewOptions())
+      .setFunctionName('getColor');
+
     extension
       .addExpressionAndConditionAndAction(
         'number',
@@ -2331,10 +2376,16 @@ module.exports = {
       properties
         .getOrCreate('shadowQuality')
         .setValue('medium')
+        .addChoice('auto', _('Automatic (graphics quality of the game)'))
         .addChoice('low', _('Low quality'))
         .addChoice('medium', _('Medium quality'))
         .addChoice('high', _('High quality'))
         .setLabel(_('Shadow quality'))
+        .setDescription(
+          _(
+            'Automatic: adapted to the device and lowered if the game is too slow. Distant shadows are then only drawn in high quality.'
+          )
+        )
         .setType('choice')
         .setGroup(_('Shadows'));
       properties
@@ -2360,6 +2411,18 @@ module.exports = {
         .setDescription(
           _(
             'Distance from the camera up to which shadows are drawn. The smaller it is, the sharper shadows are. Not used by the legacy rendering mode.'
+          )
+        )
+        .setType('number')
+        .setMeasurementUnit(gd.MeasurementUnit.getPixel())
+        .setGroup(_('Shadows'));
+      properties
+        .getOrCreate('distantShadowDistance')
+        .setValue('0')
+        .setLabel(_('Distant shadows distance'))
+        .setDescription(
+          _(
+            'Farther than the shadow distance, draw less precise shadows up to this distance from the camera, so that shadows do not appear when the camera comes closer. Use 0 to disable them. Not used by the legacy rendering mode.'
           )
         )
         .setType('number')
@@ -2597,6 +2660,157 @@ module.exports = {
     }
     {
       const effect = extension
+        .addEffect('ColorGrading')
+        .setFullName(_('Color grading'))
+        .setDescription(
+          _(
+            'Give a mood to the image: contrast, tint of the dark and bright parts, sharpness, vignette and film grain. Put it after the tone mapping, if any.'
+          )
+        )
+        .markAsNotWorkingForObjects()
+        .markAsOnlyWorkingFor3D()
+        .addIncludeFile('Extensions/3D/ColorGradingEffect.js');
+      const properties = effect.getProperties();
+      properties
+        .getOrCreate('contrast')
+        .setValue('0.3')
+        .setLabel(_('Contrast'))
+        .setType('number')
+        .setDescription(_('Between 0 and 1'));
+      properties
+        .getOrCreate('shadowsColor')
+        .setValue('128;128;128')
+        .setLabel(_('Tint of the dark parts'))
+        .setType('color')
+        .setDescription(_('A grey does not change the colors.'));
+      properties
+        .getOrCreate('highlightsColor')
+        .setValue('128;128;128')
+        .setLabel(_('Tint of the bright parts'))
+        .setType('color')
+        .setDescription(_('A grey does not change the colors.'));
+      properties
+        .getOrCreate('sharpness')
+        .setValue('0')
+        .setLabel(_('Sharpness'))
+        .setType('number')
+        .setDescription(_('Between 0 and 1'));
+      properties
+        .getOrCreate('vignette')
+        .setValue('0.2')
+        .setLabel(_('Vignette'))
+        .setType('number')
+        .setDescription(_('How dark the corners are, between 0 and 1'));
+      properties
+        .getOrCreate('grain')
+        .setValue('0')
+        .setLabel(_('Film grain'))
+        .setType('number')
+        .setDescription(_('Between 0 and 1'));
+    }
+    {
+      const effect = extension
+        .addEffect('LightShafts')
+        .setFullName(_('Light shafts'))
+        .setDescription(
+          _(
+            'Rays of sun in the haze, cut by the shadows of objects. It needs a directional light with shadows, fitted to the camera view. Put it before the tone mapping, if any.'
+          )
+        )
+        .markAsNotWorkingForObjects()
+        .markAsOnlyWorkingFor3D()
+        .addIncludeFile('Extensions/3D/LightShaftsEffect.js');
+      const properties = effect.getProperties();
+      properties
+        .getOrCreate('intensity')
+        .setValue('1')
+        .setLabel(_('Intensity'))
+        .setType('number')
+        .setDescription(_('Positive value'));
+      properties
+        .getOrCreate('color')
+        .setValue('255;255;255')
+        .setLabel(_('Color'))
+        .setType('color')
+        .setDescription(_('Multiplied by the color of the light.'));
+      properties
+        .getOrCreate('distance')
+        .setValue('1500')
+        .setLabel(_('Distance'))
+        .setType('number')
+        .setMeasurementUnit(gd.MeasurementUnit.getPixel())
+        .setDescription(
+          _(
+            'Distance from the camera up to which the haze is lit. It should not be larger than the shadow distance of the light.'
+          )
+        );
+      properties
+        .getOrCreate('hazeDensity')
+        .setValue('1')
+        .setLabel(_('Haze density'))
+        .setType('number')
+        .setDescription(
+          _('Higher values make shafts visible closer to the camera.')
+        );
+    }
+    {
+      const effect = extension
+        .addEffect('AdaptiveResolution')
+        .setFullName(_('Adaptive resolution'))
+        .setDescription(
+          _(
+            'Lower the resolution of the 3D rendering when the game is too slow for the device (phones, old computers), and raise it back when possible. The other layers, like the interface, stay sharp. It has no effect in the editor.'
+          )
+        )
+        .markAsNotWorkingForObjects()
+        .markAsOnlyWorkingFor3D()
+        .addIncludeFile('Extensions/3D/AdaptiveResolutionEffect.js');
+      const properties = effect.getProperties();
+      properties
+        .getOrCreate('targetFramerate')
+        .setValue('60')
+        .setLabel(_('Target framerate'))
+        .setType('number')
+        .setDescription(
+          _(
+            'Frames per second. The resolution is lowered when the game is slower. It is limited by the maximum framerate of the game.'
+          )
+        );
+      properties
+        .getOrCreate('minimumResolution')
+        .setValue('60')
+        .setLabel(_('Minimum resolution'))
+        .setType('number')
+        .setDescription(
+          _(
+            'Percentage of the width and height of the game: with 50, the 3D is drawn with 4 times fewer pixels.'
+          )
+        );
+      properties
+        .getOrCreate('maximumResolution')
+        .setValue('100')
+        .setLabel(_('Maximum resolution'))
+        .setType('number')
+        .setDescription(
+          _(
+            'Percentage of the width and height of the game. Use the same value as the minimum for a fixed resolution, for example chosen by the player in the settings of the game (with the action to change an effect property).'
+          )
+        );
+      properties
+        .getOrCreate('retryDelay')
+        .setValue('30')
+        .setLabel(_('Delay before trying again'))
+        .setType('number')
+        .setMeasurementUnit(gd.MeasurementUnit.getSecond())
+        .setDescription(
+          _(
+            'When a lower resolution does not make the game faster, the full resolution is used again during this time before another try. It is doubled after each useless try, up to 10 minutes.'
+          )
+        )
+        .setAdvanced(true);
+    }
+    {
+      const effect = extension
         .addEffect('Exposure')
         .setFullName(_('Exposure'))
         .setDescription(
@@ -2735,13 +2949,23 @@ module.exports = {
         .setLabel(_('Intensity'))
         .setType('number');
       properties
+        .getOrCreate('brightAreasPreservation')
+        .setValue('0')
+        .setLabel(_('Preserve bright areas'))
+        .setType('number')
+        .setDescription(
+          _(
+            'Between 0 and 1. Keep the areas in the sun, or that glow, from being darkened. A value like 0.7 is good for outdoor scenes.'
+          )
+        );
+      properties
         .getOrCreate('distanceFalloff')
         .setValue('1')
         .setLabel(_('Distance falloff'))
         .setType('number')
         .setDescription(
           _(
-            'How fast the ambient occlusion fades away with distance in proportion to its radius.'
+            'How far behind or in front of a surface others can be and still darken it, in proportion to the radius. Higher values give larger shadows, for example around objects put on the ground.'
           )
         )
         .setAdvanced(true);
@@ -4032,6 +4256,17 @@ module.exports = {
       /** @type {THREE.Object3D | null} */
       _clonedModel3D = null;
 
+      _tint = '255;255;255';
+      _displayedOpacity = 255;
+      /**
+       * The materials cloned for this instance to show its tint and opacity,
+       * without changing the materials of the model shared by the other instances.
+       * @type {Array<{material: THREE.Material & {color?: THREE.Color}, originalColor: THREE.Color | null, originalOpacity: number}>}
+       */
+      _instanceMaterials = [];
+      /** @type {Array<{mesh: THREE.Mesh, material: THREE.Material | Array<THREE.Material>}>} */
+      _replacedMeshMaterials = [];
+
       constructor(
         project,
         instance,
@@ -4284,6 +4519,96 @@ module.exports = {
         this._threeObject.add(threeModelGroup);
       }
 
+      _disposeInstanceMaterials() {
+        for (const { material } of this._instanceMaterials) {
+          material.dispose();
+        }
+        this._instanceMaterials = [];
+        this._replacedMeshMaterials = [];
+      }
+
+      _restoreModelMaterials() {
+        for (const { mesh, material } of this._replacedMeshMaterials) {
+          mesh.material = material;
+        }
+        this._disposeInstanceMaterials();
+      }
+
+      _cloneMaterials() {
+        const clonedModel3D = this._clonedModel3D;
+        if (!clonedModel3D) return;
+        /** @type {Map<THREE.Material, THREE.Material>} */
+        const clonedMaterials = new Map();
+        /** @param {THREE.Material} material */
+        const getClonedMaterial = (material) => {
+          let clonedMaterial = clonedMaterials.get(material);
+          if (!clonedMaterial) {
+            /** @type {THREE.Material & {color?: THREE.Color}} */
+            const instanceMaterial = material.clone();
+            clonedMaterial = instanceMaterial;
+            clonedMaterials.set(material, instanceMaterial);
+            this._instanceMaterials.push({
+              material: instanceMaterial,
+              originalColor:
+                instanceMaterial.color && instanceMaterial.color.isColor
+                  ? instanceMaterial.color.clone()
+                  : null,
+              originalOpacity: instanceMaterial.opacity,
+            });
+          }
+          return clonedMaterial;
+        };
+        clonedModel3D.traverse((node) => {
+          /** @type {THREE.Mesh} */
+          // @ts-ignore - only meshes are used.
+          const mesh = node;
+          if (!mesh.isMesh || !mesh.material) return;
+          this._replacedMeshMaterials.push({ mesh, material: mesh.material });
+          mesh.material = Array.isArray(mesh.material)
+            ? mesh.material.map(getClonedMaterial)
+            : getClonedMaterial(mesh.material);
+        });
+      }
+
+      /**
+       * Show the tint and the opacity like the game does (see
+       * gdjs.Model3DRuntimeObject3DRenderer.updateTintAndOpacity), with a
+       * minimum opacity so that the instance stays visible in the editor.
+       */
+      _updateTintAndOpacity() {
+        const tintComponents = objectsRenderingService
+          .hexNumberToRGBArray(
+            objectsRenderingService.rgbOrHexToHexNumber(this._tint)
+          )
+          .map((component) => component / 255);
+        const isWhite = tintComponents.every((component) => component === 1);
+        if (isWhite && this._displayedOpacity >= 255) {
+          this._restoreModelMaterials();
+          return;
+        }
+        if (this._instanceMaterials.length === 0) this._cloneMaterials();
+
+        const tint = new THREE.Color().setRGB(
+          tintComponents[0],
+          tintComponents[1],
+          tintComponents[2],
+          THREE.SRGBColorSpace
+        );
+        const isFading = this._displayedOpacity < 255;
+        for (const instanceMaterial of this._instanceMaterials) {
+          const { material, originalColor, originalOpacity } = instanceMaterial;
+          if (material.color && originalColor) {
+            material.color.copy(originalColor).multiply(tint);
+          }
+          material.opacity = (originalOpacity * this._displayedOpacity) / 255;
+          const shouldUseAlphaHash = isFading && !material.transparent;
+          if (material.alphaHash !== shouldUseAlphaHash) {
+            material.alphaHash = shouldUseAlphaHash;
+            material.needsUpdate = true;
+          }
+        }
+      }
+
       updateThreeObject() {
         const object = gd.castObject(
           this._associatedObjectConfiguration,
@@ -4291,6 +4616,18 @@ module.exports = {
         );
 
         let defaultTransformationDirty = false;
+        let tintAndOpacityDirty = false;
+
+        const tint = object.getTint();
+        if (this._tint !== tint) {
+          this._tint = tint;
+          tintAndOpacityDirty = true;
+        }
+        const displayedOpacity = Math.max(this._instance.getOpacity(), 255 / 2);
+        if (this._displayedOpacity !== displayedOpacity) {
+          this._displayedOpacity = displayedOpacity;
+          tintAndOpacityDirty = true;
+        }
 
         const originalWidth = object.getWidth();
         const originalHeight = object.getHeight();
@@ -4348,13 +4685,17 @@ module.exports = {
             .get3DModel(this._project, modelResourceName)
             .then((model3d) => {
               if (this._wasDestroyed) return;
+              // The instance materials were used by the previous model.
+              this._disposeInstanceMaterials();
               this._clonedModel3D = THREE_ADDONS.SkeletonUtils.clone(
                 model3d.scene
               );
 
               this._updateDefaultTransformation();
+              this._updateTintAndOpacity();
             });
         }
+        if (tintAndOpacityDirty) this._updateTintAndOpacity();
 
         this._updateThreeObjectPosition();
       }
@@ -4422,6 +4763,11 @@ module.exports = {
       update() {
         this.updatePixiObject();
         this.updateThreeObject();
+      }
+
+      onRemovedFromScene() {
+        super.onRemovedFromScene();
+        this._restoreModelMaterials();
       }
 
       getDefaultWidth() {

@@ -120,7 +120,6 @@ void ChildObjectForwardFunctionGenerator::GenerateChildObjectForwardFunction(
       condition.SetType("BooleanVariable");
       condition.AddParameter("Value");
       condition.AddParameter("True");
-      condition.AddParameter("");
       event.GetConditions().Insert(condition, 0);
 
       gd::Instruction action;
@@ -137,7 +136,6 @@ void ChildObjectForwardFunctionGenerator::GenerateChildObjectForwardFunction(
         condition.SetType("BooleanVariable");
         condition.AddParameter("Value");
         condition.AddParameter("False");
-        condition.AddParameter("");
         event.GetConditions().Insert(condition, 0);
 
         gd::Instruction action;

@@ -11,7 +11,6 @@
 #include <cstring>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
@@ -27,7 +26,7 @@ namespace gd {
  * \brief A static registry tracking the lifetime of C++ objects exposed to
  * JavaScript via Emscripten/WebIDL bindings.
  *
- * Uses two maps keyed by className, each mapping to a set of pointers:
+ * Stores for each className a map of pointers to their state:
  * - alive: objects currently alive
  * - dead: objects that were alive and are now destroyed
  *
@@ -42,21 +41,17 @@ class MemoryTrackedRegistry {
   // Internal C++ API (used by MemoryTracked).
   static void add(const void* ptr, const char* className) {
     if (!className) return;
-    dead()[className].erase(ptr);
-    alive()[className].insert(ptr);
+    getOrCreateClassData(className).add(ptr);
   }
 
   static void remove(const void* ptr, const char* className) {
     if (!className) return;
-    alive()[className].erase(ptr);
-    dead()[className].insert(ptr);
-    deadContexts()[className].push(ptr, currentCallContextId_(), nowMs());
+    getOrCreateClassData(className).remove(ptr);
   }
 
   static bool isDead(const void* ptr, const char* className) {
-    if (!className) return false;
-    auto it = dead().find(className);
-    return it != dead().end() && it->second.count(ptr) > 0;
+    const ClassData* classData = findClassData(className);
+    return classData && classData->isDead(ptr);
   }
 
   // WebIDL-facing API (called from JS via the binder).
@@ -76,33 +71,52 @@ class MemoryTrackedRegistry {
         className.c_str());
   }
 
+  /**
+   * Returns a handle to use with `isDeadForClassHandle`. It stays valid forever,
+   * as the data of a class is never removed.
+   */
+  static long getClassHandle(const gd::String& className) {
+    return static_cast<long>(reinterpret_cast<uintptr_t>(
+        &getOrCreateClassData(className.c_str())));
+  }
+
+  /**
+   * Same as `isDead`, but without the cost of converting the class name to a C++
+   * string and searching it. This is called before almost every call made from
+   * JavaScript.
+   */
+  static bool isDeadForClassHandle(long ptr, long classHandle) {
+    return reinterpret_cast<const ClassData*>(
+               static_cast<uintptr_t>(classHandle))
+        ->isDead(reinterpret_cast<const void*>(static_cast<uintptr_t>(ptr)));
+  }
+
   static long getDeadCount() {
     long total = 0;
-    for (auto& kv : dead()) total += static_cast<long>(kv.second.size());
+    for (auto& kv : classes()) total += kv.second.getDeadCount();
     return total;
   }
 
   static void pruneDead(long maxSize) {
     if (getDeadCount() > maxSize) {
-      dead().clear();
-      deadContexts().clear();
+      for (auto& kv : classes()) kv.second.pruneDead();
     }
   }
 
   static long getAliveCount() {
     long total = 0;
-    for (auto& kv : alive()) total += static_cast<long>(kv.second.size());
+    for (auto& kv : classes()) total += kv.second.getAliveCount();
     return total;
   }
 
   static long getAliveCountForClass(const gd::String& className) {
-    auto it = alive().find(className.c_str());
-    return it != alive().end() ? static_cast<long>(it->second.size()) : 0;
+    const ClassData* classData = findClassData(className.c_str());
+    return classData ? classData->getAliveCount() : 0;
   }
 
   static long getDeadCountForClass(const gd::String& className) {
-    auto it = dead().find(className.c_str());
-    return it != dead().end() ? static_cast<long>(it->second.size()) : 0;
+    const ClassData* classData = findClassData(className.c_str());
+    return classData ? classData->getDeadCount() : 0;
   }
 
   // --- Destruction context API ---
@@ -135,8 +149,7 @@ class MemoryTrackedRegistry {
   }
 
  private:
-  using PtrSet = std::unordered_set<const void*>;
-  using ClassMap = std::unordered_map<std::string, PtrSet>;
+  friend class MemoryTracked;
 
   // --- Destruction context ring buffer ---
 
@@ -171,23 +184,82 @@ class MemoryTrackedRegistry {
     }
   };
 
-  using RingMap = std::unordered_map<std::string, ClassRing>;
+  /** The state of all the objects of a class. */
+  class ClassData {
+   public:
+    void add(const void* ptr) {
+      bool& isAlive = getOrCreateState(ptr);
+      if (!isAlive) aliveCount++;
+      isAlive = true;
+    }
 
-  // Heap-allocated maps (intentionally leaked) to avoid static destruction
-  // order issues.
-  static ClassMap& alive() {
+    void remove(const void* ptr) {
+      bool& isAlive = getOrCreateState(ptr);
+      if (isAlive) aliveCount--;
+      isAlive = false;
+      deadContexts.push(ptr, currentCallContextId_(), nowMs());
+    }
+
+    bool isDead(const void* ptr) const {
+      auto it = isAliveByPtr.find(ptr);
+      return it != isAliveByPtr.end() && !it->second;
+    }
+
+    void pruneDead() {
+      for (auto it = isAliveByPtr.begin(); it != isAliveByPtr.end();) {
+        if (it->second)
+          ++it;
+        else
+          it = isAliveByPtr.erase(it);
+      }
+      deadContexts = ClassRing();
+    }
+
+    long getAliveCount() const { return aliveCount; }
+    long getDeadCount() const {
+      return static_cast<long>(isAliveByPtr.size()) - aliveCount;
+    }
+    const DestructionContext* findDeadContext(const void* ptr) const {
+      return deadContexts.find(ptr);
+    }
+
+   private:
+    // An unknown pointer is created with a "dead" state (false).
+    bool& getOrCreateState(const void* ptr) { return isAliveByPtr[ptr]; }
+
+    // A single map (rather than a set for the alive objects and another for the
+    // dead ones) so that nothing is allocated when the address of a destroyed
+    // object is reused by another, which happens constantly.
+    std::unordered_map<const void*, bool> isAliveByPtr;
+    long aliveCount = 0;
+    ClassRing deadContexts;
+  };
+
+  using ClassMap = std::unordered_map<std::string, ClassData>;
+
+  // Heap-allocated map (intentionally leaked) to avoid static destruction
+  // order issues. Its elements are never removed, so they can be referenced.
+  static ClassMap& classes() {
     static auto* m = new ClassMap();
     return *m;
   }
 
-  static ClassMap& dead() {
-    static auto* m = new ClassMap();
-    return *m;
+  static ClassData& getOrCreateClassData(const char* className) {
+    return classes()[className];
   }
 
-  static RingMap& deadContexts() {
-    static auto* m = new RingMap();
-    return *m;
+  /** Same as `getOrCreateClassData`, but faster for string literals. */
+  static ClassData& getOrCreateClassDataFromLiteral(const char* className) {
+    static auto* m = new std::unordered_map<const char*, ClassData*>();
+    ClassData*& classData = (*m)[className];
+    if (!classData) classData = &getOrCreateClassData(className);
+    return *classData;
+  }
+
+  static const ClassData* findClassData(const char* className) {
+    if (!className) return nullptr;
+    auto it = classes().find(className);
+    return it != classes().end() ? &it->second : nullptr;
   }
 
   static int& currentCallContextId_() {
@@ -211,10 +283,8 @@ class MemoryTrackedRegistry {
 
   static const DestructionContext* findDeadContext(const void* ptr,
                                                    const char* className) {
-    if (!className) return nullptr;
-    auto it = deadContexts().find(className);
-    if (it == deadContexts().end()) return nullptr;
-    return it->second.find(ptr);
+    const ClassData* classData = findClassData(className);
+    return classData ? classData->findDeadContext(ptr) : nullptr;
   }
 };
 
@@ -237,12 +307,19 @@ class MemoryTrackedRegistry {
  */
 class MemoryTracked {
  public:
+  /** \param className The name of the class. It must be a string literal. */
   MemoryTracked(const void* owner, const char* className)
-      : owner_(owner), className_(className) {
-    if (className_) MemoryTrackedRegistry::add(owner_, className_);
+      : owner_(owner),
+        classData_(
+            className ? &MemoryTrackedRegistry::getOrCreateClassDataFromLiteral(
+                            className)
+                      : nullptr) {
+    if (classData_) classData_->add(owner_);
   }
 
-  ~MemoryTracked() { if (className_) MemoryTrackedRegistry::remove(owner_, className_); }
+  ~MemoryTracked() {
+    if (classData_) classData_->remove(owner_);
+  }
 
   // Non-copyable, non-movable.
   MemoryTracked(const MemoryTracked&) = delete;
@@ -252,7 +329,7 @@ class MemoryTracked {
 
  private:
   const void* owner_;
-  const char* className_;
+  MemoryTrackedRegistry::ClassData* classData_;
 };
 
 }  // namespace gd

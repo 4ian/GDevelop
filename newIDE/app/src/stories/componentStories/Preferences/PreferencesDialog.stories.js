@@ -103,6 +103,8 @@ const StatefulPreferencesProvider = ({
     setShowDeprecatedInstructionWarning: value =>
       setValue('showDeprecatedInstructionWarning', value),
     setUse3DEditor: value => setValue('use3DEditor', value),
+    setSceneEditorDoubleClickBehavior: value =>
+      setValue('sceneEditorDoubleClickBehavior', value),
     setShowBasicProfilingCounters: value =>
       setValue('showBasicProfilingCounters', value),
     setDisplaySaveReminder: value => setValue('displaySaveReminder', value),

@@ -1,4 +1,5 @@
 // @flow
+import { delay } from '../Delay';
 import axios from 'axios';
 import { makeTimestampedId } from '../../Utils/TimestampedId';
 import { GDevelopBuildApi, GDevelopGamesPlatform } from './ApiConfigs';
@@ -389,6 +390,29 @@ export const getBuild = (
         endpointName: '/build/{id} of Build API',
       })
     );
+};
+
+/**
+ * Wait for a build to be complete or errored. A request failing does not
+ * stop the wait: the build goes on in the services.
+ */
+export const waitForBuild = async (
+  getAuthorizationHeader: () => Promise<string>,
+  userId: string,
+  buildId: string,
+  { timeoutInMs, delayInMs }: {| timeoutInMs: number, delayInMs: number |}
+): Promise<Build> => {
+  const startTime = Date.now();
+  while (Date.now() - startTime < timeoutInMs) {
+    await delay(delayInMs);
+    try {
+      const build = await getBuild(getAuthorizationHeader, userId, buildId);
+      if (build.status !== 'pending') return build;
+    } catch (error) {
+      console.warn('Unable to get the build, trying again:', error);
+    }
+  }
+  throw new Error(`The build ${buildId} is still pending.`);
 };
 
 export const getBuilds = (

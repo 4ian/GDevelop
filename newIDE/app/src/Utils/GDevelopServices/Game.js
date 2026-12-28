@@ -634,21 +634,28 @@ export const getGameCommentQualityRatingsLeaderboards = async (): Promise<
 export const createGameResourceSignedUrls = async ({
   uploadType,
   files,
+  timeout,
 }: {|
   uploadType: GameUploadType,
   files: Array<{|
     contentType: string,
   |}>,
+  // In milliseconds. No timeout by default.
+  timeout?: number,
 |}): Promise<{|
   signedUrls: Array<{|
     signedUrl: string,
     publicUrl: string,
   |}>,
 |}> => {
-  const response = await client.post(`/resource-signed-url`, {
-    uploadType,
-    files,
-  });
+  const response = await client.post(
+    `/resource-signed-url`,
+    {
+      uploadType,
+      files,
+    },
+    { timeout: timeout || 0 }
+  );
 
   return response.data;
 };

@@ -487,6 +487,8 @@ export class LoadingScreen extends EmscriptenObject {
   setProgressBarHeight(value: number): LoadingScreen;
   getProgressBarColor(): number;
   setProgressBarColor(value: number): LoadingScreen;
+  getWarmUpScenes(): boolean;
+  setWarmUpScenes(value: boolean): LoadingScreen;
   serializeTo(element: SerializerElement): void;
   unserializeFrom(element: SerializerElement): void;
 }
@@ -3225,6 +3227,7 @@ export class Model3DObjectConfiguration extends ObjectConfiguration {
   getMaterialType(): string;
   getOriginLocation(): string;
   getCenterLocation(): string;
+  getTint(): string;
   shouldKeepAspectRatio(): boolean;
 }
 
@@ -3573,6 +3576,8 @@ export class MemoryTrackedRegistry extends EmscriptenObject {
   static add(ptr: number, className: string): void;
   static remove(ptr: number, className: string): void;
   static isDead(ptr: number, className: string): boolean;
+  static getClassHandle(className: string): number;
+  static isDeadForClassHandle(ptr: number, classHandle: number): boolean;
   static getDeadCount(): number;
   static getAliveCount(): number;
   static pruneDead(maxSize: number): void;

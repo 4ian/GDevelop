@@ -60,7 +60,8 @@ import Paper from '../../UI/Paper';
 import useAlertDialog from '../../UI/Alert/useAlertDialog';
 import { type FileMetadata } from '../../ProjectsStorage';
 import Stop from '../../UI/CustomSvgIcons/Stop';
-import AutoEditButton from './AutoEditButton';
+import AiPermissionModeSelector from './AiPermissionModeSelector';
+import { useAiPermissionMode } from '../AiPermissionMode';
 import { EditApprovalRow } from './EditApprovalRow';
 import { type EditApprovalRequest } from '../Utils';
 import { canPayForAiRequest } from './Utils';
@@ -264,49 +265,29 @@ export const AiRequestChat: React.ComponentType<{
     const {
       values: {
         automaticallyUseCreditsForAiRequests,
-        automaticallyApplyAiRequestEditsByProjectId,
         preferredAiConfigurationPresetId,
       },
       setAutomaticallyUseCreditsForAiRequests,
       setPreferredAiConfigurationPresetId,
-      setAutomaticallyApplyAiRequestEditsForProjectId,
     } = React.useContext(PreferencesContext);
     const selectedMode = 'orchestrator';
     const aiRequestId: string = aiRequest ? aiRequest.id : '';
     const projectId = project ? project.getProjectUuid() : null;
-    // "Auto edit" defaults to on, unless the user turned it off for this project.
+    // The choice is saved for the project.
+    const { aiPermissionMode, setAiPermissionMode } = useAiPermissionMode(
+      projectId
+    );
     const isAutoEditEnabled =
       !hasOpenedProject ||
       !!standAloneForm ||
-      projectId == null ||
-      automaticallyApplyAiRequestEditsByProjectId[projectId] !== false;
-    // Persist the choice for the project.
-    const toggleAutoEdit = React.useCallback(
-      () => {
-        if (projectId == null) return;
-        setAutomaticallyApplyAiRequestEditsForProjectId(
-          projectId,
-          !isAutoEditEnabled
-        );
-      },
-      [
-        projectId,
-        isAutoEditEnabled,
-        setAutomaticallyApplyAiRequestEditsForProjectId,
-      ]
-    );
+      aiPermissionMode !== 'ask-before-edits';
     // Accept the pending edit and turn auto-edit on for the project.
     const acceptEditAndEnableAutoEdit = React.useCallback(
       () => {
-        if (projectId != null)
-          setAutomaticallyApplyAiRequestEditsForProjectId(projectId, true);
+        setAiPermissionMode('auto-edit');
         if (onResolveEditApproval) onResolveEditApproval(true);
       },
-      [
-        projectId,
-        setAutomaticallyApplyAiRequestEditsForProjectId,
-        onResolveEditApproval,
-      ]
+      [setAiPermissionMode, onResolveEditApproval]
     );
     const { openSubscriptionDialog } = React.useContext(SubscriptionContext);
     const liveMcpServer = React.useContext(LiveMcpServerContext);
@@ -1031,9 +1012,9 @@ export const AiRequestChat: React.ComponentType<{
                   {!standAloneForm && (
                     <LineStackLayout noMargin alignItems="center" neverShrink>
                       {hasOpenedProject && (
-                        <AutoEditButton
-                          isAutoEditEnabled={isAutoEditEnabled}
-                          onToggle={toggleAutoEdit}
+                        <AiPermissionModeSelector
+                          aiPermissionMode={aiPermissionMode}
+                          onChoose={setAiPermissionMode}
                         />
                       )}
                       <ReasoningLevelSelector
@@ -1252,9 +1233,9 @@ export const AiRequestChat: React.ComponentType<{
             >
               <LineStackLayout noMargin alignItems="center" neverShrink>
                 {hasOpenedProject && (
-                  <AutoEditButton
-                    isAutoEditEnabled={isAutoEditEnabled}
-                    onToggle={toggleAutoEdit}
+                  <AiPermissionModeSelector
+                    aiPermissionMode={aiPermissionMode}
+                    onChoose={setAiPermissionMode}
                   />
                 )}
                 <ReasoningLevelSelector

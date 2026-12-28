@@ -282,6 +282,7 @@ import { useAuthenticatedPlayer } from './UseAuthenticatedPlayer';
 import ListIcon from '../UI/ListIcon';
 import { type ObjectWithContext } from '../ObjectsList/EnumerateObjects';
 import useGamesList from '../GameDashboard/UseGamesList';
+import OpenProjectContext from './OpenProjectContext';
 import PreviewVideoRecordingContext, {
   type PreviewVideoRecording,
 } from './PreviewVideoRecordingContext';
@@ -2554,6 +2555,19 @@ const MainFrame = (props: Props): React.MixedElement => {
         shouldReloadResources: false,
         shouldHardReload: false,
         reasons: ['scene-added'],
+      });
+    },
+    [notifyChangesToInGameEditor]
+  );
+
+  const onProjectPropertiesChanged = React.useCallback(
+    () => {
+      notifyChangesToInGameEditor({
+        shouldReloadProjectData: true,
+        shouldReloadLibraries: false,
+        shouldReloadResources: false,
+        shouldHardReload: false,
+        reasons: ['project-properties-changed'],
       });
     },
     [notifyChangesToInGameEditor]
@@ -4932,6 +4946,8 @@ const MainFrame = (props: Props): React.MixedElement => {
         ignoreUnsavedChanges?: boolean,
         ignoreAutoSave?: boolean,
         openingMessage?: ?MessageDescriptor,
+        // For a project opened by the AI: its chat is shown, and continues.
+        forceOpenAskAiEditor?: boolean,
       |}
     ): Promise<void> => {
       if (hasUnsavedChanges && !(options && options.ignoreUnsavedChanges)) {
@@ -4994,7 +5010,12 @@ const MainFrame = (props: Props): React.MixedElement => {
             }
             // If AIEditor is opened in the center, ensure we reposition it on the side.
             const openedAskAIEditor = getOpenedAskAiEditor(state.editorTabs);
-            if (
+            if (options && options.forceOpenAskAiEditor) {
+              openAskAi({
+                paneIdentifier: 'right',
+                continueProcessingFunctionCallsOnMount: true,
+              });
+            } else if (
               openedAskAIEditor &&
               openedAskAIEditor.paneIdentifier === 'center'
             ) {
@@ -6516,7 +6537,7 @@ const MainFrame = (props: Props): React.MixedElement => {
   const hasEditorsInLeftPane = hasEditorsInPane(state.editorTabs, 'left');
   const hasEditorsInRightPane = hasEditorsInPane(state.editorTabs, 'right');
 
-  return (
+  const mainFrame = (
     <PreviewVideoRecordingContext.Provider value={previewVideoRecording}>
       <div
         className={
@@ -6643,6 +6664,7 @@ const MainFrame = (props: Props): React.MixedElement => {
             onExtensionInstalled={onExtensionInstalled}
             onSceneAdded={onSceneAdded}
             onExternalLayoutAdded={onExternalLayoutAdded}
+            onProjectPropertiesChanged={onProjectPropertiesChanged}
             onShareProject={() => {
               openShareDialog();
             }}
@@ -7012,6 +7034,13 @@ const MainFrame = (props: Props): React.MixedElement => {
         <CustomDragLayer />
       </div>
     </PreviewVideoRecordingContext.Provider>
+  );
+  return (
+    <OpenProjectContext.Provider
+      value={openFromFileMetadataWithStorageProvider}
+    >
+      {mainFrame}
+    </OpenProjectContext.Provider>
   );
 };
 

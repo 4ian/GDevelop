@@ -36,6 +36,7 @@ import PixiResourcesLoader from '../ObjectsRendering/PixiResourcesLoader';
 import { type EnsureExtensionInstalledOptions } from '../AiGeneration/UseEnsureExtensionInstalled';
 import { normalizeLegacyArguments } from './Scope';
 import { type AttachmentsForResources } from './AttachmentResources';
+import { type ServiceFunctions } from './ServiceFunctions';
 
 type ProcessEditorFunctionCallsOptions = {|
   project: ?gdProject,
@@ -100,11 +101,12 @@ type ProcessEditorFunctionCallsOptions = {|
   ) => Promise<ResourceSearchAndInstallResult>,
   attachmentsForResources: AttachmentsForResources,
   getAssetStoreTagForNewObject: (objectType: string) => string | null,
+  serviceFunctions?: ServiceFunctions,
 |};
 
 export const processEditorFunctionCalls = async ({
   functionCalls,
-  project,
+  project: projectAtStart,
   i18n,
   editorCallbacks,
   toolOptions,
@@ -135,6 +137,7 @@ export const processEditorFunctionCalls = async ({
   searchAndInstallResources,
   attachmentsForResources,
   getAssetStoreTagForNewObject,
+  serviceFunctions,
 }: ProcessEditorFunctionCallsOptions): Promise<{|
   results: Array<EditorFunctionCallResult>,
   createdSceneNames: Array<string>,
@@ -145,6 +148,9 @@ export const processEditorFunctionCalls = async ({
   const createdSceneNames: Array<string> = [];
   const createdExternalLayoutNames: Array<string> = [];
   let createdProject: ?gdProject = null;
+  // A call can create or open a project: the next calls work on that one, as
+  // the project it replaced is destroyed.
+  let project = projectAtStart;
 
   for (const functionCall of functionCalls) {
     const call_id = functionCall.call_id;
@@ -270,6 +276,7 @@ export const processEditorFunctionCalls = async ({
         searchAndInstallResources,
         attachmentsForResources,
         getAssetStoreTagForNewObject,
+        serviceFunctions,
         PixiResourcesLoader,
       };
 
@@ -330,6 +337,7 @@ export const processEditorFunctionCalls = async ({
       }
       if (meta && meta.createdProject) {
         createdProject = meta.createdProject;
+        project = meta.createdProject;
       }
     } catch (error) {
       results.push({

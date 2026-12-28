@@ -47,6 +47,7 @@ export const create = (authentication: Authentication): React.Node => {
   return (
     <Providers
       authentication={authentication}
+      onlineWebExportPipeline={localOnlineWebExporter.exportPipeline}
       disableCheckForUpdates={!!appArguments['disable-update-check']}
       makeEventsFunctionCodeWriter={makeLocalEventsFunctionCodeWriter}
       // $FlowFixMe[incompatible-type]

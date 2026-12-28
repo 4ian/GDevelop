@@ -1,4 +1,104 @@
 namespace gdjs {
+  // The number of objects drawn at once is adapted to stay close to these
+  // durations, in milliseconds.
+  const shortWarmUpStepDuration = 10;
+  const longWarmUpStepDuration = 30;
+
+  /**
+   * Draw all the 3D objects of a scene, even the ones out of the screen, so that
+   * their shaders are compiled and their textures and geometries are sent to the
+   * GPU.
+   *
+   * The scene is really drawn, with its lights, shadows and effects, because
+   * shaders depend on all of them.
+   */
+  class ThreeObjectsWarmUpTask implements gdjs.SceneWarmUpTask {
+    private _threeScenes: Array<THREE.Scene>;
+    private _draw: () => void;
+    private _objects: Array<THREE.Object3D> = [];
+    private _drawnObjectsCount: integer = 0;
+    private _objectsCountByStep: integer = 1;
+
+    constructor(threeScenes: Array<THREE.Scene>, draw: () => void) {
+      this._threeScenes = threeScenes;
+      this._draw = draw;
+      for (const threeScene of threeScenes) {
+        threeScene.traverseVisible((object) => {
+          if (
+            object instanceof THREE.Mesh ||
+            object instanceof THREE.Line ||
+            object instanceof THREE.Points ||
+            object instanceof THREE.Sprite
+          ) {
+            this._objects.push(object);
+          }
+        });
+      }
+    }
+
+    getProgress(): float {
+      return this._objects.length === 0
+        ? 1
+        : this._drawnObjectsCount / this._objects.length;
+    }
+
+    runStep(): void {
+      const startTime = performance.now();
+      const start = this._drawnObjectsCount;
+      const end = Math.min(
+        start + this._objectsCountByStep,
+        this._objects.length
+      );
+
+      // Contrary to `visible`, `layers` has no effect on the children.
+      const layersMasks = this._objects.map((object) => object.layers.mask);
+      const frustumCulled = this._objects.map((object) => object.frustumCulled);
+      this._objects.forEach((object, index) => {
+        if (index >= start && index < end) {
+          object.frustumCulled = false;
+        } else {
+          object.layers.mask = 0;
+        }
+      });
+      try {
+        this._draw();
+      } finally {
+        this._objects.forEach((object, index) => {
+          object.layers.mask = layersMasks[index];
+          object.frustumCulled = frustumCulled[index];
+        });
+      }
+      this._drawnObjectsCount = end;
+
+      const duration = performance.now() - startTime;
+      if (duration < shortWarmUpStepDuration) {
+        this._objectsCountByStep *= 2;
+      } else if (duration > longWarmUpStepDuration) {
+        this._objectsCountByStep = Math.max(
+          1,
+          Math.floor(this._objectsCountByStep / 2)
+        );
+      }
+
+      if (end === this._objects.length) this._updateAllShadowMaps();
+    }
+
+    /**
+     * The shadow maps that are not drawn at each frame only have the last
+     * objects.
+     */
+    private _updateAllShadowMaps(): void {
+      for (const threeScene of this._threeScenes) {
+        threeScene.traverse((object) => {
+          const { shadow } = object as THREE.Object3D & {
+            shadow?: THREE.LightShadow;
+          };
+          if (shadow) shadow.needsUpdate = true;
+        });
+      }
+    }
+  }
+
   /**
    * The renderer for a gdjs.RuntimeScene using Pixi.js.
    * @category Renderers > Scene
@@ -370,6 +470,68 @@ namespace gdjs {
         if (!threeCamera.parent && threeCamera.matrixWorldAutoUpdate) {
           threeCamera.updateMatrixWorld();
         }
+      }
+    }
+
+    /**
+     * @returns What to do before showing the scene, to avoid a freeze when it's
+     * drawn for the first time. The canvas is not changed by these tasks.
+     */
+    createWarmUpTasks(): Array<gdjs.SceneWarmUpTask> {
+      if (!this._threeRenderer) return [];
+      const threeScenes: Array<THREE.Scene> = [];
+      for (const runtimeLayer of this._runtimeScene._orderedLayers) {
+        const threeScene = runtimeLayer.getRenderer().getThreeScene();
+        if (threeScene && runtimeLayer.isVisible())
+          threeScenes.push(threeScene);
+      }
+      return [
+        new ThreeObjectsWarmUpTask(threeScenes, () =>
+          this._draw3DLayersOutsideCanvas()
+        ),
+      ];
+    }
+
+    /**
+     * Draw the 3D layers like `render`, except that the canvas is unchanged: a
+     * loading screen, or the previous frame, stays visible.
+     */
+    private _draw3DLayersOutsideCanvas(): void {
+      const threeRenderer = this._threeRenderer;
+      const pixiRenderer = this._runtimeGameRenderer?.getPIXIRenderer();
+      if (!threeRenderer || !pixiRenderer) return;
+
+      const previousScissor = threeRenderer.getScissor(new THREE.Vector4());
+      const previousScissorTest = threeRenderer.getScissorTest();
+      threeRenderer.resetState();
+      // It's only applied to the canvas, not to the other render targets.
+      threeRenderer.setScissor(0, 0, 0, 0);
+      threeRenderer.setScissorTest(true);
+      try {
+        for (const runtimeLayer of this._runtimeScene._orderedLayers) {
+          if (!runtimeLayer.isVisible()) continue;
+          if (!this._shouldRenderLayerIn3D(runtimeLayer)) continue;
+
+          const runtimeLayerRenderer = runtimeLayer.getRenderer();
+          const threeScene = runtimeLayerRenderer.getThreeScene();
+          const threeCamera = runtimeLayerRenderer.getThreeCamera();
+          const threeEffectComposer =
+            runtimeLayerRenderer.getThreeEffectComposer();
+          if (!threeScene || !threeCamera || !threeEffectComposer) continue;
+
+          threeRenderer.setRenderTarget(null);
+          if (runtimeLayerRenderer.hasPostProcessingPass()) {
+            threeEffectComposer.render();
+          } else {
+            threeRenderer.render(threeScene, threeCamera);
+          }
+        }
+      } finally {
+        threeRenderer.setScissor(previousScissor);
+        threeRenderer.setScissorTest(previousScissorTest);
+        // The loading screen is drawn by PixiJS.
+        threeRenderer.resetState();
+        pixiRenderer.reset();
       }
     }
 

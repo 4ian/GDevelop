@@ -415,10 +415,9 @@ TEST_CASE("ChildObjectForwardFunctionGenerator", "[common]") {
       REQUIRE(event.GetInstructionList("conditions")->GetCount() == 1);
       auto &condition = event.GetInstructionList("conditions")->Get(0);
       REQUIRE(condition.GetType() == "BooleanVariable");
-      REQUIRE(condition.GetParametersCount() == 3);
+      REQUIRE(condition.GetParametersCount() == 2);
       REQUIRE(condition.GetParameter(0).GetPlainString() == "Value");
       REQUIRE(condition.GetParameter(1).GetPlainString() == "False");
-      REQUIRE(condition.GetParameter(2).GetPlainString() == "");
 
       REQUIRE(event.GetInstructionList("actions")->GetCount() == 1);
       auto &action = event.GetInstructionList("actions")->Get(0);
@@ -433,10 +432,9 @@ TEST_CASE("ChildObjectForwardFunctionGenerator", "[common]") {
       REQUIRE(event.GetInstructionList("conditions")->GetCount() == 1);
       auto &condition = event.GetInstructionList("conditions")->Get(0);
       REQUIRE(condition.GetType() == "BooleanVariable");
-      REQUIRE(condition.GetParametersCount() == 3);
+      REQUIRE(condition.GetParametersCount() == 2);
       REQUIRE(condition.GetParameter(0).GetPlainString() == "Value");
       REQUIRE(condition.GetParameter(1).GetPlainString() == "True");
-      REQUIRE(condition.GetParameter(2).GetPlainString() == "");
 
       REQUIRE(event.GetInstructionList("actions")->GetCount() == 1);
       auto &action = event.GetInstructionList("actions")->Get(0);

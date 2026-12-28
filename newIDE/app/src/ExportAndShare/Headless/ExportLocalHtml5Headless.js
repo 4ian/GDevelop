@@ -2,6 +2,7 @@
 import { type I18n as I18nType } from '@lingui/core';
 import optionalRequire from '../../Utils/OptionalRequire';
 import { localHTML5ExportPipeline } from '../LocalExporters/LocalHTML5Export';
+import { runExportPipeline } from '../RunExportPipeline';
 
 const path = optionalRequire('path');
 
@@ -42,29 +43,19 @@ export const exportLocalHtml5Headless = async ({
   const resolvedOutputDir = outputDir || resolveHtml5OutputDir(project);
   project.setLastCompilationDirectory(resolvedOutputDir);
 
-  const context = {
-    project,
-    exportState: { outputDir: resolvedOutputDir },
-    updateStepProgress: (count: number, total: number) => {},
-    i18n,
-  };
-
-  const preparedExporter = await localHTML5ExportPipeline.prepareExporter(
-    context
-  );
-  const exportOutput = await localHTML5ExportPipeline.launchExport(
-    context,
-    preparedExporter,
-    null
-  );
-  const resourcesDownloadOutput = await localHTML5ExportPipeline.launchResourcesDownload(
-    context,
-    exportOutput
-  );
-  await localHTML5ExportPipeline.launchCompression(
-    context,
-    resourcesDownloadOutput
-  );
+  await runExportPipeline({
+    exportPipeline: localHTML5ExportPipeline,
+    exportPipelineContext: {
+      project,
+      exportState: { outputDir: resolvedOutputDir },
+      updateStepProgress: () => {},
+      i18n,
+    },
+    authenticatedUser: null,
+    ensureExtensionsLoaded: async () => {},
+    onStep: () => {},
+    payWithCredits: false,
+  });
 
   return { outputDir: resolvedOutputDir };
 };

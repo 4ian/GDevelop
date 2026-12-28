@@ -36,6 +36,8 @@ namespace gdjs {
     return new Blob([arrayBuffer], { type: mimeString });
   };
 
+  const loadingScreenCheckIntervalInMs = 100;
+
   const previewVideoMimeType = 'video/mp4;codecs=avc1';
   const previewVideoDelayBeforeRecordingInMs = 5000;
   const previewVideoSegmentDurationInMs = 5000;
@@ -359,7 +361,7 @@ namespace gdjs {
     }
 
     /**
-     * To be called when the scene has started rendering.
+     * To be called when the first scene is shown to the player.
      */
     setupCaptureOptions(isPreview: boolean): void {
       if (!isPreview) {
@@ -369,11 +371,20 @@ namespace gdjs {
       if (this._captureOptions.screenshots) {
         for (const screenshotCaptureOption of this._captureOptions
           .screenshots) {
-          setTimeout(async () => {
+          const takeScreenshot = async () => {
+            if (this._game.isLoadingScreenDisplayed()) {
+              // Another scene is loading: it must be visible on the screenshot.
+              setTimeout(takeScreenshot, loadingScreenCheckIntervalInMs);
+              return;
+            }
             await this.takeAndUploadScreenshot(
               screenshotCaptureOption.signedUrl
             );
-          }, screenshotCaptureOption.delayTimeInSeconds);
+          };
+          setTimeout(
+            takeScreenshot,
+            screenshotCaptureOption.delayTimeInSeconds
+          );
         }
       }
 

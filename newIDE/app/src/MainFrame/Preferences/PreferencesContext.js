@@ -196,6 +196,11 @@ export type EditorStateForProject = {|
 // $FlowFixMe[deprecated-utility]
 export type EditorStateForProjectUpdate = $Shape<EditorStateForProject>;
 
+/** What to do when an instance is double-clicked in the real-time scene editor. */
+export type SceneEditorDoubleClickBehavior =
+  | 'object-properties-panel'
+  | 'object-editor-dialog';
+
 export type PreferencesValues = {|
   language: string,
   autoDownloadUpdates: boolean,
@@ -239,6 +244,7 @@ export type PreferencesValues = {|
   blockPreviewAndExportOnDiagnosticErrors: boolean,
   use3DEditor: boolean,
   useLegacy2DEditor: boolean,
+  sceneEditorDoubleClickBehavior: SceneEditorDoubleClickBehavior,
   showBasicProfilingCounters: boolean,
   inAppTutorialsProgress: InAppTutorialProgressDatabase,
   newProjectsDefaultFolder: string,
@@ -262,6 +268,7 @@ export type PreferencesValues = {|
   showAiAskButtonInTitleBar: boolean,
   automaticallyUseCreditsForAiRequests: boolean,
   automaticallyApplyAiRequestEditsByProjectId: { [string]: boolean },
+  automaticallyAllowAiOnlineActionsByProjectId: { [string]: boolean },
   preferredAiConfigurationPresetId: string | null,
   useBackgroundSerializerForSaving: boolean,
   disableNpmScriptConfirmation: boolean,
@@ -362,6 +369,9 @@ export type Preferences = {|
   getUse3DEditor: () => boolean,
   setUseLegacy2DEditor: (enabled: boolean) => void,
   getUseRealTime2DEditor: () => boolean,
+  setSceneEditorDoubleClickBehavior: (
+    value: SceneEditorDoubleClickBehavior
+  ) => void,
   setShowBasicProfilingCounters: (enabled: boolean) => void,
   setDisableNpmScriptConfirmation: (enabled: boolean) => void,
   setNewProjectsDefaultStorageProviderName: (name: string) => void,
@@ -402,6 +412,10 @@ export type Preferences = {|
   setShowAiAskButtonInTitleBar: (enabled: boolean) => void,
   setAutomaticallyUseCreditsForAiRequests: (enabled: boolean) => void,
   setAutomaticallyApplyAiRequestEditsForProjectId: (
+    projectId: string,
+    enabled: boolean
+  ) => void,
+  setAutomaticallyAllowAiOnlineActionsForProjectId: (
     projectId: string,
     enabled: boolean
   ) => void,
@@ -461,6 +475,7 @@ export const initialPreferences = {
     showDeprecatedInstructionWarning: 'no',
     use3DEditor: (isWebGL2Supported(): boolean),
     useLegacy2DEditor: false,
+    sceneEditorDoubleClickBehavior: 'object-properties-panel',
     showBasicProfilingCounters: false,
     inAppTutorialsProgress: {},
     newProjectsDefaultFolder: ((app ? findDefaultFolder(app) : ''): string),
@@ -481,6 +496,7 @@ export const initialPreferences = {
     showAiAskButtonInTitleBar: true,
     automaticallyUseCreditsForAiRequests: false,
     automaticallyApplyAiRequestEditsByProjectId: {},
+    automaticallyAllowAiOnlineActionsByProjectId: {},
     preferredAiConfigurationPresetId: null,
     useBackgroundSerializerForSaving: false,
     disableNpmScriptConfirmation: false,
@@ -556,6 +572,9 @@ export const initialPreferences = {
   getUse3DEditor: (): boolean => false,
   setUseLegacy2DEditor: (enabled: boolean) => {},
   getUseRealTime2DEditor: (): boolean => true,
+  setSceneEditorDoubleClickBehavior: (
+    value: SceneEditorDoubleClickBehavior
+  ) => {},
   setShowBasicProfilingCounters: (enabled: boolean) => {},
   setDisableNpmScriptConfirmation: (enabled: boolean) => {},
   saveTutorialProgress: () => {},
@@ -584,6 +603,10 @@ export const initialPreferences = {
   setShowAiAskButtonInTitleBar: (enabled: boolean) => {},
   setAutomaticallyUseCreditsForAiRequests: (enabled: boolean) => {},
   setAutomaticallyApplyAiRequestEditsForProjectId: (
+    projectId: string,
+    enabled: boolean
+  ) => {},
+  setAutomaticallyAllowAiOnlineActionsForProjectId: (
     projectId: string,
     enabled: boolean
   ) => {},

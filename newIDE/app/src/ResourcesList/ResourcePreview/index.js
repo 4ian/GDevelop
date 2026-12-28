@@ -8,6 +8,7 @@ import File from '../../UI/CustomSvgIcons/File';
 import Video from '../../UI/CustomSvgIcons/Video';
 import Model3DPreview from './Model3DPreview';
 import AudioPreview from './AudioPreview';
+import SpinePreview from './SpinePreview';
 
 type Props = {|
   project: gdProject,
@@ -63,11 +64,12 @@ const ResourcePreview = (props: Props): null | React.Node => {
           expand
         />
       );
+    case 'spine':
+      return <SpinePreview project={project} resourceName={resourceName} />;
     case 'json':
     case 'tilemap':
     case 'tileset':
     case 'atlas':
-    case 'spine':
       return <GenericIconPreview renderIcon={props => <File {...props} />} />;
     case 'video':
       return <GenericIconPreview renderIcon={props => <Video {...props} />} />;

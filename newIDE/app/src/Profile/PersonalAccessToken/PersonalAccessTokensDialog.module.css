@@ -1,0 +1,27 @@
+.tokenTitle {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.tokenEnd {
+  font-family: 'Lucida Console', Monaco, monospace;
+}
+
+.warning {
+  color: var(--theme-warning-color);
+}
+
+.error {
+  color: var(--theme-error-color);
+}
+
+.emptyState {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 24px;
+  text-align: center;
+}

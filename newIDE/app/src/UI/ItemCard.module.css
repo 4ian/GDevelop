@@ -1,0 +1,33 @@
+.card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 12px;
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  /* The content wraps above the action rather than being squeezed. */
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+
+.action {
+  /* Stays on the right when it wraps below the content. */
+  margin-left: auto;
+}
+
+.faded > :first-child,
+.faded .title > :first-child {
+  opacity: 0.6;
+}

@@ -18,6 +18,7 @@ import { showErrorBox } from '../../UI/Messages/MessageBox';
 import { type CommunityLinks, type UserSurvey } from './User';
 import { userCancellationErrorName } from '../../LoginProvider/Utils';
 import { ensureIsObject, ensureObjectHasProperty } from '../DataValidator';
+import { getPersonalAccessTokenUserId } from './PersonalAccessToken';
 
 export type Profile = {|
   id: string,
@@ -128,10 +129,30 @@ export default class Authentication {
   _onUserUpdateCallbacks: Array<() => void | Promise<void>> = [];
   loginProvider: ?LoginProvider;
   _initialAuthCheckPromise: Promise<void>;
+  // The token the editor was started with (see `readStartupPersonalAccessToken`),
+  // used instead of a Firebase login: the editor can then only call what the
+  // scope of the token allows. Once refused, nobody is logged in: using the
+  // account logged in on this machine would give more access than the token.
+  _personalAccessTokenLogin:
+    | {| token: string, userId: string |}
+    | 'refused'
+    | null = null;
 
-  constructor() {
+  constructor(options?: {| personalAccessToken: string | null |}) {
     const app = initializeApp(GDevelopFirebaseConfig);
     this.auth = getAuth(app);
+
+    const personalAccessToken = options ? options.personalAccessToken : null;
+    if (personalAccessToken) {
+      const userId = getPersonalAccessTokenUserId(personalAccessToken);
+      this._personalAccessTokenLogin = userId
+        ? { token: personalAccessToken, userId }
+        : 'refused';
+      if (!userId)
+        console.error(
+          'The personal access token given to GDevelop is malformed: nobody is logged in.'
+        );
+    }
 
     // Create a promise that resolves when Firebase completes its initial auth check.
     // This prevents race conditions where components check auth state before Firebase
@@ -184,6 +205,7 @@ export default class Authentication {
     return createUserWithEmailAndPassword(this.auth, form.email, form.password)
       .then(userCredentials => {
         // The user is now stored in `this.auth`.
+        this._personalAccessTokenLogin = null;
         sendEmailVerification(userCredentials.user);
       })
       .catch(error => {
@@ -246,6 +268,7 @@ export default class Authentication {
       .loginWithEmailAndPassword(form)
       .then(userCredentials => {
         // The user is now stored in `this.auth`.
+        this._personalAccessTokenLogin = null;
       })
       .catch(error => {
         console.error('Error while login:', error);
@@ -269,6 +292,7 @@ export default class Authentication {
       .loginOrSignupWithProvider({ provider, signal })
       .then(userCredentials => {
         // The user is now stored in `this.auth`.
+        this._personalAccessTokenLogin = null;
       })
       .catch(error => {
         if (error.name !== userCancellationErrorName) {
@@ -284,6 +308,8 @@ export default class Authentication {
 
   // $FlowFixMe[value-as-type]
   getFirebaseUser = async (): Promise<?FirebaseUser> => {
+    if (this._personalAccessTokenLogin) return this.getFirebaseUserSync();
+
     const { currentUser } = this.auth;
     if (!currentUser) {
       return null;
@@ -362,7 +388,7 @@ export default class Authentication {
   getUserProfile = async (
     getAuthorizationHeader: () => Promise<string>
   ): Promise<Profile> => {
-    const { currentUser } = this.auth;
+    const currentUser = this.getFirebaseUserSync();
     if (!currentUser)
       throw new Error('Tried to get user profile while not authenticated.');
 
@@ -535,10 +561,30 @@ export default class Authentication {
 
   // $FlowFixMe[value-as-type]
   getFirebaseUserSync = (): ?FirebaseUser => {
+    const personalAccessTokenLogin = this._personalAccessTokenLogin;
+    if (personalAccessTokenLogin === 'refused') return null;
+    if (personalAccessTokenLogin) {
+      // What the editor reads of a Firebase user: a token has no Firebase user.
+      return {
+        uid: personalAccessTokenLogin.userId,
+        email: null,
+        emailVerified: true,
+        providerId: 'personal-access-token',
+      };
+    }
     return this.auth.currentUser || null;
   };
 
+  isUsingPersonalAccessToken = (): boolean =>
+    !!this._personalAccessTokenLogin &&
+    this._personalAccessTokenLogin !== 'refused';
+
+  refusePersonalAccessToken = () => {
+    this._personalAccessTokenLogin = 'refused';
+  };
+
   logout = async (): Promise<void> => {
+    this._personalAccessTokenLogin = null;
     try {
       await signOut(this.auth);
       console.log('Logout successful.');
@@ -576,6 +622,12 @@ export default class Authentication {
   };
 
   getAuthorizationHeader = async (): Promise<string> => {
+    const personalAccessTokenLogin = this._personalAccessTokenLogin;
+    if (personalAccessTokenLogin === 'refused')
+      throw new Error('The personal access token was refused.');
+    if (personalAccessTokenLogin)
+      return `Bearer ${personalAccessTokenLogin.token}`;
+
     const { currentUser } = this.auth;
     if (!currentUser) throw new Error('User is not authenticated.');
 
@@ -583,7 +635,7 @@ export default class Authentication {
   };
 
   isAuthenticated = (): boolean => {
-    return !!this.auth.currentUser;
+    return !!this.getFirebaseUserSync();
   };
 
   waitForInitialAuthCheck = (): Promise<void> => {

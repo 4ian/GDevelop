@@ -16,6 +16,7 @@ type Props = {|
   openProfileDialog: () => void,
   openAskAi: (?OpenAskAiOptions) => void,
   openStandaloneDialog: () => void,
+  openPersonalAccessTokensDialog: () => void,
 |};
 
 /**
@@ -27,6 +28,7 @@ const useOpenInitialDialog = ({
   openProfileDialog,
   openAskAi,
   openStandaloneDialog,
+  openPersonalAccessTokensDialog,
 }: Props) => {
   const { routeArguments, removeRouteArguments } = React.useContext(
     RouterContext
@@ -181,6 +183,11 @@ const useOpenInitialDialog = ({
             openCreditsPackageDialog();
             removeRouteArguments(['initial-dialog']);
             break;
+          case 'personal-access-tokens':
+            // The dialog asks a logged out user to log in.
+            openPersonalAccessTokensDialog();
+            removeRouteArguments(['initial-dialog']);
+            break;
           default:
             break;
         }
@@ -193,6 +200,7 @@ const useOpenInitialDialog = ({
       openInAppTutorialDialog,
       openProfileDialog,
       openStandaloneDialog,
+      openPersonalAccessTokensDialog,
       removeRouteArguments,
       openSubscriptionDialog,
       authenticated,

@@ -1,0 +1,20 @@
+.circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--theme-text-secondary-color);
+  background-color: var(--theme-hover-background-color);
+}
+
+.circle.large {
+  width: 56px;
+  height: 56px;
+}
+
+.circle.large svg {
+  font-size: 28px;
+}

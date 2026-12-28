@@ -18,7 +18,8 @@ export type Route =
   | 'play'
   | 'standalone'
   | 'ask-ai'
-  | 'credits-purchase';
+  | 'credits-purchase'
+  | 'personal-access-tokens';
 type RouteKey =
   | 'initial-dialog'
   | 'game-id'

@@ -361,8 +361,7 @@ export default class AuthenticatedUserProvider extends React.Component<
        */
       resetState?: boolean,
     }
-    // $FlowFixMe[missing-local-annot]
-  ) => {
+  ): Promise<void> => {
     const { authentication } = this.props;
 
     this.setState(({ authenticatedUser }) => {
@@ -685,9 +684,37 @@ export default class AuthenticatedUserProvider extends React.Component<
 
     // Load and wait for the user profile to be fetched.
     // (and let the error propagate if any).
-    const userProfile = await authentication.getUserProfile(
-      authentication.getAuthorizationHeader
-    );
+    let userProfile;
+    try {
+      userProfile = await authentication.getUserProfile(
+        authentication.getAuthorizationHeader
+      );
+    } catch (error) {
+      const extractedStatusAndCode = extractGDevelopApiErrorStatusAndCode(
+        error
+      );
+      if (
+        !authentication.isUsingPersonalAccessToken() ||
+        !extractedStatusAndCode ||
+        (extractedStatusAndCode.status !== 401 &&
+          extractedStatusAndCode.status !== 403)
+      )
+        throw error;
+
+      console.error(
+        'The personal access token given to GDevelop was refused: it was revoked, has expired or is not valid. Nobody is logged in. Create a new token from your GDevelop profile.'
+      );
+      authentication.refusePersonalAccessToken();
+      this.showUserSnackbar({
+        message: (
+          <Trans>
+            The personal access token given to GDevelop was refused: it was
+            revoked, has expired or is not valid.
+          </Trans>
+        ),
+      });
+      return this._fetchUserProfile(options);
+    }
 
     if (!userProfile.isCreator) {
       // If the user is not a creator, then update the profile to say they now are.

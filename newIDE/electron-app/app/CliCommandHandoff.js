@@ -24,6 +24,7 @@ const argsParserOptions = {
     'cmd-args',
     'results-path',
     'generation-api-url',
+    'access-token',
   ],
   // minimist would otherwise default this boolean to `false` when the flag is
   // absent, which would hide `gdevelop-settings.yaml`.

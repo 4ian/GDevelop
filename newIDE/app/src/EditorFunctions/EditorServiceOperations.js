@@ -13,6 +13,7 @@ import {
 } from '../Utils/GDevelopServices/Build';
 import {
   getGame,
+  getGameUrl,
   updateGame,
   createGameResourceSignedUrls,
   type Game,
@@ -150,6 +151,40 @@ export const getBuildQuotaProblem = ({
   };
 };
 
+const FIRST_WEB_BUILD_PUBLICATION_DELAY_IN_MS = 2000;
+
+/**
+ * What a complete web build is for the players: the build service puts the
+ * first build of a game on its gd.games page itself, without a call of
+ * games.updateGame.
+ */
+const getCompleteWebBuildMessage = (
+  build: Build,
+  game: Game | null
+): string => {
+  const playUrlMessage =
+    'The build is complete: its playUrl is a private link to play the game.';
+  if (!game) {
+    return `${playUrlMessage} The game could not be read: games.getGame tells if this build is on its gd.games page (its publicWebBuildId).`;
+  }
+  if (game.publicWebBuildId !== build.id) {
+    return `${playUrlMessage} ${
+      game.publicWebBuildId
+        ? 'The gd.games page of the game still has its previous build.'
+        : 'The game has no build on its gd.games page.'
+    } To put this one on it, call games.updateGame with publicWebBuildId "${
+      build.id
+    }".`;
+  }
+  return `The build is complete. As the first build of the game, it was put on its gd.games page, public to anyone with the link: ${getGameUrl(
+    game
+  ) || ''}. The game is ${
+    game.discoverable
+      ? 'listed on gd.games (discoverable).'
+      : 'not listed on gd.games: games.updateGame with discoverable true lists it.'
+  } games.updateGame with publicWebBuildId null removes the build from the page.`;
+};
+
 const failedStepMessages: { [BuildStep]: string } = {
   'resources-download':
     'A file of a resource could not be downloaded: find the resources without a file with builds.checkProject.',
@@ -222,7 +257,12 @@ const getImageFile = async (
     : null;
   return contentType
     ? { imageFile: { blob, contentType } }
-    : { message: `"${file}" is not a PNG, JPEG or WEBP image.` };
+    : {
+        message:
+          isUrl && /^text\//.test(blob.type)
+            ? `"${file}" is not an image: a web page cannot be used; give an image URL, a screenshot file or a resource.`
+            : `"${file}" is not a PNG, JPEG or WEBP image.`,
+      };
 };
 
 const uploadGameImage = async (
@@ -295,6 +335,21 @@ export const makeEditorServiceOperationRunners = ({
               'The game of this project cannot be read: it may be owned by another user.',
             fix: 'Tell the user: only the owner of a game builds it.',
           };
+    }
+  };
+
+  const getGameAfterWebBuild = async (gameId: string): Promise<Game | null> => {
+    const { profile, getAuthorizationHeader } = getAuthenticatedUser();
+    if (!profile) return null;
+    try {
+      const game = await getGame(getAuthorizationHeader, profile.id, gameId);
+      if (game.publicWebBuildId) return game;
+      // The build service sets the first build of a game as its public
+      // build a moment after the build is complete.
+      await delay(FIRST_WEB_BUILD_PUBLICATION_DELAY_IN_MS);
+      return await getGame(getAuthorizationHeader, profile.id, gameId);
+    } catch (error) {
+      return null;
     }
   };
 
@@ -425,9 +480,10 @@ export const makeEditorServiceOperationRunners = ({
           success: true,
           data: finishedBuild,
           links: {},
-          message: `The build is complete: its playUrl is a private link to play the game. To put it on the gd.games page of the game, call games.updateGame with publicWebBuildId "${
-            finishedBuild.id
-          }".`,
+          message: getCompleteWebBuildMessage(
+            finishedBuild,
+            await getGameAfterWebBuild(project.getProjectUuid())
+          ),
         }
       : {
           success: false,

@@ -20,7 +20,14 @@ import {
 import { type AuthenticatedUser } from '../Profile/AuthenticatedUserContext';
 import { makeFakeI18n } from './TestHelpers';
 
-jest.mock('../Utils/GDevelopServices/Game');
+jest.mock('../Utils/GDevelopServices/Game', () => ({
+  ...jest.requireActual('../Utils/GDevelopServices/Game'),
+  getGame: jest.fn(),
+  updateGame: jest.fn(),
+  createGameResourceSignedUrls: jest.fn(),
+}));
+// The wait for the first build of a game to be put on its page.
+jest.mock('../Utils/Delay', () => ({ delay: async () => {} }));
 jest.mock('./ProjectBuildCheck', () => ({
   getProjectBuildProblems: jest.fn(),
 }));
@@ -196,7 +203,8 @@ describe('EditorServiceOperations', () => {
       success: true,
       data: createFakeBuild('complete'),
       links: {},
-      message: expect.stringContaining('publicWebBuildId "fake-build-id"'),
+      message:
+        'The build is complete: its playUrl is a private link to play the game. The game has no build on its gd.games page. To put this one on it, call games.updateGame with publicWebBuildId "fake-build-id".',
     });
     expect(launchOnlineBuild).toHaveBeenCalledWith(
       null,
@@ -205,6 +213,42 @@ describe('EditorServiceOperations', () => {
       'fake-game-id',
       { gameName: 'Fake game', gameVersion: '1.0.0' },
       false
+    );
+  });
+
+  it('tells that the first web build of a game was put on its page by the build service', async () => {
+    mockedWaitForBuild.mockResolvedValue(createFakeBuild('complete'));
+    // The game is updated a moment after the build is complete.
+    mockedGetGame.mockResolvedValueOnce({ id: 'fake-game-id' });
+    mockedGetGame.mockResolvedValueOnce({ id: 'fake-game-id' });
+    mockedGetGame.mockResolvedValueOnce({
+      id: 'fake-game-id',
+      publicWebBuildId: 'fake-build-id',
+      discoverable: false,
+      cachedCurrentSlug: { username: 'fake-user', gameSlug: 'fake-game' },
+    });
+    const { buildGame, confirm } = makeFakeRunners(project);
+
+    const result = await buildGame({ targets: ['web'] });
+
+    expect(result.success && result.message).toBe(
+      'The build is complete. As the first build of the game, it was put on its gd.games page, public to anyone with the link: https://gd.games/fake-user/fake-game. The game is not listed on gd.games: games.updateGame with discoverable true lists it. games.updateGame with publicWebBuildId null removes the build from the page.'
+    );
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('tells that the page of a game keeps its previous build after another web build', async () => {
+    mockedWaitForBuild.mockResolvedValue(createFakeBuild('complete'));
+    mockedGetGame.mockResolvedValue({
+      id: 'fake-game-id',
+      publicWebBuildId: 'previous-build-id',
+    });
+    const { buildGame } = makeFakeRunners(project);
+
+    const result = await buildGame({ targets: ['web'] });
+
+    expect(result.success && result.message).toBe(
+      'The build is complete: its playUrl is a private link to play the game. The gd.games page of the game still has its previous build. To put this one on it, call games.updateGame with publicWebBuildId "fake-build-id".'
     );
   });
 
@@ -489,7 +533,7 @@ describe('EditorServiceOperations', () => {
       expect(result).toEqual({
         success: false,
         message:
-          '"https://example.com/page.png" is not a PNG, JPEG or WEBP image.',
+          '"https://example.com/page.png" is not an image: a web page cannot be used; give an image URL, a screenshot file or a resource.',
       });
       expect(mockedUploadBlobFile).not.toHaveBeenCalled();
     });

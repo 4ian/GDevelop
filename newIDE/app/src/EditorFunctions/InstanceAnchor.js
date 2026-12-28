@@ -109,3 +109,29 @@ export const getBoxPointOffset = (
   }
   return offsets;
 };
+
+/**
+ * The unrotated box of an instance in the coordinates of its scene, for an
+ * instance which does not start at its position: read alone, the x, y, width
+ * and height of an instance with a centred origin describe another box.
+ * `null` when the box starts at the position, or is unknown.
+ */
+export const getOffsetInstanceBounds = (
+  {
+    x,
+    y,
+    width,
+    height,
+  }: { x: number, y: number, width: number, height: number, ... },
+  objectSizeInfo: ObjectSizeInfo | null
+): {| left: number, top: number, right: number, bottom: number |} | null => {
+  const offsets = getBoxPointOffset([0, 0], [width, height], objectSizeInfo);
+  if (!offsets || (!offsets[0] && !offsets[1])) return null;
+  const round = (value: number) => Math.round(value * 100) / 100;
+  return {
+    left: round(x - offsets[0]),
+    top: round(y - offsets[1]),
+    right: round(x - offsets[0] + width),
+    bottom: round(y - offsets[1] + height),
+  };
+};

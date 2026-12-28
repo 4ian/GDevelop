@@ -57,6 +57,35 @@ describe('run_services_script', () => {
     expect(output.functionCallRecords).toHaveLength(1);
   });
 
+  it('runs fewer calls together after one which got no answer, until the end of the script', async () => {
+    let runningCallsCount = 0;
+    const runningCallsCounts = [];
+    const callService = async ({ parameters }: any) => {
+      runningCallsCount++;
+      runningCallsCounts[parameters.index] = runningCallsCount;
+      await delay(5);
+      runningCallsCount--;
+      return parameters.index === 0
+        ? {
+            success: false,
+            message: 'The call could not be made (Network Error). Try again.',
+          }
+        : { success: true, result: {} };
+    };
+
+    const output = await runServicesScript(
+      `const makeCalls = from => Array.from({ length: 20 }, (_, index) => ({ operation: 'games.getGame', parameters: { index: from + index } }));
+      await call_services({ calls: makeCalls(0) });
+      await call_services({ calls: makeCalls(20) });`,
+      callService
+    );
+
+    expect(output.success).toBe(true);
+    expect(Math.max(...runningCallsCounts.slice(0, 8))).toBe(8);
+    // The calls started while the first ones were ending are not counted.
+    expect(Math.max(...runningCallsCounts.slice(11))).toBe(3);
+  });
+
   it('lists only the first calls of a script making many, and tells what of its logs is not given', async () => {
     const output = await runServicesScript(
       `for (let index = 0; index < 150; index++) {

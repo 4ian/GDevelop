@@ -105,6 +105,7 @@ import {
   type EffectTarget,
 } from '../Utils/GDevelopServices/Asset';
 import { type ExampleShortHeader } from '../Utils/GDevelopServices/Example';
+import { isCallNotMadeMessage } from '../Utils/GDevelopServices/ServiceOperations';
 import { swapAsset } from '../AssetStore/AssetSwapper';
 import { type EnsureExtensionInstalledOptions } from '../AiGeneration/UseEnsureExtensionInstalled';
 import { getObjectFolderOrObjectWithContextFromObjectName } from '../SceneEditor/ObjectFolderOrObjectsSelection';
@@ -140,6 +141,7 @@ import {
 } from './TolerantArguments';
 import {
   getAnchorOffset,
+  getOffsetInstanceBounds,
   INSTANCE_ANCHORS_2D,
   INSTANCE_ANCHORS_3D,
   type InstanceAnchor,
@@ -4586,10 +4588,14 @@ const describeInstances: EditorFunction = {
               instancesWithBoxIndices.push(instances.length);
             }
           }
+          const describedInstance = {
+            ...simplifiedInstance,
+            ...getOffsetInstanceBounds(simplifiedInstance, sizeInfo),
+          };
           instances.push(
             includeRawJson
-              ? { ...simplifiedInstance, rawJson: getInstanceRawJson(instance) }
-              : simplifiedInstance
+              ? { ...describedInstance, rawJson: getInstanceRawJson(instance) }
+              : describedInstance
           );
         }
       );
@@ -12744,6 +12750,9 @@ const callService: EditorFunctionWithoutProject = {
 
 // Enough to read hundreds of games in seconds, without flooding the services.
 const SERVICE_CALLS_CONCURRENCY = 8;
+// After a call which the services did not answer (throttled or overloaded),
+// for the rest of the script.
+const SERVICE_CALLS_CONCURRENCY_AFTER_UNANSWERED_CALL = 3;
 const MAX_SERVICE_CALL_RECORDS = 20;
 // Above them, a script calling the services one at a time is told how to
 // call them together.
@@ -12753,21 +12762,25 @@ const SLOW_SERVICES_SCRIPT_DURATION_IN_MS = 10000;
 const callServicesUsage =
   '`const { result } = await call_services({ calls: [{ operation, parameters }, ...] })` runs them together, a few at a time: `result[i]` is the `{ success, result, links }` (or `{ success: false, message }`) of `calls[i]`.';
 
+// `getConcurrency` is read before each item: it can be lowered while mapping.
 const mapWithConcurrency = async <Item, Output>(
   items: Array<Item>,
-  concurrency: number,
+  getConcurrency: () => number,
   mapItem: Item => Promise<Output>
 ): Promise<Array<Output>> => {
   const outputs: Array<Output> = [];
   let nextIndex = 0;
-  const mapNextItems = async () => {
-    while (nextIndex < items.length) {
+  const mapNextItems = async (_: void, workerIndex: number) => {
+    while (nextIndex < items.length && workerIndex < getConcurrency()) {
       const index = nextIndex++;
       outputs[index] = await mapItem(items[index]);
     }
   };
   await Promise.all(
-    Array.from({ length: Math.min(concurrency, items.length) }, mapNextItems)
+    Array.from(
+      { length: Math.min(getConcurrency(), items.length) },
+      mapNextItems
+    )
   );
   return outputs;
 };
@@ -12826,6 +12839,7 @@ const runServicesScript: EditorFunctionWithoutProject = {
     if (!jsCode) return makeGenericFailure('Missing "js_code".');
 
     let openedProject: ?gdProject = null;
+    let serviceCallsConcurrency = SERVICE_CALLS_CONCURRENCY;
     const callServiceFromScript = async (args: any) => {
       const output = await callService.launchFunction({
         ...launchOptions,
@@ -12859,10 +12873,13 @@ const runServicesScript: EditorFunctionWithoutProject = {
             }
             const outputs = await mapWithConcurrency(
               calls,
-              SERVICE_CALLS_CONCURRENCY,
+              () => serviceCallsConcurrency,
               async call => {
                 try {
                   const { meta, ...output } = await callServiceFromScript(call);
+                  if (!output.success && isCallNotMadeMessage(output.message)) {
+                    serviceCallsConcurrency = SERVICE_CALLS_CONCURRENCY_AFTER_UNANSWERED_CALL;
+                  }
                   return output;
                 } catch (error) {
                   return { success: false, message: error.message };

@@ -214,7 +214,8 @@ const makeFakeServiceFunctions = ({
     listServiceOperations: async () => serviceOperations,
     searchServiceOperations: async search =>
       serviceOperations.filter(({ id }) => id.includes(search)),
-    callServiceOperation,
+    callServiceOperation: options =>
+      callServiceOperation({ ...options, retryDelayInMs: 1 }),
   });
   return { serviceFunctions, confirmServiceOperation };
 };
@@ -549,6 +550,57 @@ describe('ServiceFunctions', () => {
       expect(output.message).toContain(
         'leaderboard-creation/too-many-leaderboards'
       );
+    });
+
+    it('tries again a read or a deletion which got no answer, up to 2 times', async () => {
+      const networkError = new Error('Network Error');
+      mockedAxiosRequest.mockRejectedValueOnce(networkError);
+      mockedAxiosRequest.mockRejectedValueOnce(networkError);
+      const { serviceFunctions } = makeFakeServiceFunctions();
+
+      const readOutput = await serviceFunctions.callService({
+        operation: 'feedback.listComments',
+      });
+
+      expect(readOutput.success).toBe(true);
+      expect(mockedAxiosRequest).toHaveBeenCalledTimes(3);
+
+      mockedAxiosRequest.mockReset();
+      mockedAxiosRequest.mockRejectedValue(networkError);
+
+      const deletionOutput = await serviceFunctions.callService({
+        operation: 'leaderboards.deleteLeaderboard',
+        parameters: { leaderboardId: 'fake-leaderboard-id' },
+      });
+
+      expect(deletionOutput).toEqual({
+        success: false,
+        message: 'The call could not be made (Network Error). Try again.',
+      });
+      expect(mockedAxiosRequest).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not try again a creation which got no answer, nor a call which was refused', async () => {
+      mockedAxiosRequest.mockRejectedValue(new Error('Network Error'));
+      const { serviceFunctions } = makeFakeServiceFunctions();
+
+      const creationOutput = await serviceFunctions.callService({
+        operation: 'leaderboards.createLeaderboard',
+        parameters: { name: 'Best times' },
+      });
+
+      expect(creationOutput.success).toBe(false);
+      expect(mockedAxiosRequest).toHaveBeenCalledTimes(1);
+
+      mockedAxiosRequest.mockReset();
+      mockedAxiosRequest.mockRejectedValue({ response: { status: 500 } });
+
+      const readOutput = await serviceFunctions.callService({
+        operation: 'feedback.listComments',
+      });
+
+      expect(readOutput.success).toBe(false);
+      expect(mockedAxiosRequest).toHaveBeenCalledTimes(1);
     });
 
     it('refuses an operation which is not in the list', async () => {

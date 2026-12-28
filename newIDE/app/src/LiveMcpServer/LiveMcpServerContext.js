@@ -3,6 +3,7 @@ import * as React from 'react';
 import optionalRequire from '../Utils/OptionalRequire';
 import { useInterval } from '../Utils/UseInterval';
 import LiveMcpServerDialog from './LiveMcpServerDialog';
+import PersonalAccessTokensDialog from '../Profile/PersonalAccessToken/PersonalAccessTokensDialog';
 
 const electron = optionalRequire('electron');
 const ipcRenderer = electron ? electron.ipcRenderer : null;
@@ -129,6 +130,10 @@ export const LiveMcpServerProvider = ({
 |}): React.Node => {
   const [status, setStatus] = React.useState<?LiveMcpServerStatus>(null);
   const [isSetupDialogOpen, setIsSetupDialogOpen] = React.useState(false);
+  const [
+    isPersonalAccessTokensDialogOpen,
+    setIsPersonalAccessTokensDialogOpen,
+  ] = React.useState(false);
   const connectedAgents = useConnectedAgents();
 
   React.useEffect(() => {
@@ -176,7 +181,15 @@ export const LiveMcpServerProvider = ({
           connectedAgents={connectedAgents}
           setEnabled={setEnabled}
           resetToken={resetToken}
+          onOpenPersonalAccessTokens={() =>
+            setIsPersonalAccessTokensDialogOpen(true)
+          }
           onClose={() => setIsSetupDialogOpen(false)}
+        />
+      )}
+      {isPersonalAccessTokensDialogOpen && (
+        <PersonalAccessTokensDialog
+          onClose={() => setIsPersonalAccessTokensDialogOpen(false)}
         />
       )}
     </LiveMcpServerContext.Provider>

@@ -202,6 +202,12 @@ On a machine where nobody can log in by hand (CI), set the `GDEVELOP_CLI_EMAIL` 
 `GDEVELOP_CLI_PASSWORD` environment variables: an editor running a command logs in with this account
 when nobody is logged in. The account is the same for the development and production APIs: a
 development editor (`npm start`) uses the development API, a packaged one the production API.
+A personal access token (created in the profile, with only the access the machine needs) is safer
+than a password: set it in the `GDEVELOP_ACCESS_TOKEN` environment variable of an editor running a
+command or the MCP server (or give it to any editor with `--access-token`). The editor then uses the
+account of the token instead of the logged in one, and can only call what the token allows. With a
+token that was revoked or has expired, nobody is logged in (the account logged in on the machine is
+not used instead), with an error in the logs.
 Each editor running a command has its own temporary folder (previews, gameplay tests), so several
 can run at the same time, each with its own `--user-data-dir`.
 

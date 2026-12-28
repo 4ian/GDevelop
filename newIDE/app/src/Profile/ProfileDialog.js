@@ -26,6 +26,7 @@ import Link from '../UI/Link';
 import CreditsStatusBanner from '../Credits/CreditsStatusBanner';
 import { useResponsiveWindowSize } from '../UI/Responsive/ResponsiveWindowMeasurer';
 import PurchasesDialog from './PurchasesDialog';
+import PersonalAccessTokensDialog from './PersonalAccessToken/PersonalAccessTokensDialog';
 import { isNativeMobileApp } from '../Utils/Platform';
 
 type Props = {|
@@ -41,6 +42,10 @@ const ProfileDialog = ({ onClose }: Props) => {
   const [isPurchasesDialogOpen, setIsPurchasesDialogOpen] = React.useState(
     false
   );
+  const [
+    isPersonalAccessTokensDialogOpen,
+    setIsPersonalAccessTokensDialogOpen,
+  ] = React.useState(false);
 
   const isUserLoading = authenticatedUser.loginState !== 'done';
   const userAchievementsContainerRef = React.useRef<?HTMLDivElement>(null);
@@ -259,6 +264,25 @@ const ProfileDialog = ({ onClose }: Props) => {
                 />
               </Line>
             )}
+            <Line alignItems="center" justifyContent="space-between">
+              <Column noMargin>
+                <Text size="block-title">
+                  <Trans>Personal access tokens</Trans>
+                </Text>
+                <Text size="body" noMargin>
+                  <Trans>
+                    Connect an external AI agent or a script to your account,
+                    without sharing your password.
+                  </Trans>
+                </Text>
+              </Column>
+              <FlatButton
+                id="manage-personal-access-tokens"
+                label={<Trans>Manage tokens</Trans>}
+                primary
+                onClick={() => setIsPersonalAccessTokensDialogOpen(true)}
+              />
+            </Line>
             {!isStudentAccount && (
               <ContributionsDetails userId={authenticatedUser.profile.id} />
             )}
@@ -291,6 +315,11 @@ const ProfileDialog = ({ onClose }: Props) => {
       )}
       {isPurchasesDialogOpen && (
         <PurchasesDialog onClose={() => setIsPurchasesDialogOpen(false)} />
+      )}
+      {isPersonalAccessTokensDialogOpen && (
+        <PersonalAccessTokensDialog
+          onClose={() => setIsPersonalAccessTokensDialogOpen(false)}
+        />
       )}
     </Dialog>
   );

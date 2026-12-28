@@ -21,6 +21,7 @@ import ProjectManager from '../ProjectManager';
 import LoaderModal from '../UI/LoaderModal';
 import CloseConfirmDialog from '../UI/CloseConfirmDialog';
 import ProfileDialog from '../Profile/ProfileDialog';
+import PersonalAccessTokensDialog from '../Profile/PersonalAccessToken/PersonalAccessTokensDialog';
 import PurchaseClaimDialog from '../Profile/PurchaseClaimDialog';
 import Window from '../Utils/Window';
 import { markLegacySkyboxes } from '../Utils/LegacySkyboxOrientation';
@@ -544,6 +545,14 @@ const MainFrame = (props: Props): React.MixedElement => {
   );
   const [aboutDialogOpen, openAboutDialog] = React.useState<boolean>(false);
   const [profileDialogOpen, openProfileDialog] = React.useState<boolean>(false);
+  const [
+    personalAccessTokensDialogOpen,
+    setPersonalAccessTokensDialogOpen,
+  ] = React.useState<boolean>(false);
+  const openPersonalAccessTokensDialog = React.useCallback(
+    () => setPersonalAccessTokensDialogOpen(true),
+    []
+  );
   const [
     preferencesDialogOpen,
     openPreferencesDialog,
@@ -5756,6 +5765,7 @@ const MainFrame = (props: Props): React.MixedElement => {
     openProfileDialog: onOpenProfileDialog,
     openAskAi,
     openStandaloneDialog,
+    openPersonalAccessTokensDialog,
   });
 
   const onChangeProjectName = async (newName: string): Promise<void> => {
@@ -6819,6 +6829,11 @@ const MainFrame = (props: Props): React.MixedElement => {
             onClose={() => {
               openProfileDialog(false);
             }}
+          />
+        )}
+        {personalAccessTokensDialogOpen && (
+          <PersonalAccessTokensDialog
+            onClose={() => setPersonalAccessTokensDialogOpen(false)}
           />
         )}
         {authenticatedUser.claimedProductOptions && (

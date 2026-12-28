@@ -6,6 +6,7 @@ import FlatButton from '../UI/FlatButton';
 import HelpButton from '../UI/HelpButton';
 import { Tabs } from '../UI/Tabs';
 import Text from '../UI/Text';
+import Link from '../UI/Link';
 import Paper from '../UI/Paper';
 import AlertMessage from '../UI/AlertMessage';
 import Toggle from '../UI/Toggle';
@@ -78,6 +79,7 @@ type Props = {|
   connectedAgents: Array<LiveMcpAgent>,
   setEnabled: (enabled: boolean) => Promise<void>,
   resetToken: () => Promise<void>,
+  onOpenPersonalAccessTokens: () => void,
   onClose: () => void,
 |};
 
@@ -86,6 +88,7 @@ const LiveMcpServerDialog = ({
   connectedAgents,
   setEnabled,
   resetToken,
+  onOpenPersonalAccessTokens,
   onClose,
 }: Props): React.Node => {
   const [clientId, setClientId] = React.useState<McpClientId>('claude-code');
@@ -227,6 +230,16 @@ const LiveMcpServerDialog = ({
             )}
           </ColumnStackLayout>
         )}
+        <Text noMargin color="secondary">
+          <Trans>
+            An agent running GDevelop without a window (in a terminal, on a
+            server) or a script calling the GDevelop API can't log in: give it a{' '}
+            <Link href="#" onClick={onOpenPersonalAccessTokens}>
+              personal access token
+            </Link>{' '}
+            instead of your password.
+          </Trans>
+        </Text>
       </ColumnStackLayout>
     </Dialog>
   );

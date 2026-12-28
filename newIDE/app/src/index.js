@@ -6,6 +6,7 @@ import React, { Component, type Element } from 'react';
 // $FlowFixMe[cannot-resolve-module] - react-dom/client is available in React 18
 import { createRoot } from 'react-dom/client';
 import Authentication from './Utils/GDevelopServices/Authentication';
+import { readStartupPersonalAccessToken } from './MainFrame/CliLogin';
 import {
   sendProgramOpening,
   installAnalyticsEvents,
@@ -62,7 +63,9 @@ class Bootstrapper extends Component<{}, State> {
     App: null,
   };
   // $FlowFixMe[missing-local-annot]
-  authentication = new Authentication();
+  authentication = new Authentication({
+    personalAccessToken: readStartupPersonalAccessToken(),
+  });
 
   componentDidMount() {
     installAnalyticsEvents();

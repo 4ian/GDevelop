@@ -96,6 +96,13 @@ const parameterValuesForNewEffects: {
     },
     doubleParameters: { shadowNormalBias: 1, distantShadowDistance: 10000 },
   },
+  'Scene3D::Bloom': {
+    // Only what is brighter than white glows: emissive colors, strong lights
+    // and their reflections. A lower threshold also makes a light background
+    // glow, which is brighter than the lit objects, and washes out the whole
+    // layer.
+    doubleParameters: { threshold: 1 },
+  },
 };
 
 export const setEffectDefaultParameters = (

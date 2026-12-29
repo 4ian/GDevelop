@@ -2889,7 +2889,7 @@ module.exports = {
         .setType('number')
         .setDescription(
           _(
-            'Brightness from which pixels glow, between 0 and 1. With 0, the whole scene glows.'
+            'Brightness from which pixels glow. With 1, only what is brighter than white glows (emissive colors, strong lights). With 0, the whole scene glows.'
           )
         );
     }

@@ -139,14 +139,13 @@ public:
   virtual void ExposeEmbeddeds(gd::String &resourceName);
 
 protected:
-  gd::ResourcesContainer * resourcesManager;
-
- private:
   /**
    * \brief Expose a resource: resources that have a file are
    * exposed as file (see ExposeFile).
    */
-  void ExposeResource(gd::Resource &resource);
+  virtual void ExposeResource(gd::Resource &resource);
+
+  gd::ResourcesContainer * resourcesManager;
 };
 
 /**

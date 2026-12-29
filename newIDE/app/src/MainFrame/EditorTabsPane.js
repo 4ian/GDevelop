@@ -325,6 +325,7 @@ export type EditorTabsPaneCommonProps = {|
     | null,
   onLoadEventsFunctionsExtensions: ({|
     shouldHotReloadEditor: boolean,
+    shouldHardReloadEditor: boolean,
   |}) => Promise<void>,
   onEffectAdded: () => void,
   onLayerRenamedOrRemoved: () => void,

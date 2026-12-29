@@ -13,6 +13,7 @@
 
 #include "GDCore/IDE/CaptureOptions.h"
 #include "GDCore/String.h"
+#include "GDJS/IDE/ExtensionSourceFilesExporter.h"
 namespace gd {
 class Project;
 class Layout;
@@ -555,11 +556,13 @@ class ExporterHelper {
    * serialized
    */
   static void
-  SerializeRuntimeGameOptions(gd::AbstractFileSystem &fs,
-                              const gd::String &gdjsRoot,
-                              const PreviewExportOptions &options,
-                              std::vector<gd::String> &includesFiles,
-                              gd::SerializerElement &runtimeGameOptionsElement);
+  SerializeRuntimeGameOptions(
+      gd::AbstractFileSystem &fs,
+      const gd::String &gdjsRoot,
+      const PreviewExportOptions &options,
+      std::vector<gd::String> &includesFiles,
+      const ExportedExtensionSourceFiles &exportedSourceFiles,
+      gd::SerializerElement &runtimeGameOptionsElement);
 
   /**
    * \brief Copy all the resources of the project to to the export directory,
@@ -651,11 +654,10 @@ class ExporterHelper {
    * \param additionalSpec JSON string that will be passed to the
    * gdjs.RuntimeGame object.
    */
-  bool ExportIndexFile(const gd::Project &project,
-                       gd::String source,
+  bool ExportIndexFile(const gd::String &source,
                        gd::String exportDir,
                        const std::vector<gd::String> &includesFiles,
-                       const std::vector<gd::SourceFileMetadata> &sourceFiles,
+                       const ExportedExtensionSourceFiles &exportedSourceFiles,
                        unsigned int nonRuntimeScriptsCacheBurst,
                        gd::String additionalSpec = "");
 
@@ -668,6 +670,8 @@ class ExporterHelper {
    * \param includesFiles "<!--GDJS_CODE_FILES -->" will be
    * replaced by HTML tags to include the filenames
    * contained inside the vector.
+   * \param exportedSourceFiles Extension JS source files to inject before and
+   * after GDJS includes.
    * \param nonRuntimeScriptsCacheBurst If non zero, add an additional cache
    * bursting parameter to scripts, that are not part of the runtime/extensions,
    * to force the browser to reload them.
@@ -678,6 +682,7 @@ class ExporterHelper {
   bool CompleteIndexFile(gd::String &indexFileContent,
                          gd::String exportDir,
                          const std::vector<gd::String> &includesFiles,
+                         const ExportedExtensionSourceFiles &exportedSourceFiles,
                          unsigned int nonRuntimeScriptsCacheBurst,
                          gd::String additionalSpec);
 
@@ -748,8 +753,10 @@ class ExporterHelper {
    * \param options The options to generate the preview.
    * \param includesFiles The list of scripts files - useful for hot-reloading
    */
-  bool ExportProjectForPixiPreview(const PreviewExportOptions &options,
-                                   std::vector<gd::String> &includesFiles);
+  bool ExportProjectForPixiPreview(
+      const PreviewExportOptions &options,
+      std::vector<gd::String> &includesFiles,
+      ExportedExtensionSourceFiles &exportedSourceFiles);
 
   /**
    * \brief Given an include file, returns the name of the file to reference

@@ -21,7 +21,9 @@ void UsedExtensionsResult::AddUsedExtension(const gd::PlatformExtension& extensi
     // `gd::MetadataProvider::badExtension`.
     return;
   }
-  usedExtensions.insert(extension.GetName());
+  if (!usedExtensions.insert(extension.GetName()).second) {
+    return;
+  }
 
   usedSourceFiles.insert(usedSourceFiles.end(),
                          extension.GetAllSourceFiles().begin(),

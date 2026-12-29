@@ -129,6 +129,7 @@ export type RenderEditorContainerProps = {|
   // Events function management:
   onLoadEventsFunctionsExtensions: ({|
     shouldHotReloadEditor: boolean,
+    shouldHardReloadEditor: boolean,
   |}) => Promise<void>,
   onReloadEventsFunctionsExtensionMetadata: (
     extension: gdEventsFunctionsExtension

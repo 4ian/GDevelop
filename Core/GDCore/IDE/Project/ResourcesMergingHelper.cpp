@@ -9,11 +9,20 @@
 #include "GDCore/CommonTools.h"
 #include "GDCore/IDE/AbstractFileSystem.h"
 #include "GDCore/IDE/NewNameGenerator.h"
+#include "GDCore/Project/ResourcesContainer.h"
 #include "GDCore/String.h"
 #include "GDCore/Tools/Localization.h"
 #include "GDCore/Tools/Log.h"
 
 namespace gd {
+
+void ResourcesMergingHelper::ExposeResource(gd::Resource& resource) {
+  if (ignoredResourceKinds.find(resource.GetKind()) !=
+      ignoredResourceKinds.end()) {
+    return;
+  }
+  ArbitraryResourceWorker::ExposeResource(resource);
+}
 
 void ResourcesMergingHelper::ExposeFile(gd::String& resourceFilename) {
   if (resourceFilename.empty()) return;

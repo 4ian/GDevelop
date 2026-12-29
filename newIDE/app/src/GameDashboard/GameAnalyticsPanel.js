@@ -18,8 +18,10 @@ import {
   type GameMetrics,
   type GameMetricsBenchmarks,
   type GameJourneyMetrics,
+  type GameSessionJourney,
   getGameMetricsFrom,
   listGameJourneyMetrics,
+  listGameSessionJourneys,
   getGameMetricsBenchmarks,
 } from '../Utils/GDevelopServices/Analytics';
 import {
@@ -563,6 +565,18 @@ export const GameAnalyticsPanel = ({
     },
     [loadGameJourneyMetrics]
   );
+  const loadGameSessionJourneys = React.useCallback(
+    async (): Promise<Array<GameSessionJourney>> =>
+      profile
+        ? listGameSessionJourneys(
+            getAuthorizationHeader,
+            profile.id,
+            game.id,
+            periodFirstIsoDay
+          )
+        : [],
+    [getAuthorizationHeader, profile, game, periodFirstIsoDay]
+  );
   const stepToImprove = React.useMemo(
     () =>
       getStepToImprove(
@@ -1017,9 +1031,9 @@ export const GameAnalyticsPanel = ({
                   title={<Trans>Where players stop playing</Trans>}
                   description={
                     <Trans>
-                      The scenes and levels of the game, in the order players
-                      usually reach them, and how many play sessions end at each
-                      one.
+                      The scenes, levels and other steps of the game, whatever
+                      the order they are reached in, and how many play sessions
+                      end at each one.
                     </Trans>
                   }
                 >
@@ -1028,6 +1042,7 @@ export const GameAnalyticsPanel = ({
                     gameJourneyMetrics={gameJourneyMetrics}
                     error={gameJourneyMetricsError}
                     onRetry={loadGameJourneyMetrics}
+                    loadGameSessionJourneys={loadGameSessionJourneys}
                     formatDuration={formatDuration}
                     journeyCapability={
                       limits && limits.capabilities.analytics.journey

@@ -23,7 +23,7 @@ module.exports = {
         'PlayerJourney',
         _('Player journey (analytics)'),
         _(
-          'Know where players stop playing: mark the steps of your game (levels, bosses, tutorial, shop...) as reached, completed or failed, and see in the analytics of the game how many players reached each one and where they left.'
+          'Know what players do in your game and where they stop playing: mark its steps (menu, levels, race tracks, bosses, shop...) as reached, completed or failed, in any order, and record anything else that happens (car chosen, power-up used, score). The analytics of the game show how many players did each one, what they did next and where they left.'
         ) +
           ' ' +
           _(
@@ -33,7 +33,7 @@ module.exports = {
         'Open source (MIT License)'
       )
       .setShortDescription(
-        'Analytics: mark levels, bosses, tutorial or shop as reached, completed or failed, to know where players stop playing (drop-off, progression funnel).'
+        'Analytics: mark levels, tracks, bosses, menu or shop as reached, completed or failed, and record any event (item chosen, score), to know where players stop playing (drop-off, progression funnel).'
       )
       .setExtensionHelpPath('/interface/games-dashboard')
       .setCategory('Players');
@@ -41,60 +41,126 @@ module.exports = {
       .addInstructionOrExpressionGroupMetadata(_('Player journey (analytics)'))
       .setIcon(icon);
 
+    const noPersonalInformation = _(
+      'At most 50 characters. Never put the name, the e-mail or anything else identifying a player.'
+    );
+    const stepNameDescription =
+      _(
+        'For example: "Main menu", "Level " + ToString(Level) or "Desert". Use the same name each time for the same step. The name of a scene can be used, to complete or fail it.'
+      ) +
+      ' ' +
+      noPersonalInformation;
+    const eventNameDescription =
+      _(
+        'For example: "Red car", "Power-up used" or "Score". Use the same name each time for the same thing.'
+      ) +
+      ' ' +
+      noPersonalInformation;
+
     /**
-     * @param {string} actionName
-     * @param {string} fullName
-     * @param {string} description
-     * @param {string} sentence
-     * @param {string} functionName
+     * @param {{name: string, fullName: string, description: string, sentence: string, functionName: string, nameLabel: string, nameDescription: string, groupDescription: string, valueLabel?: string}} options
      */
-    const addStepAction = (
-      actionName,
+    const addJourneyAction = ({
+      name,
       fullName,
       description,
       sentence,
-      functionName
-    ) =>
-      extension
-        .addAction(actionName, fullName, description, sentence, '', icon, icon)
+      functionName,
+      nameLabel,
+      nameDescription,
+      groupDescription,
+      valueLabel,
+    }) => {
+      const action = extension
+        .addAction(name, fullName, description, sentence, '', icon, icon)
         .addCodeOnlyParameter('currentScene', '')
-        .addParameter('string', _('Name of the step'), '', false)
-        .setParameterLongDescription(
-          _(
-            'For example: "Level 3", "Level " + ToString(Level), "Boss defeated" or "Shop opened". Use the same name each time for the same step, with at most 50 characters. Never put the name, the e-mail or anything else identifying a player.'
-          )
-        )
+        .addParameter('string', nameLabel, '', false)
+        .setParameterLongDescription(nameDescription);
+      if (valueLabel) action.addParameter('expression', valueLabel, '', false);
+      action
+        .addParameter('string', _('Group (optional)'), '', true)
+        .setParameterLongDescription(groupDescription)
         .getCodeExtraInformation()
         .setIncludeFile('Extensions/PlayerJourney/playerjourneytools.js')
         .setFunctionName(`gdjs.evtTools.playerJourney.${functionName}`);
+    };
 
-    addStepAction(
-      'MarkStepAsReached',
-      _('Mark a step of the game as reached'),
-      _(
-        'Tell the analytics that the player arrives at a step of the game, like a level, a boss or the shop. The player is considered to be at this step until another step is reached or the scene changes. Use it when the step starts, and again when the player retries it.'
+    const stepOptions = {
+      nameLabel: _('Name of the step'),
+      nameDescription: stepNameDescription,
+      groupDescription: _(
+        'To also count all the steps of a group together. For example "Track" for all the tracks of a racing game, to know how many players started or finished at least one.'
       ),
-      _('Mark the step _PARAM1_ as reached by the player (analytics)'),
-      'markStepAsReached'
-    );
-    addStepAction(
-      'MarkStepAsCompleted',
-      _('Mark a step of the game as completed'),
-      _(
-        'Tell the analytics that the player succeeded at a step of the game, like a level won or a boss defeated.'
+    };
+    addJourneyAction({
+      ...stepOptions,
+      name: 'MarkStepAsReached',
+      fullName: _('Mark a step of the game as reached (started)'),
+      description: _(
+        'Tell the analytics that the player arrives at a step of the game or starts it, like a menu, a level, a race track or a boss. Steps can be reached in any order. The player is considered to be at this step until another one is reached or the scene changes. Use it again when the player retries the step.'
       ),
-      _('Mark the step _PARAM1_ as completed by the player (analytics)'),
-      'markStepAsCompleted'
-    );
-    addStepAction(
-      'MarkStepAsFailed',
-      _('Mark a step of the game as failed'),
-      _(
-        'Tell the analytics that the player failed at a step of the game, like a level lost. The player can retry it and complete it later.'
+      sentence: _(
+        'Mark the step _PARAM1_ (group: _PARAM2_) as reached by the player (analytics)'
       ),
-      _('Mark the step _PARAM1_ as failed by the player (analytics)'),
-      'markStepAsFailed'
-    );
+      functionName: 'markStepAsReached',
+    });
+    addJourneyAction({
+      ...stepOptions,
+      name: 'MarkStepAsCompleted',
+      fullName: _('Mark a step of the game as completed (finished)'),
+      description: _(
+        'Tell the analytics that the player finished a step of the game, like a level won, a race finished, or a menu where something was chosen. A player leaving after it is not considered as stuck there.'
+      ),
+      sentence: _(
+        'Mark the step _PARAM1_ (group: _PARAM2_) as completed by the player (analytics)'
+      ),
+      functionName: 'markStepAsCompleted',
+    });
+    addJourneyAction({
+      ...stepOptions,
+      name: 'MarkStepAsFailed',
+      fullName: _('Mark a step of the game as failed (lost)'),
+      description: _(
+        'Tell the analytics that the player failed at a step of the game, like a level or a race lost. The player can retry it and complete it later.'
+      ),
+      sentence: _(
+        'Mark the step _PARAM1_ (group: _PARAM2_) as failed by the player (analytics)'
+      ),
+      functionName: 'markStepAsFailed',
+    });
+
+    const eventOptions = {
+      nameLabel: _('What happened'),
+      nameDescription: eventNameDescription,
+      groupDescription: _(
+        'To also count everything of a group together. For example "Car" for all the cars which can be chosen.'
+      ),
+    };
+    addJourneyAction({
+      ...eventOptions,
+      name: 'RecordEvent',
+      fullName: _('Record something that happened'),
+      description: _(
+        'Tell the analytics that something happened or was chosen, wherever the player is in the game: a car chosen, a power-up used, an ad watched, a difficulty, a variant of the game being tested... Players can then be compared depending on it.'
+      ),
+      sentence: _(
+        'Record that _PARAM1_ (group: _PARAM2_) happened (analytics)'
+      ),
+      functionName: 'recordEvent',
+    });
+    addJourneyAction({
+      ...eventOptions,
+      name: 'RecordEventWithValue',
+      fullName: _('Record a number'),
+      description: _(
+        'Tell the analytics a number about the session, like a score, a number of coins or the time of a race. The last number given by a session is kept.'
+      ),
+      sentence: _(
+        'Record the number _PARAM2_ for _PARAM1_ (group: _PARAM3_) (analytics)'
+      ),
+      valueLabel: _('Number'),
+      functionName: 'recordEventWithValue',
+    });
 
     return extension;
   },

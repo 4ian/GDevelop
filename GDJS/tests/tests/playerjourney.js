@@ -106,6 +106,10 @@ describe('gdjs.PlayerJourney', () => {
         if (!summary) throw new Error('There should be a summary.');
         return JSON.parse(JSON.stringify(summary));
       },
+      getLastStepName: () => {
+        const summary = journey.getSummary();
+        return summary && summary.steps[summary.lastStepIndex].name;
+      },
     };
   };
 
@@ -138,8 +142,9 @@ describe('gdjs.PlayerJourney', () => {
     clock.tick(2500);
 
     expect(getSummary()).to.eql({
-      lastStepName: 'Game over',
+      lastStepIndex: 2,
       hasPlayerInput: false,
+      path: '0 1 1 2',
       steps: [
         {
           name: 'Menu',
@@ -164,17 +169,19 @@ describe('gdjs.PlayerJourney', () => {
   });
 
   it('does not count a paused scene as a new attempt', () => {
-    const { startScene, sceneStack, getSummary } = createGame();
+    const { startScene, sceneStack, getSummary, getLastStepName } =
+      createGame();
     startScene('Game');
     clock.tick(5000);
     sceneStack.push('Pause');
     clock.tick(3000);
-    expect(getSummary().lastStepName).to.be('Pause');
+    expect(getLastStepName()).to.be('Pause');
     sceneStack.pop();
     clock.tick(4000);
 
-    const { lastStepName, steps } = getSummary();
-    expect(lastStepName).to.be('Game');
+    const { steps, path } = getSummary();
+    expect(getLastStepName()).to.be('Game');
+    expect(path).to.be('0 1 0');
     expect(steps[0].playedDuration).to.be(9);
     expect(steps[0].reachedCount).to.be(1);
     expect(steps[1].playedDuration).to.be(3);
@@ -200,7 +207,9 @@ describe('gdjs.PlayerJourney', () => {
     ];
 
     it('uses the numbered layout created with the scene as the step', () => {
-      const { startScene, getSummary } = createGame({ externalLayoutNames });
+      const { startScene, getSummary, getLastStepName } = createGame({
+        externalLayoutNames,
+      });
       startScene('Game', (scene) => {
         createLayout(scene, 'Shared UI');
         createLayout(scene, 'Level 1');
@@ -209,14 +218,16 @@ describe('gdjs.PlayerJourney', () => {
       clock.tick(5000);
       startScene('Game', (scene) => createLayout(scene, 'Level 2'));
 
-      const { lastStepName, steps } = getSummary();
+      const { steps } = getSummary();
       expect(steps.map(({ name }) => name)).to.eql(['Level 1', 'Level 2']);
       expect(steps[0].playedDuration).to.be(5);
-      expect(lastStepName).to.be('Level 2');
+      expect(getLastStepName()).to.be('Level 2');
     });
 
     it('ignores the interfaces and the layouts created during the game', () => {
-      const { startScene, getSummary } = createGame({ externalLayoutNames });
+      const { startScene, getSummary } = createGame({
+        externalLayoutNames,
+      });
       const scene = startScene('Game', (scene) =>
         createLayout(scene, 'Touch controls')
       );
@@ -237,11 +248,16 @@ describe('gdjs.PlayerJourney', () => {
   });
 
   describe('Steps marked by events', () => {
-    const { markStepAsReached, markStepAsCompleted, markStepAsFailed } =
-      gdjs.evtTools.playerJourney;
+    const {
+      markStepAsReached,
+      markStepAsCompleted,
+      markStepAsFailed,
+      recordEvent,
+      recordEventWithValue,
+    } = gdjs.evtTools.playerJourney;
 
     it('names the scene when marked as it starts, or is added to it later', () => {
-      const { startScene, getSummary } = createGame();
+      const { startScene, getSummary, getLastStepName } = createGame();
       const scene = startScene('Game', (scene) =>
         markStepAsReached(scene, 'Level 1')
       );
@@ -249,10 +265,10 @@ describe('gdjs.PlayerJourney', () => {
       markStepAsReached(scene, 'Boss');
       clock.tick(2000);
 
-      const { lastStepName, steps } = getSummary();
+      const { steps } = getSummary();
       expect(steps.map(({ name }) => name)).to.eql(['Level 1', 'Boss']);
       expect(steps[1].firstReachedTime).to.be(5);
-      expect(lastStepName).to.be('Boss');
+      expect(getLastStepName()).to.be('Boss');
     });
 
     it('counts the attempts, and what was completed or failed', () => {
@@ -280,13 +296,13 @@ describe('gdjs.PlayerJourney', () => {
     });
 
     it('can fail a step from another scene, without going back to it', () => {
-      const { startScene, getSummary } = createGame();
+      const { startScene, getSummary, getLastStepName } = createGame();
       startScene('Game', (scene) => markStepAsReached(scene, 'Level 1'));
       clock.tick(5000);
       startScene('Game over', (scene) => markStepAsFailed(scene, 'Level 1'));
 
-      const { lastStepName, steps } = getSummary();
-      expect(lastStepName).to.be('Game over');
+      const { steps } = getSummary();
+      expect(getLastStepName()).to.be('Game over');
       expect(steps[0].isFailed).to.be(true);
     });
 
@@ -302,8 +318,91 @@ describe('gdjs.PlayerJourney', () => {
       expect(getSummary().steps[1].reachedCount).to.be(1);
     });
 
-    it('bounds the names and the number of steps', () => {
+    it('follows a game which is not linear, like a racing game', () => {
+      const { startScene, getSummary } = createGame({
+        sceneNames: ['Menu', 'Race'],
+      });
+      const race = (/** @type {string} */ track, /** @type {string} */ car) => {
+        const menu = startScene('Menu');
+        clock.tick(5000);
+        recordEvent(menu, car, 'Car');
+        markStepAsCompleted(menu, 'Menu');
+        const scene = startScene('Race', (scene) =>
+          markStepAsReached(scene, track, 'Track')
+        );
+        clock.tick(60000);
+        return scene;
+      };
+      const desert = race('Desert', 'Red car');
+      recordEventWithValue(desert, 'Lap time', 58.12345);
+      markStepAsCompleted(desert, 'Desert', 'Track');
+      const city = race('City', 'Red car');
+      markStepAsFailed(city, 'City', 'Track');
+      race('Desert', 'Blue car');
+
+      const { steps, events, path, lastStepIndex, lastStepOutcome } =
+        getSummary();
+      expect(
+        steps.map(({ name, group, reachedCount, isCompleted, isFailed }) => [
+          name,
+          group,
+          reachedCount,
+          isCompleted,
+          isFailed,
+        ])
+      ).to.eql([
+        ['Menu', undefined, 3, true, undefined],
+        ['Desert', 'Track', 2, true, undefined],
+        ['City', 'Track', 1, undefined, true],
+      ]);
+      expect(events).to.eql([
+        { name: 'Red car', group: 'Car', firstTime: 5, count: 2 },
+        { name: 'Lap time', firstTime: 65, count: 1, lastValue: 58.123 },
+        { name: 'Blue car', group: 'Car', firstTime: 135, count: 1 },
+      ]);
+      expect(path).to.be('0 e0 0c 1 e1 1c 0 e0 0c 2 2f 0 e2 0c 1');
+      // The last race was left before its end.
+      expect(lastStepIndex).to.be(1);
+      expect(lastStepOutcome).to.be(undefined);
+    });
+
+    it('tells if the last step was completed or failed', () => {
       const { startScene, getSummary } = createGame();
+      const scene = startScene('Game');
+      clock.tick(5000);
+      markStepAsFailed(scene, 'Game');
+      expect(getSummary().lastStepOutcome).to.be('failed');
+      markStepAsCompleted(scene, 'Game');
+      expect(getSummary().lastStepOutcome).to.be('completed');
+      markStepAsReached(scene, 'Game');
+      expect(getSummary().lastStepOutcome).to.be(undefined);
+    });
+
+    it('distinguishes the steps with the same name in different groups', () => {
+      const { startScene, getSummary } = createGame();
+      const scene = startScene('Game');
+      markStepAsReached(scene, 'Easy', 'Desert');
+      markStepAsReached(scene, 'Easy', 'City');
+      expect(getSummary().steps).to.have.length(3);
+    });
+
+    it('bounds the events and the path', () => {
+      const { startScene, getSummary } = createGame();
+      const scene = startScene('Game');
+      for (let i = 0; i < 1000; i++) recordEvent(scene, 'Coin');
+      expect(getSummary().path).to.be('0 e0');
+      for (let i = 0; i < 1000; i++) recordEvent(scene, `Event ${i}`);
+      recordEventWithValue(scene, 'Score', NaN);
+
+      const { events, path } = getSummary();
+      expect(events).to.have.length(50);
+      expect(events[0]).to.eql({ name: 'Coin', firstTime: 0, count: 1000 });
+      expect(events[49]).to.eql({ name: 'other', firstTime: 0, count: 953 });
+      expect(path.split(' ').length).to.be.lessThan(101);
+    });
+
+    it('bounds the names and the number of steps', () => {
+      const { startScene, getSummary, getLastStepName } = createGame();
       const scene = startScene('Game');
       markStepAsReached(scene, '');
       markStepAsReached(scene, '  \n ');
@@ -314,10 +413,10 @@ describe('gdjs.PlayerJourney', () => {
         markStepAsReached(scene, `Step ${i}`);
       }
 
-      const { lastStepName, steps } = getSummary();
+      const { steps } = getSummary();
       expect(steps).to.have.length(49);
       expect(steps[1].name).to.be(`a b c ${'x'.repeat(44)}`);
-      expect(lastStepName).to.be('other');
+      expect(getLastStepName()).to.be('other');
       const playedDuration = steps.reduce(
         (total, step) => total + step.playedDuration,
         0
@@ -382,7 +481,7 @@ describe('gdjs.PlayerJourney', () => {
       game.sendSessionHit();
       expect(hits).to.have.length(1);
       expect(hits[0].body.duration).to.be(2);
-      expect(hits[0].body.journey.lastStepName).to.be('Menu');
+      expect(hits[0].body.journey.path).to.be('0');
 
       clock.tick(1000);
       game.sendSessionHit();
@@ -390,7 +489,7 @@ describe('gdjs.PlayerJourney', () => {
       startScene('Game');
       game.sendSessionHit();
       expect(hits).to.have.length(2);
-      expect(hits[1].body.journey.lastStepName).to.be('Game');
+      expect(hits[1].body.journey.path).to.be('0 1');
     });
 
     it('sends only 3 hits by itself, even in a long session', async () => {
@@ -435,8 +534,9 @@ describe('gdjs.PlayerJourney', () => {
 
       expect(hits).to.have.length(1);
       expect(hits[0].body.journey).to.eql({
-        lastStepName: 'Game',
+        lastStepIndex: 0,
         hasPlayerInput: false,
+        path: '0',
         steps: [
           {
             name: 'Game',

@@ -271,7 +271,7 @@ const GameAnalyticsAdvice = ({
                     <Trans>
                       Start with “{stepToImprove.name}”:{' '}
                       {Math.round(stepToImprove.endedPercent)}% of play sessions
-                      end there.
+                      end there before completing it.
                     </Trans>
                   </Text>
                 )}

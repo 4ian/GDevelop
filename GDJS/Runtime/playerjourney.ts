@@ -6,14 +6,21 @@
 namespace gdjs {
   /** Same limits as the analytics API, which refuses more. */
   const stepsMaxCount = 50;
-  const stepNameMaxLength = 50;
-  /** The steps of a session with too many of them are counted together. */
-  const otherStepsName = 'other';
+  const eventsMaxCount = 50;
+  const nameMaxLength = 50;
+  const pathMaxLength = 100;
+  const eventValueMax = 1e12;
+  /** What is over the limits is counted together. */
+  const otherName = 'other';
   /** Events without "Trigger once" can mark steps at each frame. */
   const minDurationBetweenAttempts = 1000;
 
+  type AttemptOutcome = 'completed' | 'failed';
+
   interface JourneyStep {
+    index: integer;
     name: string;
+    group: string;
     /** In milliseconds of played time. */
     firstReachedTime: float;
     playedDuration: float;
@@ -21,8 +28,17 @@ namespace gdjs {
     reachedCount: integer;
     isCompleted: boolean;
     isFailed: boolean;
-    /** True once the step is completed or failed, until it's reached again. */
-    hasAttemptEnded: boolean;
+    /** How the last attempt ended, null until it does. */
+    attemptOutcome: AttemptOutcome | null;
+  }
+
+  interface JourneyEvent {
+    index: integer;
+    name: string;
+    group: string;
+    firstTime: float;
+    count: integer;
+    lastValue: float | null;
   }
 
   /**
@@ -31,32 +47,51 @@ namespace gdjs {
    * @category Core Engine > Metrics
    */
   export interface PlayerJourneySummary {
-    /** Where the player is, or stopped playing. */
-    lastStepName: string;
+    /** Where the player is, or stopped playing: an index in `steps`. */
+    lastStepIndex: integer;
+    /** Set if the player already completed or failed this step, and did not start it again. */
+    lastStepOutcome?: AttemptOutcome;
     /** False if the player never touched, clicked or pressed anything. */
     hasPlayerInput: boolean;
-    /** Durations are in seconds of played time. */
+    /** The places of the game, in the order they were first reached. Durations are in seconds of played time. */
     steps: Array<{
       name: string;
+      group?: string;
       firstReachedTime: float;
       playedDuration: float;
       reachedCount: integer;
       isCompleted?: true;
       isFailed?: true;
     }>;
+    /** What happened, wherever the player was. */
+    events?: Array<{
+      name: string;
+      group?: string;
+      firstTime: float;
+      count: integer;
+      lastValue?: float;
+    }>;
+    /**
+     * Everything in order, separated by spaces: `2` (the step of index 2 was
+     * reached), `2c` (completed), `2f` (failed) or `e0` (the event of index 0).
+     */
+    path: string;
   }
 
   const toSeconds = (duration: float) => Math.round(duration / 100) / 10;
 
-  const normalizeStepName = (stepName: string): string =>
-    String(stepName)
-      .slice(0, 4 * stepNameMaxLength)
+  const normalizeName = (name: string): string =>
+    String(name)
+      .slice(0, 4 * nameMaxLength)
       .replace(/[\u0000-\u001f\u007f\s]+/g, ' ')
       .trim()
-      .slice(0, stepNameMaxLength)
+      .slice(0, nameMaxLength)
       // Don't keep half of an emoji.
       .replace(/[\ud800-\udbff]$/, '')
       .trim();
+
+  // Names can't contain a line break.
+  const getKey = (group: string, name: string): string => group + '\n' + name;
 
   /** "Level 1" is a numbered layout if there is also a "Level 2". */
   const isNumberedExternalLayout = (
@@ -82,11 +117,15 @@ namespace gdjs {
    *
    * By default, the steps are the scenes, or the numbered external layouts
    * ("Level 1", "Level 2"...) created when a scene starts. Events can mark other
-   * steps. Nothing is done at each frame, and the number of steps is bounded.
+   * steps, and record anything else which happens. Steps have no order: a player
+   * can go from any step to any other. Nothing is done at each frame, and the
+   * memory used is bounded.
    * @category Core Engine > Metrics
    */
   export class PlayerJourney {
     private _steps = new Map<string, JourneyStep>();
+    private _events = new Map<string, JourneyEvent>();
+    private _path: string[] = [];
     private _currentStep: JourneyStep | null = null;
     /** The played time when the player arrived (or came back) to the current step. */
     private _currentStepStartTime: float = 0;
@@ -103,9 +142,8 @@ namespace gdjs {
       JourneyStep
     >();
 
-    // Events can mark the same step at each frame.
-    private _lastMarkedStepName: string | null = null;
-    private _lastMarkedNormalizedStepName: string = '';
+    // The same names are often given at each frame.
+    private _normalizedNames = new Map<string, string>();
 
     private _hasPlayerInput: boolean = false;
     private _changesCount: integer = 0;
@@ -149,12 +187,14 @@ namespace gdjs {
       this._playedDuration = 0;
       if (isRunning) this.resume();
 
-      const currentStepName = this._currentStep ? this._currentStep.name : null;
+      const currentStep = this._currentStep;
       this._steps.clear();
+      this._events.clear();
+      this._path = [];
       this._stepsOfPausedScenes = new WeakMap();
       this._currentStep = null;
       this._hasPlayerInput = false;
-      if (currentStepName) this._reachStep(currentStepName, 0);
+      if (currentStep) this._reachStep(currentStep.name, currentStep.group, 0);
     }
 
     onSceneStarted(scene: gdjs.RuntimeScene): void {
@@ -177,7 +217,7 @@ namespace gdjs {
       this._enterStartingScene();
       const step = this._stepsOfPausedScenes.get(scene);
       if (step) this._goToStep(step, this.getPlayedDuration());
-      else this._reachStep(scene.getName(), this.getPlayedDuration());
+      else this._reachStep(scene.getName(), '', this.getPlayedDuration());
     }
 
     /**
@@ -211,8 +251,13 @@ namespace gdjs {
     }
 
     /** The player is now at this step, or starts it again. */
-    markStepAsReached(scene: gdjs.RuntimeScene, stepName: string): void {
-      const name = this._getMarkedStepName(stepName);
+    markStepAsReached(
+      scene: gdjs.RuntimeScene,
+      stepName: string,
+      groupName: string = ''
+    ): void {
+      const name = this._normalize(stepName);
+      const group = this._normalize(groupName);
       if (!name) return;
 
       if (
@@ -221,7 +266,7 @@ namespace gdjs {
       ) {
         // The scene is only the place where this step happens.
         this._startingScene = null;
-        this._reachStep(name, this._currentStepStartTime);
+        this._reachStep(name, group, this._currentStepStartTime);
         return;
       }
       this._enterStartingScene();
@@ -229,29 +274,44 @@ namespace gdjs {
       if (
         currentStep &&
         currentStep.name === name &&
-        !currentStep.hasAttemptEnded
+        currentStep.group === group &&
+        !currentStep.attemptOutcome
       ) {
         return;
       }
-      this._reachStep(name, this.getPlayedDuration());
+      this._reachStep(name, group, this.getPlayedDuration());
     }
 
-    markStepAsCompleted(stepName: string): void {
-      const step = this._getStepToEnd(stepName);
-      if (!step) return;
-      step.hasAttemptEnded = true;
-      if (step.isCompleted) return;
-      step.isCompleted = true;
-      this._changesCount++;
+    markStepAsCompleted(stepName: string, groupName: string = ''): void {
+      this._endStep(stepName, groupName, 'completed');
     }
 
-    markStepAsFailed(stepName: string): void {
-      const step = this._getStepToEnd(stepName);
-      if (!step) return;
-      step.hasAttemptEnded = true;
-      if (step.isFailed) return;
-      step.isFailed = true;
-      this._changesCount++;
+    markStepAsFailed(stepName: string, groupName: string = ''): void {
+      this._endStep(stepName, groupName, 'failed');
+    }
+
+    /** Something happened: the player stays at the same step. */
+    recordEvent(
+      eventName: string,
+      groupName: string = '',
+      value: float | null = null
+    ): void {
+      const name = this._normalize(eventName);
+      const group = this._normalize(groupName);
+      if (!name) return;
+
+      this._enterStartingScene();
+      const event = this._getOrAddEvent(name, group);
+      event.count++;
+      if (value !== null && Number.isFinite(value))
+        event.lastValue =
+          Math.round(
+            Math.max(-eventValueMax, Math.min(eventValueMax, value)) * 1000
+          ) / 1000;
+      // 50 coins collected in a row are only one thing which happened.
+      const pathItem = 'e' + event.index;
+      if (this._path[this._path.length - 1] !== pathItem)
+        this._addToPath(pathItem);
     }
 
     /** @returns What to send with the metrics, or null if the player has not seen any scene yet. */
@@ -262,10 +322,12 @@ namespace gdjs {
 
       const currentStepDuration = this._getCurrentStepDuration();
       return {
-        lastStepName: currentStep.name,
+        lastStepIndex: currentStep.index,
+        lastStepOutcome: currentStep.attemptOutcome || undefined,
         hasPlayerInput: this._hasPlayerInput,
         steps: [...this._steps.values()].map((step) => ({
           name: step.name,
+          group: step.group || undefined,
           firstReachedTime: toSeconds(step.firstReachedTime),
           playedDuration: toSeconds(
             step.playedDuration +
@@ -275,21 +337,41 @@ namespace gdjs {
           isCompleted: step.isCompleted || undefined,
           isFailed: step.isFailed || undefined,
         })),
+        events: this._events.size
+          ? [...this._events.values()].map((event) => ({
+              name: event.name,
+              group: event.group || undefined,
+              firstTime: toSeconds(event.firstTime),
+              count: event.count,
+              lastValue: event.lastValue === null ? undefined : event.lastValue,
+            }))
+          : undefined,
+        path: this._path.join(' '),
       };
     }
 
-    private _getMarkedStepName(stepName: string): string {
-      if (stepName !== this._lastMarkedStepName) {
-        this._lastMarkedStepName = stepName;
-        this._lastMarkedNormalizedStepName = normalizeStepName(stepName);
-      }
-      return this._lastMarkedNormalizedStepName;
+    private _normalize(name: string): string {
+      const knownNormalizedName = this._normalizedNames.get(name);
+      if (knownNormalizedName !== undefined) return knownNormalizedName;
+      // Names made with a changing number would fill the memory.
+      if (this._normalizedNames.size >= 200) this._normalizedNames.clear();
+      const normalizedName = normalizeName(name);
+      this._normalizedNames.set(name, normalizedName);
+      return normalizedName;
+    }
+
+    private _addToPath(pathItem: string): void {
+      if (this._path.length < pathMaxLength) this._path.push(pathItem);
     }
 
     private _enterStartingScene(): void {
       if (!this._startingScene) return;
       this._startingScene = null;
-      this._reachStep(this._startingSceneStepName, this._currentStepStartTime);
+      this._reachStep(
+        normalizeName(this._startingSceneStepName) || otherName,
+        '',
+        this._currentStepStartTime
+      );
     }
 
     private _getCurrentStepDuration(): float {
@@ -308,42 +390,47 @@ namespace gdjs {
       this._currentStep = step;
       this._currentStepStartTime = time;
       this._changesCount++;
+      this._addToPath('' + step.index);
     }
 
-    private _reachStep(stepName: string, time: float): void {
-      const name = normalizeStepName(stepName) || otherStepsName;
-      const existingStep = this._getStep(name);
+    private _reachStep(name: string, group: string, time: float): void {
+      const existingStep = this._getStep(name, group);
       if (existingStep) {
         if (time - existingStep.lastReachedTime >= minDurationBetweenAttempts) {
           existingStep.reachedCount++;
-          existingStep.hasAttemptEnded = false;
+          existingStep.attemptOutcome = null;
+          if (this._currentStep === existingStep)
+            this._addToPath('' + existingStep.index);
         }
         existingStep.lastReachedTime = time;
         this._goToStep(existingStep, time);
         return;
       }
 
+      // Keep a place for the step counting all the others.
+      const isOther = this._steps.size >= stepsMaxCount - 1;
       const step: JourneyStep = {
-        // Keep a place for the step counting all the others.
-        name: this._steps.size < stepsMaxCount - 1 ? name : otherStepsName,
+        index: this._steps.size,
+        name: isOther ? otherName : name,
+        group: isOther ? '' : group,
         firstReachedTime: time,
         playedDuration: 0,
         lastReachedTime: time,
         reachedCount: 1,
         isCompleted: false,
         isFailed: false,
-        hasAttemptEnded: false,
+        attemptOutcome: null,
       };
-      this._steps.set(step.name, step);
+      this._steps.set(getKey(step.group, step.name), step);
       this._goToStep(step, time);
     }
 
-    private _getStep(name: string): JourneyStep | null {
+    private _getStep(name: string, group: string): JourneyStep | null {
       return (
-        this._steps.get(name) ||
+        this._steps.get(getKey(group, name)) ||
         // Once there are too many steps, the new ones are counted together.
         (this._steps.size >= stepsMaxCount - 1
-          ? this._steps.get(otherStepsName) || null
+          ? this._steps.get(getKey('', otherName)) || null
           : null)
       );
     }
@@ -352,13 +439,47 @@ namespace gdjs {
      * A step can be completed or failed from another one (like a "Game over"
      * scene): the player only moves to it if they never reached it.
      */
-    private _getStepToEnd(stepName: string): JourneyStep | null {
-      const name = this._getMarkedStepName(stepName);
-      if (!name) return null;
+    private _endStep(
+      stepName: string,
+      groupName: string,
+      outcome: AttemptOutcome
+    ): void {
+      const name = this._normalize(stepName);
+      const group = this._normalize(groupName);
+      if (!name) return;
 
       this._enterStartingScene();
-      if (!this._getStep(name)) this._reachStep(name, this.getPlayedDuration());
-      return this._getStep(name);
+      if (!this._getStep(name, group))
+        this._reachStep(name, group, this.getPlayedDuration());
+      const step = this._getStep(name, group);
+      if (!step || step.attemptOutcome === outcome) return;
+
+      if (!step.attemptOutcome)
+        this._addToPath(step.index + (outcome === 'completed' ? 'c' : 'f'));
+      step.attemptOutcome = outcome;
+      if (outcome === 'completed') step.isCompleted = true;
+      else step.isFailed = true;
+      this._changesCount++;
+    }
+
+    private _getOrAddEvent(name: string, group: string): JourneyEvent {
+      const isFull = this._events.size >= eventsMaxCount - 1;
+      const existingEvent =
+        this._events.get(getKey(group, name)) ||
+        (isFull ? this._events.get(getKey('', otherName)) : null);
+      if (existingEvent) return existingEvent;
+
+      const event: JourneyEvent = {
+        index: this._events.size,
+        name: isFull ? otherName : name,
+        group: isFull ? '' : group,
+        firstTime: this.getPlayedDuration(),
+        count: 0,
+        lastValue: null,
+      };
+      this._events.set(getKey(event.group, event.name), event);
+      this._changesCount++;
+      return event;
     }
   }
 

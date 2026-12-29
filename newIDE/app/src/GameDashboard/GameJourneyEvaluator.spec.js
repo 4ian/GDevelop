@@ -16,6 +16,9 @@ const createFakeStep = (
   overrides?: Partial<GameJourneyStepMetrics>
 ): GameJourneyStepMetrics => ({
   name,
+  group: null,
+  sessionsEndedAfterCompletingCount: 0,
+  sessionsEndedAfterFailingCount: 0,
   sessionsReachedCount,
   sessionsEndedCount,
   sessionsCompletedCount: 0,
@@ -44,6 +47,9 @@ const createFakeGameJourneyMetrics = (
     { durationInSeconds: 600, sessionsCount: 40 },
   ],
   steps,
+  stepGroups: [],
+  events: [],
+  eventGroups: [],
   hiddenStepsCount: 0,
   ...overrides,
 });
@@ -76,9 +82,14 @@ describe('GameJourneyEvaluator', () => {
     ]);
     expect(gameJourneyAnalytics.withoutPlayerInputPercent).toBe(10);
     expect(gameJourneyAnalytics.steps[1]).toEqual({
+      key: 'Level 1',
       name: 'Level 1',
+      group: null,
+      isGroup: false,
       reachedPercent: 90,
       endedPercent: 15,
+      endedAfterCompletingPercent: 0,
+      endedAfterFailingPercent: 0,
       isLosingMostPlayers: false,
       averagePlayedDurationInSeconds: 10,
       completedPercent: 75,
@@ -89,6 +100,40 @@ describe('GameJourneyEvaluator', () => {
 
     const stepToImprove = getStepToImprove(gameJourneyAnalytics);
     expect(stepToImprove && stepToImprove.name).toBe('Level 2');
+  });
+
+  it('shows the groups with their steps, and is not worried by players leaving after completing them', () => {
+    const createTrack = (
+      name: string,
+      reachedCount: number,
+      endedCount: number,
+      endedAfterCompletingCount: number
+    ) =>
+      createFakeStep(name, reachedCount, endedCount, {
+        group: 'Track',
+        sessionsEndedAfterCompletingCount: endedAfterCompletingCount,
+      });
+    const gameJourneyAnalytics = getGameJourneyAnalytics(
+      createFakeGameJourneyMetrics(
+        [
+          createFakeStep('Menu', 200, 20),
+          createTrack('City', 60, 30, 0),
+          createFakeStep('Shop', 50, 0),
+          createTrack('Desert', 150, 150, 140),
+        ],
+        { stepGroups: [createFakeStep('Track', 180, 180)] }
+      )
+    );
+    expect(
+      gameJourneyAnalytics.steps.map(({ key, isGroup }) => [key, isGroup])
+    ).toEqual([
+      ['Menu', false],
+      ['Track\n', true],
+      ['Track\nDesert', false],
+      ['Track\nCity', false],
+      ['Shop', false],
+    ]);
+    expect(getLosingMostPlayersNames(gameJourneyAnalytics)).toEqual(['City']);
   });
 
   it('uses the time played for the games with too few steps', () => {

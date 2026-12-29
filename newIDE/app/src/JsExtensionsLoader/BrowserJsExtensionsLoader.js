@@ -214,9 +214,9 @@ const jsExtensions = [
     objectsRenderingServiceModules: {},
   },
   {
-    name: 'PlayerJourney',
+    name: 'PlayerAnalytics',
     // $FlowFixMe[cannot-resolve-module]
-    extensionModule: require('GDJS-for-web-app-only/Runtime/Extensions/PlayerJourney/JsExtension.js'),
+    extensionModule: require('GDJS-for-web-app-only/Runtime/Extensions/PlayerAnalytics/JsExtension.js'),
     objectsRenderingServiceModules: {},
   },
 ];

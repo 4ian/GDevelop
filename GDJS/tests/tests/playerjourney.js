@@ -254,7 +254,7 @@ describe('gdjs.PlayerJourney', () => {
       markStepAsFailed,
       recordEvent,
       recordEventWithValue,
-    } = gdjs.evtTools.playerJourney;
+    } = gdjs.evtTools.playerAnalytics;
 
     it('names the scene when marked as it starts, or is added to it later', () => {
       const { startScene, getSummary, getLastStepName } = createGame();

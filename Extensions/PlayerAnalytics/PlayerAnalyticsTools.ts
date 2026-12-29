@@ -1,6 +1,6 @@
 namespace gdjs {
   export namespace evtTools {
-    export namespace playerJourney {
+    export namespace playerAnalytics {
       export const markStepAsReached = (
         runtimeScene: gdjs.RuntimeScene,
         stepName: string,

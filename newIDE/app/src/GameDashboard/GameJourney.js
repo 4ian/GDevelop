@@ -674,6 +674,13 @@ const GameJourney = ({
     journeyCapability.versions === 'latest' &&
     playedVersionsCount > 1;
 
+  // Only the most recent sessions are given for a game played a lot.
+  const sampleFirstDay =
+    versionSessions && versionSessions.length > 0
+      ? new Date(
+          versionSessions.map(({ isoDate }) => isoDate).sort()[0]
+        ).toLocaleDateString(undefined, { timeZone: 'UTC' })
+      : '';
   const canCompleteSteps = steps.some(
     ({ completedPercent }) => completedPercent !== null
   );
@@ -764,8 +771,8 @@ const GameJourney = ({
       <Text noMargin size="body-small" color="secondary">
         {filteredGameJourneyAnalytics ? (
           <Trans>
-            {sessionsCount} play sessions, estimated from a sample of{' '}
-            {versionSessions ? versionSessions.length : 0}.
+            {sessionsCount} play sessions since {sampleFirstDay}, estimated from
+            a sample of {versionSessions ? versionSessions.length : 0}.
           </Trans>
         ) : (
           <Trans>{sessionsCount} play sessions measured.</Trans>
@@ -823,9 +830,9 @@ const GameJourney = ({
           <Text noMargin color="secondary">
             <Trans>
               This game has few scenes, so here is when players stop. To see
-              where, use the actions of “Player journey (analytics)” in the
-              events: mark the menus, levels or tracks of the game as reached,
-              completed or failed.
+              where, use the actions of “Player analytics” in the events: mark
+              the menus, levels or tracks of the game as reached, completed or
+              failed.
             </Trans>
           </Text>
           <div>

@@ -385,7 +385,7 @@ module.exports = function (config) {
       `${gdjsRuntimePath}/Extensions/Spine/managers/*.js`,
       `${gdjsRuntimePath}/Extensions/SaveState/SaveStateTools.js`,
       `${gdjsRuntimePath}/Extensions/SaveState/SaveConfigurationRuntimeBehavior.js`,
-      `${gdjsRuntimePath}/Extensions/PlayerJourney/playerjourneytools.js`,
+      `${gdjsRuntimePath}/Extensions/PlayerAnalytics/PlayerAnalyticsTools.js`,
 
       // Test extensions:
       './GDJS/tests/tests/Extensions/**.js',

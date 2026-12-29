@@ -28,7 +28,8 @@ import Error from '../../UI/CustomSvgIcons/Error';
 type Props = {|
   entries: ?Array<LeaderboardEntry>,
   customizationSettings: ?LeaderboardCustomizationSettings,
-  onDeleteEntry: (entry: LeaderboardEntry) => Promise<void>,
+  // Not set when the entries can't be deleted.
+  onDeleteEntry: ?(entry: LeaderboardEntry) => Promise<void>,
   isLoading: boolean,
   erroredEntry?: {| entryId: string, message: React.Node |},
   navigation: {|
@@ -68,9 +69,11 @@ const LeaderboardEntriesTable = ({
                 <TableCell style={{ width: '15%' }}>
                   <Trans>Date</Trans>
                 </TableCell>
-                <TableCell style={{ width: '15%' }}>
-                  <Trans>Action</Trans>
-                </TableCell>
+                {onDeleteEntry && (
+                  <TableCell style={{ width: '15%' }}>
+                    <Trans>Action</Trans>
+                  </TableCell>
+                )}
               </TableRow>
             </TableHead>
             <TableBody>
@@ -104,27 +107,29 @@ const LeaderboardEntriesTable = ({
                       <span>{i18n.date(entry.createdAt)}</span>
                     </Tooltip>
                   </TableCell>
-                  <TableCell>
-                    <Line>
-                      <IconButton
-                        size="small"
-                        onClick={() => onDeleteEntry(entry)}
-                        disabled={isLoading}
-                        tooltip={t`Remove entry`}
-                      >
-                        <Trash size={20} />
-                      </IconButton>
-                      {erroredEntry && erroredEntry.entryId === entry.id ? (
+                  {onDeleteEntry && (
+                    <TableCell>
+                      <Line>
                         <IconButton
                           size="small"
-                          onClick={() => {}} // wrap in icon button to match above icon padding
-                          tooltip={erroredEntry.message}
+                          onClick={() => onDeleteEntry(entry)}
+                          disabled={isLoading}
+                          tooltip={t`Remove entry`}
                         >
-                          <Error size={20} color="error" />
+                          <Trash size={20} />
                         </IconButton>
-                      ) : null}
-                    </Line>
-                  </TableCell>
+                        {erroredEntry && erroredEntry.entryId === entry.id ? (
+                          <IconButton
+                            size="small"
+                            onClick={() => {}} // wrap in icon button to match above icon padding
+                            tooltip={erroredEntry.message}
+                          >
+                            <Error size={20} color="error" />
+                          </IconButton>
+                        ) : null}
+                      </Line>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))}
             </TableBody>

@@ -60,6 +60,8 @@ const MockLeaderboardProvider = ({ children }: {| children: React.Node |}) => {
         currentLeaderboard,
         displayOnlyBestEntry:
           currentLeaderboard.playerUnicityDisplayChoice === 'PREFER_UNIQUE',
+        periods: null,
+        selectedPeriodId: null,
         browsing: {
           // $FlowFixMe[incompatible-type]
           entries: mockedEntries,
@@ -68,6 +70,7 @@ const MockLeaderboardProvider = ({ children }: {| children: React.Node |}) => {
           goToFirstPage: null,
         },
         setDisplayOnlyBestEntry: action('setDisplayOnlyBestEntry'),
+        selectPeriod: action('selectPeriod'),
         createLeaderboard: () => action('createLeaderboard'),
         listLeaderboards: action('listLeaderboards'),
         selectLeaderboard: leaderboardId => {

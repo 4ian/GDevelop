@@ -59,6 +59,20 @@ export type LeaderboardCustomizationSettings = {|
   customCss?: string,
 |};
 
+export type LeaderboardResetSchedule = {|
+  every: 'days' | 'week' | 'month',
+  // Only with 'days': 1 to 90.
+  daysCount?: number,
+  // Only with 'week': 1 (Monday) to 7 (Sunday).
+  dayOfWeek?: number,
+  // Only with 'month': 1 to 28.
+  dayOfMonth?: number,
+  // Written 'HH:mm' (24 hours), on a clock of `timeZone`.
+  time: string,
+  // An IANA name, like 'Europe/Paris'.
+  timeZone: string,
+|};
+
 export type Leaderboard = {|
   id: string,
   gameId: string,
@@ -75,6 +89,8 @@ export type Leaderboard = {|
   ignoreCustomPlayerNames?: boolean,
   autoPlayerNamePrefix?: string,
   disableLoginInLeaderboard?: string,
+  resetSchedule?: LeaderboardResetSchedule,
+  nextResetAt?: string,
 |};
 
 export type LeaderboardUpdatePayload = {|
@@ -88,6 +104,17 @@ export type LeaderboardUpdatePayload = {|
   ignoreCustomPlayerNames?: boolean,
   autoPlayerNamePrefix?: string,
   disableLoginInLeaderboard?: boolean,
+  // null removes the schedule.
+  resetSchedule?: LeaderboardResetSchedule | null,
+|};
+
+// The entries of a leaderboard between two resets.
+export type LeaderboardPeriod = {|
+  id: string,
+  leaderboardId: string,
+  startDatetime: string,
+  // Not set for the current period.
+  endDatetime?: string,
 |};
 
 export type LeaderboardEntry = {|
@@ -154,7 +181,12 @@ export const extractNextPageUriFromLinkHeader = (
 export const listLeaderboardEntries = async (
   gameId: string,
   leaderboardId: string,
-  options: {| pageSize: number, onlyBestEntry: boolean, forceUri: ?string |}
+  options: {|
+    pageSize: number,
+    onlyBestEntry: boolean,
+    forceUri: ?string,
+    periodId?: ?string,
+  |}
 ): Promise<{|
   entries: LeaderboardEntry[],
   nextPageUri: ?string,
@@ -168,6 +200,7 @@ export const listLeaderboardEntries = async (
       : {
           onlyBestEntry: options.onlyBestEntry,
           perPage: options.pageSize,
+          periodId: options.periodId || undefined,
         },
   });
   const nextPageUri = response.headers.link
@@ -180,6 +213,19 @@ export const listLeaderboardEntries = async (
     }),
     nextPageUri,
   };
+};
+
+export const listLeaderboardPeriods = async (
+  gameId: string,
+  leaderboardId: string
+): Promise<Array<LeaderboardPeriod>> => {
+  const response = await client.get(
+    `/game/${gameId}/leaderboard/${leaderboardId}/period`
+  );
+  return ensureIsArray({
+    data: response.data,
+    endpointName: '/game/{id}/leaderboard/{id}/period of Play API',
+  });
 };
 
 export const createLeaderboard = async (

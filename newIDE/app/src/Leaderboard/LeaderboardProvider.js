@@ -6,6 +6,7 @@ import {
   type Leaderboard,
   type LeaderboardSortOption,
   type LeaderboardEntry,
+  type LeaderboardPeriod,
   type LeaderboardUpdatePayload,
   createLeaderboard as doCreateLeaderboard,
   updateLeaderboard as doUpdateLeaderboard,
@@ -13,6 +14,7 @@ import {
   deleteLeaderboardEntry as doDeleteLeaderboardEntry,
   deleteLeaderboard as doDeleteLeaderboard,
   listLeaderboardEntries,
+  listLeaderboardPeriods,
   listGameActiveLeaderboards,
 } from '../Utils/GDevelopServices/Play';
 import AuthenticatedUserContext from '../Profile/AuthenticatedUserContext';
@@ -211,6 +213,21 @@ const LeaderboardProvider = ({ gameId, children }: Props): React.Node => {
     pageIndex: 0,
   });
 
+  const [periods, setPeriods] = React.useState<?Array<LeaderboardPeriod>>(null);
+  const [selectedPeriodId, selectPeriod] = React.useState<?string>(null);
+  // The periods kept while they are listed again can be the ones of the
+  // leaderboard selected before.
+  const currentLeaderboardPeriods = periods
+    ? periods.filter(period => period.leaderboardId === currentLeaderboardId)
+    : null;
+  const selectedPastPeriodId =
+    currentLeaderboardPeriods &&
+    currentLeaderboardPeriods.some(
+      period => period.id === selectedPeriodId && !!period.endDatetime
+    )
+      ? selectedPeriodId
+      : null;
+
   const listLeaderboards = React.useCallback(
     async (options: ?{ shouldClearBeforeFetching?: boolean }) => {
       if (!profile) return;
@@ -270,6 +287,7 @@ const LeaderboardProvider = ({ gameId, children }: Props): React.Node => {
         pageSize,
         onlyBestEntry: displayOnlyBestEntry,
         forceUri: uriToUse,
+        periodId: selectedPastPeriodId,
       });
       if (!data) return;
       const fetchedEntries: LeaderboardEntry[] = data.entries;
@@ -280,7 +298,7 @@ const LeaderboardProvider = ({ gameId, children }: Props): React.Node => {
 
       dispatch({ type: 'SET_ENTRIES', payload: fetchedEntries });
     },
-    [currentLeaderboardId, displayOnlyBestEntry, gameId]
+    [currentLeaderboardId, displayOnlyBestEntry, gameId, selectedPastPeriodId]
   );
 
   const selectLeaderboard = React.useCallback((leaderboardId: string) => {
@@ -399,6 +417,51 @@ const LeaderboardProvider = ({ gameId, children }: Props): React.Node => {
     [currentLeaderboardId, displayOnlyBestEntry, fetchEntries, gameId]
   );
 
+  const currentLeaderboardStartDatetime = currentLeaderboard
+    ? currentLeaderboard.startDatetime
+    : null;
+  React.useEffect(
+    () => {
+      if (!currentLeaderboardId) return;
+      let isOutdated = false;
+      listLeaderboardPeriods(gameId, currentLeaderboardId).then(
+        fetchedPeriods => {
+          if (!isOutdated) setPeriods(fetchedPeriods);
+        },
+        error => {
+          console.error(
+            'Unable to list the periods of the leaderboard:',
+            error
+          );
+        }
+      );
+      return () => {
+        isOutdated = true;
+      };
+    },
+    // A reset starts a new period, and changes the start of the leaderboard.
+    [gameId, currentLeaderboardId, currentLeaderboardStartDatetime]
+  );
+
+  const currentLeaderboardNextResetAt = currentLeaderboard
+    ? currentLeaderboard.nextResetAt
+    : null;
+  React.useEffect(
+    () => {
+      // The scheduled reset of a leaderboard is done when its entries are read
+      // after the time of the reset: the leaderboard read before is outdated.
+      if (
+        entries &&
+        currentLeaderboardNextResetAt &&
+        new Date(currentLeaderboardNextResetAt).getTime() <= Date.now()
+      )
+        listLeaderboards().catch(error => {
+          console.error('Unable to refresh the leaderboards:', error);
+        });
+    },
+    [entries, currentLeaderboardNextResetAt, listLeaderboards]
+  );
+
   const previousCurrentLeaderboardId = React.useRef<?string>(null);
   const previousCurrentLeaderboardResetLaunchedAt = React.useRef<?string>(null);
 
@@ -442,6 +505,8 @@ const LeaderboardProvider = ({ gameId, children }: Props): React.Node => {
           : null,
         currentLeaderboard,
         displayOnlyBestEntry,
+        periods: currentLeaderboardPeriods,
+        selectedPeriodId: selectedPastPeriodId,
         browsing: {
           entries,
           goToNextPage: !!mapPageIndexToUri[pageIndex + 1]
@@ -454,6 +519,7 @@ const LeaderboardProvider = ({ gameId, children }: Props): React.Node => {
           goToFirstPage: pageIndex === 0 ? null : navigateToFirstPage,
         },
         setDisplayOnlyBestEntry,
+        selectPeriod,
         createLeaderboard,
         listLeaderboards,
         selectLeaderboard,

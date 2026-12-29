@@ -313,6 +313,10 @@ namespace gdjs {
           /*trackByPersistentUuid=*/
           false
         );
+        scene
+          .getGame()
+          .getPlayerJourney()
+          .onExternalLayoutCreated(scene.getScene(), externalLayout);
       };
 
       /**

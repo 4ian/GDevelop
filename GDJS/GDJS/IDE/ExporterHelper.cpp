@@ -1284,6 +1284,7 @@ void ExporterHelper::AddLibsInclude(bool pixiRenderers,
   InsertUnique(includesFiles, "named-easings-manager.js");
   InsertUnique(includesFiles, "scenewarmup.js");
   InsertUnique(includesFiles, "GraphicsQuality.js");
+  InsertUnique(includesFiles, "playerjourney.js");
   InsertUnique(includesFiles, "runtimegame.js");
   InsertUnique(includesFiles, "variable.js");
   InsertUnique(includesFiles, "variablescontainer.js");

@@ -213,6 +213,7 @@ module.exports = function (config) {
       `${gdjsRuntimePath}/named-easings-manager.js`,
       `${gdjsRuntimePath}/scenewarmup.js`,
       `${gdjsRuntimePath}/GraphicsQuality.js`,
+      `${gdjsRuntimePath}/playerjourney.js`,
       `${gdjsRuntimePath}/runtimegame.js`,
       `${gdjsRuntimePath}/runtimewatermark.js`,
       `${gdjsRuntimePath}/variable.js`,
@@ -384,6 +385,7 @@ module.exports = function (config) {
       `${gdjsRuntimePath}/Extensions/Spine/managers/*.js`,
       `${gdjsRuntimePath}/Extensions/SaveState/SaveStateTools.js`,
       `${gdjsRuntimePath}/Extensions/SaveState/SaveConfigurationRuntimeBehavior.js`,
+      `${gdjsRuntimePath}/Extensions/PlayerJourney/playerjourneytools.js`,
 
       // Test extensions:
       './GDJS/tests/tests/Extensions/**.js',

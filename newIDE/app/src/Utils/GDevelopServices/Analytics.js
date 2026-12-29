@@ -4,6 +4,7 @@ import { GDevelopAnalyticsApi } from './ApiConfigs';
 import {
   ensureIsNullOrObjectHasProperty,
   ensureIsArrayOrNull,
+  ensureIsArray,
   ensureIsObject,
 } from '../DataValidator';
 
@@ -150,6 +151,62 @@ export const getGameMetricsFrom = async (
   return ensureIsArrayOrNull({
     data: response.data,
     endpointName: '/game-metrics of Analytics API',
+  });
+};
+
+/** A step of a game: a scene, a level or a step marked by the events of the game. */
+export type GameJourneyStepMetrics = {
+  /** Sent by the game, so by anyone. `other` for all the steps which are not listed. */
+  name: string,
+  sessionsReachedCount: number,
+  /** Number of sessions for which it's the last step: where players stop playing. */
+  sessionsEndedCount: number,
+  /** 0 when the game never says it. */
+  sessionsCompletedCount: number,
+  /** 0 when the game never says it. */
+  sessionsFailedCount: number,
+  /** Number of times the step was reached, retries included. */
+  reachedCount: number,
+  averageFirstReachedTimeInSeconds: number,
+  averagePlayedDurationInSeconds: number,
+};
+
+/** Where the players of a version of a game go, and where they stop playing. */
+export type GameJourneyMetrics = {
+  gameId: string,
+  /** Empty when the game has none, `other` when there are too many. */
+  version: string,
+  firstDayIsoDate: string,
+  lastDayIsoDate: string,
+  /** Number of sessions whose journey is known: not the ones of games exported before 2027-01. */
+  sessionsCount: number,
+  /** Number of these sessions where the player touched, clicked or pressed something. */
+  sessionsWithPlayerInputCount: number,
+  /** Number of these sessions which lasted at least each duration. */
+  playedDurations: Array<{ durationInSeconds: number, sessionsCount: number }>,
+  /** Sorted by when players usually reach them first. */
+  steps: Array<GameJourneyStepMetrics>,
+  /** Number of steps counted in `other` because of the subscription of the user. */
+  hiddenStepsCount: number,
+};
+
+/** @returns The journeys of each version of the game, the most recent version first. */
+export const listGameJourneyMetrics = async (
+  getAuthorizationHeader: () => Promise<string>,
+  userId: string,
+  gameId: string,
+  firstDayIsoDate: string
+): Promise<Array<GameJourneyMetrics>> => {
+  const authorizationHeader = await getAuthorizationHeader();
+
+  const response = await client.get(`/game-journey-metrics`, {
+    params: { userId, gameId, firstDayIsoDate },
+    headers: { Authorization: authorizationHeader },
+  });
+
+  return ensureIsArray({
+    data: response.data,
+    endpointName: '/game-journey-metrics of Analytics API',
   });
 };
 

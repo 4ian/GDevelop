@@ -17,7 +17,9 @@ import Paper from '../UI/Paper';
 import {
   type GameMetrics,
   type GameMetricsBenchmarks,
+  type GameJourneyMetrics,
   getGameMetricsFrom,
+  listGameJourneyMetrics,
   getGameMetricsBenchmarks,
 } from '../Utils/GDevelopServices/Analytics';
 import {
@@ -45,6 +47,8 @@ import {
   getGameVersionAnalytics,
   getGameSourceAnalytics,
   getGameCountryAnalytics,
+  getPeriodDaysCount,
+  getPeriodFirstIsoDay,
   type GameBreakdownAnalytics,
   type GameAnalyticsPeriod,
 } from './GameAnalyticsEvaluator';
@@ -66,6 +70,11 @@ import {
   type GameAdEarning,
 } from '../Utils/GDevelopServices/Usage';
 import GameAnalyticsAdvice from './GameAnalyticsAdvice';
+import GameJourney from './GameJourney';
+import {
+  getGameJourneyAnalytics,
+  getStepToImprove,
+} from './GameJourneyEvaluator';
 import { type Build } from '../Utils/GDevelopServices/Build';
 import MarketingPlanSingleDisplay from '../MarketingPlans/MarketingPlanSingleDisplay';
 
@@ -399,7 +408,7 @@ export const GameAnalyticsPanel = ({
   fetchGameFeaturings,
   builds,
 }: Props): React.Node => {
-  const { getAuthorizationHeader, profile } = React.useContext(
+  const { getAuthorizationHeader, profile, limits } = React.useContext(
     AuthenticatedUserContext
   );
   const gdevelopTheme = React.useContext(GDevelopThemeContext);
@@ -513,6 +522,57 @@ export const GameAnalyticsPanel = ({
     [getAuthorizationHeader, profile, game, lastYearIsoDate]
   );
 
+  const [
+    gameJourneyMetrics,
+    setGameJourneyMetrics,
+  ] = React.useState<?Array<GameJourneyMetrics>>(null);
+  const [
+    gameJourneyMetricsError,
+    setGameJourneyMetricsError,
+  ] = React.useState<?Error>(null);
+  // The answer for a period can arrive after the one for the next selected period.
+  const lastGameJourneyRequestId = React.useRef<number>(0);
+  const periodFirstIsoDay = getPeriodFirstIsoDay(period);
+  const loadGameJourneyMetrics = React.useCallback(
+    async () => {
+      if (!profile) return;
+
+      const requestId = ++lastGameJourneyRequestId.current;
+      setGameJourneyMetrics(null);
+      setGameJourneyMetricsError(null);
+      try {
+        const newGameJourneyMetrics = await listGameJourneyMetrics(
+          getAuthorizationHeader,
+          profile.id,
+          game.id,
+          periodFirstIsoDay
+        );
+        if (requestId === lastGameJourneyRequestId.current)
+          setGameJourneyMetrics(newGameJourneyMetrics);
+      } catch (error) {
+        console.error('Unable to load the game journey metrics:', error);
+        if (requestId === lastGameJourneyRequestId.current)
+          setGameJourneyMetricsError(error);
+      }
+    },
+    [getAuthorizationHeader, profile, game, periodFirstIsoDay]
+  );
+  React.useEffect(
+    () => {
+      loadGameJourneyMetrics();
+    },
+    [loadGameJourneyMetrics]
+  );
+  const stepToImprove = React.useMemo(
+    () =>
+      getStepToImprove(
+        gameJourneyMetrics && gameJourneyMetrics.length > 0
+          ? getGameJourneyAnalytics(gameJourneyMetrics[0], null)
+          : null
+      ),
+    [gameJourneyMetrics]
+  );
+
   if (isGameMetricsLoading) return <PlaceholderLoader />;
 
   if (gameRollingMetricsError)
@@ -624,6 +684,7 @@ export const GameAnalyticsPanel = ({
             i18n={i18n}
             game={game}
             gameAnalytics={gameAnalytics}
+            stepToImprove={stepToImprove}
           />
           {playersCount === 0 ? (
             <EmptyMessage>
@@ -950,6 +1011,31 @@ export const GameAnalyticsPanel = ({
                     }
                   />
                 </div>
+              </Grid>
+              <Grid item xs={12}>
+                <ChartBlock
+                  title={<Trans>Where players stop playing</Trans>}
+                  description={
+                    <Trans>
+                      The scenes and levels of the game, in the order players
+                      usually reach them, and how many play sessions end at each
+                      one.
+                    </Trans>
+                  }
+                >
+                  <GameJourney
+                    i18n={i18n}
+                    gameJourneyMetrics={gameJourneyMetrics}
+                    error={gameJourneyMetricsError}
+                    onRetry={loadGameJourneyMetrics}
+                    formatDuration={formatDuration}
+                    journeyCapability={
+                      limits && limits.capabilities.analytics.journey
+                    }
+                    requestedDaysCount={getPeriodDaysCount(period)}
+                    playedVersionsCount={gameVersionAnalytics.length}
+                  />
+                </ChartBlock>
               </Grid>
               {playerPlatforms && (
                 <Grid item xs={12} md={4}>

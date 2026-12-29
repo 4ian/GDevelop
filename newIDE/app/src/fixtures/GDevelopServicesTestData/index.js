@@ -558,6 +558,7 @@ export const limitsForNoSubscriptionUser: Limits = {
       retention: false,
       sessionsTimeStats: false,
       platforms: false,
+      journey: { maximumStepsCount: 50, historyInDays: 30, versions: 'latest' },
     },
     cloudProjects: {
       maximumCount: 3,
@@ -623,6 +624,7 @@ export const limitsForSilverUser: Limits = {
       retention: true,
       sessionsTimeStats: true,
       platforms: true,
+      journey: { maximumStepsCount: 200, historyInDays: 365, versions: 'all' },
     },
     cloudProjects: {
       maximumCount: 50,
@@ -687,6 +689,7 @@ export const limitsForGoldUser: Limits = {
       retention: true,
       sessionsTimeStats: true,
       platforms: true,
+      journey: { maximumStepsCount: 200, historyInDays: 365, versions: 'all' },
     },
     cloudProjects: {
       maximumCount: 100,
@@ -751,6 +754,7 @@ export const limitsForTeacherUser: Limits = {
       retention: true,
       sessionsTimeStats: true,
       platforms: true,
+      journey: { maximumStepsCount: 200, historyInDays: 365, versions: 'all' },
     },
     cloudProjects: {
       maximumCount: 100,
@@ -827,6 +831,7 @@ export const limitsForStudentUser: Limits = {
       retention: true,
       sessionsTimeStats: true,
       platforms: true,
+      journey: { maximumStepsCount: 200, historyInDays: 365, versions: 'all' },
     },
     cloudProjects: {
       maximumCount: 100,
@@ -900,6 +905,7 @@ export const limitsForStartupUser: Limits = {
       retention: true,
       sessionsTimeStats: true,
       platforms: true,
+      journey: { maximumStepsCount: 200, historyInDays: 365, versions: 'all' },
     },
     cloudProjects: {
       maximumCount: 500,
@@ -964,6 +970,7 @@ export const limitsReached: Limits = {
       retention: true,
       sessionsTimeStats: true,
       platforms: true,
+      journey: { maximumStepsCount: 200, historyInDays: 365, versions: 'all' },
     },
     cloudProjects: {
       maximumCount: 10,
@@ -1023,6 +1030,7 @@ export const limitsForNoSubscriptionUserWithCredits: Limits = {
       retention: false,
       sessionsTimeStats: false,
       platforms: false,
+      journey: { maximumStepsCount: 50, historyInDays: 30, versions: 'latest' },
     },
     cloudProjects: {
       maximumCount: 10,

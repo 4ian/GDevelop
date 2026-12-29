@@ -138,6 +138,9 @@ const periodSettings: {
 
 const oneDayInMs = 24 * 60 * 60 * 1000;
 
+export const getPeriodDaysCount = (period: GameAnalyticsPeriod): number =>
+  periodSettings[period].pointsCount * periodSettings[period].daysCountPerPoint;
+
 // The backend counts players per UTC day, so all days are handled as UTC days.
 const getIsoDay = (timestamp: number): string =>
   new Date(timestamp).toISOString().substring(0, 10);
@@ -151,6 +154,15 @@ const formatDay = (isoDay: string): string =>
     day: 'numeric',
     timeZone: 'UTC',
   });
+
+export const getPeriodFirstIsoDay = (
+  period: GameAnalyticsPeriod,
+  todayDate?: Date
+): string =>
+  getIsoDay(
+    (todayDate || new Date()).getTime() -
+      (getPeriodDaysCount(period) - 1) * oneDayInMs
+  );
 
 /**
  * @returns the given number of days, oldest first, ending the given number of days before today.

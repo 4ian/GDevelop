@@ -128,6 +128,26 @@ gd::Object &SetupProjectWithCustomObject(gd::Project &project,
   return object;
 };
 
+// The children configuration is only read, as the editor or the exporter do.
+void SetupProjectWithUntouchedCustomObject(gd::Project &project,
+                                           gd::Platform &platform) {
+  SetupProjectWithDummyPlatform(project, platform);
+
+  auto &eventsExtension =
+      project.InsertNewEventsFunctionsExtension("MyEventsExtension", 0);
+  auto &eventsBasedObject = eventsExtension.GetEventsBasedObjects().InsertNew(
+      "MyEventsBasedObject", 0);
+  eventsBasedObject.GetObjects().InsertNewObject(
+      project, "MyExtension::Sprite", "MyChild", 0);
+
+  gd::Layout &layout = project.InsertNewLayout("Scene", 0);
+  gd::Object &object = layout.GetObjects().InsertNewObject(
+      project, "MyEventsExtension::MyEventsBasedObject", "MyObject", 0);
+  auto *customObjectConfiguration =
+      dynamic_cast<gd::CustomObjectConfiguration *>(&object.GetConfiguration());
+  customObjectConfiguration->GetChildObjectConfiguration("MyChild");
+};
+
 void CheckCustomObjectConfigurationInProjectElement(
     SerializerElement &projectElement) {
   auto &layoutsElement = projectElement.GetChild("layouts");
@@ -239,6 +259,57 @@ TEST_CASE("ObjectSerialization", "[common]") {
     gd::Project readProject;
     readProject.AddPlatform(platform);
     readProject.UnserializeFrom(projectElement);
+    CheckCustomObjectConfiguration(readProject);
+  }
+
+  // clang-format off
+  SECTION("Follow the events-based object children changed after a custom object was saved with untouched children") {
+    // clang-format on
+    gd::Platform platform;
+    gd::Project writtenProject;
+    SetupProjectWithUntouchedCustomObject(writtenProject, platform);
+
+    SerializerElement projectElement;
+    writtenProject.SerializeTo(projectElement);
+
+    gd::Project readProject;
+    readProject.AddPlatform(platform);
+    readProject.UnserializeFrom(projectElement);
+
+    auto &eventsBasedObject = readProject.GetEventsBasedObject(
+        "MyEventsExtension::MyEventsBasedObject");
+    SetupSpriteConfiguration(
+        eventsBasedObject.GetObjects().GetObject("MyChild").GetConfiguration());
+    eventsBasedObject.GetInitialInstances().InsertNewInitialInstance();
+
+    CheckCustomObjectConfiguration(readProject);
+  }
+
+  // clang-format off
+  SECTION("Follow the events-based object children changed before a custom object was saved with untouched children") {
+    // clang-format on
+    gd::Platform platform;
+    gd::Project writtenProject;
+    SetupProjectWithUntouchedCustomObject(writtenProject, platform);
+    SetupSpriteConfiguration(
+        writtenProject
+            .GetEventsBasedObject("MyEventsExtension::MyEventsBasedObject")
+            .GetObjects()
+            .GetObject("MyChild")
+            .GetConfiguration());
+
+    SerializerElement projectElement;
+    writtenProject.SerializeTo(projectElement);
+
+    gd::Project readProject;
+    readProject.AddPlatform(platform);
+    readProject.UnserializeFrom(projectElement);
+
+    readProject
+        .GetEventsBasedObject("MyEventsExtension::MyEventsBasedObject")
+        .GetInitialInstances()
+        .InsertNewInitialInstance();
+
     CheckCustomObjectConfiguration(readProject);
   }
 

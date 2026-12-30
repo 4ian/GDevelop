@@ -141,18 +141,19 @@ const isEmptyValue = (value: any): boolean =>
  * serialized by different versions of GDevelop (which may omit default values
  * or order fields differently) is considered identical.
  */
-const canonicalize = (value: any): any => {
+const canonicalize = (value: any, propertyName: string = ''): any => {
   if (Array.isArray(value)) {
-    const items = value.map(canonicalize);
+    const items = value.map(item => canonicalize(item));
     // The last parameters of instructions can be omitted when they are empty.
-    while (items[items.length - 1] === '') items.pop();
+    if (propertyName === 'parameters')
+      while (items[items.length - 1] === '') items.pop();
     return items;
   }
   if (!value || typeof value !== 'object') return value;
   const canonicalValue: SerializedContent = {};
   for (const key of Object.keys(value).sort()) {
     if (fieldsIgnoredInComparison.includes(key)) continue;
-    const canonicalChild = canonicalize(value[key]);
+    const canonicalChild = canonicalize(value[key], key);
     if (!isEmptyValue(canonicalChild)) canonicalValue[key] = canonicalChild;
   }
   return canonicalValue;

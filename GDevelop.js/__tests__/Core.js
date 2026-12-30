@@ -2831,6 +2831,23 @@ describe('libGD.js', function () {
       expect(instr.getParameter(2).getPlainString()).toBe('MyValue');
       instr.delete();
     });
+    it('adds the missing parameters when setting one', function () {
+      let instr = new gd.Instruction();
+      instr.setParametersCount(1);
+      instr.setParameter(2, 'MyValue');
+      expect(instr.getParametersCount()).toBe(3);
+      expect(instr.getParameter(1).getPlainString()).toBe('');
+      expect(instr.getParameter(2).getPlainString()).toBe('MyValue');
+      instr.delete();
+    });
+    it('ignores a parameter set at a negative index', function () {
+      let instr = new gd.Instruction();
+      instr.setParametersCount(1);
+      instr.setParameter(-1, 'MyValue');
+      expect(instr.getParametersCount()).toBe(1);
+      expect(instr.getParameter(0).getPlainString()).toBe('');
+      instr.delete();
+    });
     it('can be cloned', function () {
       let instr = new gd.Instruction();
       instr.setParametersCount(3);

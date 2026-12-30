@@ -54,6 +54,19 @@ describe('NewNameGenerator', () => {
           )
         ).toEqual('Object3');
       });
+      it('should keep the hyphen when incrementing a level number', () => {
+        expect(
+          newNameGenerator('Level 1-1', name => name === 'Level 1-1')
+        ).toEqual('Level 1-2');
+      });
+      it('should keep the space before a number when skipping used names', () => {
+        expect(
+          newNameGenerator(
+            'Level 1',
+            name => name === 'Level 1' || name === 'Level 2'
+          )
+        ).toEqual('Level 3');
+      });
     });
   });
 
@@ -75,6 +88,9 @@ describe('NewNameGenerator', () => {
     });
     it('should return 000 as a string and a number if the whole text is a number and starts with 000', () => {
       expect(splitNameAndNumberSuffix('00014')).toEqual(['000', 14]);
+    });
+    it('should keep the separator and leading zeros in the name', () => {
+      expect(splitNameAndNumberSuffix('World 1-02')).toEqual(['World 1-0', 2]);
     });
     it("should return the text and the number suffix when there's a number in the name", () => {
       expect(splitNameAndNumberSuffix('NewCube3D4')).toEqual(['NewCube3D', 4]);

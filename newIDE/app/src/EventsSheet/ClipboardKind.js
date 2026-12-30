@@ -66,14 +66,39 @@ const readEventScript = (text: string): ClipboardContent => {
   }
 };
 
+// The clipboard is read several times with the same text: to know what can be
+// pasted, then to paste it.
+let lastReadEventScript: ?{|
+  text: string,
+  content: ?ClipboardContent,
+  error: ?Error,
+|} = null;
+
 /** @throws EventsReadingError if the clipboard has EventScript with an error. */
 const getClipboardContent = (): any => {
   const text = Clipboard.getText();
   const header = text.trimStart();
-  return header.startsWith(EVENTS_HEADER) ||
-    header.startsWith(INSTRUCTIONS_HEADER)
-    ? readEventScript(text)
-    : Clipboard.get(CLIPBOARD_KIND);
+  if (
+    !header.startsWith(EVENTS_HEADER) &&
+    !header.startsWith(INSTRUCTIONS_HEADER)
+  )
+    return Clipboard.get(CLIPBOARD_KIND);
+
+  let readEventScriptResult = lastReadEventScript;
+  if (!readEventScriptResult || readEventScriptResult.text !== text) {
+    try {
+      readEventScriptResult = {
+        text,
+        content: readEventScript(text),
+        error: null,
+      };
+    } catch (error) {
+      readEventScriptResult = { text, content: null, error };
+    }
+    lastReadEventScript = readEventScriptResult;
+  }
+  if (readEventScriptResult.error) throw readEventScriptResult.error;
+  return readEventScriptResult.content;
 };
 
 const getClipboardContentToPaste = (): any => {

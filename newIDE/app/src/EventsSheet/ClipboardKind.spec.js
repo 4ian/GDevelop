@@ -182,6 +182,7 @@ else:
   pass
 "
 `);
+    expect(hasClipboardEvents()).toBe(true);
 
     Clipboard.setText(
       '\n' +

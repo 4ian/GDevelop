@@ -1740,8 +1740,8 @@ namespace gdjs {
       updateVisibility();
       document.addEventListener('visibilitychange', updateVisibility);
       // Cordova events
-      window.addEventListener('pause', () => this._playerJourney.pause());
-      window.addEventListener('resume', () => this._playerJourney.resume());
+      document.addEventListener('pause', () => this._playerJourney.pause());
+      document.addEventListener('resume', updateVisibility);
 
       const inputEventNames = [
         'pointerdown',
@@ -1888,22 +1888,27 @@ namespace gdjs {
         sentDuration += toBeSentDuration;
         notYetSentDuration -= toBeSentDuration;
 
-        navigator.sendBeacon(
-          baseUrl + '/session-hit',
-          JSON.stringify({
-            gameId: this._data.properties.projectUuid,
-            playerId: this._playerId,
-            sessionId: this._sessionId,
-            duration: Math.floor(sentDuration / 1000),
-            loadingDuration: hasLoadingDurationToSend
-              ? this._loadingDurationInSeconds
-              : undefined,
-            // Cumulative, like the duration.
-            journey:
-              (!this._disableMetrics && this._playerJourney.getSummary()) ||
-              undefined,
-          })
-        );
+        const url = baseUrl + '/session-hit';
+        const body = JSON.stringify({
+          gameId: this._data.properties.projectUuid,
+          playerId: this._playerId,
+          sessionId: this._sessionId,
+          duration: Math.floor(sentDuration / 1000),
+          loadingDuration: hasLoadingDurationToSend
+            ? this._loadingDurationInSeconds
+            : undefined,
+          // Cumulative, like the duration.
+          journey:
+            (!this._disableMetrics && this._playerJourney.getSummary()) ||
+            undefined,
+        });
+        if (platform.isCordova) {
+          // On Android, `sendBeacon` is too late when the app is swiped away
+          // from the recent apps.
+          fetch(url, { method: 'POST', body, keepalive: true }).catch(() => {});
+        } else {
+          navigator.sendBeacon(url, body);
+        }
       };
       this._sendSessionHit = sendSessionHit;
       this._sendSessionHitWhilePlaying(sendSessionHit);
@@ -1925,9 +1930,22 @@ namespace gdjs {
           }
         });
         window.addEventListener('pagehide', sendSessionHit, false);
-        // Cordova events
-        window.addEventListener('pause', onGameHidden, false);
-        window.addEventListener('resume', onGameVisible, false);
+        // On iOS, this is the only event received before a tab is closed: when
+        // the list of the tabs is opened.
+        if (platform.hasTouch) {
+          window.addEventListener('blur', sendSessionHit, false);
+        }
+        // Cordova events, sent to the document. On Android, only `pause` is
+        // received before the app is swiped away from the recent apps.
+        document.addEventListener('pause', onGameHidden, false);
+        document.addEventListener(
+          'resume',
+          () => {
+            // Browsers also send it to a page which is still hidden.
+            if (document.visibilityState === 'visible') onGameVisible();
+          },
+          false
+        );
 
         // Detect Safari to work around Safari-specific bugs:
         // - https://bugs.webkit.org/show_bug.cgi?id=151610

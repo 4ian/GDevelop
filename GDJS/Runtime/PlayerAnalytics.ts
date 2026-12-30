@@ -30,6 +30,8 @@ namespace gdjs {
     isFailed: boolean;
     /** How the last attempt ended, null until it does. */
     attemptOutcome: AttemptOutcome | null;
+    /** Whether the last attempt was completed, even if it was failed since. */
+    isAttemptCompleted: boolean;
   }
 
   interface JourneyEvent {
@@ -399,6 +401,7 @@ namespace gdjs {
         if (time - existingStep.lastReachedTime >= minDurationBetweenAttempts) {
           existingStep.reachedCount++;
           existingStep.attemptOutcome = null;
+          existingStep.isAttemptCompleted = false;
           if (this._currentStep === existingStep)
             this._addToPath('' + existingStep.index);
         }
@@ -420,6 +423,7 @@ namespace gdjs {
         isCompleted: false,
         isFailed: false,
         attemptOutcome: null,
+        isAttemptCompleted: false,
       };
       this._steps.set(getKey(step.group, step.name), step);
       this._goToStep(step, time);
@@ -454,11 +458,17 @@ namespace gdjs {
       const step = this._getStep(name, group);
       if (!step || step.attemptOutcome === outcome) return;
 
-      if (!step.attemptOutcome)
-        this._addToPath(step.index + (outcome === 'completed' ? 'c' : 'f'));
+      // Each once by attempt, as events can mark a step at each frame: a level
+      // can be completed after losing a life, without being started again.
+      if (outcome === 'completed' && !step.isAttemptCompleted)
+        this._addToPath(step.index + 'c');
+      else if (outcome === 'failed' && !step.attemptOutcome)
+        this._addToPath(step.index + 'f');
       step.attemptOutcome = outcome;
-      if (outcome === 'completed') step.isCompleted = true;
-      else step.isFailed = true;
+      if (outcome === 'completed') {
+        step.isCompleted = true;
+        step.isAttemptCompleted = true;
+      } else step.isFailed = true;
       this._changesCount++;
     }
 

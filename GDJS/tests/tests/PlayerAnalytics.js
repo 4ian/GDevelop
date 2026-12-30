@@ -295,6 +295,21 @@ describe('gdjs.PlayerJourney', () => {
       ]);
     });
 
+    it('tells that a step was completed after being failed, without being restarted', () => {
+      const { startScene, getSummary } = createGame();
+      const scene = startScene('Game', (scene) =>
+        markStepAsReached(scene, 'Level 1')
+      );
+      markStepAsFailed(scene, 'Level 1');
+      clock.tick(1000);
+      markStepAsFailed(scene, 'Level 1');
+      markStepAsCompleted(scene, 'Level 1');
+
+      const { path, lastStepOutcome } = getSummary();
+      expect(path).to.be('0 0f 0c');
+      expect(lastStepOutcome).to.be('completed');
+    });
+
     it('can fail a step from another scene, without going back to it', () => {
       const { startScene, getSummary, getLastStepName } = createGame();
       startScene('Game', (scene) => markStepAsReached(scene, 'Level 1'));
@@ -316,6 +331,7 @@ describe('gdjs.PlayerJourney', () => {
         clock.tick(16);
       }
       expect(getSummary().steps[1].reachedCount).to.be(1);
+      expect(getSummary().path).to.be('0 1 1f 1c');
     });
 
     it('follows a game which is not linear, like a racing game', () => {
@@ -437,7 +453,11 @@ describe('gdjs.PlayerJourney', () => {
       hits = [];
       stubs = [
         sinon.stub(window, 'fetch').callsFake(async (url, init) => {
-          requests.push({ url, body: JSON.parse(String(init && init.body)) });
+          requests.push({
+            url,
+            body: JSON.parse(String(init && init.body)),
+            keepalive: !!init && init.keepalive,
+          });
           return new Response('fake-session-id');
         }),
         sinon.stub(navigator, 'sendBeacon').callsFake((url, body) => {
@@ -468,6 +488,11 @@ describe('gdjs.PlayerJourney', () => {
         },
       });
       createdGame.game._firstSceneStartTime = Date.now();
+      const platformInfo = createdGame.game.getPlatformInfo();
+      createdGame.game.getPlatformInfo = () => ({
+        ...platformInfo,
+        ...settings.platform,
+      });
       createdGame.game._setupSessionMetrics();
       await waitForSession();
       return createdGame;
@@ -490,6 +515,59 @@ describe('gdjs.PlayerJourney', () => {
       game.sendSessionHit();
       expect(hits).to.have.length(2);
       expect(hits[1].body.journey.path).to.be('0 1');
+    });
+
+    it('sends a hit when Cordova pauses the app, before it can be killed', async () => {
+      const gameId = 'fake-paused-game-id';
+      const { startScene } = await startMeasuredGame({
+        propertiesOverrides: { projectUuid: gameId },
+      });
+      // The games of the other tests also receive the events of the document.
+      const getGameHits = () =>
+        hits.filter((/** @type {any} */ { body }) => body.gameId === gameId);
+      startScene('Menu');
+      clock.tick(8000);
+      document.dispatchEvent(new Event('pause'));
+      expect(getGameHits()).to.have.length(1);
+      expect(getGameHits()[0].body.duration).to.be(8);
+      expect(getGameHits()[0].body.journey.path).to.be('0');
+
+      clock.tick(60000);
+      document.dispatchEvent(new Event('resume'));
+      clock.tick(7000);
+      document.dispatchEvent(new Event('pause'));
+      expect(getGameHits()).to.have.length(2);
+      expect(getGameHits()[1].body.duration).to.be(15);
+    });
+
+    it('sends a hit before the tab can be closed on iOS', async () => {
+      const gameId = 'fake-blurred-game-id';
+      const { startScene } = await startMeasuredGame({
+        propertiesOverrides: { projectUuid: gameId },
+        platform: { hasTouch: true },
+      });
+      startScene('Menu');
+      window.dispatchEvent(new Event('blur'));
+      expect(
+        hits.filter((/** @type {any} */ { body }) => body.gameId === gameId)
+      ).to.have.length(1);
+    });
+
+    it('sends the hits of an app with requests surviving to the app', async () => {
+      const { game, startScene } = await startMeasuredGame({
+        platform: { isCordova: true },
+      });
+      startScene('Menu');
+      requests = [];
+      game.sendSessionHit();
+
+      expect(hits).to.have.length(0);
+      expect(requests).to.have.length(1);
+      expect(requests[0].url).to.be(
+        'https://api.gdevelop-app.com/analytics/session-hit'
+      );
+      expect(requests[0].keepalive).to.be(true);
+      expect(requests[0].body.journey.path).to.be('0');
     });
 
     it('sends only 3 hits by itself, even in a long session', async () => {

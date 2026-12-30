@@ -60,6 +60,8 @@ import { showErrorBox } from '../UI/Messages/MessageBox';
 import ProjectsWidget from './Widgets/ProjectsWidget';
 import { useResponsiveWindowSize } from '../UI/Responsive/ResponsiveWindowMeasurer';
 import { formatISO, subDays } from 'date-fns';
+import GameNotificationPreferencesDialog from './GameNotificationPreferencesDialog';
+import RouterContext from '../MainFrame/RouterContext';
 
 const styles = {
   mobileFooter: {
@@ -134,6 +136,24 @@ const GameDashboard = ({
     setGameDetailsDialogOpen,
   ] = React.useState<boolean>(false);
   const [isUpdatingGame, setIsUpdatingGame] = React.useState<boolean>(false);
+  const { routeArguments, removeRouteArguments } = React.useContext(
+    RouterContext
+  );
+  const [
+    notificationPreferencesDialogOpen,
+    setNotificationPreferencesDialogOpen,
+  ] = React.useState<boolean>(false);
+  React.useEffect(
+    () => {
+      if (
+        routeArguments['games-dashboard-dialog'] === 'notification-preferences'
+      ) {
+        setNotificationPreferencesDialogOpen(true);
+        removeRouteArguments(['games-dashboard-dialog']);
+      }
+    },
+    [routeArguments, removeRouteArguments]
+  );
   const { showAlert } = useAlertDialog();
   const authenticatedUser = React.useContext(AuthenticatedUserContext);
   const { getAuthorizationHeader, profile, limits } = authenticatedUser;
@@ -565,6 +585,9 @@ const GameDashboard = ({
                 authenticatedUser={authenticatedUser}
                 game={game}
                 i18n={i18n}
+                onManageNotifications={() =>
+                  setNotificationPreferencesDialogOpen(true)
+                }
               />
             ) : currentView === 'builds' ? (
               <Builds
@@ -612,6 +635,9 @@ const GameDashboard = ({
                   <FeedbackWidget
                     onSeeAll={() => setCurrentView('feedback')}
                     feedbacks={feedbacks}
+                    onManageNotifications={() =>
+                      setNotificationPreferencesDialogOpen(true)
+                    }
                     game={game}
                     onUpdateGame={onUpdateGameStandaloneProperties}
                     gameUrl={gameUrl}
@@ -647,6 +673,12 @@ const GameDashboard = ({
               </ColumnStackLayout>
             )}
           </Column>
+          {notificationPreferencesDialogOpen && (
+            <GameNotificationPreferencesDialog
+              game={game}
+              onClose={() => setNotificationPreferencesDialogOpen(false)}
+            />
+          )}
           {gameDetailsDialogOpen && publicGame && (
             <PublicGamePropertiesDialog
               i18n={i18n}

@@ -30,6 +30,7 @@ import {
 import { client as playApiAxiosClient } from '../../../Utils/GDevelopServices/Play';
 import { client as buildApiAxiosClient } from '../../../Utils/GDevelopServices/Build';
 import { client as analyticsApiAxiosClient } from '../../../Utils/GDevelopServices/Analytics';
+import { client as userApiAxiosClient } from '../../../Utils/GDevelopServices/Notification';
 import {
   client as gameApiAxiosClient,
   type Game,
@@ -102,6 +103,21 @@ const analyticsServiceMock = new MockAdapter(analyticsApiAxiosClient, {
 });
 const gameServiceMock = new MockAdapter(gameApiAxiosClient, {
   delayResponse,
+});
+const userServiceMock = new MockAdapter(userApiAxiosClient, {
+  delayResponse,
+});
+
+let notificationEmailPreferences = {
+  'game-feedback': true,
+  'game-comment': true,
+  'game-comment-reply': true,
+};
+const getNotificationPreferences = () => ({
+  userId: 'user-id',
+  scopeType: 'game',
+  scopeId: game1.id,
+  email: notificationEmailPreferences,
 });
 
 const sessionDurations = [60, 180, 300, 600, 900];
@@ -285,6 +301,23 @@ export const Default = ({
           config.data
         })`
       );
+      return [504, null];
+    });
+
+  userServiceMock
+    .onGet(`/notification-preferences/game/${game1.id}`)
+    .reply(() => [200, getNotificationPreferences()])
+    .onPatch(`/notification-preferences/game/${game1.id}`)
+    .reply(config => {
+      notificationEmailPreferences = {
+        ...notificationEmailPreferences,
+        ...JSON.parse(config.data).email,
+      };
+      return [200, getNotificationPreferences()];
+    })
+    .onAny()
+    .reply(config => {
+      console.error(`Unexpected call to ${config.url} (${config.method})`);
       return [504, null];
     });
 

@@ -297,6 +297,129 @@ describe('Events saved as EventScript', () => {
     });
   });
 
+  describe.each([
+    ['JSON', false],
+    ['EventScript', true],
+  ])(
+    'calls of a function of an extension, in a project saved as %s and reopened',
+    (formatName, eventsSavedAsEventScript) => {
+      let project = null;
+      let platformExtension = null;
+
+      const getEventsFunction = () =>
+        project
+          .getEventsFunctionsExtension('Ext')
+          .getEventsFunctions()
+          .getEventsFunction('Fn');
+      const getCall = () =>
+        gd
+          .asStandardEvent(project.getLayoutAt(0).getEvents().getEventAt(0))
+          .getActions()
+          .get(0);
+      const getCallVisibleParameters = () =>
+        [1, 2, 3].map((index) =>
+          getCall().getParameter(index).getPlainString()
+        );
+      // Like the editor does it after loading a project.
+      const declareExtensionMetadata = () => {
+        platformExtension = new gd.PlatformExtension();
+        platformExtension.setExtensionInformation('Ext', 'Ext', '', '', '');
+        const metadataDeclarationHelper = new gd.MetadataDeclarationHelper();
+        metadataDeclarationHelper.generateFreeFunctionMetadata(
+          project,
+          platformExtension,
+          project.getEventsFunctionsExtension('Ext'),
+          getEventsFunction()
+        );
+        metadataDeclarationHelper.delete();
+        gd.JsPlatform.get().addNewExtension(platformExtension);
+      };
+
+      // `Ext::Fn(A, B, Layer)` is called with 1, 2 and the base layer (which
+      // is an empty parameter).
+      beforeEach(() => {
+        const savedProject = gd.ProjectHelper.createNewGDJSProject();
+        const eventsFunction = savedProject
+          .insertNewEventsFunctionsExtension('Ext', 0)
+          .getEventsFunctions()
+          .insertNewEventsFunction('Fn', 0);
+        eventsFunction.setFunctionType(gd.EventsFunction.Action);
+        const parameters = eventsFunction.getParameters();
+        parameters.insertNewParameter('A', 0).setType('expression');
+        parameters.insertNewParameter('B', 1).setType('expression');
+        parameters.insertNewParameter('Layer', 2).setType('layer');
+
+        const element = gd.Serializer.fromJSObject([
+          {
+            type: 'BuiltinCommonInstructions::Standard',
+            conditions: [],
+            actions: [
+              {
+                type: { value: 'Ext::Fn' },
+                // The first and the last parameters are hidden ones.
+                parameters: ['', '1', '2', '', ''],
+              },
+            ],
+          },
+        ]);
+        savedProject
+          .insertNewLayout('Scene', 0)
+          .getEvents()
+          .unserializeFrom(savedProject, element);
+        element.delete();
+        savedProject.setEventsSavedAsEventScript(eventsSavedAsEventScript);
+
+        project = readProject(serialize(savedProject));
+        savedProject.delete();
+        declareExtensionMetadata();
+      });
+      afterEach(() => {
+        gd.JsPlatform.get().removeExtension('Ext');
+        platformExtension.delete();
+        project.delete();
+      });
+
+      it('moves the values in the calls when a parameter of the function is moved', () => {
+        expect(getCallVisibleParameters()).toEqual(['1', '2', '']);
+
+        // Move "Layer" before "A" and "B", like the extension editor does it.
+        const firstVisibleParameterIndex = 1;
+        gd.WholeProjectRefactorer.moveEventsFunctionParameter(
+          project,
+          project.getEventsFunctionsExtension('Ext'),
+          'Fn',
+          2 + firstVisibleParameterIndex,
+          0 + firstVisibleParameterIndex
+        );
+        getEventsFunction().getParameters().moveParameter(2, 0);
+
+        // The call is now `Ext::Fn(Layer, A, B)`.
+        expect(getCallVisibleParameters()).toEqual(['', '1', '2']);
+      });
+
+      it('finds no error in the base layer of the call', () => {
+        const projectScopedContainers =
+          gd.ProjectScopedContainers.makeNewProjectScopedContainersForProjectAndLayout(
+            project,
+            project.getLayoutAt(0)
+          );
+        const layerParameterIndex = 3;
+        expect(
+          gd.InstructionValidator.isParameterValid(
+            gd.JsPlatform.get(),
+            projectScopedContainers,
+            getCall(),
+            gd.MetadataProvider.getActionMetadata(
+              gd.JsPlatform.get(),
+              'Ext::Fn'
+            ),
+            layerParameterIndex
+          )
+        ).toBe(true);
+      });
+    }
+  );
+
   it('reads a single string', () => {
     const project = makeProject();
     const content = serialize(project);

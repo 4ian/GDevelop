@@ -213,7 +213,7 @@ module.exports = function (config) {
       `${gdjsRuntimePath}/named-easings-manager.js`,
       `${gdjsRuntimePath}/scenewarmup.js`,
       `${gdjsRuntimePath}/GraphicsQuality.js`,
-      `${gdjsRuntimePath}/playerjourney.js`,
+      `${gdjsRuntimePath}/PlayerAnalytics.js`,
       `${gdjsRuntimePath}/runtimegame.js`,
       `${gdjsRuntimePath}/runtimewatermark.js`,
       `${gdjsRuntimePath}/variable.js`,

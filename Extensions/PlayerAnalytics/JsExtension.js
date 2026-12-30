@@ -34,7 +34,7 @@ module.exports = {
       .setShortDescription(
         'Mark levels, tracks, bosses, menu or shop as reached, completed or failed, and record any event (item chosen, score), to know where players stop playing (drop-off, progression funnel).'
       )
-      .setExtensionHelpPath('/interface/games-dashboard')
+      .setExtensionHelpPath('/interface/games-dashboard/game-analytics')
       .setCategory('Players');
     extension
       .addInstructionOrExpressionGroupMetadata(_('Player analytics'))

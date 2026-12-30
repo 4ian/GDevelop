@@ -280,3 +280,157 @@ describe('Light with an obstacle turning around it', function () {
     expect(light._renderer._computeLightVertices().length).to.be(0);
   });
 });
+
+describe('Lights with shadows computed on the GPU', function () {
+  let gameContainer = null;
+  afterEach(() => {
+    if (gameContainer) gameContainer.remove();
+    gameContainer = null;
+  });
+
+  /**
+   * Render a white floor lit by a light, with an obstacle on its right, on a
+   * lighting layer with a black ambient color.
+   */
+  const renderLitFloor = () => {
+    const runtimeGame = gdjs.getPixiRuntimeGame({
+      propertiesOverrides: { antialiasingMode: 'none' },
+    });
+    gameContainer = document.createElement('div');
+    document.body.appendChild(gameContainer);
+    runtimeGame.getRenderer().createStandardCanvas(gameContainer);
+    const runtimeScene = new gdjs.RuntimeScene(runtimeGame);
+    runtimeScene.loadFromScene({
+      sceneData: {
+        layers: [
+          { name: '', visibility: true, effects: [] },
+          {
+            name: 'Lighting',
+            visibility: true,
+            effects: [],
+            cameras: [],
+            ambientLightColorR: 0,
+            ambientLightColorG: 0,
+            ambientLightColorB: 0,
+            isLightingLayer: true,
+            followBaseLayerCamera: true,
+          },
+        ],
+        variables: [],
+        behaviorsSharedData: [],
+        objects: [],
+        instances: [],
+      },
+      usedExtensionsWithVariablesData: [],
+    });
+    const floor = new PIXI.Graphics();
+    floor.beginFill(0xffffff);
+    floor.drawRect(0, 0, 800, 600);
+    floor.endFill();
+    runtimeScene.getLayer('').getRenderer().getRendererObject().addChild(floor);
+
+    const light = addLightObject(runtimeScene, 400);
+    light.setColor('255;255;255');
+    light.setLayer('Lighting');
+    light.setPosition(200, 300);
+    const obstacle = addLightObstacle(runtimeScene, 20, 200);
+    obstacle.setPosition(260, 200);
+
+    runtimeScene.onGameResolutionResized();
+    // The obstacle is registered at the first step.
+    runtimeScene.renderAndStep(1000 / 60);
+    runtimeScene.renderAndStep(1000 / 60);
+    return { runtimeGame, runtimeScene, light, obstacle };
+  };
+
+  const readRed = (runtimeGame, x, y) => {
+    const gl = runtimeGame.getRenderer().getPIXIRenderer().gl;
+    const pixel = new Uint8Array(4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(
+      x,
+      gl.drawingBufferHeight - 1 - y,
+      1,
+      1,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      pixel
+    );
+    return pixel[0];
+  };
+
+  const checkedPoints = [
+    // Lit, 150 pixels from the light.
+    [200, 450],
+    // In front of the obstacle.
+    [255, 300],
+    // Inside the obstacle.
+    [270, 300],
+    // Behind the obstacle.
+    [350, 300],
+    [600, 250],
+    // Lit, next to the shadow of the obstacle.
+    [350, 140],
+    // Out of the radius of the light.
+    [700, 300],
+  ];
+
+  it('renders the same light and shadows as the shadows computed on the CPU', function () {
+    const getShadowMaps = gdjs.LightShadowMaps.getShadowMaps;
+    let cpuColors;
+    try {
+      gdjs.LightShadowMaps.getShadowMaps = () => null;
+      const { runtimeGame } = renderLitFloor();
+      cpuColors = checkedPoints.map(([x, y]) => readRed(runtimeGame, x, y));
+      runtimeGame.dispose(true);
+      gameContainer.remove();
+    } finally {
+      gdjs.LightShadowMaps.getShadowMaps = getShadowMaps;
+    }
+    expect(cpuColors[0]).to.be.above(50);
+    expect(cpuColors[3]).to.be(0);
+
+    const { runtimeGame, light } = renderLitFloor();
+    expect(light._renderer._shadowMaps).not.to.be(null);
+    const gpuColors = checkedPoints.map(([x, y]) => readRed(runtimeGame, x, y));
+    runtimeGame.dispose(true);
+    gpuColors.forEach((gpuColor, index) => {
+      expect(gpuColor).to.be.within(cpuColors[index] - 2, cpuColors[index] + 2);
+    });
+  });
+
+  it('switches to the shadows computed on the CPU in debug mode, and back', function () {
+    const { runtimeGame, runtimeScene, light } = renderLitFloor();
+    const litColor = readRed(runtimeGame, 200, 450);
+    expect(litColor).to.be.above(50);
+
+    light._renderer._debugMode = true;
+    runtimeScene.renderAndStep(1000 / 60);
+    expect(light._renderer._isShadowMapped).to.be(false);
+    expect(readRed(runtimeGame, 200, 450)).to.be.within(
+      litColor - 2,
+      litColor + 2
+    );
+    expect(readRed(runtimeGame, 350, 300)).to.be(0);
+
+    light._renderer._debugMode = false;
+    runtimeScene.renderAndStep(1000 / 60);
+    expect(light._renderer._isShadowMapped).to.be(true);
+    expect(readRed(runtimeGame, 200, 450)).to.be.within(
+      litColor - 2,
+      litColor + 2
+    );
+    expect(readRed(runtimeGame, 350, 300)).to.be(0);
+    runtimeGame.dispose(true);
+  });
+
+  it('updates the shadows when the obstacles move', function () {
+    const { runtimeGame, runtimeScene, obstacle } = renderLitFloor();
+    expect(readRed(runtimeGame, 350, 300)).to.be(0);
+    obstacle.setPosition(260, 400);
+    runtimeScene.renderAndStep(1000 / 60);
+    expect(readRed(runtimeGame, 350, 300)).to.be.above(50);
+    expect(readRed(runtimeGame, 350, 500)).to.be(0);
+    runtimeGame.dispose(true);
+  });
+});

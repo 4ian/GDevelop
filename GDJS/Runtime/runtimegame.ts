@@ -18,6 +18,13 @@ namespace gdjs {
   // ...or when the loading screen is animated.
   const warmUpDurationByLoadingScreenFrame = 30;
 
+  // Hits sent during the game, on top of the ones sent when it's hidden.
+  const playedDurationsOfSessionHits = [
+    30 * 1000,
+    3 * 60 * 1000,
+    10 * 60 * 1000,
+  ];
+
   const sleep = (ms: float) =>
     new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -300,6 +307,7 @@ namespace gdjs {
     _debuggerClient: gdjs.AbstractDebuggerClient | null;
     _sessionMetricsInitialized: boolean = false;
     _sendSessionHit: (() => void) | null = null;
+    private _playerAnalytics = new gdjs.PlayerAnalytics();
     _loadingDurationInSeconds: float | null = null;
     _firstSceneStartTime: number | null = null;
     _disableMetrics: boolean = false;
@@ -1437,6 +1445,7 @@ namespace gdjs {
       this._wasFirstSceneShown = true;
 
       this._firstSceneStartTime = Date.now();
+      this._setupPlayerAnalyticsEvents();
       // Measured from the opening of the page to the first scene starting.
       if (typeof performance !== 'undefined')
         this._loadingDurationInSeconds =
@@ -1662,6 +1671,8 @@ namespace gdjs {
      * Set if the session should be registered.
      */
     enableMetrics(enable: boolean): void {
+      // What the player did before accepting the metrics must not be sent.
+      if (enable && this._disableMetrics) this._playerAnalytics.restart();
       this._disableMetrics = !enable;
       if (enable) {
         this._setupSessionMetrics();
@@ -1705,6 +1716,56 @@ namespace gdjs {
       }
     }
 
+    /** @returns What the player did in the game during this session. */
+    getPlayerAnalytics(): gdjs.PlayerAnalytics {
+      return this._playerAnalytics;
+    }
+
+    /**
+     * Follow the time played and the first input of the player, without
+     * anything to do at each frame.
+     */
+    private _setupPlayerAnalyticsEvents() {
+      if (
+        this._isPreview ||
+        typeof window === 'undefined' ||
+        typeof document === 'undefined'
+      ) {
+        return;
+      }
+      const updateVisibility = () => {
+        if (document.visibilityState === 'hidden')
+          this._playerAnalytics.pause();
+        else this._playerAnalytics.resume();
+      };
+      updateVisibility();
+      document.addEventListener('visibilitychange', updateVisibility);
+      // Cordova events
+      document.addEventListener('pause', () => this._playerAnalytics.pause());
+      document.addEventListener('resume', updateVisibility);
+
+      const inputEventNames = [
+        'pointerdown',
+        'touchstart',
+        'mousedown',
+        'keydown',
+        // Browsers only show a gamepad to the game once a button is pressed.
+        'gamepadconnected',
+      ];
+      const onPlayerInput = () => {
+        this._playerAnalytics.onPlayerInput();
+        inputEventNames.forEach((eventName) =>
+          window.removeEventListener(eventName, onPlayerInput, true)
+        );
+      };
+      inputEventNames.forEach((eventName) =>
+        window.addEventListener(eventName, onPlayerInput, {
+          capture: true,
+          passive: true,
+        })
+      );
+    }
+
     /**
      * Register a new session for the game, and set up listeners to follow the session
      * time.
@@ -1725,7 +1786,9 @@ namespace gdjs {
       if (!this._data.properties.projectUuid) {
         return;
       }
-      const baseUrl = 'https://api.gdevelop-app.com/analytics';
+      const baseUrl = this.isUsingGDevelopDevelopmentEnvironment()
+        ? 'https://api-dev.gdevelop.io/analytics'
+        : 'https://api.gdevelop-app.com/analytics';
       this._playerId = this._makePlayerUuid();
       /**
        * The duration that is already sent to the service
@@ -1742,6 +1805,7 @@ namespace gdjs {
        * either in sendedDuration or notYetSentDuration.
        **/
       let lastSessionResumeTime = Date.now();
+      let sentPlayerAnalyticsChangesCount = 0;
       // The duration is only counted while the game is visible.
       let isGameVisible =
         typeof document === 'undefined' ||
@@ -1806,11 +1870,18 @@ namespace gdjs {
 
         const hasLoadingDurationToSend =
           !isLoadingDurationSent && this._loadingDurationInSeconds !== null;
+        const playerAnalyticsChangesCount =
+          this._playerAnalytics.getChangesCount();
         // Group repeated calls to sendSessionHit - which could
         // happen because of multiple event listeners being fired.
-        if (notYetSentDuration < 5 * 1000 && !hasLoadingDurationToSend) {
+        if (
+          notYetSentDuration < 5 * 1000 &&
+          !hasLoadingDurationToSend &&
+          playerAnalyticsChangesCount === sentPlayerAnalyticsChangesCount
+        ) {
           return;
         }
+        sentPlayerAnalyticsChangesCount = playerAnalyticsChangesCount;
         isLoadingDurationSent =
           isLoadingDurationSent || hasLoadingDurationToSend;
         // The backend use seconds for duration.
@@ -1819,20 +1890,31 @@ namespace gdjs {
         sentDuration += toBeSentDuration;
         notYetSentDuration -= toBeSentDuration;
 
-        navigator.sendBeacon(
-          baseUrl + '/session-hit',
-          JSON.stringify({
-            gameId: this._data.properties.projectUuid,
-            playerId: this._playerId,
-            sessionId: this._sessionId,
-            duration: Math.floor(sentDuration / 1000),
-            loadingDuration: hasLoadingDurationToSend
-              ? this._loadingDurationInSeconds
-              : undefined,
-          })
-        );
+        const url = baseUrl + '/session-hit';
+        const body = JSON.stringify({
+          gameId: this._data.properties.projectUuid,
+          playerId: this._playerId,
+          sessionId: this._sessionId,
+          duration: Math.floor(sentDuration / 1000),
+          loadingDuration: hasLoadingDurationToSend
+            ? this._loadingDurationInSeconds
+            : undefined,
+          // Cumulative, like the duration.
+          journey:
+            (!this._disableMetrics &&
+              this._playerAnalytics.getPlayerJourneySummary()) ||
+            undefined,
+        });
+        if (platform.isCordova) {
+          // On Android, `sendBeacon` is too late when the app is swiped away
+          // from the recent apps.
+          fetch(url, { method: 'POST', body, keepalive: true }).catch(() => {});
+        } else {
+          navigator.sendBeacon(url, body);
+        }
       };
       this._sendSessionHit = sendSessionHit;
+      this._sendSessionHitWhilePlaying(sendSessionHit);
       if (typeof navigator !== 'undefined' && typeof document !== 'undefined') {
         const onGameHidden = () => {
           sendSessionHit();
@@ -1851,9 +1933,22 @@ namespace gdjs {
           }
         });
         window.addEventListener('pagehide', sendSessionHit, false);
-        // Cordova events
-        window.addEventListener('pause', onGameHidden, false);
-        window.addEventListener('resume', onGameVisible, false);
+        // On iOS, this is the only event received before a tab is closed: when
+        // the list of the tabs is opened.
+        if (platform.hasTouch) {
+          window.addEventListener('blur', sendSessionHit, false);
+        }
+        // Cordova events, sent to the document. On Android, only `pause` is
+        // received before the app is swiped away from the recent apps.
+        document.addEventListener('pause', onGameHidden, false);
+        document.addEventListener(
+          'resume',
+          () => {
+            // Browsers also send it to a page which is still hidden.
+            if (document.visibilityState === 'visible') onGameVisible();
+          },
+          false
+        );
 
         // Detect Safari to work around Safari-specific bugs:
         // - https://bugs.webkit.org/show_bug.cgi?id=151610
@@ -1869,6 +1964,26 @@ namespace gdjs {
       }
       this._sessionMetricsInitialized = true;
       this._sessionId = this._sessionId;
+    }
+
+    /**
+     * Nothing is sent when the browser or the app crashes or is killed: send a
+     * few hits during the game, to still know these sessions.
+     */
+    private _sendSessionHitWhilePlaying(sendSessionHit: () => void): void {
+      const remainingPlayedDurations = [...playedDurationsOfSessionHits];
+      const waitForNextSessionHit = () => {
+        if (this._wasDisposed || !remainingPlayedDurations.length) return;
+        const remainingDuration =
+          remainingPlayedDurations[0] -
+          this._playerAnalytics.getPlayedDuration();
+        if (remainingDuration <= 0) {
+          remainingPlayedDurations.shift();
+          sendSessionHit();
+        }
+        setTimeout(waitForNextSessionHit, Math.max(1000, remainingDuration));
+      };
+      waitForNextSessionHit();
     }
 
     /**

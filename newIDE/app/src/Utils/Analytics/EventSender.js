@@ -707,6 +707,7 @@ export type SubscriptionDialogDisplayReason =
   | 'AI requests history'
   | 'Coupon code entered'
   | 'Restore deleted project'
+  | 'Player journey limits'
   | 'Suggested by the AI agent';
 
 export type SubscriptionPlacementId =
@@ -730,6 +731,7 @@ export type SubscriptionPlacementId =
   | 'ai-requests'
   | 'redeem-code'
   | 'restore-deleted-project'
+  | 'player-journey'
   | 'ai-agent-suggestion';
 
 export const sendSubscriptionDialogShown = (

@@ -22,6 +22,7 @@ import {
   type GameAnalytics,
   minPlayersCountForRates,
 } from './GameAnalyticsEvaluator';
+import { type GameJourneyStepAnalytics } from './GameJourneyEvaluator';
 import { formatPercent } from './GameAnalyticsCharts';
 
 const publishingHelpLink = getHelpLink('/publishing');
@@ -194,6 +195,8 @@ type Props = {|
   i18n: I18nType,
   game: Game,
   gameAnalytics: GameAnalytics,
+  /** Where players stop the most, when it's known. */
+  stepToImprove?: GameJourneyStepAnalytics | null,
   todayDate?: Date,
 |};
 
@@ -201,6 +204,7 @@ const GameAnalyticsAdvice = ({
   i18n,
   game,
   gameAnalytics,
+  stepToImprove,
   todayDate,
 }: Props): React.Node => {
   const [
@@ -261,6 +265,16 @@ const GameAnalyticsAdvice = ({
                   </Trans>
                 )}
               </Text>
+              {stepToImprove &&
+                (insight === 'highBounce' || insight === 'lowRetention') && (
+                  <Text noMargin>
+                    <Trans>
+                      Start with “{stepToImprove.name}”:{' '}
+                      {Math.round(stepToImprove.endedPercent)}% of play sessions
+                      end there before completing it.
+                    </Trans>
+                  </Text>
+                )}
               {tip ? (
                 <Text noMargin color="secondary">
                   <b>{i18n._(tip.title)}.</b> {i18n._(tip.body)}

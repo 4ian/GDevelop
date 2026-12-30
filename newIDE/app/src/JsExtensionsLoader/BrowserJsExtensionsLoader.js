@@ -213,6 +213,12 @@ const jsExtensions = [
     extensionModule: require('GDJS-for-web-app-only/Runtime/Extensions/NavMeshPathfinding/JsExtension.js'),
     objectsRenderingServiceModules: {},
   },
+  {
+    name: 'PlayerAnalytics',
+    // $FlowFixMe[cannot-resolve-module]
+    extensionModule: require('GDJS-for-web-app-only/Runtime/Extensions/PlayerAnalytics/JsExtension.js'),
+    objectsRenderingServiceModules: {},
+  },
 ];
 
 const getExpectedNumberOfJSExtensionModules = ({

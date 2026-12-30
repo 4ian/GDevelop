@@ -907,8 +907,8 @@ const ProjectPropertiesDialog = (props: Props) => {
                 <Checkbox
                   label={
                     <Trans>
-                      Send anonymous metrics when the game starts (players, play
-                      time, loading time)
+                      Send anonymous metrics when the game is played (players,
+                      play time, loading time, scenes and levels reached)
                     </Trans>
                   }
                   checked={areMetricsEnabled}

@@ -74,6 +74,14 @@ type AiCapability = {
   versionHistory?: { retentionDays: number },
 };
 
+/** What can be read of the player journey (where players stop playing). */
+export type JourneyCapability = {|
+  /** The most reached steps are shown, the others are counted together. */
+  maximumStepsCount: number,
+  historyInDays: number,
+  versions: 'latest' | 'all',
+|};
+
 /**
  * This describes what a user can do on our online services.
  */
@@ -84,6 +92,7 @@ export type Capabilities = {|
     retention: boolean,
     sessionsTimeStats: boolean,
     platforms: boolean,
+    journey?: JourneyCapability,
   },
   cloudProjects: {
     maximumCount: number,

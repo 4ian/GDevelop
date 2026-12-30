@@ -4,6 +4,7 @@ import { GDevelopAnalyticsApi } from './ApiConfigs';
 import {
   ensureIsNullOrObjectHasProperty,
   ensureIsArrayOrNull,
+  ensureIsArray,
   ensureIsObject,
 } from '../DataValidator';
 
@@ -150,6 +151,147 @@ export const getGameMetricsFrom = async (
   return ensureIsArrayOrNull({
     data: response.data,
     endpointName: '/game-metrics of Analytics API',
+  });
+};
+
+/** A step of a game: a scene, a level or a step marked by the events of the game. Steps have no order. */
+export type GameJourneyStepMetrics = {
+  /** Sent by the game, so by anyone. `other` for all the steps which are not listed. */
+  name: string,
+  group: string | null,
+  sessionsReachedCount: number,
+  /** 0 when the game never says it. */
+  sessionsCompletedCount: number,
+  /** 0 when the game never says it. */
+  sessionsFailedCount: number,
+  /** Number of sessions for which it's the last step: where players stop playing. */
+  sessionsEndedCount: number,
+  /** Number of these ended sessions where the player had already completed the step, even if they came back to it. */
+  sessionsEndedAfterCompletingCount: number,
+  /** Number of these ended sessions where the player left just after failing the step. */
+  sessionsEndedAfterFailingCount: number,
+  /** Number of times the step was reached, retries included. */
+  reachedCount: number,
+  averageFirstReachedTimeInSeconds: number,
+  averagePlayedDurationInSeconds: number,
+};
+
+/** Something recorded by the events of the game: an item chosen, a power-up used... */
+export type GameJourneyEventMetrics = {
+  /** Sent by the game, so by anyone. `other` for all the ones which are not listed. */
+  name: string,
+  group: string | null,
+  sessionsCount: number,
+  /** Number of times it happened. */
+  count: number,
+  averageFirstTimeInSeconds: number,
+};
+
+/** What the players of a version of a game do, and where they stop playing. */
+export type GameJourneyMetrics = {
+  gameId: string,
+  /** Empty when the game has none, `other` when there are too many. */
+  version: string,
+  firstDayIsoDate: string,
+  lastDayIsoDate: string,
+  /** Number of sessions whose journey is known: not the ones of games exported before 2027-01. */
+  sessionsCount: number,
+  /** Number of these sessions where the player touched, clicked or pressed something. */
+  sessionsWithPlayerInputCount: number,
+  /** Number of these sessions which lasted at least each duration. */
+  playedDurations: Array<{ durationInSeconds: number, sessionsCount: number }>,
+  /** Sorted by when players usually reach them first. */
+  steps: Array<GameJourneyStepMetrics>,
+  /** For each group (their `name`): a session reaching several of its steps is counted once. */
+  stepGroups: Array<GameJourneyStepMetrics>,
+  /** The most frequent first. */
+  events: Array<GameJourneyEventMetrics>,
+  eventGroups: Array<GameJourneyEventMetrics>,
+  /** Number of steps counted in `other` because of the subscription of the user. */
+  hiddenStepsCount: number,
+};
+
+export type GameSessionJourneyStep = {
+  name: string,
+  group: string | null,
+  firstReachedTimeInSeconds: number,
+  playedDurationInSeconds: number,
+  reachedCount: number,
+  isCompleted: boolean,
+  isFailed: boolean,
+};
+
+export type GameSessionJourneyEvent = {
+  name: string,
+  group: string | null,
+  firstTimeInSeconds: number,
+  count: number,
+  /** The last number recorded, null if there is none. */
+  lastValue: number | null,
+};
+
+/** What happened during a real session, without anything identifying the player. */
+export type GameSessionJourney = {
+  isoDate: string,
+  version: string,
+  source: string,
+  country: string,
+  /** True on a device with a touch screen (mostly phones and tablets). */
+  hasTouch: boolean,
+  isNewPlayer: boolean,
+  hasPlayerInput: boolean,
+  playedDurationInSeconds: number,
+  /** How many sessions this one stands for: days with many sessions are sampled. */
+  representedSessionsCount: number,
+  /** Index in `steps`. */
+  lastStepIndex: number,
+  lastStepOutcome: 'completed' | 'failed' | null,
+  steps: Array<GameSessionJourneyStep>,
+  events: Array<GameSessionJourneyEvent>,
+  /** Everything in order: `index` is in `events` for `happened`, in `steps` for the others. */
+  path: Array<{
+    kind: 'reached' | 'completed' | 'failed' | 'happened',
+    index: number,
+  }>,
+};
+
+/** @returns The journeys of each version of the game, the most recent version first. */
+export const listGameJourneyMetrics = async (
+  getAuthorizationHeader: () => Promise<string>,
+  userId: string,
+  gameId: string,
+  firstDayIsoDate: string
+): Promise<Array<GameJourneyMetrics>> => {
+  const authorizationHeader = await getAuthorizationHeader();
+
+  const response = await client.get(`/game-journey-metrics`, {
+    params: { userId, gameId, firstDayIsoDate },
+    headers: { Authorization: authorizationHeader },
+  });
+
+  return ensureIsArray({
+    data: response.data,
+    endpointName: '/game-journey-metrics of Analytics API',
+  });
+};
+
+/** @returns A sample of the sessions of the game, the most recent days first. */
+export const listGameSessionJourneys = async (
+  getAuthorizationHeader: () => Promise<string>,
+  userId: string,
+  gameId: string,
+  firstDayIsoDate: string
+): Promise<Array<GameSessionJourney>> => {
+  const authorizationHeader = await getAuthorizationHeader();
+
+  const response = await client.get(`/game-session-journeys`, {
+    params: { userId, gameId, firstDayIsoDate, limit: 1000 },
+    headers: { Authorization: authorizationHeader },
+  });
+
+  return ensureIsArray({
+    data: response.data,
+    endpointName: '/game-session-journeys of Analytics API',
   });
 };
 

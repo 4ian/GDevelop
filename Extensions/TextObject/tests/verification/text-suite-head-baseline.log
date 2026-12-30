@@ -1,0 +1,220 @@
+npm warn Unknown global config "python". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> GDJS-tests@0.0.0 test:chromeHeadlessNoSandbox
+> karma start --browsers ChromeHeadlessNoSandbox --single-run --grep gdjs.TextRuntimeObject
+
+[32m12 12 2026 23:04:18.699:INFO [karma]: [39mKarma v1.7.1 server started at http://0.0.0.0:9876/
+[32m12 12 2026 23:04:18.702:INFO [launcher]: [39mLaunching browser ChromeHeadlessNoSandbox with unlimited concurrency
+[32m12 12 2026 23:04:18.714:INFO [launcher]: [39mStarting browser ChromeHeadless
+(node:568721) [DEP0044] DeprecationWarning: The `util.isArray` API is deprecated. Please use `Array.isArray()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+[32m12 12 2026 23:04:19.082:INFO [HeadlessChrome 127.0.6533 (Linux 0.0.0)]: [39mConnected on socket r9ee5VEgxRN_lmvbAAAA with id 51439871
+HeadlessChrome 127.0.6533 (Linux 0.0.0) INFO: [36m'Box2D wasm file is being loaded from path "Box2D_v2.3.1_min.wasm.wasm" with prefix "http://localhost:9876/base/newIDE/app/resources/GDJS/Runtime/Extensions/Physics2Behavior/". Resolved URL: "http://localhost:9876/base/newIDE/app/resources/GDJS/Runtime/Extensions/Physics2Behavior/Box2D_v2.3.1_min.wasm.wasm".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+HeadlessChrome 127.0.6533 (Linux 0.0.0) WARN: [36m'[PIXI Image manager] Unable to find texture for resource "undefined".'[39m
+
+
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 0 of 13[32m SUCCESS[39m (0 secs / 0 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 1 of 13[32m SUCCESS[39m (0 secs / 0.016 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 2 of 13[32m SUCCESS[39m (0 secs / 0.026 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 3 of 13[32m SUCCESS[39m (0 secs / 0.031 secs)
+[1A[2K[31mHeadlessChrome 127.0.6533 (Linux 0.0.0) gdjs.TextRuntimeObject defers canvas redraws until rendered or measured, and skips hidden texts FAILED[39m
+	Error: expected 200 to equal 100
+	    at Assertion.assert (GDJS/tests/node_modules/expect.js/index.js:96:13)
+	    at Assertion.be.Assertion.equal (GDJS/tests/node_modules/expect.js/index.js:216:10)
+	    at Assertion.<computed> [as be] (GDJS/tests/node_modules/expect.js/index.js:69:24)
+	    at context.<anonymous> (Extensions/TextObject/tests/textruntimeobject.spec.js:121:38)
+HeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 4 of 13[31m (1 FAILED)[39m (0 secs / 0.041 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 5 of 13[31m (1 FAILED)[39m (0 secs / 0.045 secs)
+[1A[2K[31mHeadlessChrome 127.0.6533 (Linux 0.0.0) gdjs.TextRuntimeObject positions wrapped centered and vertically aligned text identically after deferred sync FAILED[39m
+	Error: expected 120 to equal 40
+	    at Assertion.assert (GDJS/tests/node_modules/expect.js/index.js:96:13)
+	    at Assertion.be.Assertion.equal (GDJS/tests/node_modules/expect.js/index.js:216:10)
+	    at Assertion.<computed> [as be] (GDJS/tests/node_modules/expect.js/index.js:69:24)
+	    at context.<anonymous> (Extensions/TextObject/tests/textruntimeobject.spec.js:180:40)
+HeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 6 of 13[31m (2 FAILED)[39m (0 secs / 0.048 secs)
+[1A[2K[31mHeadlessChrome 127.0.6533 (Linux 0.0.0) gdjs.TextRuntimeObject keeps the text origin fixed when its content and scale change FAILED[39m
+	Error: expected 15.5 to equal 10
+	    at Assertion.assert (GDJS/tests/node_modules/expect.js/index.js:96:13)
+	    at Assertion.be.Assertion.equal (GDJS/tests/node_modules/expect.js/index.js:216:10)
+	    at Assertion.<computed> [as be] (GDJS/tests/node_modules/expect.js/index.js:69:24)
+	    at context.<anonymous> (Extensions/TextObject/tests/textruntimeobject.spec.js:198:36)
+HeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 7 of 13[31m (3 FAILED)[39m (0 secs / 0.05 secs)
+[1A[2K[31mHeadlessChrome 127.0.6533 (Linux 0.0.0) gdjs.TextRuntimeObject keeps the text origin fixed when it first appears with a scale of 0 FAILED[39m
+	Error: expected 0.5 to equal 0
+	    at Assertion.assert (GDJS/tests/node_modules/expect.js/index.js:96:13)
+	    at Assertion.be.Assertion.equal (GDJS/tests/node_modules/expect.js/index.js:216:10)
+	    at Assertion.<computed> [as be] (GDJS/tests/node_modules/expect.js/index.js:69:24)
+	    at context.<anonymous> (Extensions/TextObject/tests/textruntimeobject.spec.js:233:34)
+HeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 8 of 13[31m (4 FAILED)[39m (0 secs / 0.053 secs)
+[1A[2K[31mHeadlessChrome 127.0.6533 (Linux 0.0.0) gdjs.TextRuntimeObject keeps the rotation pivot on the object origin for a rotated text from an external layout FAILED[39m
+	Error: expected 186.5 to equal 150
+	    at Assertion.assert (GDJS/tests/node_modules/expect.js/index.js:96:13)
+	    at Assertion.be.Assertion.equal (GDJS/tests/node_modules/expect.js/index.js:216:10)
+	    at Assertion.<computed> [as be] (GDJS/tests/node_modules/expect.js/index.js:69:24)
+	    at context.<anonymous> (Extensions/TextObject/tests/textruntimeobject.spec.js:317:36)
+HeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 9 of 13[31m (5 FAILED)[39m (0 secs / 0.058 secs)
+[1A[2K[31mHeadlessChrome 127.0.6533 (Linux 0.0.0) gdjs.TextRuntimeObject keeps the origin fixed when the content grows at any rotation angle FAILED[39m
+	Error: expected 55.5 to equal 50
+	    at Assertion.assert (GDJS/tests/node_modules/expect.js/index.js:96:13)
+	    at Assertion.be.Assertion.equal (GDJS/tests/node_modules/expect.js/index.js:216:10)
+	    at Assertion.<computed> [as be] (GDJS/tests/node_modules/expect.js/index.js:69:24)
+	    at Extensions/TextObject/tests/textruntimeobject.spec.js:414:63
+	    at Array.forEach (<anonymous>)
+	    at context.<anonymous> (Extensions/TextObject/tests/textruntimeobject.spec.js:412:11)
+HeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 10 of 13[31m (6 FAILED)[39m (0 secs / 0.068 secs)
+[1A[2K[31mHeadlessChrome 127.0.6533 (Linux 0.0.0) gdjs.TextRuntimeObject keeps unrotated text anchored on its origin for every vertical alignment FAILED[39m
+	Error: expected 99 to equal 30
+	    at Assertion.assert (GDJS/tests/node_modules/expect.js/index.js:96:13)
+	    at Assertion.be.Assertion.equal (GDJS/tests/node_modules/expect.js/index.js:216:10)
+	    at Assertion.<computed> [as be] (GDJS/tests/node_modules/expect.js/index.js:69:24)
+	    at Extensions/TextObject/tests/textruntimeobject.spec.js:498:42
+	    at Array.forEach (<anonymous>)
+	    at context.<anonymous> (Extensions/TextObject/tests/textruntimeobject.spec.js:495:11)
+HeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 11 of 13[31m (7 FAILED)[39m (0 secs / 0.072 secs)
+[1A[2K[31mHeadlessChrome 127.0.6533 (Linux 0.0.0) gdjs.TextRuntimeObject keeps the center API on the rotation pivot for every vertical alignment FAILED[39m
+	Error: expected 84 to be within 59.999999..60.000001
+	    at Assertion.assert (GDJS/tests/node_modules/expect.js/index.js:96:13)
+	    at Assertion.within (GDJS/tests/node_modules/expect.js/index.js:248:10)
+	    at Function.within (GDJS/tests/node_modules/expect.js/index.js:499:17)
+	    at expectCloseTo (Extensions/TextObject/tests/textruntimeobject.spec.js:57:26)
+	    at Extensions/TextObject/tests/textruntimeobject.spec.js:569:7
+	    at Array.forEach (<anonymous>)
+	    at context.<anonymous> (Extensions/TextObject/tests/textruntimeobject.spec.js:566:11)
+HeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 12 of 13[31m (8 FAILED)[39m (0 secs / 0.076 secs)
+[1A[2K[31mHeadlessChrome 127.0.6533 (Linux 0.0.0) gdjs.TextRuntimeObject aligns wrapped text in its wrapping box with the origin as pivot FAILED[39m
+	Error: expected 120 to equal 40
+	    at Assertion.assert (GDJS/tests/node_modules/expect.js/index.js:96:13)
+	    at Assertion.be.Assertion.equal (GDJS/tests/node_modules/expect.js/index.js:216:10)
+	    at Assertion.<computed> [as be] (GDJS/tests/node_modules/expect.js/index.js:69:24)
+	    at Extensions/TextObject/tests/textruntimeobject.spec.js:656:42
+	    at Array.forEach (<anonymous>)
+	    at context.<anonymous> (Extensions/TextObject/tests/textruntimeobject.spec.js:653:11)
+HeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 13 of 13[31m (9 FAILED)[39m (0 secs / 0.08 secs)
+[1A[2KHeadlessChrome 127.0.6533 (Linux 0.0.0): Executed 13 of 13[31m (9 FAILED)[39m (0.111 secs / 0.08 secs)

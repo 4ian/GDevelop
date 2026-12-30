@@ -1,0 +1,10 @@
+HEAD editor renderer: 148 checks, 105 failures.
+Failure classification:
+- unrotated (normal scenes): 18 failures, 0 of them on the visible geometry.
+- wrapped (normal scene): 7 failures, 0 of them on the visible geometry.
+- issue (rotated, content grows): 24 failures, 10 of them on the visible geometry.
+- angle (rotation angles, content grows): 56 failures, 16 of them on the visible geometry.
+
+Interpretation:
+- The old editor renderer places the normal (unrotated) scenarios correctly: no visible-geometry check fails on them.
+- The old editor renderer drifts the rotated text when its content grows: 26 visible-geometry checks fail on the issue/angle scenarios.

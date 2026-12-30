@@ -199,37 +199,36 @@ export default class RenderedTextInstance extends RenderedInstance {
       this._styleFontDirty = false;
     }
 
-    if (this._instance.hasCustomSize() && this._pixiObject.width !== 0) {
-      const alignmentX =
-        this._textAlignment === 'right'
-          ? 1
-          : this._textAlignment === 'center'
-          ? 0.5
-          : 0;
+    // The text is placed and rotated around its origin point, so that a
+    // change of its content (and so of its size) does not move it. Keep this
+    // in sync with TextRuntimeObjectPixiRenderer._applyPosition.
+    this._pixiObject.position.x = this._instance.getX();
+    this._pixiObject.position.y = this._instance.getY();
 
+    const alignmentX =
+      this._textAlignment === 'right'
+        ? 1
+        : this._textAlignment === 'center'
+        ? 0.5
+        : 0;
+
+    if (this._instance.hasCustomSize() && this._pixiObject.width !== 0) {
       const width = this.getCustomWidth();
 
-      // A vector from the custom size center to the renderer center.
-      const centerToCenterX =
-        (width - this._pixiObject.width) * (alignmentX - 0.5);
+      // A vector from the origin to the text left edge.
+      const leftOffset = (width - this._pixiObject.width) * alignmentX;
 
-      this._pixiObject.position.x = this._instance.getX() + width / 2;
-      this._pixiObject.anchor.x =
-        0.5 - centerToCenterX / this._pixiObject.width;
+      this._pixiObject.anchor.x = -leftOffset / this._pixiObject.width;
     } else {
-      this._pixiObject.position.x =
-        this._instance.getX() + this._pixiObject.width / 2;
-      this._pixiObject.anchor.x = 0.5;
+      this._pixiObject.anchor.x = 0;
     }
-    const alignmentY =
+
+    this._pixiObject.anchor.y =
       this._verticalTextAlignment === 'bottom'
         ? 1
         : this._verticalTextAlignment === 'center'
         ? 0.5
         : 0;
-    this._pixiObject.position.y =
-      this._instance.getY() + this._pixiObject.height * (0.5 - alignmentY);
-    this._pixiObject.anchor.y = 0.5;
 
     this._pixiObject.rotation = RenderedInstance.toRad(
       this._instance.getAngle()
@@ -259,5 +258,14 @@ export default class RenderedTextInstance extends RenderedInstance {
       : this._verticalTextAlignment === 'center'
       ? height / 2
       : 0;
+  }
+
+  getCenterX(): number {
+    // The rotation pivot is the origin point (see update()).
+    return 0;
+  }
+
+  getCenterY(): number {
+    return this.getOriginY();
   }
 }

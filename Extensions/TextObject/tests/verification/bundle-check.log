@@ -1,0 +1,4 @@
+Runtime bundle check (new implementation present, old field absent):
+getCenterX(){return 0} in textruntimeobject.js: 1
+_positionScaleY occurrences in textruntimeobject-pixi-renderer.js: 0
+anchor.x assignment in built renderer: 1

@@ -5,7 +5,6 @@ namespace gdjs {
     _text: PIXI.Text;
     _isPositionDirty: boolean = true;
     _positionScaleX: float = 1;
-    _positionScaleY: float = 1;
     _hasBeenPreRendered: boolean = false;
 
     constructor(
@@ -57,7 +56,6 @@ namespace gdjs {
 
     private _requestPositionUpdate(): void {
       this._positionScaleX = this._text.scale.x;
-      this._positionScaleY = this._text.scale.y;
       this._isPositionDirty = true;
     }
 
@@ -145,36 +143,36 @@ namespace gdjs {
     private _applyPosition(): void {
       const textWidth =
         Math.abs(this._positionScaleX) * this._text.texture.orig.width;
-      const textHeight =
-        Math.abs(this._positionScaleY) * this._text.texture.orig.height;
-      if (this._object.isWrapping() && textWidth !== 0) {
-        const alignmentX =
-          this._object._textAlign === 'right'
-            ? 1
-            : this._object._textAlign === 'center'
-              ? 0.5
-              : 0;
 
+      // The text is placed and rotated around its origin point, so that a
+      // change of its content (and so of its size) does not move it.
+      this._text.position.x = this._object.x;
+      this._text.position.y = this._object.y;
+
+      const alignmentX =
+        this._object._textAlign === 'right'
+          ? 1
+          : this._object._textAlign === 'center'
+            ? 0.5
+            : 0;
+
+      if (this._object.isWrapping() && textWidth !== 0) {
         const width = this._object.getWrappingWidth();
 
-        // A vector from the custom size center to the renderer center.
-        const centerToCenterX = (width - textWidth) * (alignmentX - 0.5);
+        // A vector from the origin to the text left edge.
+        const leftOffset = (width - textWidth) * alignmentX;
 
-        this._text.position.x = this._object.x + width / 2;
-        this._text.anchor.x = 0.5 - centerToCenterX / textWidth;
+        this._text.anchor.x = -leftOffset / textWidth;
       } else {
-        this._text.position.x = this._object.x + textWidth / 2;
-        this._text.anchor.x = 0.5;
+        this._text.anchor.x = 0;
       }
 
-      const alignmentY =
+      this._text.anchor.y =
         this._object._verticalTextAlignment === 'bottom'
           ? 1
           : this._object._verticalTextAlignment === 'center'
             ? 0.5
             : 0;
-      this._text.position.y = this._object.y + textHeight * (0.5 - alignmentY);
-      this._text.anchor.y = 0.5;
       this._isPositionDirty = false;
     }
 

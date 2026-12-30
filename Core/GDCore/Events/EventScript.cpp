@@ -439,11 +439,15 @@ class Writer {
         [&type](const EventSyntax& syntax) { return syntax.type == type; });
     if (syntax == eventSyntaxes.end()) return false;
 
-    std::set<std::string> writtenProperties = {"order"};
+    std::set<std::string> writtenProperties;
     std::string line;
     for (const Clause& clause : syntax->clauses) {
       if (!WriteClause(event, clause, line)) return false;
       writtenProperties.insert(clause.property);
+      // The order is only written after its text.
+      if (clause.kind == ClauseKind::OrderedText &&
+          !event.GetStringAttribute(ToGdString(clause.property)).empty())
+        writtenProperties.insert("order");
     }
     if (syntax->bodyKind != BodyKind::None) line += ":";
     if (!WriteAnnotations(event, type,
@@ -990,7 +994,15 @@ class Reader {
                        const SerializerElement& defaultProperties) {
     std::map<std::string, SerializerElement> annotations;
     while (Match('@')) {
-      const std::string name = ReadName().Raw();
+      // After a `@`, the reserved words are names like the others.
+      const std::size_t start = position;
+      while (position < line.size() && IsWordCharacter(line[position]))
+        ++position;
+      const std::string name = line.substr(start, position - start);
+      if (name.empty()) {
+        SetError("expected a name");
+        return;
+      }
       SerializerElement& value = annotations[name];
       value.SetBoolValue(true);
       if (Match('(')) {

@@ -234,6 +234,16 @@ class RandomEvents {
     if (PickBool(4)) event.SetAttribute("disabled", true);
     if (PickBool(4)) event.SetAttribute("folded", true);
     if (PickBool(8)) event.SetAttribute("aiGeneratedEventId", PickText());
+    if (PickBool(8)) {
+      static const std::vector<gd::String> reservedWords = {"value", "not",
+                                                            "times", "pass"};
+      SerializerElement& property =
+          event.AddChild(reservedWords[PickNumber(reservedWords.size())]);
+      if (PickBool())
+        property.SetBoolValue(true);
+      else
+        property.SetValue(PickText());
+    }
 
     if (type == "Group") {
       event.SetAttribute("name", PickText());
@@ -479,13 +489,21 @@ event({"type":"New::Event","data":[1]})
 )_");
   }
 
-  SECTION("Events that would lose something") {
-    // The order of the instances only exists for the "for each" events.
-    const SerializerElement events =
-        Serializer::FromJSON(gd::String(standardEventStart.c_str()) +
-                             R"("conditions":[],"actions":[],"order":"asc"}])");
-    std::vector<gd::String> lines;
-    REQUIRE_FALSE(EventScript::Write(events, lines));
+  SECTION("Properties named like a reserved word") {
+    // The order of the instances only has a syntax in the "for each" events.
+    RequireSameScript(
+        gd::String(standardEventStart.c_str()) +
+            R"("conditions":[],"actions":[],"order":"asc","limit":true},
+        {"type":"BuiltinCommonInstructions::ForEach","object":"Enemy","order":"desc",
+         "conditions":[],"actions":[]},
+        {"type":"BuiltinCommonInstructions::Link","include":{"includeConfig":0},
+         "target":"Scene","value":true}])",
+        R"_(always: @order("asc") @limit
+  pass
+for each Enemy: @order("desc")
+  pass
+link "Scene" @value
+)_");
   }
 
   SECTION("Numbers") {

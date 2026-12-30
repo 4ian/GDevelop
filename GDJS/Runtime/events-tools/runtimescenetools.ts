@@ -315,7 +315,7 @@ namespace gdjs {
         );
         scene
           .getGame()
-          .getPlayerJourney()
+          .getPlayerAnalytics()
           .onExternalLayoutCreated(scene.getScene(), externalLayout);
       };
 

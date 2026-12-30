@@ -307,7 +307,7 @@ namespace gdjs {
     _debuggerClient: gdjs.AbstractDebuggerClient | null;
     _sessionMetricsInitialized: boolean = false;
     _sendSessionHit: (() => void) | null = null;
-    private _playerJourney = new gdjs.PlayerJourney();
+    private _playerAnalytics = new gdjs.PlayerAnalytics();
     _loadingDurationInSeconds: float | null = null;
     _firstSceneStartTime: number | null = null;
     _disableMetrics: boolean = false;
@@ -1445,7 +1445,7 @@ namespace gdjs {
       this._wasFirstSceneShown = true;
 
       this._firstSceneStartTime = Date.now();
-      this._setupPlayerJourneyEvents();
+      this._setupPlayerAnalyticsEvents();
       // Measured from the opening of the page to the first scene starting.
       if (typeof performance !== 'undefined')
         this._loadingDurationInSeconds =
@@ -1672,7 +1672,7 @@ namespace gdjs {
      */
     enableMetrics(enable: boolean): void {
       // What the player did before accepting the metrics must not be sent.
-      if (enable && this._disableMetrics) this._playerJourney.restart();
+      if (enable && this._disableMetrics) this._playerAnalytics.restart();
       this._disableMetrics = !enable;
       if (enable) {
         this._setupSessionMetrics();
@@ -1717,15 +1717,15 @@ namespace gdjs {
     }
 
     /** @returns What the player did in the game during this session. */
-    getPlayerJourney(): gdjs.PlayerJourney {
-      return this._playerJourney;
+    getPlayerAnalytics(): gdjs.PlayerAnalytics {
+      return this._playerAnalytics;
     }
 
     /**
      * Follow the time played and the first input of the player, without
      * anything to do at each frame.
      */
-    private _setupPlayerJourneyEvents() {
+    private _setupPlayerAnalyticsEvents() {
       if (
         this._isPreview ||
         typeof window === 'undefined' ||
@@ -1734,13 +1734,14 @@ namespace gdjs {
         return;
       }
       const updateVisibility = () => {
-        if (document.visibilityState === 'hidden') this._playerJourney.pause();
-        else this._playerJourney.resume();
+        if (document.visibilityState === 'hidden')
+          this._playerAnalytics.pause();
+        else this._playerAnalytics.resume();
       };
       updateVisibility();
       document.addEventListener('visibilitychange', updateVisibility);
       // Cordova events
-      document.addEventListener('pause', () => this._playerJourney.pause());
+      document.addEventListener('pause', () => this._playerAnalytics.pause());
       document.addEventListener('resume', updateVisibility);
 
       const inputEventNames = [
@@ -1752,7 +1753,7 @@ namespace gdjs {
         'gamepadconnected',
       ];
       const onPlayerInput = () => {
-        this._playerJourney.onPlayerInput();
+        this._playerAnalytics.onPlayerInput();
         inputEventNames.forEach((eventName) =>
           window.removeEventListener(eventName, onPlayerInput, true)
         );
@@ -1804,7 +1805,7 @@ namespace gdjs {
        * either in sendedDuration or notYetSentDuration.
        **/
       let lastSessionResumeTime = Date.now();
-      let sentJourneyChangesCount = 0;
+      let sentPlayerAnalyticsChangesCount = 0;
       // The duration is only counted while the game is visible.
       let isGameVisible =
         typeof document === 'undefined' ||
@@ -1869,17 +1870,18 @@ namespace gdjs {
 
         const hasLoadingDurationToSend =
           !isLoadingDurationSent && this._loadingDurationInSeconds !== null;
-        const journeyChangesCount = this._playerJourney.getChangesCount();
+        const playerAnalyticsChangesCount =
+          this._playerAnalytics.getChangesCount();
         // Group repeated calls to sendSessionHit - which could
         // happen because of multiple event listeners being fired.
         if (
           notYetSentDuration < 5 * 1000 &&
           !hasLoadingDurationToSend &&
-          journeyChangesCount === sentJourneyChangesCount
+          playerAnalyticsChangesCount === sentPlayerAnalyticsChangesCount
         ) {
           return;
         }
-        sentJourneyChangesCount = journeyChangesCount;
+        sentPlayerAnalyticsChangesCount = playerAnalyticsChangesCount;
         isLoadingDurationSent =
           isLoadingDurationSent || hasLoadingDurationToSend;
         // The backend use seconds for duration.
@@ -1899,7 +1901,8 @@ namespace gdjs {
             : undefined,
           // Cumulative, like the duration.
           journey:
-            (!this._disableMetrics && this._playerJourney.getSummary()) ||
+            (!this._disableMetrics &&
+              this._playerAnalytics.getPlayerJourneySummary()) ||
             undefined,
         });
         if (platform.isCordova) {
@@ -1972,7 +1975,8 @@ namespace gdjs {
       const waitForNextSessionHit = () => {
         if (this._wasDisposed || !remainingPlayedDurations.length) return;
         const remainingDuration =
-          remainingPlayedDurations[0] - this._playerJourney.getPlayedDuration();
+          remainingPlayedDurations[0] -
+          this._playerAnalytics.getPlayedDuration();
         if (remainingDuration <= 0) {
           remainingPlayedDurations.shift();
           sendSessionHit();

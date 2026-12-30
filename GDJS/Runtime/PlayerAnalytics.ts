@@ -124,7 +124,7 @@ namespace gdjs {
    * memory used is bounded.
    * @category Core Engine > Metrics
    */
-  export class PlayerJourney {
+  export class PlayerAnalytics {
     private _steps = new Map<string, JourneyStep>();
     private _events = new Map<string, JourneyEvent>();
     private _path: string[] = [];
@@ -317,7 +317,7 @@ namespace gdjs {
     }
 
     /** @returns What to send with the metrics, or null if the player has not seen any scene yet. */
-    getSummary(): PlayerJourneySummary | null {
+    getPlayerJourneySummary(): PlayerJourneySummary | null {
       this._enterStartingScene();
       const currentStep = this._currentStep;
       if (!currentStep) return null;
@@ -493,22 +493,22 @@ namespace gdjs {
     }
   }
 
-  const getPlayerJourney = (
+  const getPlayerAnalytics = (
     scene: gdjs.RuntimeScene
-  ): gdjs.PlayerJourney | null => {
+  ): gdjs.PlayerAnalytics | null => {
     const game = scene.getGame();
-    return game && !game.isInGameEdition() ? game.getPlayerJourney() : null;
+    return game && !game.isInGameEdition() ? game.getPlayerAnalytics() : null;
   };
   gdjs.registerRuntimeSceneLoadedCallback((scene) => {
-    const playerJourney = getPlayerJourney(scene);
-    if (playerJourney) playerJourney.onSceneStarted(scene);
+    const playerAnalytics = getPlayerAnalytics(scene);
+    if (playerAnalytics) playerAnalytics.onSceneStarted(scene);
   });
   gdjs.registerRuntimeScenePausedCallback((scene) => {
-    const playerJourney = getPlayerJourney(scene);
-    if (playerJourney) playerJourney.onScenePaused(scene);
+    const playerAnalytics = getPlayerAnalytics(scene);
+    if (playerAnalytics) playerAnalytics.onScenePaused(scene);
   });
   gdjs.registerRuntimeSceneResumedCallback((scene) => {
-    const playerJourney = getPlayerJourney(scene);
-    if (playerJourney) playerJourney.onSceneResumed(scene);
+    const playerAnalytics = getPlayerAnalytics(scene);
+    if (playerAnalytics) playerAnalytics.onSceneResumed(scene);
   });
 }

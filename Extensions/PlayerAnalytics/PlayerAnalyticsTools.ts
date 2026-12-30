@@ -8,7 +8,7 @@ namespace gdjs {
       ): void => {
         runtimeScene
           .getGame()
-          .getPlayerJourney()
+          .getPlayerAnalytics()
           .markStepAsReached(runtimeScene.getScene(), stepName, groupName);
       };
 
@@ -19,7 +19,7 @@ namespace gdjs {
       ): void => {
         runtimeScene
           .getGame()
-          .getPlayerJourney()
+          .getPlayerAnalytics()
           .markStepAsCompleted(stepName, groupName);
       };
 
@@ -30,7 +30,7 @@ namespace gdjs {
       ): void => {
         runtimeScene
           .getGame()
-          .getPlayerJourney()
+          .getPlayerAnalytics()
           .markStepAsFailed(stepName, groupName);
       };
 
@@ -41,7 +41,7 @@ namespace gdjs {
       ): void => {
         runtimeScene
           .getGame()
-          .getPlayerJourney()
+          .getPlayerAnalytics()
           .recordEvent(eventName, groupName);
       };
 
@@ -53,7 +53,7 @@ namespace gdjs {
       ): void => {
         runtimeScene
           .getGame()
-          .getPlayerJourney()
+          .getPlayerAnalytics()
           .recordEvent(eventName, groupName, value);
       };
     }

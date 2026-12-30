@@ -1,0 +1,202 @@
+diff --git a/node_modules/app-builder-lib/templates/nsis/include/extractAppPackage.nsh b/node_modules/app-builder-lib/templates/nsis/include/extractAppPackage.nsh
+index f5470bf..cecd4ba 100644
+--- a/node_modules/app-builder-lib/templates/nsis/include/extractAppPackage.nsh
++++ b/node_modules/app-builder-lib/templates/nsis/include/extractAppPackage.nsh
+@@ -1,9 +1,10 @@
++Var /GLOBAL packageArch
++
+ !macro extractEmbeddedAppPackage
+   !ifdef COMPRESS
+     SetCompress off
+   !endif
+ 
+-  Var /GLOBAL packageArch
+   
+   !insertmacro identify_package
+   !insertmacro compute_files_for_current_arch
+diff --git a/node_modules/app-builder-lib/templates/nsis/include/updateBySwap.nsh b/node_modules/app-builder-lib/templates/nsis/include/updateBySwap.nsh
+new file mode 100644
+index 0000000..b8408b6
+--- /dev/null
++++ b/node_modules/app-builder-lib/templates/nsis/include/updateBySwap.nsh
+@@ -0,0 +1,123 @@
++# Added by GDevelop.
++# By default, an update uninstalls the current version and only then extracts the new one:
++# the app is missing in the meantime, and stays uninstalled if the installer is interrupted.
++# Instead, extract the new version next to the current one, then swap the two folders.
++
++Var /GLOBAL canUpdateBySwap
++Var /GLOBAL isSilentUpdateBySwap
++Var /GLOBAL isUpdatedBySwap
++
++!macro checkCanUpdateBySwap
++  StrCpy $canUpdateBySwap "false"
++  StrCpy $isSilentUpdateBySwap "false"
++  StrCpy $isUpdatedBySwap "false"
++
++  ReadRegStr $R0 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
++  ${if} ${isUpdated}
++  ${andIf} $R0 == $INSTDIR
++  ${andIf} ${FileExists} "$appExe"
++    StrCpy $canUpdateBySwap "true"
++    ${if} ${Silent}
++      StrCpy $isSilentUpdateBySwap "true"
++    ${endIf}
++  ${endIf}
++!macroend
++
++!macro updateBySwap
++  Var /GLOBAL newVersionDir
++  Var /GLOBAL oldVersionDir
++
++  ${if} $canUpdateBySwap == "true"
++    # The install location can have a trailing backslash.
++    StrCpy $R0 $INSTDIR 1 -1
++    ${if} $R0 == "\"
++      StrCpy $R0 $INSTDIR -1
++    ${else}
++      StrCpy $R0 $INSTDIR
++    ${endIf}
++    StrCpy $newVersionDir "$R0.new"
++    StrCpy $oldVersionDir "$R0.old"
++
++    # Left by an interrupted update.
++    RMDir /r "$newVersionDir"
++    RMDir /r "$oldVersionDir"
++
++    # Not possible if the parent folder is read-only: the default update is then used.
++    ClearErrors
++    CreateDirectory "$newVersionDir"
++    ${ifNot} ${errors}
++      !insertmacro identify_package
++      !insertmacro compute_files_for_current_arch
++      SetOutPath "$newVersionDir"
++      Nsis7z::Extract "$PLUGINSDIR\app-$packageArch.7z"
++      !ifdef UNINSTALLER_ICON
++        File /oname=uninstallerIcon.ico "${UNINSTALLER_ICON}"
++      !endif
++      # Written last. Fails if the disk is full, like the extraction, which does not report errors.
++      ClearErrors
++      File "/oname=${UNINSTALL_FILENAME}" "${UNINSTALLER_OUT_FILE}"
++      ${if} ${errors}
++      ${orIfNot} ${FileExists} "$newVersionDir\${APP_EXECUTABLE_FILENAME}"
++      ${orIfNot} ${FileExists} "$newVersionDir\resources\app.asar"
++        SetOutPath $TEMP
++        RMDir /r "$newVersionDir"
++        MessageBox MB_OK|MB_ICONEXCLAMATION "$(decompressionFailed)" /SD IDOK
++        SetErrorLevel 2
++        Quit
++      ${endIf}
++
++      # The current folder can't be renamed.
++      SetOutPath $TEMP
++
++      StrCpy $R1 0
++      swapFolders:
++        IntOp $R1 $R1 + 1
++        ClearErrors
++        Rename "$INSTDIR" "$oldVersionDir"
++        ${ifNot} ${errors}
++          Rename "$newVersionDir" "$INSTDIR"
++          ${if} ${errors}
++            Rename "$oldVersionDir" "$INSTDIR"
++          ${else}
++            StrCpy $isUpdatedBySwap "true"
++          ${endIf}
++        ${endIf}
++
++        ${if} $isUpdatedBySwap == "false"
++          # The folder can be locked for a short time, by an antivirus for example.
++          ${if} $R1 < 5
++            Sleep 1000
++            Goto swapFolders
++          ${endIf}
++
++          # A running executable can't be opened for writing.
++          ClearErrors
++          FileOpen $R2 "$appExe" a
++          ${if} ${errors}
++            # The app was launched again: keep the current version. It will be updated the next time the app quits.
++            MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(appCannotBeClosed)" /SD IDCANCEL IDRETRY swapFolders
++            RMDir /r "$newVersionDir"
++            SetErrorLevel 2
++            Quit
++          ${endIf}
++          FileClose $R2
++          # Something else uses the folder: the default update is used.
++        ${endIf}
++
++      ${if} $isUpdatedBySwap == "true"
++        RMDir /r "$oldVersionDir"
++        # Used by electron-updater for differential downloads.
++        ${if} $installMode == "all"
++          SetShellVarContext current
++        ${endIf}
++        !insertmacro copyFile "$EXEPATH" "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
++        ${if} $installMode == "all"
++          SetShellVarContext all
++        ${endIf}
++      ${else}
++        RMDir /r "$newVersionDir"
++      ${endIf}
++    ${endIf}
++    ClearErrors
++  ${endIf}
++!macroend
+diff --git a/node_modules/app-builder-lib/templates/nsis/installSection.nsh b/node_modules/app-builder-lib/templates/nsis/installSection.nsh
+index 053772f..d677ebf 100644
+--- a/node_modules/app-builder-lib/templates/nsis/installSection.nsh
++++ b/node_modules/app-builder-lib/templates/nsis/installSection.nsh
+@@ -8,6 +8,9 @@ ${endif}
+ 
+ StrCpy $appExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+ 
++!include updateBySwap.nsh
++!insertmacro checkCanUpdateBySwap
++
+ # must be called before uninstallOldVersion
+ !insertmacro setLinkVars
+ 
+@@ -32,7 +35,9 @@ StrCpy $appExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+   ${endif}
+   !insertmacro CHECK_APP_RUNNING
+ !else
++  # A silent update never closes an app launched again by the user: see updateBySwap.
+   ${ifNot} ${UAC_IsInnerInstance}
++  ${andIfNot} $isSilentUpdateBySwap == "true"
+     !insertmacro CHECK_APP_RUNNING
+   ${endif}
+ !endif
+@@ -49,8 +54,12 @@ ${if} $isTryToKeepShortcuts == "true"
+   ${endIf}
+ ${endif}
+ 
+-!insertmacro uninstallOldVersion SHELL_CONTEXT
+-!insertmacro handleUninstallResult SHELL_CONTEXT
++!insertmacro updateBySwap
++
++${if} $isUpdatedBySwap == "false"
++  !insertmacro uninstallOldVersion SHELL_CONTEXT
++  !insertmacro handleUninstallResult SHELL_CONTEXT
++${endIf}
+ 
+ ${if} $installMode == "all"
+   !insertmacro uninstallOldVersion HKEY_CURRENT_USER
+@@ -59,11 +68,13 @@ ${endIf}
+ 
+ SetOutPath $INSTDIR
+ 
+-!ifdef UNINSTALLER_ICON
+-  File /oname=uninstallerIcon.ico "${UNINSTALLER_ICON}"
+-!endif
++${if} $isUpdatedBySwap == "false"
++  !ifdef UNINSTALLER_ICON
++    File /oname=uninstallerIcon.ico "${UNINSTALLER_ICON}"
++  !endif
+ 
+-!insertmacro installApplicationFiles
++  !insertmacro installApplicationFiles
++${endIf}
+ !insertmacro registryAddInstallInfo
+ !insertmacro addStartMenuLink $keepShortcuts
+ !insertmacro addDesktopLink $keepShortcuts

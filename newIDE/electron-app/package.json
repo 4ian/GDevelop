@@ -9,7 +9,7 @@
   "repository": "github:4ian/GDevelop",
   "private": true,
   "scripts": {
-    "postinstall": "npm run import-zipped-electron-extensions && cd app && npm install && cd .. && npm run copy-electron-remote-to-app-resources",
+    "postinstall": "patch-package && npm run import-zipped-electron-extensions && cd app && npm install && cd .. && npm run copy-electron-remote-to-app-resources",
     "app-build": "node scripts/app-build.js",
     "build": "node scripts/build.js",
     "format": "prettier --write --ignore-path .gitignore \"**/*.js\"",
@@ -26,6 +26,7 @@
     "electron": "45.2.3",
     "electron-builder": "26.4.0",
     "minimist": "^1.2.3",
+    "patch-package": "^6.5.1",
     "prettier": "1.15.3",
     "shelljs": "0.8.4"
   },

@@ -20,17 +20,12 @@ const newNameGenerator = (
 export const splitNameAndNumberSuffix = (
   text: string
 ): [string, number | null] => {
-  for (let i = 0; i < text.length; i++) {
-    const suffix = text.slice(i, text.length);
-    if (suffix.startsWith('0')) continue;
+  // Keep separators and leading zeros as part of the name.
+  const match = text.match(/[1-9]\d*$/);
+  if (!match) return [text, null];
 
-    // parseInt cannot be used since parseInt('3D4') returns 3.
-    const numberSuffix = Number(suffix);
-    if (numberSuffix === Math.floor(numberSuffix)) {
-      return [text.slice(0, i), numberSuffix];
-    }
-  }
-  return [text, null];
+  const suffix = match[0];
+  return [text.slice(0, -suffix.length), Number(suffix)];
 };
 
 export default newNameGenerator;

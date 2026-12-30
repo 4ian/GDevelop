@@ -268,6 +268,7 @@ describe('gdjs.HotReloader._hotReloadRuntimeGame', () => {
       ],
       objectsGroups: [],
       layers: [baseLayer],
+      behaviorsSharedData: [],
       areaMinX: 0,
       areaMinY: 0,
       areaMinZ: 0,

@@ -11,6 +11,7 @@
 #include <unordered_map>
 #include "GDCore/Project/MemoryTrackedRegistry.h"
 #include "GDCore/String.h"
+#include "GDCore/Project/BehaviorsSharedData.h"
 #include "GDCore/Project/ObjectGroupsContainer.h"
 #include "GDCore/Project/ObjectFolderOrObject.h"
 namespace gd {
@@ -223,6 +224,17 @@ class GD_CORE_API ObjectsContainer {
    */
   void UnserializeFoldersFrom(gd::Project& project,
                               const SerializerElement& element);
+
+  /**
+   * \brief Serialize the behavior shared data of the objects container.
+   */
+  void UnserializeBehaviorSharedDataFrom(gd::Project &project,
+                                         const SerializerElement &element);
+
+  /**
+   * \brief Unserialize the behavior shared data of the objects container.
+   */
+  void SerializeBehaviorSharedDataTo(SerializerElement &element) const;
   ///@}
 
   /** \name Objects groups management
@@ -242,6 +254,51 @@ class GD_CORE_API ObjectsContainer {
 
   ///@}
 
+  /** \name Shared data management
+   * Members functions related to shared data management.
+   */
+  ///@{
+
+  /**
+   * This ensures that the scene had an instance of shared data for
+   * every behavior of every object that can be used on the scene
+   * (i.e. the objects of the scene and the global objects)
+   *
+   * Must be called when a behavior have been added/deleted
+   * or when a scene have been added to a project.
+   */
+  void UpdateBehaviorsSharedData(gd::Project &project);
+
+  /**
+   * \brief Get the names of all shared data stored for behaviors
+   */
+  std::vector<gd::String> GetAllBehaviorSharedDataNames() const;
+
+  /**
+   * \brief Check if shared data are stored for a behavior
+   */
+  bool HasBehaviorSharedData(const gd::String &behaviorName);
+
+  /**
+   * \brief Get the shared data stored for a behavior
+   */
+  const gd::BehaviorsSharedData &
+  GetBehaviorSharedData(const gd::String &behaviorName) const;
+
+  /**
+   * \brief Get the shared data stored for a behavior
+   */
+  gd::BehaviorsSharedData &
+  GetBehaviorSharedData(const gd::String &behaviorName);
+
+  /**
+   * \brief Get a map of all shared data stored for behaviors
+   */
+  const std::map<gd::String, std::unique_ptr<gd::BehaviorsSharedData>> &
+  GetAllBehaviorSharedData() const;
+
+  ///@}
+
  protected:
   std::vector<std::unique_ptr<gd::Object> >
       initialObjects;  ///< Objects contained.
@@ -251,6 +308,13 @@ class GD_CORE_API ObjectsContainer {
   SourceType sourceType = Unknown;
   std::unique_ptr<gd::ObjectFolderOrObject> rootFolder;
   gd::MemoryTracked _memoryTracked{this, "ObjectsContainer"};
+
+  std::map<gd::String, std::unique_ptr<gd::BehaviorsSharedData>>
+      behaviorsSharedData; ///< Initial shared datas of behaviors
+  static gd::BehaviorsSharedData
+      badBehaviorSharedData; ///< Null object, returned when
+                             ///< GetBehaviorSharedData can not find the
+                             ///< specified behavior shared data.
 
   /**
    * Objects indexed by name, for fast lookups. Lazily (re)built by
@@ -276,6 +340,10 @@ class GD_CORE_API ObjectsContainer {
    * copy-ctor and assign-op. Don't forget to update me if members were changed!
    */
   void Init(const ObjectsContainer& other);
+
+  std::unique_ptr<gd::BehaviorsSharedData>
+  CreateBehaviorsSharedData(gd::Project &project, const gd::String &name,
+                            const gd::String &behaviorsType);
 };
 
 }  // namespace gd

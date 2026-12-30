@@ -1729,7 +1729,7 @@ void WholeProjectRefactorer::UpdateBehaviorsSharedData(gd::Project &project) {
   for (std::size_t i = 0; i < project.GetLayoutsCount(); ++i) {
     gd::Layout &layout = project.GetLayout(i);
 
-    layout.UpdateBehaviorsSharedData(project);
+    layout.GetObjects().UpdateBehaviorsSharedData(project);
   }
 }
 

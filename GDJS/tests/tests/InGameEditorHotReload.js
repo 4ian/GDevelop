@@ -110,6 +110,7 @@ describe('Hot-reload of objects in the in-game editor', function () {
     objects,
     objectsGroups: [],
     layers: [baseLayer],
+    behaviorsSharedData: [],
     areaMinX: 0,
     areaMinY: 0,
     areaMinZ: 0,

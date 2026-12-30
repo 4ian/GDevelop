@@ -1486,5 +1486,5 @@ export const addMissingObjectBehaviors = ({
     }
   });
 
-  scene.updateBehaviorsSharedData(project);
+  scene.getObjects().updateBehaviorsSharedData(project);
 };

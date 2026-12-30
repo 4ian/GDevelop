@@ -12,7 +12,6 @@
 #include "GDCore/IDE/Project/ArbitraryBehaviorSharedDataWorker.h"
 #include "GDCore/IDE/ProjectBrowserHelper.h"
 #include "GDCore/Project/Project.h"
-#include "GDCore/String.h"
 
 namespace gd {
 

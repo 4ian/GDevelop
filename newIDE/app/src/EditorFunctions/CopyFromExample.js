@@ -486,7 +486,7 @@ export const copyFromExample: EditorFunction = {
           .getObjectGroups()
           .insert(group, sceneObjects.getObjectGroups().count())
       );
-      scene.updateBehaviorsSharedData(project);
+      sceneObjects.updateBehaviorsSharedData(project);
       externalEventsList.forEach(externalEvents =>
         copyInto(
           project.insertNewExternalEvents(

@@ -342,8 +342,12 @@ export const InstanceOrObjectPropertiesEditorContainer: React.ComponentType<{
             unsavedChanges={unsavedChanges}
             i18n={i18n}
           />
-        ) : eventsBasedObject && eventsBasedObjectVariant ? (
+        ) : eventsFunctionsExtension &&
+          eventsBasedObject &&
+          eventsBasedObjectVariant ? (
           <CompactEventsBasedObjectVariantPropertiesEditor
+            project={project}
+            eventsFunctionsExtension={eventsFunctionsExtension}
             eventsBasedObject={eventsBasedObject}
             eventsBasedObjectVariant={eventsBasedObjectVariant}
             getContentAABB={getContentAABB}
@@ -351,6 +355,7 @@ export const InstanceOrObjectPropertiesEditorContainer: React.ComponentType<{
               onEventsBasedObjectChildrenEdited(eventsBasedObject)
             }
             unsavedChanges={unsavedChanges}
+            resourceManagementProps={resourceManagementProps}
             i18n={i18n}
           />
         ) : layout ? (

@@ -12,6 +12,10 @@ import useForceUpdate from '../../Utils/UseForceUpdate';
 import ErrorBoundary from '../../UI/ErrorBoundary';
 import { makeSchema } from './CompactEventsBasedObjectVariantPropertiesSchema';
 import Rectangle from '../../Utils/Rectangle';
+import { CompactBehaviorSharedDataPropertiesEditorList } from '../CompactScenePropertiesEditor/CompactBehaviorSharedDataPropertiesEditorList';
+import { usePersistedCollapsedSection } from '../../Utils/UsePersistedCollapsedSection';
+import { type ResourceManagementProps } from '../../ResourcesList/ResourceSource';
+import { type HistoryHandler } from '../../VariablesList/VariablesList';
 
 export const styles = {
   icon: {
@@ -29,19 +33,27 @@ const noRefreshOfAllFields = () => {
 type Props = {|
   i18n: I18nType,
   unsavedChanges?: ?UnsavedChanges,
+  historyHandler?: HistoryHandler,
+  project: gdProject,
+  eventsFunctionsExtension: gdEventsFunctionsExtension,
   eventsBasedObject: gdEventsBasedObject,
   eventsBasedObjectVariant: gdEventsBasedObjectVariant,
   getContentAABB: () => Rectangle | null,
   onEventsBasedObjectChildrenEdited: () => void,
+  resourceManagementProps: ResourceManagementProps,
 |};
 
 export const CompactEventsBasedObjectVariantPropertiesEditor = ({
   i18n,
   unsavedChanges,
+  historyHandler,
+  project,
+  eventsFunctionsExtension,
   eventsBasedObject,
   eventsBasedObjectVariant,
   getContentAABB,
   onEventsBasedObjectChildrenEdited,
+  resourceManagementProps,
 }: Props): React.Node => {
   const forceUpdate = useForceUpdate();
 
@@ -65,6 +77,22 @@ export const CompactEventsBasedObjectVariantPropertiesEditor = ({
       getContentAABB,
       onEventsBasedObjectChildrenEdited,
     ]
+  );
+
+  const persistedPanelStateId =
+    eventsFunctionsExtension.getName() +
+    '.' +
+    eventsBasedObject.getName() +
+    '.' +
+    eventsBasedObjectVariant.getName();
+
+  const { isSectionFolded, toggleSectionFolded } = usePersistedCollapsedSection(
+    {
+      project,
+      persistedPanelStateId,
+      persistedPanelStateType: 'variant',
+      foldedByDefault: true,
+    }
   );
 
   return (
@@ -92,6 +120,15 @@ export const CompactEventsBasedObjectVariantPropertiesEditor = ({
               onRefreshAllFields={noRefreshOfAllFields}
             />
             <Spacer />
+            <CompactBehaviorSharedDataPropertiesEditorList
+              project={project}
+              resourceManagementProps={resourceManagementProps}
+              objectsContainer={eventsBasedObject.getObjects()}
+              isFolded={isSectionFolded('behaviors')}
+              toggleFolded={() => toggleSectionFolded('behaviors')}
+              unsavedChanges={unsavedChanges}
+              historyHandler={historyHandler}
+            />
           </Column>
         </Column>
       </ScrollView>

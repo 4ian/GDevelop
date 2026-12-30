@@ -1892,6 +1892,7 @@ describe('gdjs.gameplayTests', () => {
       instances,
       objectsGroups: [],
       layers: [],
+      behaviorsSharedData: [],
       variables: [],
       areaMinX: 0,
       areaMinY: 0,

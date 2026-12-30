@@ -233,7 +233,7 @@ const InstructionEditorDialog = ({
             parentEditor: 'instruction-editor-dialog',
           });
           if (scope.layout) {
-            scope.layout.updateBehaviorsSharedData(project);
+            scope.layout.getObjects().updateBehaviorsSharedData(project);
           }
         }
       } else {

@@ -34,6 +34,7 @@ void EventsBasedObjectVariant::SerializeTo(SerializerElement &element) const {
       element.AddChild("objectsFolderStructure"));
   objectsContainer.GetObjectGroups().SerializeTo(
       element.AddChild("objectsGroups"));
+  objectsContainer.SerializeBehaviorSharedDataTo(element);
 
   layers.SerializeLayersTo(element.AddChild("layers"));
   initialInstances.SerializeTo(element.AddChild("instances"));
@@ -60,6 +61,8 @@ void EventsBasedObjectVariant::UnserializeFrom(
   objectsContainer.AddMissingObjectsInRootFolder();
   objectsContainer.GetObjectGroups().UnserializeFrom(
       element.GetChild("objectsGroups"));
+  objectsContainer.UnserializeBehaviorSharedDataFrom(
+      project, element);
 
   if (element.HasChild("layers")) {
     layers.UnserializeLayersFrom(element.GetChild("layers"));

@@ -11,13 +11,10 @@
 
 #include "GDCore/CommonTools.h"
 #include "GDCore/Events/Serialization.h"
-#include "GDCore/Extensions/Metadata/BehaviorMetadata.h"
 #include "GDCore/Extensions/Metadata/MetadataProvider.h"
 #include "GDCore/Extensions/Platform.h"
 #include "GDCore/IDE/SceneNameMangler.h"
 #include "GDCore/Project/Behavior.h"
-#include "GDCore/Project/BehaviorsSharedData.h"
-#include "GDCore/Project/CustomBehaviorsSharedData.h"
 #include "GDCore/Project/InitialInstance.h"
 #include "GDCore/Project/Layer.h"
 #include "GDCore/Project/Object.h"
@@ -32,8 +29,6 @@
 using namespace std;
 
 namespace gd {
-
-gd::BehaviorsSharedData Layout::badBehaviorSharedData("", "");
 
 Layout::Layout(const Layout& other)
     : objectsContainer(gd::ObjectsContainer::SourceType::Scene) {
@@ -64,39 +59,6 @@ void Layout::SetName(const gd::String& name_) {
   name = name_;
   mangledName = gd::SceneNameMangler::Get()->GetMangledSceneName(name);
 };
-
-bool Layout::HasBehaviorSharedData(const gd::String& behaviorName) {
-  return behaviorsSharedData.find(behaviorName) != behaviorsSharedData.end();
-}
-
-std::vector<gd::String> Layout::GetAllBehaviorSharedDataNames() const {
-  std::vector<gd::String> allNames;
-
-  for (auto& it : behaviorsSharedData) allNames.push_back(it.first);
-
-  return allNames;
-}
-
-const gd::BehaviorsSharedData& Layout::GetBehaviorSharedData(
-    const gd::String& behaviorName) const {
-  auto it = behaviorsSharedData.find(behaviorName);
-  if (it != behaviorsSharedData.end()) return *it->second;
-
-  return badBehaviorSharedData;
-}
-
-gd::BehaviorsSharedData& Layout::GetBehaviorSharedData(
-    const gd::String& behaviorName) {
-  auto it = behaviorsSharedData.find(behaviorName);
-  if (it != behaviorsSharedData.end()) return *it->second;
-
-  return badBehaviorSharedData;
-}
-
-const std::map<gd::String, std::unique_ptr<gd::BehaviorsSharedData> >&
-Layout::GetAllBehaviorSharedData() const {
-  return behaviorsSharedData;
-}
 
 gd::Layer& Layout::GetLayer(const gd::String& name) {
   return layers.GetLayer(name);
@@ -142,100 +104,6 @@ void Layout::MoveLayer(std::size_t oldIndex, std::size_t newIndex) {
   layers.MoveLayer(oldIndex, newIndex);
 }
 
-void Layout::UpdateBehaviorsSharedData(gd::Project& project) {
-  std::vector<gd::String> allBehaviorsTypes;
-  std::vector<gd::String> allBehaviorsNames;
-
-  // Search in objects for the type and the name of every behaviors.
-  for (std::size_t i = 0; i < objectsContainer.GetObjectsCount(); ++i) {
-    std::vector<gd::String> objectBehaviors =
-        objectsContainer.GetObject(i).GetAllBehaviorNames();
-    for (unsigned int j = 0; j < objectBehaviors.size(); ++j) {
-      auto& behavior =
-          objectsContainer.GetObject(i).GetBehavior(objectBehaviors[j]);
-      allBehaviorsTypes.push_back(behavior.GetTypeName());
-      allBehaviorsNames.push_back(behavior.GetName());
-    }
-  }
-  auto& globalObjects = project.GetObjects();
-  for (std::size_t i = 0; i < globalObjects.GetObjectsCount(); ++i) {
-    std::vector<gd::String> objectBehaviors =
-        globalObjects.GetObject(i).GetAllBehaviorNames();
-    for (std::size_t j = 0; j < objectBehaviors.size(); ++j) {
-      auto& behavior =
-          globalObjects.GetObject(i).GetBehavior(objectBehaviors[j]);
-      allBehaviorsTypes.push_back(behavior.GetTypeName());
-      allBehaviorsNames.push_back(behavior.GetName());
-    }
-  }
-
-  // Create non existing shared data
-  for (std::size_t i = 0;
-       i < allBehaviorsTypes.size() && i < allBehaviorsNames.size();
-       ++i) {
-    const gd::String& name = allBehaviorsNames[i];
-
-    if (behaviorsSharedData.find(name) != behaviorsSharedData.end()) continue;
-
-    auto sharedData =
-        CreateBehaviorsSharedData(project, name, allBehaviorsTypes[i]);
-    if (sharedData) {
-      behaviorsSharedData[name] = std::move(sharedData);
-    }
-  }
-
-  // Remove useless shared data:
-  // First construct the list of existing shared data.
-  std::vector<gd::String> allSharedData;
-  for (const auto& it : behaviorsSharedData) {
-    allSharedData.push_back(it.first);
-  }
-
-  // Then delete shared data not linked to a behavior
-  for (std::size_t i = 0; i < allSharedData.size(); ++i) {
-    if (std::find(allBehaviorsNames.begin(),
-                  allBehaviorsNames.end(),
-                  allSharedData[i]) == allBehaviorsNames.end())
-      behaviorsSharedData.erase(allSharedData[i]);
-  }
-}
-
-std::unique_ptr<gd::BehaviorsSharedData> Layout::CreateBehaviorsSharedData(
-    gd::Project& project,
-    const gd::String& name,
-    const gd::String& behaviorsType) {
-  if (project.HasEventsBasedBehavior(behaviorsType)) {
-    auto sharedData = gd::make_unique<gd::CustomBehaviorsSharedData>(
-        name, project, behaviorsType);
-    sharedData->InitializeContent();
-    return std::move(sharedData);
-  }
-  const gd::BehaviorMetadata& behaviorMetadata =
-      gd::MetadataProvider::GetBehaviorMetadata(project.GetCurrentPlatform(),
-                                                behaviorsType);
-  if (gd::MetadataProvider::IsBadBehaviorMetadata(behaviorMetadata)) {
-    gd::LogWarning(
-        "Tried to create a behavior shared data with an unknown type: " +
-        behaviorsType + " on object " + GetName() + "!");
-    // It's probably an events-based behavior that was removed.
-    // Create a custom behavior shared data to preserve the properties values.
-    auto sharedData = gd::make_unique<gd::CustomBehaviorsSharedData>(
-        name, project, behaviorsType);
-    sharedData->InitializeContent();
-    return std::move(sharedData);
-  }
-
-  gd::BehaviorsSharedData* behaviorsSharedDataBluePrint =
-      behaviorMetadata.GetSharedDataInstance();
-  if (!behaviorsSharedDataBluePrint) return nullptr;
-
-  auto sharedData = behaviorsSharedDataBluePrint->Clone();
-  sharedData->SetName(name);
-  sharedData->SetTypeName(behaviorsType);
-  sharedData->InitializeContent();
-  return std::unique_ptr<gd::BehaviorsSharedData>(sharedData);
-}
-
 void Layout::SerializeTo(SerializerElement& element) const {
   element.SetAttribute("name", GetName());
   element.SetAttribute("mangledName", GetMangledName());
@@ -267,27 +135,7 @@ void Layout::SerializeTo(SerializerElement& element) const {
 
   layers.SerializeLayersTo(element.AddChild("layers"));
 
-  SerializerElement& behaviorDatasElement =
-      element.AddChild("behaviorsSharedData");
-  behaviorDatasElement.ConsiderAsArrayOf("behaviorSharedData");
-  for (const auto& it : behaviorsSharedData) {
-    const gd::BehaviorsSharedData& sharedData = *it.second;
-    SerializerElement& dataElement =
-        behaviorDatasElement.AddChild("behaviorSharedData");
-
-    sharedData.SerializeTo(dataElement);
-    dataElement.RemoveChild("type");  // The content can contain type or name
-                                      // properties, remove them.
-    dataElement.RemoveChild("name");
-    dataElement.SetAttribute("type", sharedData.GetTypeName());
-    dataElement.SetAttribute("name", sharedData.GetName());
-
-    // Compatibility with projects saved with the removed Quick Customization:
-    // the content can contain its former visibilities, remove them.
-    dataElement.RemoveChild("propertiesQuickCustomizationVisibilities");
-    dataElement.RemoveAttribute("quickCustomizationVisibility");
-    // end of compatibility code
-  }
+  objectsContainer.SerializeBehaviorSharedDataTo(element);
 }
 
 void Layout::UnserializeFrom(gd::Project& project,
@@ -330,44 +178,8 @@ void Layout::UnserializeFrom(gd::Project& project,
 
   layers.UnserializeLayersFrom(element.GetChild("layers", 0, "Layers"));
 
-  // Compatibility with GD <= 4
-  gd::String deprecatedTag1 = "automatismsSharedData";
-  gd::String deprecatedTag2 = "automatismSharedData";
-  if (!element.HasChild(deprecatedTag1)) {
-    deprecatedTag1 = "AutomatismsSharedDatas";
-    deprecatedTag2 = "AutomatismSharedDatas";
-  }
-  // end of compatibility code
-
-  SerializerElement& behaviorsDataElement =
-      element.GetChild("behaviorsSharedData", 0, deprecatedTag1);
-  behaviorsDataElement.ConsiderAsArrayOf("behaviorSharedData", deprecatedTag2);
-  for (unsigned int i = 0; i < behaviorsDataElement.GetChildrenCount(); ++i) {
-    SerializerElement& sharedDataElement = behaviorsDataElement.GetChild(i);
-    gd::String type =
-        sharedDataElement.GetStringAttribute("type", "", "Type")
-            .FindAndReplace("Automatism",
-                            "Behavior");  // Compatibility with GD <= 4
-    gd::String name = sharedDataElement.GetStringAttribute("name", "", "Name");
-
-    auto sharedData = CreateBehaviorsSharedData(project, name, type);
-    if (sharedData) {
-      // Compatibility with GD <= 4.0.98
-      // If there is only one child called "content" (in addition to "type" and
-      // "name"), it's the content of a JavaScript behavior. Move the content
-      // out of the "content" object (to put it directly at the root of the
-      // behavior shared data element).
-      if (sharedDataElement.HasChild("content")) {
-        sharedData->UnserializeFrom(sharedDataElement.GetChild("content"));
-      }
-      // end of compatibility code
-      else {
-        sharedData->UnserializeFrom(sharedDataElement);
-      }
-
-      behaviorsSharedData[name] = std::move(sharedData);
-    }
-  }
+  objectsContainer.UnserializeBehaviorSharedDataFrom(
+      project, element);
 }
 
 void Layout::Init(const Layout& other) {
@@ -387,12 +199,6 @@ void Layout::Init(const Layout& other) {
   variables = other.GetVariables();
 
   objectsContainer = other.objectsContainer;
-
-  behaviorsSharedData.clear();
-  for (const auto& it : other.behaviorsSharedData) {
-    behaviorsSharedData[it.first] =
-        std::unique_ptr<gd::BehaviorsSharedData>(it.second->Clone());
-  }
 
   events = other.events;
   editorSettings = other.editorSettings;

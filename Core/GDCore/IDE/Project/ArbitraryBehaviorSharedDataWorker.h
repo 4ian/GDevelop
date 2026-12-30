@@ -8,7 +8,6 @@
 
 #include <map>
 #include <memory>
-#include <vector>
 
 #include "GDCore/String.h"
 #include "GDCore/Tools/SerializableWithNameList.h"

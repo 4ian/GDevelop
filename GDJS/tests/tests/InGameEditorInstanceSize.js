@@ -87,6 +87,7 @@ describe('Size of instances edited in the in-game editor', function () {
     objects: [boxObjectData],
     objectsGroups: [],
     layers: [baseLayer],
+    behaviorsSharedData: [],
     // Smaller than its children.
     areaMinX: 0,
     areaMinY: 0,

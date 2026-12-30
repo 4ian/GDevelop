@@ -21,6 +21,10 @@ declare class gdObjectsContainer {
   getRootFolder(): gdObjectFolderOrObject;
   getAllObjectFolderOrObjects(): gdVectorObjectFolderOrObject;
   getObjectGroups(): gdObjectGroupsContainer;
+  updateBehaviorsSharedData(project: gdProject): void;
+  getAllBehaviorSharedDataNames(): gdVectorString;
+  hasBehaviorSharedData(behaviorName: string): boolean;
+  getBehaviorSharedData(behaviorName: string): gdBehaviorsSharedData;
   getTypeOfBehavior(layout: gdObjectsContainer, name: string, searchInGroups: boolean): string;
   getTypeOfObject(layout: gdObjectsContainer, name: string, searchInGroups: boolean): string;
   getBehaviorsOfObject(layout: gdObjectsContainer, name: string, searchInGroups: boolean): gdVectorString;

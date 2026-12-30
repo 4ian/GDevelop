@@ -2104,20 +2104,20 @@ describe('libGD.js', function () {
         .getObjects()
         .insertNewObject(project, 'Sprite', 'MyObject', 0);
 
-      layout.updateBehaviorsSharedData(project);
-      expect(layout.hasBehaviorSharedData('Physics')).toBe(false);
+      layout.getObjects().updateBehaviorsSharedData(project);
+      expect(layout.getObjects().hasBehaviorSharedData('Physics')).toBe(false);
       let behaviorContent = object.addNewBehavior(
         project,
         'PhysicsBehavior::PhysicsBehavior',
         'Physics'
       );
-      expect(layout.hasBehaviorSharedData('Physics')).toBe(false);
-      layout.updateBehaviorsSharedData(project);
-      expect(layout.hasBehaviorSharedData('Physics')).toBe(true);
+      expect(layout.getObjects().hasBehaviorSharedData('Physics')).toBe(false);
+      layout.getObjects().updateBehaviorsSharedData(project);
+      expect(layout.getObjects().hasBehaviorSharedData('Physics')).toBe(true);
       layout.getObjects().removeObject('MyObject');
-      expect(layout.hasBehaviorSharedData('Physics')).toBe(true);
-      layout.updateBehaviorsSharedData(project);
-      expect(layout.hasBehaviorSharedData('Physics')).toBe(false);
+      expect(layout.getObjects().hasBehaviorSharedData('Physics')).toBe(true);
+      layout.getObjects().updateBehaviorsSharedData(project);
+      expect(layout.getObjects().hasBehaviorSharedData('Physics')).toBe(false);
 
       project.delete();
     });

@@ -14,10 +14,6 @@ declare class gdLayout {
   getObjects(): gdObjectsContainer;
   getEvents(): gdEventsList;
   getLayers(): gdLayersContainer;
-  updateBehaviorsSharedData(project: gdProject): void;
-  getAllBehaviorSharedDataNames(): gdVectorString;
-  hasBehaviorSharedData(behaviorName: string): boolean;
-  getBehaviorSharedData(behaviorName: string): gdBehaviorsSharedData;
   insertNewLayer(name: string, position: number): void;
   insertLayer(layer: gdLayer, position: number): void;
   getLayer(name: string): gdLayer;

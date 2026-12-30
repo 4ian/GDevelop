@@ -14,13 +14,9 @@ import Text from '../../UI/Text';
 import { Trans } from '@lingui/macro';
 import IconButton from '../../UI/IconButton';
 import EventsRootVariablesFinder from '../../Utils/EventsRootVariablesFinder';
-import { CompactBehaviorSharedDataPropertiesEditor } from './CompactBehaviorSharedDataPropertiesEditor';
-import { CollapsibleSubPanel } from '../../ObjectEditor/CompactObjectPropertiesEditor';
 import { TopLevelCollapsibleSection } from '../../CompactPropertiesEditor/TopLevelCollapsibleSection';
 import { type ResourceManagementProps } from '../../ResourcesList/ResourceSource';
 import { ColumnStackLayout, LineStackLayout } from '../../UI/Layout';
-import { IconContainer } from '../../UI/IconContainer';
-import useForceUpdate from '../../Utils/UseForceUpdate';
 import SceneIcon from '../../UI/CustomSvgIcons/Scene';
 import { usePersistedScrollPosition } from '../../Utils/UsePersistedScrollPosition';
 import { usePersistedCollapsedSection } from '../../Utils/UsePersistedCollapsedSection';
@@ -33,11 +29,7 @@ import { useForceRecompute } from '../../Utils/UseForceUpdate';
 import { makeSchema } from './CompactScenePropertiesSchema';
 import EmptyMessage from '../../UI/EmptyMessage';
 import useVariablesContainerRefactoring from '../../VariablesList/useVariablesContainerRefactoring';
-import propertiesMapToSchema from '../../PropertiesEditor/PropertiesMapToSchema';
-
-const gd: libGDevelop = global.gd;
-
-const noop = () => {};
+import { CompactBehaviorSharedDataPropertiesEditorList } from './CompactBehaviorSharedDataPropertiesEditorList';
 
 export const styles = {
   icon: {
@@ -90,20 +82,7 @@ export const CompactScenePropertiesEditor = ({
   i18n,
   historyHandler,
 }: Props): React.Node => {
-  const forceUpdate = useForceUpdate();
   const variablesListRef = React.useRef<?VariablesListInterface>(null);
-
-  const allVisibleBehaviors = scene
-    .getAllBehaviorSharedDataNames()
-    .toJSArray()
-    .map(behaviorName => scene.getBehaviorSharedData(behaviorName))
-    .filter(
-      behaviorSharedData =>
-        behaviorSharedData
-          .getProperties()
-          .keys()
-          .size() > 0
-    );
 
   const helpLink = getHelpLink('/interface/scene-editor/');
 
@@ -220,78 +199,14 @@ export const CompactScenePropertiesEditor = ({
               </ColumnStackLayout>
             )}
           />
-          <TopLevelCollapsibleSection
-            title={<Trans>Behaviors</Trans>}
+          <CompactBehaviorSharedDataPropertiesEditorList
+            project={project}
+            resourceManagementProps={resourceManagementProps}
+            objectsContainer={scene.getObjects()}
             isFolded={isSectionFolded('behaviors')}
             toggleFolded={() => toggleSectionFolded('behaviors')}
-            renderContent={() =>
-              allVisibleBehaviors.length === 0 ? (
-                <Column>
-                  <EmptyMessage>
-                    <Trans>
-                      No behavior on this scene has properties that can be
-                      configured. Behaviors are added on objects, and their
-                      scene-wide properties, if any, are displayed here.
-                    </Trans>
-                  </EmptyMessage>
-                </Column>
-              ) : (
-                <ColumnStackLayout noMargin>
-                  {allVisibleBehaviors.map(behaviorSharedData => {
-                    const behaviorTypeName = behaviorSharedData.getTypeName();
-                    const behaviorMetadata = gd.MetadataProvider.getBehaviorMetadata(
-                      gd.JsPlatform.get(),
-                      behaviorTypeName
-                    );
-                    const iconUrl = behaviorMetadata.getIconFilename();
-
-                    const isEmpty =
-                      propertiesMapToSchema({
-                        properties: behaviorSharedData.getProperties(),
-                        defaultValueProperties: behaviorMetadata
-                          ? behaviorMetadata.getSharedProperties()
-                          : null,
-                        getPropertyValue: () => '',
-                        onUpdateProperty: noop,
-                        layersContainer: null,
-                        shouldDisabledFieldsWithMixedValues: false,
-                      }).length === 0;
-                    return (
-                      !isEmpty && (
-                        <CollapsibleSubPanel
-                          key={behaviorSharedData.ptr}
-                          renderContent={() => (
-                            <CompactBehaviorSharedDataPropertiesEditor
-                              project={project}
-                              behaviorMetadata={behaviorMetadata}
-                              behaviorSharedData={behaviorSharedData}
-                              resourceManagementProps={resourceManagementProps}
-                            />
-                          )}
-                          isFolded={behaviorSharedData.isFolded()}
-                          toggleFolded={() => {
-                            behaviorSharedData.setFolded(
-                              !behaviorSharedData.isFolded()
-                            );
-                            forceUpdate();
-                          }}
-                          titleIcon={
-                            iconUrl ? (
-                              <IconContainer
-                                src={iconUrl}
-                                alt={behaviorMetadata.getFullName()}
-                                size={16}
-                              />
-                            ) : null
-                          }
-                          title={behaviorSharedData.getName()}
-                        />
-                      )
-                    );
-                  })}
-                </ColumnStackLayout>
-              )
-            }
+            unsavedChanges={unsavedChanges}
+            historyHandler={historyHandler}
           />
           <TopLevelCollapsibleSection
             title={<Trans>Scene Variables</Trans>}

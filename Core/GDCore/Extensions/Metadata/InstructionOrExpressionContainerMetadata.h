@@ -12,8 +12,6 @@
 #include "GDCore/String.h"
 
 namespace gd {
-class Behavior;
-class BehaviorsSharedData;
 class MultipleInstructionMetadata;
 class InstructionMetadata;
 class ExpressionMetadata;

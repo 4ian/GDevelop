@@ -923,7 +923,7 @@ const ProjectManager = React.forwardRef<Props, ProjectManagerInterface>(
         );
         const newScene = project.insertNewLayout(newName, index + 1);
         newScene.setName(newName);
-        newScene.updateBehaviorsSharedData(project);
+        newScene.getObjects().updateBehaviorsSharedData(project);
         addDefaultLightToAllLayers(newScene);
 
         onSceneAdded();

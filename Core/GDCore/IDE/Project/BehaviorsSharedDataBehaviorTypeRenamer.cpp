@@ -6,9 +6,6 @@
 #include "GDCore/IDE/Project/BehaviorsSharedDataBehaviorTypeRenamer.h"
 #include "GDCore/Project/BehaviorsSharedData.h"
 #include "GDCore/String.h"
-#include <map>
-#include <memory>
-#include <vector>
 
 namespace gd {
 

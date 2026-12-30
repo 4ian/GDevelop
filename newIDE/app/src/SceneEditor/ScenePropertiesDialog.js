@@ -140,6 +140,7 @@ const ScenePropertiesDialog = ({
   ];
 
   const allBehaviorSharedDataNames = layout
+    .getObjects()
     .getAllBehaviorSharedDataNames()
     .toJSArray();
 
@@ -150,7 +151,9 @@ const ScenePropertiesDialog = ({
 
   const propertiesEditors = allBehaviorSharedDataNames
     .map(behaviorName => {
-      const behaviorSharedData = layout.getBehaviorSharedData(behaviorName);
+      const behaviorSharedData = layout
+        .getObjects()
+        .getBehaviorSharedData(behaviorName);
 
       // $FlowFixMe[incompatible-exact]
       if (isNullPtr(gd, behaviorSharedData)) return null;

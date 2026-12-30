@@ -36,8 +36,6 @@ class Object;
 class ObjectConfiguration;
 class VariablesContainer;
 class ArbitraryResourceWorker;
-class Behavior;
-class BehaviorsSharedData;
 class BaseEvent;
 class SerializerElement;
 }  // namespace gd

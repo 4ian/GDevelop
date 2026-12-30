@@ -16,11 +16,16 @@ import {
 } from './ResourceFolderTree';
 import { filterResourcesList } from './EnumerateResources';
 
-const makeMockResource = (name: string, file: string): gdResource =>
+const makeMockResource = (
+  name: string,
+  file: string,
+  kind: string = 'image'
+): gdResource =>
   // $FlowFixMe[incompatible-type] - lightweight gdResource stub for pure unit tests
   ({
     getName: () => name,
     getFile: () => file,
+    getKind: () => kind,
   }: any);
 
 describe('ResourceFolderTree', () => {
@@ -209,7 +214,11 @@ describe('ResourceFolderTree', () => {
     it('prunes non-matching folders when built from filtered search results', () => {
       const resources = [
         makeMockResource('assets/symbols/wild.png', 'assets/symbols/wild.png'),
-        makeMockResource('assets/audio/spin.mp3', 'assets/audio/spin.mp3'),
+        makeMockResource(
+          'assets/audio/spin.mp3',
+          'assets/audio/spin.mp3',
+          'audio'
+        ),
         makeMockResource('HeroCustomName', 'assets/characters/hero.png'),
       ];
 
@@ -221,6 +230,17 @@ describe('ResourceFolderTree', () => {
         'assets/characters',
       ]);
       expect(prunedTree.leafByResourceName.has('HeroCustomName')).toBe(true);
+
+      const filteredByKind = filterResourcesList(resources, '', ['audio']);
+      const kindPrunedTree = buildResourceFolderTree(filteredByKind);
+
+      expect(Array.from(kindPrunedTree.folderByPath.keys())).toEqual([
+        'assets',
+        'assets/audio',
+      ]);
+      expect(
+        kindPrunedTree.leafByResourceName.has('assets/audio/spin.mp3')
+      ).toBe(true);
     });
   });
 

@@ -401,6 +401,7 @@ export default class ResourcesEditor extends React.Component<Props, State> {
             getResourceActionsSpecificToStorageProvider={
               resourcesActionsMenuBuilder
             }
+            resourceManagementProps={resourceManagementProps}
           />
         ),
       },

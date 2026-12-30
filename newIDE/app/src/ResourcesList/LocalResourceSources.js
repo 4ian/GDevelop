@@ -166,12 +166,14 @@ const localResourceSources: Array<ResourceSource> = [
             filePaths = await copyAllToProjectFolder(
               project,
               filePaths,
-              newToOldFilePaths
+              newToOldFilePaths,
+              options.destinationFolderRelativePath
             );
 
             await copyAllEmbeddedResourcesToProjectFolder(
               project,
-              filesWithEmbeddedResources
+              filesWithEmbeddedResources,
+              options.destinationFolderRelativePath
             );
           }
         }

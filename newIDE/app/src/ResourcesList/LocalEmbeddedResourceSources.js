@@ -1,7 +1,10 @@
 // @flow
 import optionalRequire from '../Utils/OptionalRequire';
 import newNameGenerator from '../Utils/NewNameGenerator';
-import { isPathInProjectFolder } from './ResourceUtils';
+import {
+  isPathInProjectFolder,
+  resolveProjectDestinationFolderPath,
+} from './ResourceUtils';
 import { createNewResource } from './ResourceSource';
 const fs = optionalRequire('fs');
 const path = optionalRequire('path');
@@ -39,14 +42,20 @@ type ParseEmbeddedFiles = (
  */
 export async function copyAllEmbeddedResourcesToProjectFolder(
   project: gdProject,
-  filesWithEmbeddedResources: Map<string, EmbeddedResources>
+  filesWithEmbeddedResources: Map<string, EmbeddedResources>,
+  destinationFolderRelativePath?: ?string
 ): Promise<void> | Promise<Array<Awaited<any>>> {
   if (!fs || !path) {
     return;
   }
 
   const projectPath = path.dirname(project.getProjectFile());
+  const destinationFolderPath = resolveProjectDestinationFolderPath(
+    projectPath,
+    destinationFolderRelativePath
+  );
   const copies = [];
+  let hasEnsuredDestinationFolder = destinationFolderPath === projectPath;
 
   for (const {
     hasAnyEmbeddedResourceOutsideProjectFolder,
@@ -56,6 +65,15 @@ export async function copyAllEmbeddedResourcesToProjectFolder(
 
     for (const embedded of embeddedResources.values()) {
       if (!embedded.isOutsideProjectFolder) continue;
+
+      if (!hasEnsuredDestinationFolder) {
+        try {
+          fs.mkdirSync(destinationFolderPath, { recursive: true });
+        } catch (error) {
+          // copyFile below will surface any error if directory creation failed.
+        }
+        hasEnsuredDestinationFolder = true;
+      }
 
       const resourceBasename = path.basename(embedded.fullPath);
       const fileExtension = path.extname(resourceBasename);
@@ -68,17 +86,19 @@ export async function copyAllEmbeddedResourcesToProjectFolder(
         fileNameWithoutExtension,
         tentativeFileName => {
           const tentativePath =
-            path.join(projectPath, tentativeFileName) + fileExtension;
+            path.join(destinationFolderPath, tentativeFileName) + fileExtension;
           return fs.existsSync(tentativePath);
         }
       );
 
       const resourceNewPath = path.join(
-        projectPath,
+        destinationFolderPath,
         newFileNameWithoutExtension + fileExtension
       );
 
-      embedded.resourceName = newFileNameWithoutExtension + fileExtension;
+      embedded.resourceName = path
+        .relative(projectPath, resourceNewPath)
+        .replace(/\\/g, '/');
 
       copies.push(fs.promises.copyFile(embedded.fullPath, resourceNewPath));
     }

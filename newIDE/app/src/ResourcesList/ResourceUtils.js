@@ -2,9 +2,83 @@
 import optionalRequire from '../Utils/OptionalRequire';
 import newNameGenerator from '../Utils/NewNameGenerator';
 import { toNewGdMapStringString } from '../Utils/MapStringString';
+import {
+  type ResourceKind,
+  type ResourceManagementProps,
+  type ResourceSource,
+} from './ResourceSource';
 const fs = optionalRequire('fs');
 const path = optionalRequire('path');
 const gd: libGDevelop = global.gd;
+
+const WINDOWS_DRIVE_PREFIX_REGEX = /^[a-zA-Z]:(\/|$)/;
+
+/**
+ * Extracts relative project-internal folder segments from a path string.
+ * Returns `[]` for URLs, absolute paths, Windows drive paths, parent traversal
+ * (`..`), or root-level filenames so that external/URL resources stay at root.
+ */
+export const extractRelativeFolderSegments = (
+  rawPath: string
+): Array<string> => {
+  if (!rawPath || isURL(rawPath)) return [];
+
+  const normalized = rawPath.replace(/\\/g, '/').replace(/\/+/g, '/');
+  if (
+    normalized.startsWith('/') ||
+    WINDOWS_DRIVE_PREFIX_REGEX.test(normalized)
+  ) {
+    return [];
+  }
+
+  const segments = normalized
+    .split('/')
+    .filter(segment => segment !== '' && segment !== '.');
+
+  if (segments.includes('..')) {
+    return [];
+  }
+
+  if (segments.length <= 1) {
+    return [];
+  }
+
+  return segments.slice(0, -1);
+};
+
+export const resolveProjectDestinationFolderPath = (
+  projectPath: string,
+  destinationFolderRelativePath?: ?string
+): string => {
+  if (!path || !destinationFolderRelativePath) return projectPath;
+  const folderSegments = extractRelativeFolderSegments(
+    `${destinationFolderRelativePath}/placeholder`
+  );
+  if (folderSegments.length === 0) return projectPath;
+  return path.join(projectPath, ...folderSegments);
+};
+
+export const getReplacementDestinationFolderRelativePath = (
+  resource: gdResource
+): string => {
+  const file = resource.getFile();
+  if (file && !isURL(file)) {
+    const fileFolderSegments = extractRelativeFolderSegments(file);
+    if (fileFolderSegments.length > 0) {
+      return fileFolderSegments.join('/');
+    }
+  }
+
+  const name = resource.getName();
+  if (name && !isURL(name)) {
+    const nameFolderSegments = extractRelativeFolderSegments(name);
+    if (nameFolderSegments.length > 0) {
+      return nameFolderSegments.join('/');
+    }
+  }
+
+  return 'assets';
+};
 
 export const createOrUpdateResource = (
   project: gdProject,
@@ -61,13 +135,28 @@ export const isPathInProjectFolder = (
 export const copyAllToProjectFolder = (
   project: gdProject,
   resourcePaths: Array<string>,
-  newToOldFilePaths: Map<string, string>
+  newToOldFilePaths: Map<string, string>,
+  destinationFolderRelativePath?: ?string
 ): Promise<Array<string>> => {
   if (!fs || !path) {
     return Promise.resolve(resourcePaths);
   }
 
   const projectPath = path.dirname(project.getProjectFile());
+  const destinationFolderPath = resolveProjectDestinationFolderPath(
+    projectPath,
+    destinationFolderRelativePath
+  );
+  const hasExternalPaths = resourcePaths.some(
+    resourcePath => !isPathInProjectFolder(project, resourcePath)
+  );
+  if (hasExternalPaths && destinationFolderPath !== projectPath) {
+    try {
+      fs.mkdirSync(destinationFolderPath, { recursive: true });
+    } catch (error) {
+      // If directory creation fails, copyFile below will fall back gracefully.
+    }
+  }
 
   // $FlowFixMe[incompatible-type]
   return Promise.all(
@@ -89,13 +178,13 @@ export const copyAllToProjectFolder = (
         fileNameWithoutExtension,
         tentativeFileName => {
           const tentativePath =
-            path.join(projectPath, tentativeFileName) + fileExtension;
+            path.join(destinationFolderPath, tentativeFileName) + fileExtension;
           return fs.existsSync(tentativePath);
         }
       );
 
       const resourceNewPath = path.join(
-        projectPath,
+        destinationFolderPath,
         newFileNameWithoutExtension + fileExtension
       );
 
@@ -340,4 +429,113 @@ export const isURL = (filename: string): boolean => {
 
 export const isBlobURL = (filename: string): boolean => {
   return filename.startsWith('blob:');
+};
+
+export const getAvailableResourceSourcesForResource = (
+  resourceManagementProps: ?ResourceManagementProps,
+  resourceKind: ResourceKind
+): Array<ResourceSource> => {
+  if (!resourceManagementProps) return [];
+  const storageProvider = resourceManagementProps.getStorageProvider();
+  return resourceManagementProps.resourceSources
+    .filter(source => source.kind === resourceKind)
+    .filter(
+      ({ onlyForStorageProvider }) =>
+        !onlyForStorageProvider ||
+        onlyForStorageProvider === storageProvider.internalName
+    )
+    .filter(source => !source.hideInResourceEditor);
+};
+
+export const chooseAndReplaceResourceFile = async ({
+  project,
+  resource,
+  initialResourceSource,
+  resourceManagementProps,
+  onResourceExternallyChanged,
+  onResourcePathUpdated,
+}: {|
+  project: gdProject,
+  resource: gdResource,
+  initialResourceSource: ResourceSource,
+  resourceManagementProps: ResourceManagementProps,
+  onResourceExternallyChanged: ({| identifier: string |}) => void,
+  onResourcePathUpdated?: () => void,
+|}): Promise<boolean> => {
+  const resourceName = resource.getName();
+  // $FlowFixMe[incompatible-type]
+  const resourceKind: ResourceKind = resource.getKind();
+  const destinationFolderRelativePath = getReplacementDestinationFolderRelativePath(
+    resource
+  );
+  const availableSources = getAvailableResourceSourcesForResource(
+    resourceManagementProps,
+    resourceKind
+  );
+
+  const {
+    selectedResources,
+    selectedSourceName,
+  } = await resourceManagementProps.onChooseResource({
+    initialSourceName: initialResourceSource.name,
+    multiSelection: false,
+    resourceKind,
+    destinationFolderRelativePath,
+  });
+  if (!selectedResources.length) return false;
+
+  let newResourceFile: ?string = null;
+  try {
+    const selectedResourceSource = availableSources.find(
+      source => source.name === selectedSourceName
+    );
+    if (!selectedResourceSource) return false;
+
+    const resourcesManager = project.getResourcesManager();
+    if (!resourcesManager.hasResource(resourceName)) return false;
+
+    const targetResource = resourcesManager.getResource(resourceName);
+    const chosenResource = selectedResources[0];
+    newResourceFile = chosenResource.getFile();
+    targetResource.setFile(newResourceFile);
+    targetResource.setOrigin(
+      chosenResource.getOriginName(),
+      chosenResource.getOriginIdentifier()
+    );
+
+    const chosenMetadataAsString = chosenResource.getMetadata();
+    if (chosenMetadataAsString) {
+      try {
+        const chosenMetadata = JSON.parse(chosenMetadataAsString);
+        if (chosenMetadata && typeof chosenMetadata === 'object') {
+          updateResourceJsonMetadata(targetResource, chosenMetadata);
+        }
+      } catch (error) {
+        // Ignore malformed metadata on temporary chosen resource.
+      }
+    }
+  } finally {
+    // Important, we are responsible for deleting the resources that were given to us.
+    // Otherwise we have a memory leak.
+    selectedResources.forEach(selectedResource => selectedResource.delete());
+  }
+
+  if (newResourceFile == null) return false;
+
+  await resourceManagementProps.onFetchNewlyAddedResources();
+  resourceManagementProps.onNewResourcesAdded();
+
+  const resourcesManager = project.getResourcesManager();
+  const finalResourceFile = resourcesManager.hasResource(resourceName)
+    ? resourcesManager.getResource(resourceName).getFile()
+    : newResourceFile;
+
+  onResourceExternallyChanged({
+    identifier: finalResourceFile,
+  });
+  if (onResourcePathUpdated) {
+    onResourcePathUpdated();
+  }
+
+  return true;
 };

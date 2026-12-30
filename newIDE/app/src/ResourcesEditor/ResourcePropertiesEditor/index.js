@@ -23,6 +23,8 @@ import {
   type ResourceCustomPropertyValue,
   getResourceCustomPropertyValue,
   setResourceCustomPropertyValue,
+  getAvailableResourceSourcesForResource,
+  chooseAndReplaceResourceFile,
 } from '../../ResourcesList/ResourceUtils';
 import useForceUpdate from '../../Utils/UseForceUpdate';
 import { EmbeddedResourcesMappingTable } from './EmbeddedResourcesMappingTable';
@@ -211,62 +213,40 @@ const ResourcePropertiesEditor: React.ComponentType<{
     React.useImperativeHandle(ref, () => ({ forceUpdate }));
 
     const resourceSources = React.useMemo(
-      () => {
-        const storageProvider = resourceManagementProps.getStorageProvider();
-        return resources.length
-          ? resourceManagementProps.resourceSources
-              .filter(source => source.kind === resources[0].getKind())
-              .filter(
-                ({ onlyForStorageProvider }) =>
-                  !onlyForStorageProvider ||
-                  onlyForStorageProvider === storageProvider.internalName
-              )
-              .filter(source => !source.hideInResourceEditor)
-          : [];
-      },
+      () =>
+        resources.length
+          ? getAvailableResourceSourcesForResource(
+              resourceManagementProps,
+              // $FlowFixMe[incompatible-type]
+              resources[0].getKind()
+            )
+          : [],
       [resourceManagementProps, resources]
     );
 
     const chooseResourcePath = React.useCallback(
       async (initialResourceSource: ResourceSource) => {
         const resource = resources[0];
+        if (!resource) return;
 
-        const {
-          selectedResources,
-          selectedSourceName,
-        } = await resourceManagementProps.onChooseResource({
-          initialSourceName: initialResourceSource.name,
-          multiSelection: false,
-          resourceKind: resource.getKind(),
+        await chooseAndReplaceResourceFile({
+          project,
+          resource,
+          initialResourceSource,
+          resourceManagementProps,
+          onResourceExternallyChanged: triggerOnResourceExternallyChanged,
+          onResourcePathUpdated: () => {
+            onResourcePathUpdated();
+            forceUpdate();
+          },
         });
-        if (!selectedResources.length) return; // No path was chosen by the user.
-        const selectedResourceSource = resourceSources.find(
-          source => source.name === selectedSourceName
-        );
-        if (!selectedResourceSource) return;
-
-        const newResourceFile = selectedResources[0].getFile();
-        resource.setFile(newResourceFile);
-        triggerOnResourceExternallyChanged({
-          identifier: newResourceFile,
-        });
-
-        // Important, we are responsible for deleting the resources that were given to us.
-        // Otherwise we have a memory leak.
-        selectedResources.forEach(resource => resource.delete());
-
-        onResourcePathUpdated();
-        forceUpdate();
-
-        await resourceManagementProps.onFetchNewlyAddedResources();
-        resourceManagementProps.onNewResourcesAdded();
       },
       [
+        project,
         resourceManagementProps,
         resources,
         onResourcePathUpdated,
         forceUpdate,
-        resourceSources,
       ]
     );
 

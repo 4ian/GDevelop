@@ -132,6 +132,7 @@ export type ChooseResourceOptions = {|
   initialSourceName: string,
   multiSelection: boolean,
   resourceKind: ResourceKind,
+  destinationFolderRelativePath?: string,
 |};
 
 export type ResourceImportationBehavior = 'import' | 'relative' | 'ask';

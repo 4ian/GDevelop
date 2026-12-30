@@ -62,6 +62,7 @@ import {
   inheritedPrefix,
   isAnAncestryOf,
   separator,
+  sortNodeIdsForDeletion,
   updateListOfNodesFollowingChangeName,
 } from './VariableToTreeNodeHandling';
 import {
@@ -1103,16 +1104,13 @@ const VariablesList: React.ComponentType<{
         });
       if (nodesToDelete.length === 0) return;
 
-      // Take advantage of the node ids notation to sort them in
-      // descending lexicographical order, so we delete from "last"
-      // to "first". In the case of arrays, this avoids to change
-      // the index of the variables while deleting them, which would
+      // Delete from "last" to "first". In the case of arrays, this avoids to
+      // change the index of the variables while deleting them, which would
       // result in the wrong variables to be deleted if multiple of them
       // are removed.
-      const deleteSuccesses = nodesToDelete
-        .sort()
-        .reverse()
-        .map(_deleteNode);
+      const deleteSuccesses = sortNodeIdsForDeletion(nodesToDelete).map(
+        _deleteNode
+      );
       if (deleteSuccesses.some(Boolean)) {
         _onChange();
         setSelectedNodes([]);

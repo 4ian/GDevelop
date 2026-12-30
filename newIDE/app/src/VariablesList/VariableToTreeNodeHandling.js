@@ -182,6 +182,18 @@ export const getParentVariableContext = (
   };
 };
 
+/**
+ * Sort the nodes so that they can be deleted one after the other: children
+ * are before their parents, and the last elements of an array are before the
+ * first ones. This way, deleting a node never changes the index of
+ * the nodes that are still to be deleted.
+ */
+export const sortNodeIdsForDeletion = (nodeIds: Array<string>): Array<string> =>
+  [...nodeIds].sort((nodeId1, nodeId2) =>
+    // Compare indices as numbers: "10" is before "2" when compared as text.
+    nodeId2.localeCompare(nodeId1, 'en', { numeric: true })
+  );
+
 export const updateListOfNodesFollowingChangeName = (
   list: string[],
   oldNodeId: string,

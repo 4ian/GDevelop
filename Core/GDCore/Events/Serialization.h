@@ -11,7 +11,6 @@ namespace gd {
 class InstructionsList;
 }
 namespace gd {
-class Platform;
 class Project;
 }
 namespace gd {
@@ -86,26 +85,26 @@ class GD_CORE_API EventsListSerialization {
 };
 
 /**
- * \brief While it exists, events are serialized as EventScript, using the
- * instructions of the given platform (or as JSON objects if it is null).
+ * \brief While it exists, events are serialized as EventScript, for the given
+ * project (or as JSON objects if it is null).
  *
  * Both are always recognized when unserializing.
  */
 class GD_CORE_API EventScriptWritingScope {
  public:
-  explicit EventScriptWritingScope(const gd::Platform* platform)
-      : previousPlatform(currentPlatform) {
-    currentPlatform = platform;
+  explicit EventScriptWritingScope(const gd::Project* project)
+      : previousProject(currentProject) {
+    currentProject = project;
   }
-  ~EventScriptWritingScope() { currentPlatform = previousPlatform; }
+  ~EventScriptWritingScope() { currentProject = previousProject; }
   EventScriptWritingScope(const EventScriptWritingScope&) = delete;
   EventScriptWritingScope& operator=(const EventScriptWritingScope&) = delete;
 
-  static const gd::Platform* GetCurrentPlatform() { return currentPlatform; }
+  static const gd::Project* GetCurrentProject() { return currentProject; }
 
  private:
-  static const gd::Platform* currentPlatform;
-  const gd::Platform* previousPlatform;
+  static const gd::Project* currentProject;
+  const gd::Project* previousProject;
 };
 
 }  // namespace gd

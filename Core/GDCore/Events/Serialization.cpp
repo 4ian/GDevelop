@@ -265,7 +265,7 @@ void EventsListSerialization::UpdateInstructionsFromGD2x(
   }
 }
 
-const gd::Platform* EventScriptWritingScope::currentPlatform = nullptr;
+const gd::Project* EventScriptWritingScope::currentProject = nullptr;
 
 void EventsListSerialization::UnserializeEventsFrom(
     gd::Project& project, EventsList& list, const SerializerElement& events) {
@@ -317,8 +317,8 @@ void EventsListSerialization::UnserializeEventsFrom(
 
 void EventsListSerialization::SerializeEventsTo(const EventsList& list,
                                                 SerializerElement& events) {
-  if (const gd::Platform* platform =
-          EventScriptWritingScope::GetCurrentPlatform()) {
+  if (const gd::Project* project =
+          EventScriptWritingScope::GetCurrentProject()) {
     // Sub-events are written with the events containing them. The canonical
     // mode is only useful for JSON.
     const EventScriptWritingScope noEventScriptScope(nullptr);
@@ -328,7 +328,7 @@ void EventsListSerialization::SerializeEventsTo(const EventsList& list,
     SerializeEventsTo(list, eventsElement);
     gd::Serializer::SetCanonicalMode(wasCanonical);
 
-    gd::HiddenParameters::Remove(*platform, eventsElement);
+    gd::HiddenParameters::Remove(*project, eventsElement);
     std::vector<gd::String> lines;
     if (gd::EventScript::Write(eventsElement, lines)) {
       events.ConsiderAsArray();

@@ -7,7 +7,6 @@
 #include "GDCore/String.h"
 
 namespace gd {
-class Platform;
 class Project;
 class SerializerElement;
 }  // namespace gd
@@ -32,8 +31,7 @@ namespace gd {
  */
 class GD_CORE_API HiddenParameters {
  public:
-  static void Remove(const gd::Platform& platform,
-                     gd::SerializerElement& events);
+  static void Remove(const gd::Project& project, gd::SerializerElement& events);
 
   /** \return An empty string, or an error if there are too many parameters. */
   static gd::String Restore(const gd::Project& project,

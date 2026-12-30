@@ -47,9 +47,16 @@ void ForEachInstructionOfEvents(const SerializerElement& events,
   }
 }
 
-/** \return a null pointer if the instruction is unknown. */
+/**
+ * \return a null pointer if the instruction is unknown, or is a function of an
+ * extension of the project: their metadata are not loaded yet when a project is
+ * read, or can be the ones of a former version.
+ */
 const ParameterMetadataContainer* FindParametersMetadata(
-    const gd::Platform& platform, const gd::String& type, bool isCondition) {
+    const gd::Project& project, const gd::String& type, bool isCondition) {
+  if (project.HasEventsFunctionsExtensionNamed(type.substr(0, type.find("::"))))
+    return nullptr;
+  const gd::Platform& platform = project.GetCurrentPlatform();
   const InstructionMetadata& metadata =
       isCondition ? MetadataProvider::GetConditionMetadata(platform, type)
                   : MetadataProvider::GetActionMetadata(platform, type);
@@ -84,7 +91,7 @@ void SetParameters(SerializerElement& instruction,
 
 }  // namespace
 
-void HiddenParameters::Remove(const gd::Platform& platform,
+void HiddenParameters::Remove(const gd::Project& project,
                               SerializerElement& events) {
   ForEachInstructionOfEvents(
       events, [&](SerializerElement& instruction, bool isCondition) {
@@ -93,7 +100,7 @@ void HiddenParameters::Remove(const gd::Platform& platform,
         std::vector<gd::String> parameters = GetParameters(instruction);
 
         if (const auto* metadata =
-                FindParametersMetadata(platform, type, isCondition)) {
+                FindParametersMetadata(project, type, isCondition)) {
           std::vector<gd::String> visibleParameters;
           for (std::size_t i = 0;
                i < parameters.size() && i < metadata->GetParametersCount(); ++i)
@@ -129,14 +136,7 @@ gd::String HiddenParameters::Restore(const gd::Project& project,
         instruction.GetChild("type").GetStringAttribute("value");
     std::vector<gd::String> parameters = GetParameters(instruction);
 
-    // The metadata of the extensions of the project are not loaded yet, or
-    // can be the ones of a former version.
-    const auto* metadata =
-        project.HasEventsFunctionsExtensionNamed(
-            type.substr(0, type.find("::")))
-            ? nullptr
-            : FindParametersMetadata(project.GetCurrentPlatform(), type,
-                                     isCondition);
+    const auto* metadata = FindParametersMetadata(project, type, isCondition);
     if (!metadata) {
       if (IsFirstParameterHiddenByConvention(type) && !parameters.empty())
         parameters.insert(parameters.begin(), "");

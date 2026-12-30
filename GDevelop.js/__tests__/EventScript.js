@@ -398,6 +398,29 @@ describe('Events saved as EventScript', () => {
         expect(getCallVisibleParameters()).toEqual(['', '1', '2']);
       });
 
+      it('writes the call the same way with or without the metadata of the function', () => {
+        const writeEvents = () => {
+          const element = new gd.SerializerElement();
+          project
+            .getLayoutAt(0)
+            .getEvents()
+            .serializeToEventScript(project, element);
+          const lines = JSON.parse(gd.Serializer.toJSON(element));
+          element.delete();
+          return lines;
+        };
+        // A value that the function does not use anymore.
+        getCall().setParameter(5, 'Unused');
+
+        const linesWithMetadata = writeEvents();
+        gd.JsPlatform.get().removeExtension('Ext');
+        expect(writeEvents()).toEqual(linesWithMetadata);
+        expect(linesWithMetadata).toEqual([
+          'always:',
+          '  Ext::Fn(1, 2, , , Unused)',
+        ]);
+      });
+
       it('finds no error in the base layer of the call', () => {
         const projectScopedContainers =
           gd.ProjectScopedContainers.makeNewProjectScopedContainersForProjectAndLayout(

@@ -1119,6 +1119,7 @@ function makeMinimalGDJSMock(options) {
       ManuallyResolvableTask,
       Variable,
       VariablesContainer,
+      useDeprecatedOrConditionPicking: false,
     },
     mocks: {
       runRuntimeScenePreEventsCallbacks: () => {

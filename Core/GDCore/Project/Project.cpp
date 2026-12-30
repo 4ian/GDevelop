@@ -58,6 +58,7 @@ Project::Project()
       antialiasingMode("MSAA"), isAntialisingEnabledOnMobile(false),
       projectUuid(""), useDeprecatedZeroAsDefaultZOrder(false),
       useDeprecatedZeroAsDefaultStringVariable(false),
+      useDeprecatedOrConditionPicking(false),
       isPlayableWithKeyboard(false), isPlayableWithGamepad(false),
       isPlayableWithMobile(false), currentPlatform(nullptr),
       gdMajorVersion(gd::VersionWrapper::Major()),
@@ -904,6 +905,19 @@ void Project::UnserializeFrom(const SerializerElement& element) {
   }
   // end of compatibility code
 
+  // Compatibility with GD <= 5.7.290
+  // Unserialized from JSON, attributes are children: check both.
+  if (VersionWrapper::IsOlderOrEqual(
+          gdMajorVersion, gdMinorVersion, gdBuildVersion, 0, 5, 7, 290, 0) &&
+      !propElement.HasAttribute("useDeprecatedOrConditionPicking") &&
+      !propElement.HasChild("useDeprecatedOrConditionPicking")) {
+    useDeprecatedOrConditionPicking = true;
+  } else {
+    useDeprecatedOrConditionPicking = propElement.GetBoolAttribute(
+        "useDeprecatedOrConditionPicking", false);
+  }
+  // end of compatibility code
+
   // Compatibility with GD <= 5.0.0-beta101
   if (!propElement.HasAttribute("projectUuid") &&
       !propElement.HasChild("projectUuid")) {
@@ -1309,6 +1323,13 @@ void Project::SerializeTo(SerializerElement& element) const {
   }
   // end of compatibility code
 
+  // Compatibility with GD <= 5.7.290
+  // Always written, so that a project saved by a version of GDevelop knowing
+  // this flag is never considered as an old project when opened again.
+  propElement.SetAttribute("useDeprecatedOrConditionPicking",
+                           useDeprecatedOrConditionPicking);
+  // end of compatibility code
+
   extensionProperties.SerializeTo(propElement.AddChild("extensionProperties"));
   
   SerializerElement& platformsElement = propElement.AddChild("platforms");
@@ -1463,6 +1484,7 @@ void Project::Init(const gd::Project& game) {
   useDeprecatedZeroAsDefaultZOrder = game.useDeprecatedZeroAsDefaultZOrder;
   useDeprecatedZeroAsDefaultStringVariable =
       game.useDeprecatedZeroAsDefaultStringVariable;
+  useDeprecatedOrConditionPicking = game.useDeprecatedOrConditionPicking;
 
   author = game.author;
   authorIds = game.authorIds;

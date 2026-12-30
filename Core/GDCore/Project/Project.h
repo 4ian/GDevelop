@@ -485,6 +485,22 @@ class GD_CORE_API Project {
   }
 
   /**
+   * \brief Check if the "Or" conditions should unpick the objects not used by
+   * any true sub-condition (deprecated behavior from before 5.7.291).
+   */
+  bool GetUseDeprecatedOrConditionPicking() const {
+    return useDeprecatedOrConditionPicking;
+  }
+
+  /**
+   * \brief Set if the "Or" conditions should unpick the objects not used by
+   * any true sub-condition (deprecated behavior from before 5.7.291).
+   */
+  void SetUseDeprecatedOrConditionPicking(bool enable) {
+    useDeprecatedOrConditionPicking = enable;
+  }
+
+  /**
    * \brief Change the project UUID.
    */
   void SetProjectUuid(const gd::String& projectUuid_) {
@@ -1286,6 +1302,11 @@ class GD_CORE_API Project {
               ///< no stored value default to "0"
               ///< at runtime (behavior before
               ///< 5.6.267).
+  bool useDeprecatedOrConditionPicking =
+      false;  ///< If true, "Or" conditions unpick
+              ///< the objects not used by any true
+              ///< sub-condition (behavior before
+              ///< 5.7.291).
   std::vector<std::unique_ptr<gd::Layout> > scenes;  ///< List of all scenes
   std::unique_ptr<gd::LayoutFolderOrLayout>
       layoutsRootFolder;  ///< Folder structure used to organize the scenes.

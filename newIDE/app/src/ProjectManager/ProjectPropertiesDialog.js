@@ -81,6 +81,7 @@ type ProjectProperties = {|
   areMetricsEnabled: boolean,
   useDeprecatedZeroAsDefaultZOrder: boolean,
   useDeprecatedZeroAsDefaultStringVariable: boolean,
+  useDeprecatedOrConditionPicking: boolean,
   desktopIconResourceNames: Array<string>,
   androidIconResourceNames: Array<string>,
   androidWindowSplashScreenAnimatedIconResourceName: string,
@@ -115,6 +116,7 @@ const loadPropertiesFromProject = (project: gdProject): ProjectProperties => {
     areMetricsEnabled: project.areMetricsEnabled(),
     useDeprecatedZeroAsDefaultZOrder: project.getUseDeprecatedZeroAsDefaultZOrder(),
     useDeprecatedZeroAsDefaultStringVariable: project.getUseDeprecatedZeroAsDefaultStringVariable(),
+    useDeprecatedOrConditionPicking: project.getUseDeprecatedOrConditionPicking(),
     desktopIconResourceNames: desktopIconSizes.map(size =>
       platformSpecificAssets.get('desktop', `icon-${size}`)
     ),
@@ -162,6 +164,7 @@ function applyPropertiesToProject(
     areMetricsEnabled,
     useDeprecatedZeroAsDefaultZOrder,
     useDeprecatedZeroAsDefaultStringVariable,
+    useDeprecatedOrConditionPicking,
     desktopIconResourceNames,
     androidIconResourceNames,
     androidWindowSplashScreenAnimatedIconResourceName,
@@ -199,6 +202,7 @@ function applyPropertiesToProject(
   project.setUseDeprecatedZeroAsDefaultStringVariable(
     useDeprecatedZeroAsDefaultStringVariable
   );
+  project.setUseDeprecatedOrConditionPicking(useDeprecatedOrConditionPicking);
   project.setSceneResourcesPreloading(sceneResourcesPreloading);
   project.setSceneResourcesUnloading(sceneResourcesUnloading);
 
@@ -298,6 +302,10 @@ const ProjectPropertiesDialog = (props: Props) => {
     initialProperties.useDeprecatedZeroAsDefaultStringVariable
   );
   const [
+    useDeprecatedOrConditionPicking,
+    setUseDeprecatedOrConditionPicking,
+  ] = React.useState(initialProperties.useDeprecatedOrConditionPicking);
+  const [
     desktopIconResourceNames,
     setDesktopIconResourceNames,
   ] = React.useState<Array<string>>(
@@ -392,6 +400,7 @@ const ProjectPropertiesDialog = (props: Props) => {
         areMetricsEnabled,
         useDeprecatedZeroAsDefaultZOrder,
         useDeprecatedZeroAsDefaultStringVariable,
+        useDeprecatedOrConditionPicking,
         desktopIconResourceNames,
         androidIconResourceNames,
         androidWindowSplashScreenAnimatedIconResourceName,
@@ -576,6 +585,38 @@ const ProjectPropertiesDialog = (props: Props) => {
                     notifyOfChange();
                   }}
                 />
+                {useDeprecatedOrConditionPicking ? (
+                  <React.Fragment>
+                    <Text size="block-title">
+                      <Trans>Objects picked by "Or" conditions</Trans>
+                    </Text>
+                    <AlertMessage kind="info">
+                      <Trans>
+                        "Or" conditions now keep the objects that are not used
+                        by the sub-conditions which are true. This game was
+                        created before this change, so GDevelop maintains the
+                        old behavior: these objects are unpicked, and actions on
+                        them do nothing. It's recommended that you switch to the
+                        new behavior and check the events using "Or" with
+                        different objects.
+                      </Trans>
+                    </AlertMessage>
+                    <RaisedButton
+                      onClick={() => {
+                        const answer = Window.showConfirmDialog(
+                          i18n._(
+                            t`Make sure to verify your events using "Or" conditions with different objects: their actions could now apply to more objects. Do you want to continue (recommended)?`
+                          )
+                        );
+                        if (!answer) return;
+
+                        setUseDeprecatedOrConditionPicking(false);
+                        notifyOfChange();
+                      }}
+                      label={<Trans>Switch to the new behavior of "Or"</Trans>}
+                    />
+                  </React.Fragment>
+                ) : null}
                 {useDeprecatedZeroAsDefaultStringVariable ? (
                   <React.Fragment>
                     <Text size="block-title">

@@ -57,6 +57,13 @@ namespace gdjs {
      */
     private _pixiRendererPluginNamesAtCreation: Set<string> = new Set();
     private _threeRenderer: THREE.WebGLRenderer | null = null;
+    /**
+     * The number of pixels drawn for each pixel of the game resolution.
+     * Only the editor is rendered with the pixel ratio of the screen: the game
+     * resolution of the editor is the size of the window (in CSS pixels), so it
+     * would be blurry on screens with a scale factor (like 150% on Windows).
+     */
+    private _pixelRatio: float = 1;
     private _gameCanvas: HTMLCanvasElement | null = null;
     private _domElementsContainer: HTMLDivElement | null = null;
 
@@ -122,6 +129,11 @@ namespace gdjs {
     initializeRenderers(gameCanvas: HTMLCanvasElement): void {
       this._throwIfDisposed();
 
+      this._pixelRatio =
+        this._game.isInGameEdition() && typeof window !== 'undefined'
+          ? window.devicePixelRatio || 1
+          : 1;
+
       // Check WebGL2 support on a separate canvas: getting a context on the game
       // canvas would make the browser ignore the context attributes asked
       // later by Three.js (antialias, preserveDrawingBuffer...).
@@ -158,6 +170,7 @@ namespace gdjs {
         // PCFShadowMap (with a warning) when rendering.
         this._threeRenderer.shadowMap.type = THREE.PCFShadowMap;
         this._threeRenderer.autoClear = false;
+        this._threeRenderer.setPixelRatio(this._pixelRatio);
         this._threeRenderer.setSize(
           this._game.getGameResolutionWidth(),
           this._game.getGameResolutionHeight()
@@ -176,7 +189,7 @@ namespace gdjs {
           preserveDrawingBuffer: true, // Keep to true to allow screenshots.
           antialias: false,
           backgroundAlpha: 0,
-          // TODO (3D): add a setting for pixel ratio (`resolution: window.devicePixelRatio`)
+          resolution: this._pixelRatio,
         });
       } else {
         // Create the renderer and setup the rendering area.
@@ -188,6 +201,7 @@ namespace gdjs {
           view: gameCanvas,
           preserveDrawingBuffer: true,
           antialias: false,
+          resolution: this._pixelRatio,
           // Ask for the discrete graphics card, if any.
           powerPreference: 'high-performance',
         }) as PIXI.Renderer;
@@ -363,8 +377,10 @@ namespace gdjs {
       // There is no "smart" resizing to be done here: the rendering of the game
       // should be done with the size set on the game.
       if (
-        this._pixiRenderer.width !== this._game.getGameResolutionWidth() ||
-        this._pixiRenderer.height !== this._game.getGameResolutionHeight()
+        this._pixiRenderer.screen.width !==
+          this._game.getGameResolutionWidth() ||
+        this._pixiRenderer.screen.height !==
+          this._game.getGameResolutionHeight()
       ) {
         // TODO (3D): It might be useful to resize pixi view in 3D depending on FOV value
         // to enable a mode where pixi always fills the whole screen.

@@ -4,6 +4,7 @@ import {
   type Leaderboard,
   type LeaderboardSortOption,
   type LeaderboardEntry,
+  type LeaderboardPeriod,
   type LeaderboardUpdatePayload,
 } from '../Utils/GDevelopServices/Play';
 
@@ -11,6 +12,9 @@ export type LeaderboardState = {|
   leaderboards: ?Array<Leaderboard>,
   currentLeaderboard: ?Leaderboard,
   displayOnlyBestEntry: boolean,
+  periods: ?Array<LeaderboardPeriod>,
+  // Not set when the entries browsed are the ones of the current period.
+  selectedPeriodId: ?string,
   browsing: {|
     entries: ?Array<LeaderboardEntry>,
     goToNextPage: ?() => Promise<void>,
@@ -28,6 +32,7 @@ export type LeaderboardState = {|
   ) => Promise<void>,
   selectLeaderboard: (id: string) => void,
   setDisplayOnlyBestEntry: boolean => void,
+  selectPeriod: (periodId: ?string) => void,
   updateLeaderboard: (payload: LeaderboardUpdatePayload) => Promise<void>,
   resetLeaderboard: () => Promise<void>,
   deleteLeaderboard: () => Promise<void>,
@@ -39,6 +44,8 @@ export const initialLeaderboardState = {
   leaderboards: null,
   currentLeaderboard: null,
   displayOnlyBestEntry: false,
+  periods: null,
+  selectedPeriodId: null,
   browsing: {
     entries: null,
     goToNextPage: null,
@@ -49,6 +56,7 @@ export const initialLeaderboardState = {
   listLeaderboards: async () => {},
   selectLeaderboard: () => {},
   setDisplayOnlyBestEntry: () => {},
+  selectPeriod: () => {},
   updateLeaderboard: async () => {},
   resetLeaderboard: async () => {},
   deleteLeaderboard: async () => {},

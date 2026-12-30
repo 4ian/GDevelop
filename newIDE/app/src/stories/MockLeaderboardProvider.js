@@ -8,6 +8,7 @@ import LeaderboardContext from '../Leaderboard/LeaderboardContext';
 import {
   type Leaderboard,
   type LeaderboardEntry,
+  type LeaderboardPeriod,
 } from '../Utils/GDevelopServices/Play';
 
 const primaryLeaderboardIndex = 2;
@@ -23,7 +24,37 @@ export const mockedLeaderboards: Leaderboard[] = Array(5)
     visibility: index % 3 === 0 ? 'HIDDEN' : 'PUBLIC',
     primary: index === primaryLeaderboardIndex ? true : undefined,
     extremeAllowedScore: index % 2 === 0 ? 100 : undefined,
+    ...(index === 3
+      ? {
+          resetSchedule: {
+            every: 'week',
+            dayOfWeek: 1,
+            time: '09:00',
+            timeZone: 'Europe/Paris',
+          },
+          nextResetAt: '2027-01-04T08:00:00.000Z',
+        }
+      : {}),
   }));
+export const mockedPeriods: LeaderboardPeriod[] = [
+  {
+    id: 'period-3',
+    leaderboardId: mockedLeaderboards[3].id,
+    startDatetime: '2026-12-28T08:00:00.000Z',
+  },
+  {
+    id: 'period-2',
+    leaderboardId: mockedLeaderboards[3].id,
+    startDatetime: '2026-12-21T08:00:00.000Z',
+    endDatetime: '2026-12-28T08:00:00.000Z',
+  },
+  {
+    id: 'period-1',
+    leaderboardId: mockedLeaderboards[3].id,
+    startDatetime: '2021-11-18T10:19:50.417Z',
+    endDatetime: '2026-12-21T08:00:00.000Z',
+  },
+];
 export const mockedEntries: LeaderboardEntry[] = Array(8)
   .fill(0)
   // $FlowFixMe[incompatible-type]
@@ -45,13 +76,16 @@ const leaderboardsByIds = mockedLeaderboards.reduce((acc, leaderboard) => {
 
 const MockLeaderboardProvider = ({
   children,
+  canFetchEntries,
 }: {|
   children: React.Node,
+  canFetchEntries?: boolean,
 |}): React.Node => {
   const [
     currentLeaderboard,
     setCurrentLeaderboard,
   ] = React.useState<Leaderboard>(mockedLeaderboards[3]);
+  const [selectedPeriodId, selectPeriod] = React.useState<?string>(null);
   return (
     <LeaderboardContext.Provider
       value={{
@@ -59,13 +93,18 @@ const MockLeaderboardProvider = ({
         currentLeaderboard,
         displayOnlyBestEntry:
           currentLeaderboard.playerUnicityDisplayChoice === 'PREFER_UNIQUE',
+        periods: mockedPeriods.filter(
+          period => period.leaderboardId === currentLeaderboard.id
+        ),
+        selectedPeriodId,
         browsing: {
-          entries: mockedEntries,
+          entries: selectedPeriodId ? mockedEntries.slice(0, 3) : mockedEntries,
           goToNextPage: null,
           goToPreviousPage: null,
           goToFirstPage: null,
         },
         setDisplayOnlyBestEntry: action('setDisplayOnlyBestEntry'),
+        selectPeriod,
         createLeaderboard: () => {
           throw new Error('createLeaderboard');
         },
@@ -73,6 +112,7 @@ const MockLeaderboardProvider = ({
         selectLeaderboard: leaderboardId => {
           // $FlowFixMe[invalid-computed-prop]
           setCurrentLeaderboard(leaderboardsByIds[leaderboardId]);
+          selectPeriod(null);
         },
         updateLeaderboard: () => {
           throw new Error('updateLeaderboard');
@@ -86,8 +126,8 @@ const MockLeaderboardProvider = ({
         deleteLeaderboardEntry: () => {
           throw new Error('deleteLeaderboardEntry');
         },
-        fetchLeaderboardEntries: () => {
-          throw new Error('fetchLeaderboardEntries');
+        fetchLeaderboardEntries: async () => {
+          if (!canFetchEntries) throw new Error('fetchLeaderboardEntries');
         },
       }}
     >

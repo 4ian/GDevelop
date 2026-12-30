@@ -256,6 +256,745 @@ describe('libGD.js - GDJS related tests', function () {
       );
     });
 
+    describe('Extension extra source JS files', () => {
+      const addJsResource = (project, name, file) => {
+        const resource = new gd.JavaScriptResource();
+        resource.setName(name);
+        resource.setFile(file);
+        project.getResourcesManager().addResource(resource);
+        resource.delete();
+      };
+
+      const addImageResource = (project, name, file) => {
+        const resource = new gd.ImageResource();
+        resource.setName(name);
+        resource.setFile(file);
+        project.getResourcesManager().addResource(resource);
+        resource.delete();
+      };
+
+      const extractScriptSrcs = (indexHtml) => {
+        const srcs = [];
+        const regex = /<script src="([^"]+)"/g;
+        let match;
+        while ((match = regex.exec(indexHtml)) !== null) {
+          srcs.push(match[1]);
+        }
+        return srcs;
+      };
+
+      const registerExtensionWithSourceFiles = (
+        extensionName,
+        sourceFilesSpec
+      ) => {
+        const eventsExtension = new gd.EventsFunctionsExtension();
+        eventsExtension.setName(extensionName);
+        for (const { resourceName, includePosition } of sourceFilesSpec) {
+          eventsExtension
+            .addSourceFile()
+            .setResourceName(resourceName)
+            .setIncludePosition(includePosition);
+        }
+
+        const extension = new gd.PlatformExtension();
+        const metadataHelper = new gd.MetadataDeclarationHelper();
+        metadataHelper.declareExtension(extension, eventsExtension);
+        metadataHelper.delete();
+        eventsExtension.delete();
+
+        extension
+          .addAction(
+            'DoSomething',
+            'Do something',
+            'Test action',
+            'Do something',
+            '',
+            '',
+            ''
+          )
+          .getCodeExtraInformation()
+          .setFunctionName('gdjs.testExt.doSomething');
+        gd.JsPlatform.get().addNewExtension(extension);
+        extension.delete();
+      };
+
+      const addActionUsingExtension = (project, extensionName) => {
+        const layout = project.insertNewLayout('Scene', 0);
+        const event = layout
+          .getEvents()
+          .insertNewEvent(project, 'BuiltinCommonInstructions::Standard', 0);
+        const action = new gd.Instruction();
+        action.setType(`${extensionName}::DoSomething`);
+        gd.asStandardEvent(event).getActions().insert(action, 0);
+        action.delete();
+      };
+
+      it('exports and loads first/last source JS files in real-time editor (isInGameEdition) without copying other resources', () => {
+        const extName = 'TestSourceFilesInGameEditorExt';
+        registerExtensionWithSourceFiles(extName, [
+          { resourceName: 'firstA', includePosition: 'first' },
+          { resourceName: 'firstB', includePosition: 'first' },
+          { resourceName: 'lastA', includePosition: 'last' },
+        ]);
+
+        const project = gd.ProjectHelper.createNewGDJSProject();
+        project.setProjectFile('/my-project/game.json');
+        addJsResource(project, 'firstA', 'scripts/firstA.js');
+        addJsResource(project, 'firstB', 'scripts/firstB.js');
+        addJsResource(project, 'lastA', 'scripts/lastA.js');
+        addImageResource(project, 'heroImg', 'assets/hero.png');
+        addActionUsingExtension(project, extName);
+
+        const fs = makeFakeAbstractFileSystem(gd, {
+          '/fake-gdjs-root/Runtime/index.html': fakeIndexHtmlContent,
+          '/my-project/scripts/firstA.js': 'window.firstA = 1;',
+          '/my-project/scripts/firstB.js': 'window.firstB = 2;',
+          '/my-project/scripts/lastA.js': 'window.lastA = 3;',
+        });
+
+        try {
+          const exporter = new gd.Exporter(fs, '/fake-gdjs-root');
+          const previewOptions = new gd.PreviewExportOptions(
+            project,
+            '/fake-export-dir'
+          );
+          previewOptions.setIsInGameEdition(true);
+          previewOptions.setLayoutName('Scene');
+          previewOptions.setShouldGenerateScenesEventsCode(false);
+
+          expect(exporter.exportProjectForPixiPreview(previewOptions)).toBe(
+            true
+          );
+
+          // Source JS files are copied into extension-source-files/, while images are skipped.
+          expect(fs.copyFile).toHaveBeenCalledWith(
+            '/my-project/scripts/firstA.js',
+            '/fake-export-dir/extension-source-files/firstA.js'
+          );
+          expect(fs.copyFile).toHaveBeenCalledWith(
+            '/my-project/scripts/firstB.js',
+            '/fake-export-dir/extension-source-files/firstB.js'
+          );
+          expect(fs.copyFile).toHaveBeenCalledWith(
+            '/my-project/scripts/lastA.js',
+            '/fake-export-dir/extension-source-files/lastA.js'
+          );
+          expect(fs.copyFile).not.toHaveBeenCalledWith(
+            '/my-project/assets/hero.png',
+            expect.anything()
+          );
+
+          const indexHtmlWrite = fs.writeToFile.mock.calls.find(
+            ([filePath]) => filePath === '/fake-export-dir/index.html'
+          );
+          expect(indexHtmlWrite).toBeDefined();
+          const scriptSrcs = extractScriptSrcs(indexHtmlWrite[1]);
+
+          // Declaration order is preserved for "first" scripts (before gd.js/runtime),
+          // and "last" scripts come after data.js.
+          expect(scriptSrcs[0]).toBe('extension-source-files/firstA.js');
+          expect(scriptSrcs[1]).toBe('extension-source-files/firstB.js');
+          expect(scriptSrcs[scriptSrcs.length - 1]).toBe(
+            'extension-source-files/lastA.js'
+          );
+          expect(scriptSrcs.indexOf('gd.js')).toBeGreaterThan(1);
+          expect(scriptSrcs.indexOf('data.js')).toBeLessThan(
+            scriptSrcs.indexOf('extension-source-files/lastA.js')
+          );
+
+          // runtimeGameOptions.scriptFiles includes extension source files with content hashes.
+          const optionsElement = new gd.SerializerElement();
+          exporter.serializeRuntimeGameOptions(previewOptions, optionsElement);
+          const runtimeGameOptions = JSON.parse(
+            gd.Serializer.toJSON(optionsElement)
+          );
+          optionsElement.delete();
+
+          const scriptFiles = runtimeGameOptions.scriptFiles;
+          expect(scriptFiles[0].path).toBe('extension-source-files/firstA.js');
+          expect(scriptFiles[0].hash).not.toBe(0);
+          expect(scriptFiles[1].path).toBe('extension-source-files/firstB.js');
+          expect(scriptFiles[1].hash).not.toBe(0);
+          expect(scriptFiles[scriptFiles.length - 1].path).toBe(
+            'extension-source-files/lastA.js'
+          );
+          expect(scriptFiles[scriptFiles.length - 1].hash).not.toBe(0);
+
+          previewOptions.delete();
+          exporter.delete();
+        } finally {
+          gd.JsPlatform.get().removeExtension(extName);
+          project.delete();
+        }
+      });
+
+      it('avoids filename collisions (same name, case-only, runtime files) and handles cross-OS paths', () => {
+        const extName = 'TestSourceFilesCollisionsExt';
+        registerExtensionWithSourceFiles(extName, [
+          { resourceName: 'userDataJs', includePosition: 'first' },
+          { resourceName: 'userGdJs', includePosition: 'first' },
+          { resourceName: 'utilsA', includePosition: 'last' },
+          { resourceName: 'utilsB', includePosition: 'last' },
+          { resourceName: 'utilsCase', includePosition: 'last' },
+          { resourceName: 'winPath', includePosition: 'last' },
+          { resourceName: 'specialChars', includePosition: 'last' },
+          // Duplicate of userDataJs as "last": "first" wins, no duplicate.
+          { resourceName: 'userDataJs', includePosition: 'last' },
+        ]);
+
+        const project = gd.ProjectHelper.createNewGDJSProject();
+        project.setProjectFile('/my-project/game.json');
+        addJsResource(project, 'userDataJs', 'libs/data.js');
+        addJsResource(project, 'userGdJs', 'libs/gd.js');
+        addJsResource(project, 'utilsA', 'a/utils.js');
+        addJsResource(project, 'utilsB', 'b/utils.js');
+        addJsResource(project, 'utilsCase', 'c/Utils.js');
+        addJsResource(project, 'winPath', 'win\\nested\\helper.js');
+        addJsResource(project, 'specialChars', 'libs/lib #1.js');
+        addActionUsingExtension(project, extName);
+
+        const fs = makeFakeAbstractFileSystem(gd, {
+          '/fake-gdjs-root/Runtime/index.html': fakeIndexHtmlContent,
+          '/my-project/libs/data.js': 'window.userData = true;',
+          '/my-project/libs/gd.js': 'window.userGd = true;',
+          '/my-project/a/utils.js': 'window.u1 = 1;',
+          '/my-project/b/utils.js': 'window.u2 = 2;',
+          '/my-project/c/Utils.js': 'window.u3 = 3;',
+          '/my-project/win/nested/helper.js': 'window.winHelper = true;',
+          '/my-project/libs/lib #1.js': 'window.special = true;',
+        });
+
+        try {
+          const exporter = new gd.Exporter(fs, '/fake-gdjs-root');
+          const previewOptions = new gd.PreviewExportOptions(
+            project,
+            '/fake-export-dir'
+          );
+          previewOptions.setIsInGameEdition(true);
+          previewOptions.setLayoutName('Scene');
+          previewOptions.setShouldGenerateScenesEventsCode(false);
+
+          expect(exporter.exportProjectForPixiPreview(previewOptions)).toBe(
+            true
+          );
+
+          // Runtime collision files go to extension-source-files/, never overwriting root data.js or gd.js.
+          expect(fs.copyFile).toHaveBeenCalledWith(
+            '/my-project/libs/data.js',
+            '/fake-export-dir/extension-source-files/data.js'
+          );
+          expect(fs.copyFile).toHaveBeenCalledWith(
+            '/my-project/libs/gd.js',
+            '/fake-export-dir/extension-source-files/gd.js'
+          );
+          // Same-name and case-only collisions get distinct lowercase-unique names.
+          expect(fs.copyFile).toHaveBeenCalledWith(
+            '/my-project/a/utils.js',
+            '/fake-export-dir/extension-source-files/utils.js'
+          );
+          expect(fs.copyFile).toHaveBeenCalledWith(
+            '/my-project/b/utils.js',
+            '/fake-export-dir/extension-source-files/utils2.js'
+          );
+          expect(fs.copyFile).toHaveBeenCalledWith(
+            '/my-project/c/Utils.js',
+            '/fake-export-dir/extension-source-files/Utils3.js'
+          );
+          // Windows backslashes normalized cleanly.
+          expect(fs.copyFile).toHaveBeenCalledWith(
+            '/my-project/win/nested/helper.js',
+            '/fake-export-dir/extension-source-files/helper.js'
+          );
+          // Special URL chars preserved on disk, percent-encoded in <script src>.
+          expect(fs.copyFile).toHaveBeenCalledWith(
+            '/my-project/libs/lib #1.js',
+            '/fake-export-dir/extension-source-files/lib #1.js'
+          );
+
+          const indexHtmlWrite = fs.writeToFile.mock.calls.find(
+            ([filePath]) => filePath === '/fake-export-dir/index.html'
+          );
+          const scriptSrcs = extractScriptSrcs(indexHtmlWrite[1]);
+
+          expect(
+            scriptSrcs.filter((s) => s === 'extension-source-files/data.js')
+          ).toHaveLength(1);
+          expect(scriptSrcs[0]).toBe('extension-source-files/data.js');
+          expect(scriptSrcs[1]).toBe('extension-source-files/gd.js');
+          expect(scriptSrcs).toContain('data.js');
+          expect(scriptSrcs).toContain('gd.js');
+          expect(scriptSrcs).toContain('extension-source-files/utils.js');
+          expect(scriptSrcs).toContain('extension-source-files/utils2.js');
+          expect(scriptSrcs).toContain('extension-source-files/Utils3.js');
+          expect(scriptSrcs).toContain('extension-source-files/helper.js');
+          expect(scriptSrcs).toContain('extension-source-files/lib %231.js');
+
+          previewOptions.delete();
+          exporter.delete();
+        } finally {
+          gd.JsPlatform.get().removeExtension(extName);
+          project.delete();
+        }
+      });
+
+      it('hot-reloads extension source JS files in real-time editor and updates hash when content changes', () => {
+        const extName = 'TestSourceFilesHotReloadExt';
+        registerExtensionWithSourceFiles(extName, [
+          { resourceName: 'liveLib', includePosition: 'last' },
+        ]);
+
+        const project = gd.ProjectHelper.createNewGDJSProject();
+        project.setProjectFile('/my-project/game.json');
+        addJsResource(project, 'liveLib', 'scripts/live.js');
+        addActionUsingExtension(project, extName);
+
+        const fakeFiles = {
+          '/fake-gdjs-root/Runtime/index.html': fakeIndexHtmlContent,
+          '/my-project/scripts/live.js': 'window.version = 1;',
+        };
+        const fs = makeFakeAbstractFileSystem(gd, fakeFiles);
+
+        try {
+          const exporter = new gd.Exporter(fs, '/fake-gdjs-root');
+
+          // Simulate a hot-reload in in-game edition: only shouldReloadLibraries is true.
+          const hotReloadOptions = new gd.PreviewExportOptions(
+            project,
+            '/fake-export-dir'
+          );
+          hotReloadOptions.setIsInGameEdition(true);
+          hotReloadOptions.setLayoutName('Scene');
+          hotReloadOptions.setShouldClearExportFolder(false);
+          hotReloadOptions.setShouldReloadProjectData(false);
+          hotReloadOptions.setShouldReloadLibraries(true);
+          hotReloadOptions.setShouldGenerateScenesEventsCode(false);
+
+          expect(exporter.exportProjectForPixiPreview(hotReloadOptions)).toBe(
+            true
+          );
+          expect(fs.copyFile).toHaveBeenCalledWith(
+            '/my-project/scripts/live.js',
+            '/fake-export-dir/extension-source-files/live.js'
+          );
+
+          const optionsElement1 = new gd.SerializerElement();
+          exporter.serializeRuntimeGameOptions(
+            hotReloadOptions,
+            optionsElement1
+          );
+          const scriptFiles1 = JSON.parse(
+            gd.Serializer.toJSON(optionsElement1)
+          ).scriptFiles;
+          optionsElement1.delete();
+          const liveEntry1 = scriptFiles1.find(
+            (s) => s.path === 'extension-source-files/live.js'
+          );
+          expect(liveEntry1).toBeDefined();
+
+          // Modify the JS file on disk and trigger another hot-reload.
+          fakeFiles['/my-project/scripts/live.js'] = 'window.version = 2;';
+          expect(exporter.exportProjectForPixiPreview(hotReloadOptions)).toBe(
+            true
+          );
+          const optionsElement2 = new gd.SerializerElement();
+          exporter.serializeRuntimeGameOptions(
+            hotReloadOptions,
+            optionsElement2
+          );
+          const scriptFiles2 = JSON.parse(
+            gd.Serializer.toJSON(optionsElement2)
+          ).scriptFiles;
+          optionsElement2.delete();
+          const liveEntry2 = scriptFiles2.find(
+            (s) => s.path === 'extension-source-files/live.js'
+          );
+          expect(liveEntry2).toBeDefined();
+          expect(liveEntry2.hash).not.toBe(liveEntry1.hash);
+
+          hotReloadOptions.delete();
+          exporter.delete();
+        } finally {
+          gd.JsPlatform.get().removeExtension(extName);
+          project.delete();
+        }
+      });
+
+      it('exports source files of unused EventsBasedObject extensions in real-time editor', () => {
+        const extName = 'UnusedEboWithSourceFilesExt';
+        const project = gd.ProjectHelper.createNewGDJSProject();
+        project.setProjectFile('/my-project/game.json');
+        project.insertNewLayout('Scene', 0);
+        addJsResource(project, 'eboLib', 'scripts/eboLib.js');
+
+        const eventsExtension = project.insertNewEventsFunctionsExtension(
+          extName,
+          0
+        );
+        eventsExtension
+          .addSourceFile()
+          .setResourceName('eboLib')
+          .setIncludePosition('first');
+        eventsExtension.getEventsBasedObjects().insertNew('MyCustomWidget', 0);
+
+        // Declare platform metadata for the EBO so MetadataProvider resolves it.
+        const platformExtension = new gd.PlatformExtension();
+        const metadataHelper = new gd.MetadataDeclarationHelper();
+        metadataHelper.declareExtension(platformExtension, eventsExtension);
+        const methodNames = new gd.MapStringString();
+        metadataHelper.generateObjectMetadata(
+          project,
+          platformExtension,
+          eventsExtension,
+          eventsExtension.getEventsBasedObjects().get('MyCustomWidget'),
+          methodNames
+        );
+        methodNames.delete();
+        metadataHelper.delete();
+        gd.JsPlatform.get().addNewExtension(platformExtension);
+        platformExtension.delete();
+
+        const fs = makeFakeAbstractFileSystem(gd, {
+          '/fake-gdjs-root/Runtime/index.html': fakeIndexHtmlContent,
+          '/my-project/scripts/eboLib.js': 'window.eboLib = true;',
+        });
+
+        try {
+          const exporter = new gd.Exporter(fs, '/fake-gdjs-root');
+          const previewOptions = new gd.PreviewExportOptions(
+            project,
+            '/fake-export-dir'
+          );
+          previewOptions.setIsInGameEdition(true);
+          previewOptions.setLayoutName('Scene');
+          previewOptions.setShouldGenerateScenesEventsCode(false);
+
+          expect(exporter.exportProjectForPixiPreview(previewOptions)).toBe(
+            true
+          );
+          expect(fs.copyFile).toHaveBeenCalledWith(
+            '/my-project/scripts/eboLib.js',
+            '/fake-export-dir/extension-source-files/eboLib.js'
+          );
+
+          const indexHtmlWrite = fs.writeToFile.mock.calls.find(
+            ([filePath]) => filePath === '/fake-export-dir/index.html'
+          );
+          const scriptSrcs = extractScriptSrcs(indexHtmlWrite[1]);
+          expect(scriptSrcs[0]).toBe('extension-source-files/eboLib.js');
+
+          previewOptions.delete();
+          exporter.delete();
+        } finally {
+          gd.JsPlatform.get().removeExtension(extName);
+          project.delete();
+        }
+      });
+
+      it('keeps external URLs verbatim in web previews and downloads them into extension-source-files/ in HTML5 export', () => {
+        const extName = 'TestSourceFilesUrlExt';
+        const cloudUrl =
+          'https://project-resources.gdevelop.io/abc/scripts/data.js';
+        registerExtensionWithSourceFiles(extName, [
+          { resourceName: 'cloudDataJs', includePosition: 'first' },
+        ]);
+
+        const project = gd.ProjectHelper.createNewGDJSProject();
+        project.setProjectFile('/my-project/game.json');
+        addJsResource(project, 'cloudDataJs', cloudUrl);
+        addImageResource(project, 'heroImg', 'assets/hero.png');
+        addActionUsingExtension(project, extName);
+
+        const isUrl = (p) => p.startsWith('https://') || p.startsWith('http://');
+
+        try {
+          // 1. Web preview filesystem (URLs stay external, gdjsRoot is a CDN URL).
+          const previewFs = makeFakeAbstractFileSystem(gd, {
+            'https://cdn.example.com/GDJS/Runtime/index.html': fakeIndexHtmlContent,
+          });
+          previewFs.isAbsolute = (p) => isUrl(p) || path.posix.isAbsolute(p);
+          previewFs.fileNameFrom = (p) =>
+            isUrl(p) ? p : path.posix.basename(p);
+          previewFs.makeAbsolute = (p, base) =>
+            isUrl(p)
+              ? p
+              : isUrl(base)
+              ? `${base}/${p}`
+              : path.posix.resolve(base, p);
+          previewFs.makeRelative = (p, base) =>
+            isUrl(p) ? p : path.posix.relative(base, p);
+
+          const previewExporter = new gd.Exporter(
+            previewFs,
+            'https://cdn.example.com/GDJS'
+          );
+          const previewOptions = new gd.PreviewExportOptions(
+            project,
+            'https://preview.example.com/in-game-editor-preview'
+          );
+          previewOptions.setIsInGameEdition(true);
+          previewOptions.setLayoutName('Scene');
+          previewOptions.setShouldGenerateScenesEventsCode(false);
+
+          expect(
+            previewExporter.exportProjectForPixiPreview(previewOptions)
+          ).toBe(true);
+          expect(previewFs.copyFile).not.toHaveBeenCalledWith(
+            cloudUrl,
+            expect.anything()
+          );
+
+          const previewIndexWrite = previewFs.writeToFile.mock.calls.find(
+            ([filePath]) =>
+              filePath ===
+              'https://preview.example.com/in-game-editor-preview/index.html'
+          );
+          const previewScriptSrcs = extractScriptSrcs(previewIndexWrite[1]);
+          expect(previewScriptSrcs[0]).toBe(cloudUrl);
+
+          previewOptions.delete();
+          previewExporter.delete();
+
+          // 2. HTML5 whole-project export (URL downloaded into extension-source-files/data.js, NOT root data.js).
+          const exportFs = makeFakeAbstractFileSystem(gd, {
+            '/fake-gdjs-root/Runtime/index.html': fakeIndexHtmlContent,
+            '/fake-gdjs-root/Runtime/Electron/LICENSE.GDevelop.txt': '',
+          });
+          exportFs.isAbsolute = (p) => isUrl(p) || path.posix.isAbsolute(p);
+          exportFs.fileNameFrom = (p) => path.posix.basename(p);
+          exportFs.makeAbsolute = (p, base) =>
+            isUrl(p) ? p : path.posix.resolve(base, p);
+
+          const html5Exporter = new gd.Exporter(exportFs, '/fake-gdjs-root');
+          const exportOptions = new gd.ExportOptions(
+            project,
+            '/fake-export-dir'
+          );
+          expect(html5Exporter.exportWholePixiProject(exportOptions)).toBe(true);
+
+          expect(exportFs.copyFile).toHaveBeenCalledWith(
+            cloudUrl,
+            '/fake-export-dir/extension-source-files/data.js'
+          );
+          expect(exportFs.copyFile).not.toHaveBeenCalledWith(
+            cloudUrl,
+            '/fake-export-dir/data.js'
+          );
+          expect(exportFs.copyFile).toHaveBeenCalledWith(
+            '/my-project/assets/hero.png',
+            '/fake-export-dir/hero.png'
+          );
+
+          const exportIndexWrite = exportFs.writeToFile.mock.calls.find(
+            ([filePath]) => filePath === '/fake-export-dir/index.html'
+          );
+          const exportScriptSrcs = extractScriptSrcs(exportIndexWrite[1]);
+          expect(exportScriptSrcs[0]).toBe('extension-source-files/data.js');
+          expect(exportScriptSrcs).toContain('data.js');
+
+          exportOptions.delete();
+          html5Exporter.delete();
+        } finally {
+          gd.JsPlatform.get().removeExtension(extName);
+          project.delete();
+        }
+      });
+
+      it('omits failed-to-copy local source files from index.html and hot-reload scriptFiles', () => {
+        const extName = 'TestMissingSourceFileExt';
+        registerExtensionWithSourceFiles(extName, [
+          { resourceName: 'missingScript', includePosition: 'first' },
+          { resourceName: 'validScript', includePosition: 'last' },
+        ]);
+
+        const project = gd.ProjectHelper.createNewGDJSProject();
+        project.setProjectFile('/my-project/game.json');
+        addJsResource(project, 'missingScript', 'scripts/missing.js');
+        addJsResource(project, 'validScript', 'scripts/valid.js');
+        addActionUsingExtension(project, extName);
+
+        const fs = makeFakeAbstractFileSystem(gd, {
+          '/fake-gdjs-root/Runtime/index.html': fakeIndexHtmlContent,
+          '/my-project/scripts/valid.js': 'window.valid = true;',
+        });
+        fs.copyFile.mockImplementation((srcPath) => {
+          return srcPath !== '/my-project/scripts/missing.js';
+        });
+
+        try {
+          const exporter = new gd.Exporter(fs, '/fake-gdjs-root');
+          const previewOptions = new gd.PreviewExportOptions(
+            project,
+            '/fake-export-dir'
+          );
+          previewOptions.setIsInGameEdition(true);
+          previewOptions.setLayoutName('Scene');
+          previewOptions.setShouldGenerateScenesEventsCode(false);
+
+          expect(exporter.exportProjectForPixiPreview(previewOptions)).toBe(
+            true
+          );
+
+          const indexHtmlWrite = fs.writeToFile.mock.calls.find(
+            ([filePath]) => filePath === '/fake-export-dir/index.html'
+          );
+          const scriptSrcs = extractScriptSrcs(indexHtmlWrite[1]);
+          expect(scriptSrcs).not.toContain(
+            'extension-source-files/missing.js'
+          );
+          expect(scriptSrcs).toContain('extension-source-files/valid.js');
+
+          const optionsElement = new gd.SerializerElement();
+          exporter.serializeRuntimeGameOptions(previewOptions, optionsElement);
+          const scriptFiles = JSON.parse(
+            gd.Serializer.toJSON(optionsElement)
+          ).scriptFiles;
+          optionsElement.delete();
+
+          expect(
+            scriptFiles.find(
+              (s) => s.path === 'extension-source-files/missing.js'
+            )
+          ).toBeUndefined();
+          expect(
+            scriptFiles.find((s) => s.path === 'extension-source-files/valid.js')
+          ).toBeDefined();
+
+          previewOptions.delete();
+          exporter.delete();
+        } finally {
+          gd.JsPlatform.get().removeExtension(extName);
+          project.delete();
+        }
+      });
+
+      it('escapes HTML attribute characters in script src and ignores javascript resources in serializeProjectData', () => {
+        const extName = 'TestEscapingAndSerializeProjectDataExt';
+        const urlWithQuery =
+          'https://project-resources.gdevelop.io/lib.js?a=1&b=2';
+        registerExtensionWithSourceFiles(extName, [
+          { resourceName: 'quoteScript', includePosition: 'first' },
+          { resourceName: 'queryUrlScript', includePosition: 'last' },
+        ]);
+
+        const project = gd.ProjectHelper.createNewGDJSProject();
+        project.setProjectFile('/my-project/game.json');
+        addJsResource(project, 'quoteScript', 'scripts/my"lib.js');
+        addJsResource(project, 'queryUrlScript', urlWithQuery);
+        addImageResource(project, 'heroImg', 'assets/hero.png');
+        addActionUsingExtension(project, extName);
+
+        const isUrl = (p) => p.startsWith('https://') || p.startsWith('http://');
+        const fs = makeFakeAbstractFileSystem(gd, {
+          '/fake-gdjs-root/Runtime/index.html': fakeIndexHtmlContent,
+          '/my-project/scripts/my"lib.js': 'window.quoted = true;',
+        });
+        fs.isAbsolute = (p) => isUrl(p) || path.posix.isAbsolute(p);
+        fs.fileNameFrom = (p) => (isUrl(p) ? p : path.posix.basename(p));
+        fs.makeAbsolute = (p, base) =>
+          isUrl(p) ? p : path.posix.resolve(base, p);
+
+        try {
+          const exporter = new gd.Exporter(fs, '/fake-gdjs-root');
+          const previewOptions = new gd.PreviewExportOptions(
+            project,
+            '/fake-export-dir'
+          );
+          previewOptions.setIsInGameEdition(false);
+          previewOptions.setLayoutName('Scene');
+
+          expect(exporter.exportProjectForPixiPreview(previewOptions)).toBe(
+            true
+          );
+
+          const indexHtmlWrite = fs.writeToFile.mock.calls.find(
+            ([filePath]) => filePath === '/fake-export-dir/index.html'
+          );
+          expect(indexHtmlWrite[1]).toContain(
+            '<script src="extension-source-files/my%22lib.js" crossorigin="anonymous"></script>'
+          );
+          expect(indexHtmlWrite[1]).toContain(
+            '<script src="https://project-resources.gdevelop.io/lib.js?a=1&amp;b=2" crossorigin="anonymous"></script>'
+          );
+
+          // serializeProjectData in non-in-game preview ignores javascript resources
+          // just like ExportResources does.
+          const projectDataElement = new gd.SerializerElement();
+          exporter.serializeProjectData(
+            project,
+            previewOptions,
+            projectDataElement
+          );
+          const projectData = JSON.parse(
+            gd.Serializer.toJSON(projectDataElement)
+          );
+          projectDataElement.delete();
+
+          const jsResource = projectData.resources.resources.find(
+            (r) => r.name === 'quoteScript'
+          );
+          const imgResource = projectData.resources.resources.find(
+            (r) => r.name === 'heroImg'
+          );
+          expect(jsResource.file).toBe('scripts/my"lib.js');
+          expect(imgResource.file).toBe('hero.png');
+
+          previewOptions.delete();
+          exporter.delete();
+        } finally {
+          gd.JsPlatform.get().removeExtension(extName);
+          project.delete();
+        }
+      });
+
+      it('does not read URL contents when computing hashes on a downloading filesystem', () => {
+        const extName = 'TestDownloadingFsHashGuardExt';
+        const cloudUrl = 'https://project-resources.gdevelop.io/abc/lib.js';
+        registerExtensionWithSourceFiles(extName, [
+          { resourceName: 'cloudLib', includePosition: 'last' },
+        ]);
+
+        const project = gd.ProjectHelper.createNewGDJSProject();
+        project.setProjectFile('/my-project/game.json');
+        addJsResource(project, 'cloudLib', cloudUrl);
+        addActionUsingExtension(project, extName);
+
+        const isUrl = (p) => p.startsWith('https://') || p.startsWith('http://');
+        const fs = makeFakeAbstractFileSystem(gd, {
+          '/fake-gdjs-root/Runtime/index.html': fakeIndexHtmlContent,
+        });
+        fs.isAbsolute = (p) => isUrl(p) || path.posix.isAbsolute(p);
+        fs.fileNameFrom = (p) => path.posix.basename(p);
+        fs.makeAbsolute = (p, base) =>
+          isUrl(p) ? p : path.posix.resolve(base, p);
+
+        try {
+          const exporter = new gd.Exporter(fs, '/fake-gdjs-root');
+          const previewOptions = new gd.PreviewExportOptions(
+            project,
+            '/fake-export-dir'
+          );
+          previewOptions.setIsInGameEdition(true);
+          previewOptions.setLayoutName('Scene');
+          previewOptions.setShouldGenerateScenesEventsCode(false);
+
+          // Must not throw by calling fs.readFile on the remote URL.
+          expect(exporter.exportProjectForPixiPreview(previewOptions)).toBe(
+            true
+          );
+          expect(fs.copyFile).toHaveBeenCalledWith(
+            cloudUrl,
+            '/fake-export-dir/extension-source-files/lib.js'
+          );
+
+          previewOptions.delete();
+          exporter.delete();
+        } finally {
+          gd.JsPlatform.get().removeExtension(extName);
+          project.delete();
+        }
+      });
+    });
+
     it('uses the new version of an extension after an export stopped by an error', () => {
       const platform = gd.JsPlatform.get();
       const actionType = 'ChangingExtension::DoSomething';

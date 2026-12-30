@@ -5,6 +5,8 @@
  */
 #pragma once
 
+#include <set>
+
 #include "GDCore/String.h"
 
 namespace gd {
@@ -49,11 +51,21 @@ class GD_CORE_API ProjectResourcesCopier {
                                  bool preserveAbsoluteFilenames = true,
                                  bool preserveDirectoryStructure = true);
 
+  static bool CopyAllResourcesTo(
+      gd::Project& project,
+      gd::AbstractFileSystem& fs,
+      gd::String destinationDirectory,
+      bool updateOriginalProject,
+      bool preserveAbsoluteFilenames,
+      bool preserveDirectoryStructure,
+      const std::set<gd::String>& ignoredResourceKinds);
+
 private:
   static bool AdaptFilePathsAndCopyAllResourcesTo(
       gd::Project &project, gd::AbstractFileSystem &fs,
-      gd::String destinationDirectory, bool preserveAbsoluteFilenames = true,
-      bool preserveDirectoryStructure = true);
+      gd::String destinationDirectory, bool preserveAbsoluteFilenames,
+      bool preserveDirectoryStructure,
+      const std::set<gd::String> &ignoredResourceKinds);
 };
 
 }  // namespace gd

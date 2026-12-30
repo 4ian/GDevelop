@@ -22,6 +22,7 @@ import EditFile from '../../UI/CustomSvgIcons/EditFile';
 import Tag from '../../UI/CustomSvgIcons/Tag';
 import AtSign from '../../UI/CustomSvgIcons/AtSign';
 import Calendar from '../../UI/CustomSvgIcons/Calendar';
+import History from '../../UI/CustomSvgIcons/History';
 import Sort from '../../UI/CustomSvgIcons/Sort';
 import Users from '../../UI/CustomSvgIcons/Users';
 import Refresh from '../../UI/CustomSvgIcons/Refresh';
@@ -63,6 +64,9 @@ import FlatButton from '../../UI/FlatButton';
 import LeaderboardOptionsDialog, {
   type LeaderboardOptions,
 } from './LeaderboardOptionsDialog';
+import LeaderboardResetScheduleDialog, {
+  getResetScheduleText,
+} from './LeaderboardResetScheduleDialog';
 import { formatScore } from '../../Leaderboard/LeaderboardScoreFormatter';
 import Toggle from '../../UI/Toggle';
 import AuthenticatedUserContext from '../../Profile/AuthenticatedUserContext';
@@ -84,6 +88,7 @@ type ApiError = {|
     | 'leaderboardVisibilityUpdate'
     | 'leaderboardPrimaryUpdate'
     | 'leaderboardAppearanceUpdate'
+    | 'leaderboardResetScheduleUpdate'
     | 'leaderboardPlayerUnicityDisplayChoiceUpdate'
     | 'leaderboardCreation'
     | 'leaderboardReset'
@@ -126,6 +131,8 @@ const getApiError = (payload: LeaderboardUpdatePayload): ApiError => ({
     ? 'leaderboardPrimaryUpdate'
     : payload.customizationSettings
     ? 'leaderboardAppearanceUpdate'
+    : payload.resetSchedule !== undefined
+    ? 'leaderboardResetScheduleUpdate'
     : 'leaderboardPlayerUnicityDisplayChoiceUpdate',
   message: payload.name ? (
     <Trans>
@@ -151,6 +158,11 @@ const getApiError = (payload: LeaderboardUpdatePayload): ApiError => ({
     <Trans>
       An error occurred when updating the appearance of the leaderboard, please
       close the dialog, come back and try again.
+    </Trans>
+  ) : payload.resetSchedule !== undefined ? (
+    <Trans>
+      An error occurred when updating the automatic reset of the leaderboard,
+      please close the dialog, come back and try again.
     </Trans>
   ) : (
     <Trans>
@@ -207,6 +219,10 @@ export const LeaderboardAdmin = ({
   const [isEditingOptions, setIsEditingOptions] = React.useState<boolean>(
     false
   );
+  const [
+    isEditingResetSchedule,
+    setIsEditingResetSchedule,
+  ] = React.useState<boolean>(false);
   const [isEditingName, setIsEditingName] = React.useState<boolean>(false);
   const [isRequestPending, setIsRequestPending] = React.useState<boolean>(
     false
@@ -232,6 +248,9 @@ export const LeaderboardAdmin = ({
     deleteLeaderboardEntry,
     displayOnlyBestEntry,
     setDisplayOnlyBestEntry,
+    periods,
+    selectedPeriodId,
+    selectPeriod,
     fetchLeaderboardEntries,
     browsing: { entries, goToNextPage, goToPreviousPage, goToFirstPage },
   } = React.useContext(LeaderboardContext);
@@ -571,6 +590,8 @@ export const LeaderboardAdmin = ({
       </Line>
     );
 
+  const pastPeriods = (periods || []).filter(period => !!period.endDatetime);
+
   const getLeaderboardDescription = (
     i18n: I18nType,
     currentLeaderboard: Leaderboard
@@ -718,6 +739,48 @@ export const LeaderboardAdmin = ({
           }
         >
           <Refresh />
+        </IconButton>
+      ),
+    },
+    {
+      key: 'resetSchedule',
+      avatar: <History />,
+      text: currentLeaderboard.resetSchedule ? (
+        <>
+          <Text size="body2" noMargin>
+            {getResetScheduleText(i18n, currentLeaderboard.resetSchedule)}
+          </Text>
+          {currentLeaderboard.nextResetAt && (
+            <Text size="body-small" color="secondary" noMargin>
+              <Trans>
+                Next reset:{' '}
+                {i18n.date(currentLeaderboard.nextResetAt, {
+                  dateStyle: 'short',
+                  timeStyle: 'short',
+                })}
+              </Trans>
+            </Text>
+          )}
+        </>
+      ) : (
+        <Text size="body2">
+          <Trans>No automatic reset</Trans>
+        </Text>
+      ),
+      secondaryText:
+        apiError && apiError.action === 'leaderboardResetScheduleUpdate' ? (
+          <Text color="error" size="body2">
+            {apiError.message}
+          </Text>
+        ) : null,
+      secondaryAction: (
+        <IconButton
+          onClick={() => setIsEditingResetSchedule(true)}
+          tooltip={t`Edit`}
+          edge="end"
+          disabled={isRequestPending || isEditingName}
+        >
+          <Edit />
         </IconButton>
       ),
     },
@@ -1024,6 +1087,32 @@ export const LeaderboardAdmin = ({
                 }}
               >
                 <Line alignItems="center" justifyContent="flex-end">
+                  {pastPeriods.length > 0 && (
+                    <>
+                      <SelectField
+                        margin="none"
+                        value={selectedPeriodId || ''}
+                        onChange={(e, i, periodId) =>
+                          selectPeriod(periodId || null)
+                        }
+                        disabled={isRequestPending || isEditingName}
+                        inputStyle={{ fontSize: 14 }}
+                      >
+                        <SelectOption value="" label={t`Current period`} />
+                        {pastPeriods.map(period => (
+                          <SelectOption
+                            key={period.id}
+                            value={period.id}
+                            label={`${i18n.date(
+                              period.startDatetime
+                            )} - ${i18n.date(period.endDatetime)}`}
+                            shouldNotTranslate
+                          />
+                        ))}
+                      </SelectField>
+                      <LargeSpacer />
+                    </>
+                  )}
                   <Toggle
                     labelPosition="left"
                     toggled={displayOnlyBestEntry}
@@ -1069,7 +1158,12 @@ export const LeaderboardAdmin = ({
                         ? currentLeaderboard.customizationSettings
                         : null
                     }
-                    onDeleteEntry={entry => onDeleteEntry(i18n, entry)}
+                    onDeleteEntry={
+                      // The entries of a past period can't be deleted.
+                      selectedPeriodId
+                        ? null
+                        : entry => onDeleteEntry(i18n, entry)
+                    }
                     isLoading={isRequestPending || isEditingName}
                     navigation={{
                       goToNextPage,
@@ -1127,6 +1221,19 @@ export const LeaderboardAdmin = ({
                 }
               }}
               leaderboard={currentLeaderboard}
+            />
+          ) : null}
+          {isEditingResetSchedule && currentLeaderboard ? (
+            <LeaderboardResetScheduleDialog
+              leaderboard={currentLeaderboard}
+              onClose={() => setIsEditingResetSchedule(false)}
+              onSave={async resetSchedule => {
+                try {
+                  await onUpdateLeaderboard(i18n, { resetSchedule });
+                } finally {
+                  setIsEditingResetSchedule(false);
+                }
+              }}
             />
           ) : null}
         </>

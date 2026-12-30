@@ -11,6 +11,7 @@ declare var Intl: {
   NumberFormat: Class<Intl$NumberFormat>,
   PluralRules: ?Class<Intl$PluralRules>,
   getCanonicalLocales?: (locales?: Intl$Locales) => Intl$Locale[],
+  supportedValuesOf?: (key: string) => Array<string>,
   ...
 }
 

@@ -57,22 +57,29 @@ TEST_CASE("InstructionsParameterMover", "[common][events]") {
     REQUIRE(insertedInstruction.GetParameter(1).GetPlainString() == "Param3");
     REQUIRE(insertedInstruction.GetParameter(2).GetPlainString() == "Param1");
   }
-  SECTION("Move a parameter to an out of bound new index") {
+  // The empty parameters at the end of an instruction can be missing.
+  SECTION("Move a parameter after the parameters of the instruction") {
     gd::InstructionsParameterMover mover(
-        project, "MyExtension::DoSomething", 0, 99);
+        project, "MyExtension::DoSomething", 0, 4);
 
     gd::ProjectBrowserHelper::ExposeProjectEvents(project, mover);
+    REQUIRE(insertedInstruction.GetParametersCount() == 5);
     REQUIRE(insertedInstruction.GetParameter(0).GetPlainString() == "Param2");
     REQUIRE(insertedInstruction.GetParameter(1).GetPlainString() == "Param3");
-    REQUIRE(insertedInstruction.GetParameter(2).GetPlainString() == "Param1");
+    REQUIRE(insertedInstruction.GetParameter(2).GetPlainString() == "");
+    REQUIRE(insertedInstruction.GetParameter(3).GetPlainString() == "");
+    REQUIRE(insertedInstruction.GetParameter(4).GetPlainString() == "Param1");
   }
-  SECTION("Don't move a parameter if out of bound old index") {
+  SECTION("Move a parameter missing at the end of the instruction") {
     gd::InstructionsParameterMover mover(
-        project, "MyExtension::DoSomething", 99, 2);
+        project, "MyExtension::DoSomething", 4, 1);
 
     gd::ProjectBrowserHelper::ExposeProjectEvents(project, mover);
+    REQUIRE(insertedInstruction.GetParametersCount() == 5);
     REQUIRE(insertedInstruction.GetParameter(0).GetPlainString() == "Param1");
-    REQUIRE(insertedInstruction.GetParameter(1).GetPlainString() == "Param2");
-    REQUIRE(insertedInstruction.GetParameter(2).GetPlainString() == "Param3");
+    REQUIRE(insertedInstruction.GetParameter(1).GetPlainString() == "");
+    REQUIRE(insertedInstruction.GetParameter(2).GetPlainString() == "Param2");
+    REQUIRE(insertedInstruction.GetParameter(3).GetPlainString() == "Param3");
+    REQUIRE(insertedInstruction.GetParameter(4).GetPlainString() == "");
   }
 }

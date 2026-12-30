@@ -298,11 +298,13 @@ describe('Events saved as EventScript', () => {
   });
 
   describe.each([
-    ['JSON', false],
-    ['EventScript', true],
+    // The first and the last parameters are hidden ones.
+    ['JSON', false, ['', '1', '2', '', '']],
+    ['JSON without the empty parameters at the end', false, ['', '1', '2']],
+    ['EventScript', true, ['', '1', '2', '', '']],
   ])(
     'calls of a function of an extension, in a project saved as %s and reopened',
-    (formatName, eventsSavedAsEventScript) => {
+    (formatName, eventsSavedAsEventScript, callParameters) => {
       let project = null;
       let platformExtension = null;
 
@@ -356,8 +358,7 @@ describe('Events saved as EventScript', () => {
             actions: [
               {
                 type: { value: 'Ext::Fn' },
-                // The first and the last parameters are hidden ones.
-                parameters: ['', '1', '2', '', ''],
+                parameters: callParameters,
               },
             ],
           },

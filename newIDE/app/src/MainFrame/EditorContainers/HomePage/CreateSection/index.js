@@ -28,6 +28,7 @@ import {
 } from '../../../../ProjectsStorage';
 import Grid from '@material-ui/core/Grid';
 import WalletWidget from '../../../../GameDashboard/Wallet/WalletWidget';
+import AllGamesAnalyticsWidget from '../../../../GameDashboard/Widgets/AllGamesAnalyticsWidget';
 import { useResponsiveWindowSize } from '../../../../UI/Responsive/ResponsiveWindowMeasurer';
 import {
   checkIfHasTooManyCloudProjects,
@@ -511,6 +512,17 @@ const CreateSection = ({
                       }
                     />
                   </Grid>
+                  {games && games.length > 0 && (
+                    <Grid container spacing={2}>
+                      <AllGamesAnalyticsWidget
+                        games={games}
+                        onOpenGameManager={(game: Game) => {
+                          setInitialWidgetToScrollTo(null);
+                          setOpenedGameId(game.id);
+                        }}
+                      />
+                    </Grid>
+                  )}
                 </ColumnStackLayout>
               ) : (
                 <Grid container spacing={2}>

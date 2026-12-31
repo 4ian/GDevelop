@@ -406,6 +406,28 @@ describe('EditorServiceOperations', () => {
     });
   });
 
+  it.each([
+    ['build-creation/too-many-builds-in-progress', 'web builds in progress'],
+    ['build-creation/rate-limited', 'too many web builds in the last hour'],
+  ])(
+    'tells not to retry in a loop when the build service refuses a build with %s',
+    async (code, expectedMessage) => {
+      const { buildGame, launchOnlineBuild } = makeFakeRunners(project);
+      launchOnlineBuild.mockRejectedValue({
+        response: { status: 429, data: { code } },
+      });
+
+      const result = await buildGame({ targets: ['web'] });
+
+      expect(result).toEqual({
+        success: false,
+        message: expect.stringContaining(expectedMessage),
+      });
+      expect(result.message).toContain('in a loop');
+      expect(launchOnlineBuild).toHaveBeenCalledTimes(1);
+    }
+  );
+
   it('lists the problems of the project, of its game and of the builds left before a build', async () => {
     mockedGetProjectBuildProblems.mockReturnValue([
       { severity: 'warning', problem: 'No icon.', fix: 'Ask the user.' },

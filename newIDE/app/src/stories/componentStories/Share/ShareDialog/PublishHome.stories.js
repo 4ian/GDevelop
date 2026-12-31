@@ -13,8 +13,14 @@ import GDevelopJsInitializerDecorator, {
   testProject,
 } from '../../../GDevelopJsInitializerDecorator';
 import { fakeBrowserOnlineWebExportPipeline } from '../../../../fixtures/TestExporters';
-import AuthenticatedUserContext from '../../../../Profile/AuthenticatedUserContext';
-import { fakeStartupAuthenticatedUser } from '../../../../fixtures/GDevelopServicesTestData';
+import AuthenticatedUserContext, {
+  type AuthenticatedUser,
+} from '../../../../Profile/AuthenticatedUserContext';
+import {
+  fakeAuthenticatedUserWithNoSubscription,
+  fakeStartupAuthenticatedUser,
+  limitsReached,
+} from '../../../../fixtures/GDevelopServicesTestData';
 import {
   fakeEmptyGameAndBuildsManager,
   fakeNotOwnedGameAndBuildsManager,
@@ -106,6 +112,53 @@ export const OnlineWebExporterSelectedForGameNotOwned = (): React.Node => {
         onSaveProject={action('onSaveProject')}
         isSavingProject={false}
         gameAndBuildsManager={fakeNotOwnedGameAndBuildsManager}
+        onChangeSubscription={action('onChangeSubscription')}
+        isNavigationDisabled={false}
+        setIsNavigationDisabled={action('setIsNavigationDisabled')}
+        selectedExporter={onlineWebExporter}
+        onChooseSection={setChosenExporterSection}
+        onChooseSubSection={setChosenExporterSubSection}
+        chosenSection={chosenExporterSection}
+        chosenSubSection={chosenExporterSubSection}
+      />
+    </AuthenticatedUserContext.Provider>
+  );
+};
+
+const fakeUserWithWebBuildsQuotaReached: AuthenticatedUser = {
+  ...fakeAuthenticatedUserWithNoSubscription,
+  limits: {
+    ...limitsReached,
+    quotas: {
+      ...limitsReached.quotas,
+      'web-build': {
+        current: 60,
+        max: 60,
+        limitReached: true,
+        period: '1day',
+      },
+    },
+  },
+};
+
+export const OnlineWebExporterSelectedWithQuotaReached = (): React.Node => {
+  const [
+    chosenExporterSection,
+    setChosenExporterSection,
+  ] = React.useState<?ExporterSection>('browser');
+  const [
+    chosenExporterSubSection,
+    setChosenExporterSubSection,
+  ] = React.useState<?ExporterSubSection>('online');
+  return (
+    <AuthenticatedUserContext.Provider
+      value={fakeUserWithWebBuildsQuotaReached}
+    >
+      <PublishHome
+        project={testProject.project}
+        onSaveProject={action('onSaveProject')}
+        isSavingProject={false}
+        gameAndBuildsManager={fakeEmptyGameAndBuildsManager}
         onChangeSubscription={action('onChangeSubscription')}
         isNavigationDisabled={false}
         setIsNavigationDisabled={action('setIsNavigationDisabled')}

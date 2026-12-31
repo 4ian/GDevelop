@@ -431,16 +431,12 @@ export default class ExportLauncher extends Component<Props, State> {
       ).length;
     };
 
-    const canLaunchBuild = (authenticatedUser: AuthenticatedUser) => {
-      if (buildQuota) {
-        const buildsRemaining = buildQuota
-          ? Math.max(buildQuota.max - buildQuota.current, 0)
-          : 0;
-        if (!buildsRemaining) return false;
-      }
+    const isBuildQuotaReached =
+      !!buildQuota && buildQuota.current >= buildQuota.max;
 
-      return exportPipeline.canLaunchBuild(exportState, errored, exportStep);
-    };
+    const canLaunchBuild = () =>
+      !isBuildQuotaReached &&
+      exportPipeline.canLaunchBuild(exportState, errored, exportStep);
 
     const isExporting = !!exportStep && exportStep !== 'done' && !errored;
     const isBuildRunning = !!build && build.status === 'pending';
@@ -556,6 +552,18 @@ export default class ExportLauncher extends Component<Props, State> {
                 </Trans>
               </AlertMessage>
             )}
+          {!exportPipeline.limitedBuilds &&
+            authenticatedUser.authenticated &&
+            !isExportingOrWaitingForBuild &&
+            buildQuota &&
+            isBuildQuotaReached && (
+              <AlertMessage kind="info">
+                <Trans>
+                  You have used all of your {buildQuota.max} daily exports of
+                  this kind. Please try again later.
+                </Trans>
+              </AlertMessage>
+            )}
           {isUsingOnlineBuildNonAuthenticated && (
             <CreateProfile
               onOpenLoginDialog={authenticatedUser.onOpenLoginDialog}
@@ -575,7 +583,7 @@ export default class ExportLauncher extends Component<Props, State> {
             exportPipeline.renderExportFlow({
               project,
               gameAndBuildsManager,
-              disabled: !canLaunchBuild(authenticatedUser),
+              disabled: !canLaunchBuild(),
               launchExport: async () =>
                 this.launchWholeExport({ payWithCredits: false }),
               build,

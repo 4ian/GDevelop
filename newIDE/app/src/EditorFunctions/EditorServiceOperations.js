@@ -138,13 +138,23 @@ export const getBuildQuotaProblem = ({
   const balance = limits.credits.userBalance.amount;
   const hasEnoughCredits = priceInCredits > 0 && balance >= priceInCredits;
   if (payWithCredits && hasEnoughCredits) return null;
+  const quotaReachedMessage = `The ${
+    quota.max
+  } builds of this kind that the plan of the user gives ${
+    quotaPeriodNames[quota.period]
+  } are used.`;
+  // Web builds have no price: the build service refuses credits for them.
+  if (!priceInCredits) {
+    return {
+      severity: 'error',
+      problem: `${quotaReachedMessage} Credits cannot pay for a build of this kind.`,
+      fix:
+        'Tell the user to try again later, or call account.openSubscriptionDialog to show them the plans giving more builds.',
+    };
+  }
   return {
     severity: 'error',
-    problem: `The ${
-      quota.max
-    } builds of this kind that the plan of the user gives ${
-      quotaPeriodNames[quota.period]
-    } are used. A build paid with credits costs ${priceInCredits} credits: the user has ${balance}.`,
+    problem: `${quotaReachedMessage} A build paid with credits costs ${priceInCredits} credits: the user has ${balance}.`,
     fix: hasEnoughCredits
       ? 'Call builds.buildGame with payWithCredits: true (the user is asked to confirm), or account.openSubscriptionDialog to show them the plans giving more builds.'
       : 'Tell the user they can buy credits from their profile in GDevelop, or call account.openSubscriptionDialog to show them the plans giving more builds.',

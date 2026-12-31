@@ -338,6 +338,35 @@ describe('EditorServiceOperations', () => {
     expect(quotaProblem && quotaProblem.fix).not.toContain('payWithCredits');
   });
 
+  it('does not suggest credits for a web build once the builds of the plan are used', async () => {
+    const { buildGame, launchOnlineBuild } = makeFakeRunners(project, {
+      authenticatedUser: {
+        ...fakeUserWithNoBuildLeft,
+        limits: {
+          ...limitsReached,
+          quotas: {
+            ...limitsReached.quotas,
+            'web-build': {
+              current: 60,
+              max: 60,
+              limitReached: true,
+              period: '1day',
+            },
+          },
+        },
+      },
+    });
+
+    const result = await buildGame({ targets: ['web'], payWithCredits: true });
+
+    expect(result).toEqual({
+      success: false,
+      message:
+        'The 60 builds of this kind that the plan of the user gives a day are used. Credits cannot pay for a build of this kind. Tell the user to try again later, or call account.openSubscriptionDialog to show them the plans giving more builds.',
+    });
+    expect(launchOnlineBuild).not.toHaveBeenCalled();
+  });
+
   it('refuses targets that one build cannot make, or that do not exist', async () => {
     const { buildGame, launchOnlineBuild } = makeFakeRunners(project);
 

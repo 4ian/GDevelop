@@ -299,7 +299,8 @@ const commandsList: { [CommandName]: CommandMetadata } = {
     displayText: t`Open scene properties`,
   },
   OPEN_SCENE_VARIABLES: {
-    area: 'SCENE',
+    // Not in the scene area, as it's also available in the events editor.
+    area: 'GENERAL',
     displayText: t`Open scene variables`,
   },
 

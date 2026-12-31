@@ -117,6 +117,25 @@ const getErrorMessage = (i18n: I18nType, exportStep: BuildStep) => {
   }
 };
 
+const getBuildRateLimitErrorMessage = (
+  i18n: I18nType,
+  error: Error
+): string | null => {
+  const statusAndCode = extractGDevelopApiErrorStatusAndCode(error);
+  switch (statusAndCode ? statusAndCode.code : null) {
+    case 'build-creation/too-many-builds-in-progress':
+      return i18n._(
+        t`You already have several web exports in progress. Wait for one of them to finish, then try again.`
+      );
+    case 'build-creation/rate-limited':
+      return i18n._(
+        t`You have made too many web exports in the last hour. Please try again later.`
+      );
+    default:
+      return null;
+  }
+};
+
 /**
  * A generic UI to launch, monitor the progress and get the result
  * of an export.
@@ -347,8 +366,9 @@ export default class ExportLauncher extends Component<Props, State> {
         });
         showErrorBox({
           message:
+            getBuildRateLimitErrorMessage(i18n, error) ||
             getErrorMessage(i18n, this.state.exportStep) +
-            (error.message ? `\n\n${error.message}` : ''),
+              (error.message ? `\n\n${error.message}` : ''),
           rawError: {
             exportStep: this.state.exportStep,
             rawError: error,
@@ -411,16 +431,12 @@ export default class ExportLauncher extends Component<Props, State> {
       ).length;
     };
 
-    const canLaunchBuild = (authenticatedUser: AuthenticatedUser) => {
-      if (buildQuota) {
-        const buildsRemaining = buildQuota
-          ? Math.max(buildQuota.max - buildQuota.current, 0)
-          : 0;
-        if (!buildsRemaining) return false;
-      }
+    const isBuildQuotaReached =
+      !!buildQuota && buildQuota.current >= buildQuota.max;
 
-      return exportPipeline.canLaunchBuild(exportState, errored, exportStep);
-    };
+    const canLaunchBuild = () =>
+      !isBuildQuotaReached &&
+      exportPipeline.canLaunchBuild(exportState, errored, exportStep);
 
     const isExporting = !!exportStep && exportStep !== 'done' && !errored;
     const isBuildRunning = !!build && build.status === 'pending';
@@ -536,6 +552,18 @@ export default class ExportLauncher extends Component<Props, State> {
                 </Trans>
               </AlertMessage>
             )}
+          {!exportPipeline.limitedBuilds &&
+            authenticatedUser.authenticated &&
+            !isExportingOrWaitingForBuild &&
+            buildQuota &&
+            isBuildQuotaReached && (
+              <AlertMessage kind="info">
+                <Trans>
+                  You have used all of your {buildQuota.max} daily exports of
+                  this kind. Please try again later.
+                </Trans>
+              </AlertMessage>
+            )}
           {isUsingOnlineBuildNonAuthenticated && (
             <CreateProfile
               onOpenLoginDialog={authenticatedUser.onOpenLoginDialog}
@@ -555,7 +583,7 @@ export default class ExportLauncher extends Component<Props, State> {
             exportPipeline.renderExportFlow({
               project,
               gameAndBuildsManager,
-              disabled: !canLaunchBuild(authenticatedUser),
+              disabled: !canLaunchBuild(),
               launchExport: async () =>
                 this.launchWholeExport({ payWithCredits: false }),
               build,

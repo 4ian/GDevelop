@@ -138,13 +138,23 @@ export const getBuildQuotaProblem = ({
   const balance = limits.credits.userBalance.amount;
   const hasEnoughCredits = priceInCredits > 0 && balance >= priceInCredits;
   if (payWithCredits && hasEnoughCredits) return null;
+  const quotaReachedMessage = `The ${
+    quota.max
+  } builds of this kind that the plan of the user gives ${
+    quotaPeriodNames[quota.period]
+  } are used.`;
+  // Web builds have no price: the build service refuses credits for them.
+  if (!priceInCredits) {
+    return {
+      severity: 'error',
+      problem: `${quotaReachedMessage} Credits cannot pay for a build of this kind.`,
+      fix:
+        'Tell the user to try again later, or call account.openSubscriptionDialog to show them the plans giving more builds.',
+    };
+  }
   return {
     severity: 'error',
-    problem: `The ${
-      quota.max
-    } builds of this kind that the plan of the user gives ${
-      quotaPeriodNames[quota.period]
-    } are used. A build paid with credits costs ${priceInCredits} credits: the user has ${balance}.`,
+    problem: `${quotaReachedMessage} A build paid with credits costs ${priceInCredits} credits: the user has ${balance}.`,
     fix: hasEnoughCredits
       ? 'Call builds.buildGame with payWithCredits: true (the user is asked to confirm), or account.openSubscriptionDialog to show them the plans giving more builds.'
       : 'Tell the user they can buy credits from their profile in GDevelop, or call account.openSubscriptionDialog to show them the plans giving more builds.',
@@ -446,6 +456,10 @@ export const makeEditorServiceOperationRunners = ({
             ? 'The builds of this kind that the plan of the user gives are used (account.getLimits tells how many). Call builds.buildGame with payWithCredits: true (the user is asked to confirm), or account.openSubscriptionDialog to show them the plans giving more builds.'
             : code === 'build-creation/insufficient-funds'
             ? 'The user does not have enough credits for this build (account.getLimits gives the price and their credits). Tell them they can buy credits from their profile in GDevelop, or call account.openSubscriptionDialog to show them the plans giving more builds.'
+            : code === 'build-creation/too-many-builds-in-progress'
+            ? 'The user already has several web builds in progress. Do not call builds.buildGame again in a loop: wait for one of them to finish (builds.listBuilds gives their status) before starting another one.'
+            : code === 'build-creation/rate-limited'
+            ? 'The user made too many web builds in the last hour. Do not retry now, nor in a loop: tell the user to try again later. Neither credits nor another plan change this limit.'
             : `The game could not be built (step "${step}"): ${
                 error.message
               }. ${failedStepMessages[step] || ''}`.trim(),

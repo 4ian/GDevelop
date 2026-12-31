@@ -338,6 +338,35 @@ describe('EditorServiceOperations', () => {
     expect(quotaProblem && quotaProblem.fix).not.toContain('payWithCredits');
   });
 
+  it('does not suggest credits for a web build once the builds of the plan are used', async () => {
+    const { buildGame, launchOnlineBuild } = makeFakeRunners(project, {
+      authenticatedUser: {
+        ...fakeUserWithNoBuildLeft,
+        limits: {
+          ...limitsReached,
+          quotas: {
+            ...limitsReached.quotas,
+            'web-build': {
+              current: 60,
+              max: 60,
+              limitReached: true,
+              period: '1day',
+            },
+          },
+        },
+      },
+    });
+
+    const result = await buildGame({ targets: ['web'], payWithCredits: true });
+
+    expect(result).toEqual({
+      success: false,
+      message:
+        'The 60 builds of this kind that the plan of the user gives a day are used. Credits cannot pay for a build of this kind. Tell the user to try again later, or call account.openSubscriptionDialog to show them the plans giving more builds.',
+    });
+    expect(launchOnlineBuild).not.toHaveBeenCalled();
+  });
+
   it('refuses targets that one build cannot make, or that do not exist', async () => {
     const { buildGame, launchOnlineBuild } = makeFakeRunners(project);
 
@@ -405,6 +434,28 @@ describe('EditorServiceOperations', () => {
       message: expect.stringContaining('payWithCredits: true'),
     });
   });
+
+  it.each([
+    ['build-creation/too-many-builds-in-progress', 'web builds in progress'],
+    ['build-creation/rate-limited', 'too many web builds in the last hour'],
+  ])(
+    'tells not to retry in a loop when the build service refuses a build with %s',
+    async (code, expectedMessage) => {
+      const { buildGame, launchOnlineBuild } = makeFakeRunners(project);
+      launchOnlineBuild.mockRejectedValue({
+        response: { status: 429, data: { code } },
+      });
+
+      const result = await buildGame({ targets: ['web'] });
+
+      expect(result).toEqual({
+        success: false,
+        message: expect.stringContaining(expectedMessage),
+      });
+      expect(result.message).toContain('in a loop');
+      expect(launchOnlineBuild).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('lists the problems of the project, of its game and of the builds left before a build', async () => {
     mockedGetProjectBuildProblems.mockReturnValue([

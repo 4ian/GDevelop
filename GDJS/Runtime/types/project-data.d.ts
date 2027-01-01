@@ -588,6 +588,8 @@ declare interface ProjectPropertiesData {
   extensionProperties: Array<ExtensionProperty>;
   /** False when the game must not send metrics until an event enables them. */
   areMetricsEnabled?: boolean;
+  /** True when other games of the same website can read and change what this game stores. */
+  isStorageSharedWithOtherGames?: boolean;
   useDeprecatedZeroAsDefaultZOrder?: boolean;
   useDeprecatedZeroAsDefaultStringVariable?: boolean;
   projectUuid?: string;

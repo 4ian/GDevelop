@@ -469,6 +469,22 @@ class GD_CORE_API Project {
   void SetMetricsEnabled(bool enable) { areMetricsEnabled = enable; }
 
   /**
+   * \brief Return if the values stored by the game can be read and changed by
+   * the other games of the same website.
+   */
+  bool IsStorageSharedWithOtherGames() const {
+    return isStorageSharedWithOtherGames;
+  }
+
+  /**
+   * \brief Set if the values stored by the game can be read and changed by the
+   * other games of the same website.
+   */
+  void SetStorageSharedWithOtherGames(bool enable) {
+    isStorageSharedWithOtherGames = enable;
+  }
+
+  /**
    * \brief Check if the project should use "0" as the default value for
    * unset string variables (deprecated behavior from before 5.6.267).
    */
@@ -1275,6 +1291,9 @@ class GD_CORE_API Project {
                            ///< services or database that would require it.
   bool areMetricsEnabled = true;  ///< If false, the game sends no metrics
                                   ///< until an event enables them.
+  bool isStorageSharedWithOtherGames =
+      false;  ///< If true, the keys of the stored values don't contain the id
+              ///< of the game.
   bool useDeprecatedZeroAsDefaultZOrder =
       false;  ///< If true, objects created from
               ///< events will have 0 as Z order,

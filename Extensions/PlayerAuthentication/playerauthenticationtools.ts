@@ -135,6 +135,18 @@ namespace gdjs {
       }
     );
 
+    /**
+     * Check if the game is hosted on GDevelop games platform (gd.games).
+     *
+     * All its games have the same local storage, so a login stored there could
+     * be read by another game. It's not needed: the page containing the game
+     * sends the login of the player each time the game starts.
+     */
+    const isOnGamesPlatform = () =>
+      window.parent !== window &&
+      (document.referrer.indexOf('https://gd.games') === 0 ||
+        document.referrer.indexOf('http://localhost:4000') === 0);
+
     const getLocalStorageKey = (gameId: string) =>
       `${gameId}_authenticatedUser`;
 
@@ -196,15 +208,7 @@ namespace gdjs {
         return 'cordova-websocket';
       }
 
-      // This can be a:
-      // - Game hosted on GDevelop games platform (gd.games)
-      if (
-        window.parent !== window &&
-        (document.referrer.indexOf('https://gd.games') === 0 ||
-          document.referrer.indexOf('http://localhost:4000') === 0)
-      ) {
-        return 'games-platform';
-      }
+      if (isOnGamesPlatform()) return 'games-platform';
 
       // This can be a:
       // - Preview in GDevelop web-app
@@ -350,6 +354,12 @@ namespace gdjs {
         return;
       }
       try {
+        if (isOnGamesPlatform()) {
+          // Remove the login stored by a previous version of the game.
+          window.localStorage.removeItem(getLocalStorageKey(gameId));
+          _checkedLocalStorage = true;
+          return;
+        }
         const authenticatedUserStorageItem = window.localStorage.getItem(
           getLocalStorageKey(gameId)
         );
@@ -428,6 +438,7 @@ namespace gdjs {
       _userId = userId;
       _userToken = userToken;
       _justLoggedIn = true;
+      if (isOnGamesPlatform()) return;
 
       const gameId = gdjs.projectData.properties.projectUuid;
       if (!gameId) {

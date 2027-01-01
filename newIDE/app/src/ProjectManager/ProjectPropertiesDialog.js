@@ -79,6 +79,7 @@ type ProjectProperties = {|
   maxFPS: number,
   isFolderProject: boolean,
   areMetricsEnabled: boolean,
+  isStorageSharedWithOtherGames: boolean,
   useDeprecatedZeroAsDefaultZOrder: boolean,
   useDeprecatedZeroAsDefaultStringVariable: boolean,
   desktopIconResourceNames: Array<string>,
@@ -113,6 +114,7 @@ const loadPropertiesFromProject = (project: gdProject): ProjectProperties => {
     maxFPS: project.getMaximumFPS(),
     isFolderProject: project.isFolderProject(),
     areMetricsEnabled: project.areMetricsEnabled(),
+    isStorageSharedWithOtherGames: project.isStorageSharedWithOtherGames(),
     useDeprecatedZeroAsDefaultZOrder: project.getUseDeprecatedZeroAsDefaultZOrder(),
     useDeprecatedZeroAsDefaultStringVariable: project.getUseDeprecatedZeroAsDefaultStringVariable(),
     desktopIconResourceNames: desktopIconSizes.map(size =>
@@ -160,6 +162,7 @@ function applyPropertiesToProject(
     maxFPS,
     isFolderProject,
     areMetricsEnabled,
+    isStorageSharedWithOtherGames,
     useDeprecatedZeroAsDefaultZOrder,
     useDeprecatedZeroAsDefaultStringVariable,
     desktopIconResourceNames,
@@ -195,6 +198,7 @@ function applyPropertiesToProject(
   project.setMaximumFPS(maxFPS);
   project.setFolderProject(isFolderProject);
   project.setMetricsEnabled(areMetricsEnabled);
+  project.setStorageSharedWithOtherGames(isStorageSharedWithOtherGames);
   project.setUseDeprecatedZeroAsDefaultZOrder(useDeprecatedZeroAsDefaultZOrder);
   project.setUseDeprecatedZeroAsDefaultStringVariable(
     useDeprecatedZeroAsDefaultStringVariable
@@ -287,6 +291,10 @@ const ProjectPropertiesDialog = (props: Props) => {
   let [areMetricsEnabled, setAreMetricsEnabled] = React.useState(
     initialProperties.areMetricsEnabled
   );
+  let [
+    isStorageSharedWithOtherGames,
+    setIsStorageSharedWithOtherGames,
+  ] = React.useState(initialProperties.isStorageSharedWithOtherGames);
   let [
     useDeprecatedZeroAsDefaultZOrder,
     setUseDeprecatedZeroAsDefaultZOrder,
@@ -390,6 +398,7 @@ const ProjectPropertiesDialog = (props: Props) => {
         maxFPS,
         isFolderProject,
         areMetricsEnabled,
+        isStorageSharedWithOtherGames,
         useDeprecatedZeroAsDefaultZOrder,
         useDeprecatedZeroAsDefaultStringVariable,
         desktopIconResourceNames,
@@ -927,6 +936,28 @@ const ProjectPropertiesDialog = (props: Props) => {
                     </Trans>
                   </AlertMessage>
                 )}
+                <Text size="block-title">
+                  <Trans>Stored data</Trans>
+                </Text>
+                <Checkbox
+                  label={
+                    <Trans>
+                      Share stored data with the other games of the same website
+                    </Trans>
+                  }
+                  checked={isStorageSharedWithOtherGames}
+                  onCheck={(e, checked) => {
+                    setIsStorageSharedWithOtherGames(checked);
+                    notifyOfChange();
+                  }}
+                  tooltipOrHelperText={
+                    <Trans>
+                      For example, for a game to read the progress of its
+                      prequel. Both games need this option, and any other game
+                      of the website can then change this data.
+                    </Trans>
+                  }
+                />
                 <Text size="block-title">
                   <Trans>Project files</Trans>
                 </Text>

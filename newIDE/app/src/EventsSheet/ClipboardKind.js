@@ -181,12 +181,15 @@ const copyAsEventScript = (
   eventsList: gdEventsList
 ): boolean => {
   const element = new gd.SerializerElement();
-  eventsList.serializeToEventScript(project, element);
-  const lines = JSON.parse(gd.Serializer.toJSON(element));
-  element.delete();
-  if (lines.some(line => typeof line !== 'string')) return false;
-  Clipboard.setText([header, ...lines].join('\n') + '\n');
-  return true;
+  try {
+    eventsList.serializeToEventScript(project, element);
+    const lines = JSON.parse(gd.Serializer.toJSON(element));
+    if (lines.some(line => typeof line !== 'string')) return false;
+    Clipboard.setText([header, ...lines].join('\n') + '\n');
+    return true;
+  } finally {
+    element.delete();
+  }
 };
 
 const copyInstructionsAsEventScript = (

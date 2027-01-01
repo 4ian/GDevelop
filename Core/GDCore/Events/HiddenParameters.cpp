@@ -19,7 +19,7 @@ namespace {
 const gd::String allParametersName = "allParameters";
 
 template <typename Callback>
-void ForEachInstruction(const SerializerElement& instructions, bool isCondition,
+void ForEachInstruction(SerializerElement& instructions, bool isCondition,
                         Callback callback) {
   for (const auto& child : instructions.GetAllChildren()) {
     SerializerElement& instruction = *child.second;
@@ -32,8 +32,7 @@ void ForEachInstruction(const SerializerElement& instructions, bool isCondition,
 }
 
 template <typename Callback>
-void ForEachInstructionOfEvents(const SerializerElement& events,
-                                Callback callback) {
+void ForEachInstructionOfEvents(SerializerElement& events, Callback callback) {
   for (const auto& event : events.GetAllChildren()) {
     for (const auto& child : event.second->GetAllChildren()) {
       const gd::String& name = child.first;

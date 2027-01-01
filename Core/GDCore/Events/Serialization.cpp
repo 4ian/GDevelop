@@ -322,11 +322,9 @@ void EventsListSerialization::SerializeEventsTo(const EventsList& list,
     // Sub-events are written with the events containing them. The canonical
     // mode is only useful for JSON.
     const EventScriptWritingScope noEventScriptScope(nullptr);
-    const bool wasCanonical = gd::Serializer::IsCanonicalMode();
-    gd::Serializer::SetCanonicalMode(false);
+    const gd::CanonicalModeScope noCanonicalModeScope(false);
     SerializerElement eventsElement;
     SerializeEventsTo(list, eventsElement);
-    gd::Serializer::SetCanonicalMode(wasCanonical);
 
     gd::HiddenParameters::Remove(*project, eventsElement);
     std::vector<gd::String> lines;

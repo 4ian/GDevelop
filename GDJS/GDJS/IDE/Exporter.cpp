@@ -120,6 +120,7 @@ bool Exporter::ExportWholePixiProject(const ExportOptions &options) {
     for (const auto &includeFile : usedExtensionsResult.GetUsedIncludeFiles()) {
       InsertUnique(includesFiles, includeFile);
     }
+    helper.AddCloudSavesInclude(exportedProject, includesFiles);
     for (const auto &requiredFile :
          usedExtensionsResult.GetUsedRequiredFiles()) {
       InsertUnique(resourcesFiles, requiredFile);

@@ -104,3 +104,21 @@ export const getProjectBuildWarnings = (
 
   return warnings;
 };
+
+/**
+ * If the game saves something on the device of its players which could also be
+ * saved online. Not one of the warnings: there is nothing to fix.
+ */
+export const shouldSuggestCloudSaves = (project: gdProject): boolean => {
+  if (project.areCloudSavesEnabled() || project.isStorageSharedWithOtherGames())
+    return false;
+
+  return gd.UsedExtensionsFinder.scanProject(project)
+    .getUsedExtensions()
+    .toNewVectorString()
+    .toJSArray()
+    .some(
+      extensionName =>
+        extensionName === 'BuiltinFile' || extensionName === 'SaveState'
+    );
+};

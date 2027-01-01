@@ -159,6 +159,19 @@ const fakeGetWebPage = createFakeServiceOperation({
   returns: 'WebPage',
 });
 
+const fakeUpdateSharedItemCollection = createFakeServiceOperation({
+  id: 'onlineData.updateSharedItemCollection',
+  method: 'PUT',
+  path: 'game/{gameId}/shared-item-collection/{name}',
+  parameters: {
+    gameId: { in: 'path', required: true },
+    name: { in: 'path', required: true },
+    isClosed: { in: 'body', required: true },
+    isPreview: { in: 'query', required: false },
+  },
+  returns: 'SharedItemCollection',
+});
+
 const makeFakeServiceFunctions = ({
   isLoggedIn = true,
   doesUserConfirm = true,
@@ -184,6 +197,7 @@ const makeFakeServiceFunctions = ({
     fakeBuyGameFeaturing,
     fakeGetWebPage,
     fakeOperationOfNewerEditor,
+    fakeUpdateSharedItemCollection,
   ];
   const serviceFunctions = makeServiceFunctions({
     getUser: () =>
@@ -388,6 +402,48 @@ describe('ServiceFunctions', () => {
         headers: { Authorization: 'Bearer fake-token' },
       });
     });
+
+    it('sends a PUT with a body to a path having a name with special characters', async () => {
+      const { serviceFunctions } = makeFakeServiceFunctions();
+
+      const output = await serviceFunctions.callService({
+        operation: 'onlineData.updateSharedItemCollection',
+        parameters: {
+          name: 'Best $& levels / 50%?',
+          isClosed: false,
+          isPreview: true,
+        },
+      });
+
+      expect(output.success).toBe(true);
+      expect(mockedAxiosRequest).toHaveBeenCalledWith({
+        method: 'PUT',
+        url: expect.stringMatching(
+          /\/play\/game\/fake-game-id\/shared-item-collection\/Best%20%24%26%20levels%20%2F%2050%25%3F$/
+        ),
+        params: { userId: 'fake-user-id', isPreview: true },
+        data: { isClosed: false },
+        headers: { Authorization: 'Bearer fake-token' },
+      });
+    });
+
+    it.each(['', '.', '..'])(
+      'refuses a parameter of the path which would call another route ("%s")',
+      async name => {
+        const { serviceFunctions } = makeFakeServiceFunctions();
+
+        const output = await serviceFunctions.callService({
+          operation: 'onlineData.updateSharedItemCollection',
+          parameters: { name, isClosed: true },
+        });
+
+        expect(output).toEqual({
+          success: false,
+          message: 'Invalid value for: name.',
+        });
+        expect(mockedAxiosRequest).not.toHaveBeenCalled();
+      }
+    );
 
     it('sends the parameters of a GET in the query', async () => {
       const { serviceFunctions } = makeFakeServiceFunctions();
@@ -742,7 +798,7 @@ describe('ServiceFunctions', () => {
       });
 
       expect(output.message).toBe(
-        'Nothing found for "teleportation". The domains are: leaderboards, earnings, games, feedback, account, builds, marketing, web. If none of them fits, the services cannot do it: tell the user instead of searching again.'
+        'Nothing found for "teleportation". The domains are: leaderboards, earnings, games, feedback, account, builds, marketing, web, onlineData. If none of them fits, the services cannot do it: tell the user instead of searching again.'
       );
     });
   });

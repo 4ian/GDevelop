@@ -623,6 +623,10 @@ interface Project {
     boolean AreMetricsEnabled();
     void SetStorageSharedWithOtherGames(boolean enable);
     boolean IsStorageSharedWithOtherGames();
+    void SetCloudSavesEnabled(boolean enable);
+    boolean AreCloudSavesEnabled();
+    void SetDeviceOnlyStorageNames([Const] DOMString names);
+    [Const, Ref] DOMString GetDeviceOnlyStorageNames();
     void SetUseDeprecatedZeroAsDefaultZOrder(boolean enable);
     boolean GetUseDeprecatedZeroAsDefaultZOrder();
     void SetUseDeprecatedZeroAsDefaultStringVariable(boolean enable);

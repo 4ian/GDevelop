@@ -19,11 +19,28 @@ import { SubscriptionContext } from '../../Profile/Subscription/SubscriptionCont
 
 const leaderboardsHelpLink = getHelpLink('/all-features/leaderboards');
 const multiplayerHelpLink = getHelpLink('/all-features/multiplayer');
+const onlineDataHelpLink = getHelpLink('/all-features/online-data');
+
+const ServicesSeparator = () => {
+  const { isMobile } = useResponsiveWindowSize();
+  return isMobile ? (
+    <Column noMargin>
+      <Divider orientation="horizontal" />
+    </Column>
+  ) : (
+    <Line noMargin>
+      <LargeSpacer />
+      <Divider orientation="vertical" />
+      <LargeSpacer />
+    </Line>
+  );
+};
 
 type Props = {|
   leaderboards: ?Array<Leaderboard>,
   onSeeAllLeaderboards: () => void,
   onSeeLobbyConfiguration: () => void,
+  onSeeOnlineData: () => void,
   displayUnlockMoreLeaderboardsCallout: boolean,
 |};
 
@@ -31,9 +48,9 @@ const ServicesWidget = ({
   leaderboards,
   onSeeAllLeaderboards,
   onSeeLobbyConfiguration,
+  onSeeOnlineData,
   displayUnlockMoreLeaderboardsCallout,
 }: Props): React.Node => {
-  const { isMobile } = useResponsiveWindowSize();
   const { openSubscriptionDialog } = React.useContext(SubscriptionContext);
   return (
     <DashboardWidget
@@ -50,6 +67,7 @@ const ServicesWidget = ({
             <FlatButton
               label={<Trans>See more</Trans>}
               rightIcon={<ArrowRight fontSize="small" />}
+              style={{ flexShrink: 0 }}
               onClick={onSeeAllLeaderboards}
               primary
             />
@@ -105,17 +123,7 @@ const ServicesWidget = ({
             </ResponsiveLineStackLayout>
           )}
         </Column>
-        {isMobile ? (
-          <Column noMargin>
-            <Divider orientation="horizontal" />
-          </Column>
-        ) : (
-          <Line noMargin>
-            <LargeSpacer />
-            <Divider orientation="vertical" />
-            <LargeSpacer />
-          </Line>
-        )}
+        <ServicesSeparator />
         <Column expand noMargin>
           <Line noMargin justifyContent="space-between" alignItems="center">
             <Text size="sub-title">
@@ -124,6 +132,7 @@ const ServicesWidget = ({
             <FlatButton
               label={<Trans>See more</Trans>}
               rightIcon={<ArrowRight fontSize="small" />}
+              style={{ flexShrink: 0 }}
               onClick={onSeeLobbyConfiguration}
               primary
             />
@@ -138,6 +147,33 @@ const ServicesWidget = ({
                 multiplayer games
               </Link>{' '}
               with GDevelop.
+            </Trans>
+          </Text>
+        </Column>
+        <ServicesSeparator />
+        <Column expand noMargin>
+          <Line noMargin justifyContent="space-between" alignItems="center">
+            <Text size="sub-title">
+              <Trans>Online data</Trans>
+            </Text>
+            <FlatButton
+              label={<Trans>See more</Trans>}
+              rightIcon={<ArrowRight fontSize="small" />}
+              style={{ flexShrink: 0 }}
+              onClick={onSeeOnlineData}
+              primary
+            />
+          </Line>
+          <Text color="secondary">
+            <Trans>
+              Items shared by players, counters and{' '}
+              <Link
+                href={onlineDataHelpLink}
+                onClick={() => Window.openExternalURL(onlineDataHelpLink)}
+              >
+                cloud saves
+              </Link>
+              .
             </Trans>
           </Text>
         </Column>

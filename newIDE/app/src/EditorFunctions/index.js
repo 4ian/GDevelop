@@ -10941,6 +10941,9 @@ const inspectProjectPropertiesResources: EditorFunction = {
         minFPS: project.getMinimumFPS(),
         maxFPS: project.getMaximumFPS(),
         firstLayout: project.getFirstLayout(),
+        areCloudSavesEnabled: project.areCloudSavesEnabled(),
+        deviceOnlyStorageNames: project.getDeviceOnlyStorageNames(),
+        isStorageSharedWithOtherGames: project.isStorageSharedWithOtherGames(),
       },
       sceneNames: mapFor(0, project.getLayoutsCount(), i =>
         project.getLayoutAt(i).getName()
@@ -11296,9 +11299,56 @@ const changeProjectPropertiesResources: EditorFunction = {
               ? 'Reset firstLayout: the first scene of the project will be loaded when the game starts.'
               : `Set "${newValue}" as the first scene loaded when the game starts (firstLayout).`
           );
+        } else if (
+          isFuzzyMatch(propertyName, 'areCloudSavesEnabled') ||
+          isFuzzyMatch(propertyName, 'cloudSaves')
+        ) {
+          const parsedBoolean = parseBoolean(newValue);
+          if (!parsedBoolean.valid) {
+            warnings.push(
+              `Invalid areCloudSavesEnabled: "${newValue}". Must be "true" or "false". Skipped.`
+            );
+            return;
+          }
+          const areCloudSavesEnabled = parsedBoolean.value;
+          project.setCloudSavesEnabled(areCloudSavesEnabled);
+          changes.push(
+            `Set areCloudSavesEnabled to ${
+              areCloudSavesEnabled ? 'true' : 'false'
+            }.`
+          );
+          if (areCloudSavesEnabled && project.isStorageSharedWithOtherGames()) {
+            warnings.push(
+              'Cloud saves have no effect as long as isStorageSharedWithOtherGames is true.'
+            );
+          }
+        } else if (isFuzzyMatch(propertyName, 'deviceOnlyStorageNames')) {
+          project.setDeviceOnlyStorageNames(newValue);
+          changes.push(
+            newValue
+              ? `Set the storages never saved online (deviceOnlyStorageNames) to "${newValue}".`
+              : 'Reset deviceOnlyStorageNames: all the storages are saved online when cloud saves are enabled.'
+          );
+        } else if (
+          isFuzzyMatch(propertyName, 'isStorageSharedWithOtherGames')
+        ) {
+          const parsedBoolean = parseBoolean(newValue);
+          if (!parsedBoolean.valid) {
+            warnings.push(
+              `Invalid isStorageSharedWithOtherGames: "${newValue}". Must be "true" or "false". Skipped.`
+            );
+            return;
+          }
+          const isStorageSharedWithOtherGames = parsedBoolean.value;
+          project.setStorageSharedWithOtherGames(isStorageSharedWithOtherGames);
+          changes.push(
+            `Set isStorageSharedWithOtherGames to ${
+              isStorageSharedWithOtherGames ? 'true' : 'false'
+            }.`
+          );
         } else {
           warnings.push(
-            `Unknown project property: "${propertyName}". Supported properties: name, description, version, author, packageName, orientation, windowWidth, windowHeight, adaptGameResolutionAtRuntime, sizeOnStartupMode, scaleMode, pixelsRounding, antialiasingMode, minFPS, maxFPS, firstLayout. Skipped.`
+            `Unknown project property: "${propertyName}". Supported properties: name, description, version, author, packageName, orientation, windowWidth, windowHeight, adaptGameResolutionAtRuntime, sizeOnStartupMode, scaleMode, pixelsRounding, antialiasingMode, minFPS, maxFPS, firstLayout, areCloudSavesEnabled, deviceOnlyStorageNames, isStorageSharedWithOtherGames. Skipped.`
           );
         }
       });

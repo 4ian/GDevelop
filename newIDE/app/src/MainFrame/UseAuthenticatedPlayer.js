@@ -6,7 +6,13 @@ import PreferencesContext from './Preferences/PreferencesContext';
 import { retryIfFailed } from '../Utils/RetryIfFailed';
 import { type GamesList } from '../GameDashboard/UseGamesList';
 
-type PlayerTokensDict = { [gameId: string]: string };
+// The tokens expire (after 30 days) and can be revoked by the user: they are not
+// kept as long as the editor is opened.
+const maximumTokenAgeInMs = 24 * 3600 * 1000;
+
+type PlayerTokensDict = {
+  [gameId: string]: {| playerToken: string, fetchedAt: number |},
+};
 
 type AuthenticatedPlayer = {|
   playerId: string,
@@ -60,12 +66,15 @@ export const useAuthenticatedPlayer = ({
       }
 
       const playerTokenForPreview = playerTokensForPreview.current[game.id];
-      if (playerTokenForPreview) {
+      if (
+        playerTokenForPreview &&
+        Date.now() - playerTokenForPreview.fetchedAt < maximumTokenAgeInMs
+      ) {
         // If we already have a token, no need to fetch it again.
         return {
           playerId: profile.id,
           playerUsername: profile.username || 'Player',
-          playerToken: playerTokenForPreview,
+          playerToken: playerTokenForPreview.playerToken,
         };
       }
 
@@ -75,13 +84,16 @@ export const useAuthenticatedPlayer = ({
 
       const fetchPlayerToken = async (): Promise<?AuthenticatedPlayer> => {
         try {
-          await retryIfFailed({ times: 2 }, async () => {
+          return await retryIfFailed({ times: 2 }, async () => {
             const newPlayerTokenForGame = await getPlayerToken({
               getAuthorizationHeader,
               userId: profile.id,
               gameId: game.id,
             });
-            playerTokensForPreview.current[game.id] = newPlayerTokenForGame;
+            playerTokensForPreview.current[game.id] = {
+              playerToken: newPlayerTokenForGame,
+              fetchedAt: Date.now(),
+            };
 
             return {
               playerId: profile.id,

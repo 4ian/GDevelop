@@ -100,6 +100,28 @@ describe('libGD.js - GDJS related tests', function () {
         icons: [],
       });
     });
+    it('includes the files for cloud saves when they are enabled, without any event', () => {
+      const exportIndexFile = (areCloudSavesEnabled) => {
+        const project = gd.ProjectHelper.createNewGDJSProject();
+        project.setCloudSavesEnabled(areCloudSavesEnabled);
+        const fs = makeFakeAbstractFileSystem(gd, {
+          '/fake-gdjs-root/Runtime/index.html': fakeIndexHtmlContent,
+          '/fake-gdjs-root/Runtime/Electron/LICENSE.GDevelop.txt': '',
+        });
+        const exporter = new gd.Exporter(fs, '/fake-gdjs-root');
+        const exportOptions = new gd.ExportOptions(project, '/fake-export-dir');
+        expect(exporter.exportWholePixiProject(exportOptions)).toBe(true);
+        exportOptions.delete();
+        exporter.delete();
+        project.delete();
+        return fs.writeToFile.mock.calls[1][1];
+      };
+
+      const indexFile = exportIndexFile(true);
+      expect(indexFile).toContain('playerauthenticationtools.js');
+      expect(indexFile).toContain('CloudSaves.js');
+      expect(exportIndexFile(false)).not.toContain('CloudSaves.js');
+    });
     it('properly exports Cordova files', () => {
       // Create a simple project
       const project = gd.ProjectHelper.createNewGDJSProject();

@@ -202,6 +202,7 @@ bool ExporterHelper::ExportProjectForPixiPreview(
     for (const auto &includeFile : usedExtensionsResult.GetUsedIncludeFiles()) {
       InsertUnique(includesFiles, includeFile);
     }
+    AddCloudSavesInclude(immutableProject, includesFiles);
     if (options.isInGameEdition) {
       for (const auto &includeFile :
            usedExtensionsResult.GetUsedInGameEditorIncludeFiles()) {
@@ -1472,6 +1473,20 @@ void ExporterHelper::RemoveIncludes(bool pixiRenderers,
         ++i;
     }
   }
+}
+
+void ExporterHelper::AddCloudSavesInclude(
+    const gd::Project &project, std::vector<gd::String> &includesFiles) {
+  if (!project.AreCloudSavesEnabled()) return;
+
+  InsertUnique(
+      includesFiles,
+      "Extensions/PlayerAuthentication/playerauthenticationcomponents.js");
+  InsertUnique(includesFiles,
+               "Extensions/PlayerAuthentication/playerauthenticationtools.js");
+  InsertUnique(includesFiles, "Extensions/OnlineData/OnlineDataApi.js");
+  InsertUnique(includesFiles, "Extensions/OnlineData/CloudSavesDialog.js");
+  InsertUnique(includesFiles, "Extensions/OnlineData/CloudSaves.js");
 }
 
 bool ExporterHelper::ExportEffectIncludes(

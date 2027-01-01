@@ -222,8 +222,8 @@ namespace gdjs {
    */
   export class RuntimeGame {
     _resourcesLoader: gdjs.ResourceLoader;
-    _variables: VariablesContainer;
-    _variablesByExtensionName: Map<string, gdjs.VariablesContainer>;
+    _variables!: VariablesContainer;
+    _variablesByExtensionName!: Map<string, gdjs.VariablesContainer>;
     _data: ProjectData;
     _sceneAndExtensionsData: Array<SceneAndExtensionsData> = [];
     _eventsBasedObjectDatas: Map<String, EventsBasedObjectData>;
@@ -343,19 +343,7 @@ namespace gdjs {
       this._isInGameEdition =
         this._options.initialRuntimeGameStatus?.isInGameEdition || false;
 
-      this._variables = new gdjs.VariablesContainer(data.variables);
-      this._variablesByExtensionName = new Map<
-        string,
-        gdjs.VariablesContainer
-      >();
-      for (const extensionData of data.eventsFunctionsExtensions) {
-        if (extensionData.globalVariables.length > 0) {
-          this._variablesByExtensionName.set(
-            extensionData.name,
-            new gdjs.VariablesContainer(extensionData.globalVariables)
-          );
-        }
-      }
+      this._initializeGlobalVariables(data);
       this._eventsBasedObjectDatas = new Map<String, EventsBasedObjectData>();
       this._data = data;
       this._updateSceneAndExtensionsData();
@@ -451,6 +439,22 @@ namespace gdjs {
         // be changed in the project properties. Games keep their initial size.
         this._originalWidth = projectData.properties.windowWidth;
         this._originalHeight = projectData.properties.windowHeight;
+      }
+    }
+
+    private _initializeGlobalVariables(data: ProjectData): void {
+      this._variables = new gdjs.VariablesContainer(data.variables);
+      this._variablesByExtensionName = new Map<
+        string,
+        gdjs.VariablesContainer
+      >();
+      for (const extensionData of data.eventsFunctionsExtensions) {
+        if (extensionData.globalVariables.length > 0) {
+          this._variablesByExtensionName.set(
+            extensionData.name,
+            new gdjs.VariablesContainer(extensionData.globalVariables)
+          );
+        }
       }
     }
 
@@ -1205,6 +1209,12 @@ namespace gdjs {
       firstSceneName: string,
       progressCallback?: (progress: float) => void
     ): Promise<void> {
+      const gameLoadingCallbacksPromise =
+        this._hasGameStartupBegun || this._isInGameEdition
+          ? Promise.resolve([])
+          : Promise.all(
+              gdjs.callbacksGameLoading.map((callback) => callback(this))
+            );
       this._hasGameStartupBegun = true;
       // The session starts even if the game is still loading, to know the players leaving before the end.
       setTimeout(() => {
@@ -1235,6 +1245,7 @@ namespace gdjs {
                 // Don't await as it must not block the first scene from starting.
                 this._resourcesLoader.loadAllSceneInBackground();
               }
+              await gameLoadingCallbacksPromise;
             },
             progressCallback
           ),
@@ -1472,6 +1483,19 @@ namespace gdjs {
         ? firstSceneName
         : // There is always at least a scene
           this.getSceneAndExtensionsData()!.sceneData.name;
+    }
+
+    /**
+     * Restart the game at its first scene, with the initial values of its
+     * global variables. All the running scenes are stopped.
+     */
+    restartAtFirstScene(): void {
+      this._throwIfDisposed();
+      this._initializeGlobalVariables(this._data);
+      this._sceneStack.replace({
+        sceneName: this._getFirstSceneName(),
+        clear: true,
+      });
     }
 
     /** @returns true if a loading screen hides the current scene. */

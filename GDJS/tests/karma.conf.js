@@ -261,6 +261,7 @@ module.exports = function (config) {
       `${gdjsRuntimePath}/Extensions/Physics2Behavior/Box2D_v2.3.1_min.wasm.js`,
       `${gdjsRuntimePath}/Extensions/Physics2Behavior/physics2runtimebehavior.js`,
       `${gdjsRuntimePath}/Extensions/Physics2Behavior/physics2tools.js`,
+      `${gdjsRuntimePath}/Extensions/Leaderboards/sha256.js`,
       `${gdjsRuntimePath}/Extensions/Leaderboards/leaderboardstools.js`,
       `${gdjsRuntimePath}/Extensions/PlayerAuthentication/playerauthenticationcomponents.js`,
       `${gdjsRuntimePath}/Extensions/PlayerAuthentication/playerauthenticationtools.js`,
@@ -386,6 +387,10 @@ module.exports = function (config) {
       `${gdjsRuntimePath}/Extensions/SaveState/SaveStateTools.js`,
       `${gdjsRuntimePath}/Extensions/SaveState/SaveConfigurationRuntimeBehavior.js`,
       `${gdjsRuntimePath}/Extensions/PlayerAnalytics/PlayerAnalyticsTools.js`,
+      `${gdjsRuntimePath}/Extensions/OnlineData/OnlineDataApi.js`,
+      `${gdjsRuntimePath}/Extensions/OnlineData/CloudSavesDialog.js`,
+      `${gdjsRuntimePath}/Extensions/OnlineData/CloudSaves.js`,
+      `${gdjsRuntimePath}/Extensions/OnlineData/OnlineDataTools.js`,
 
       // Test extensions:
       './GDJS/tests/tests/Extensions/**.js',

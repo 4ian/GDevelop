@@ -596,6 +596,13 @@ class ExporterHelper {
                       std::vector<gd::String> &resourcesFiles);
 
   /**
+   * \brief Add the files saving online what the game saves on the device, if
+   * enabled in the project: no event is needed for it.
+   */
+  void AddCloudSavesInclude(const gd::Project &project,
+                            std::vector<gd::String> &includesFiles);
+
+  /**
    * \brief Remove include files that are Pixi renderers.
    */
   void RemoveIncludes(bool pixiRenderers,

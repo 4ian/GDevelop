@@ -24,6 +24,12 @@ namespace gdjs {
 
     let _checkedLocalStorage: boolean = false;
 
+    let _onUserChanged: (() => void) | null = null;
+    let _automaticallyAuthenticatedGame: gdjs.RuntimeGame | null = null;
+
+    /** Tokens expire after 30 days. */
+    const tokenRenewalDelayInMs = 7 * 24 * 60 * 60 * 1000;
+
     // Authentication display
     let _authenticationWindow: Window | null = null; // For Web.
     let _authenticationRootContainer: HTMLDivElement | null = null;
@@ -46,45 +52,26 @@ namespace gdjs {
     type AuthenticationWindowStatus = 'logged' | 'errored' | 'dismissed';
     type AuthenticationWindowOptions = { disableGuestLogin: boolean };
 
-    const notifyParentWindowThatPlayerAuthIsReady = (
-      runtimeScene: gdjs.RuntimeScene
-    ) => {
-      if (getPlayerAuthPlatform(runtimeScene) !== 'games-platform') {
-        // Automatic authentication is only valid when the game is hosted on GDevelop games platform.
-        return;
-      }
-
+    const notifyParentWindowThatPlayerAuthIsReady = () => {
       logger.info(
         'Notifying parent window that player authentication is ready.'
       );
       window.parent.postMessage(
         {
           id: 'playerAuthReady',
+          supportsExpiringToken: true,
         },
         '*' // We could restrict to GDevelop games platform but it's not necessary as the message is not sensitive, and it allows easy debugging.
       );
-
-      // If no answer after 3 seconds, assume that the game is not embedded in GDevelop games platform, and remove the listener.
-      _automaticGamesPlatformAuthenticationTimeoutId = setTimeout(() => {
-        logger.info(
-          'Removing automatic games platform authentication listener.'
-        );
-        removeAutomaticGamesPlatformAuthenticationCallback();
-      }, 3000);
     };
 
     const handleAutomaticGamesPlatformAuthentication = (
-      runtimeScene: gdjs.RuntimeScene
+      runtimeGame: gdjs.RuntimeGame
     ) => {
-      if (getPlayerAuthPlatform(runtimeScene) !== 'games-platform') {
-        // Automatic authentication is only valid when the game is hosted on GDevelop games platform.
-        return;
-      }
-
       removeAutomaticGamesPlatformAuthenticationCallback(); // Remove any callback that could have been registered before.
       _automaticGamesPlatformAuthenticationCallback = (event: MessageEvent) => {
         receiveAuthenticationMessage({
-          runtimeScene,
+          getRuntimeScene: () => runtimeGame.getSceneStack().getCurrentScene(),
           event,
           checkOrigin: true,
         });
@@ -97,9 +84,9 @@ namespace gdjs {
     };
 
     const handleAutomaticPreviewAuthentication = (
-      runtimeScene: gdjs.RuntimeScene
+      runtimeGame: gdjs.RuntimeGame
     ) => {
-      const runtimeGameOptions = runtimeScene.getGame().getAdditionalOptions();
+      const runtimeGameOptions = runtimeGame.getAdditionalOptions();
       if (runtimeGameOptions && runtimeGameOptions.isPreview) {
         // If the game is a preview, and the user is already authenticated, we can log them in automatically.
         const playerId = runtimeGameOptions.playerId;
@@ -114,10 +101,38 @@ namespace gdjs {
             username: playerUsername || null,
             userToken: playerToken,
           });
-          refreshAuthenticationBannerIfAny(runtimeScene);
         }
       }
     };
+
+    /**
+     * Log in the player if they are already known: by the editor (preview), by
+     * gd.games or because they logged in the last time they played.
+     *
+     * It's done when the first scene is loaded, or before for the features
+     * needing the player while the game is loading.
+     */
+    export const startAutomaticAuthentication = (
+      runtimeGame: gdjs.RuntimeGame
+    ) => {
+      if (_automaticallyAuthenticatedGame === runtimeGame) return;
+      _automaticallyAuthenticatedGame = runtimeGame;
+
+      handleAutomaticPreviewAuthentication(runtimeGame);
+      // Automatic authentication is only valid when the game is hosted on GDevelop games platform.
+      if (getPlayerAuthPlatform(runtimeGame) === 'games-platform') {
+        handleAutomaticGamesPlatformAuthentication(runtimeGame);
+        notifyParentWindowThatPlayerAuthIsReady();
+      }
+      renewUserTokenIfNeeded(runtimeGame);
+    };
+
+    /**
+     * @returns true if the page containing the game can still send the login of
+     * the player.
+     */
+    export const isWaitingForAutomaticAuthentication = (): boolean =>
+      !!_automaticGamesPlatformAuthenticationCallback && !_userToken;
 
     // Ensure that the condition "just logged in" is valid only for one frame.
     gdjs.registerRuntimeScenePostEventsCallback(() => {
@@ -129,9 +144,17 @@ namespace gdjs {
     // Then send a message to the parent iframe to say that the player auth is ready.
     gdjs.registerFirstRuntimeSceneLoadedCallback(
       (runtimeScene: RuntimeScene) => {
-        handleAutomaticPreviewAuthentication(runtimeScene);
-        handleAutomaticGamesPlatformAuthentication(runtimeScene);
-        notifyParentWindowThatPlayerAuthIsReady(runtimeScene);
+        startAutomaticAuthentication(runtimeScene.getGame());
+
+        if (_automaticGamesPlatformAuthenticationCallback) {
+          // If no answer after 3 seconds, assume that the game is not embedded in GDevelop games platform, and remove the listener.
+          _automaticGamesPlatformAuthenticationTimeoutId = setTimeout(() => {
+            logger.info(
+              'Removing automatic games platform authentication listener.'
+            );
+            removeAutomaticGamesPlatformAuthenticationCallback();
+          }, 3000);
+        }
       }
     );
 
@@ -174,6 +197,7 @@ namespace gdjs {
         searchParams.set('dev', 'true');
       }
       searchParams.set('allowLoginProviders', 'true');
+      searchParams.set('isTokenExpiring', 'true');
       if (authWindowOptions) {
         for (const [key, value] of Object.entries(authWindowOptions)) {
           searchParams.set(key, value.toString());
@@ -188,9 +212,8 @@ namespace gdjs {
      * window is opened.
      */
     const getPlayerAuthPlatform = (
-      runtimeScene: RuntimeScene
+      runtimeGame: gdjs.RuntimeGame
     ): PlayerAuthenticationPlatform => {
-      const runtimeGame = runtimeScene.getGame();
       const electron = runtimeGame.getRenderer().getElectron();
       if (electron) {
         // This can be a:
@@ -201,7 +224,7 @@ namespace gdjs {
 
       // This can be a:
       // - Preview in GDevelop mobile app.
-      if (isPreviewInMobileEditor(runtimeScene)) return 'mobile-editor-preview';
+      if (isPreviewInMobileEditor(runtimeGame)) return 'mobile-editor-preview';
 
       if (typeof cordova !== 'undefined') {
         // The game is an Android or an iOS app.
@@ -222,8 +245,8 @@ namespace gdjs {
      * Check if the game is a preview in the GDevelop mobile app, where the
      * editor opens the authentication window for the game.
      */
-    const isPreviewInMobileEditor = (runtimeScene: RuntimeScene) => {
-      const runtimeGameOptions = runtimeScene.getGame().getAdditionalOptions();
+    const isPreviewInMobileEditor = (runtimeGame: gdjs.RuntimeGame) => {
+      const runtimeGameOptions = runtimeGame.getAdditionalOptions();
       return (
         runtimeGameOptions &&
         runtimeGameOptions.isPreview &&
@@ -278,6 +301,110 @@ namespace gdjs {
     };
 
     /**
+     * Get the dates of a token which expires, or null for a token without
+     * expiration (given to players by the older versions of games).
+     */
+    const getTokenDates = (
+      userToken: string
+    ): { issuedAt: number; expiresAt: number } | null => {
+      try {
+        const payload = JSON.parse(
+          atob(userToken.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))
+        );
+        return typeof payload.exp === 'number'
+          ? { issuedAt: payload.iat * 1000, expiresAt: payload.exp * 1000 }
+          : null;
+      } catch {
+        return null;
+      }
+    };
+
+    /**
+     * Returns true if the token of the player expires. Online data can't be
+     * used with the older tokens, which don't.
+     */
+    export const isUserTokenExpiring = (): boolean => {
+      const userToken = getUserToken();
+      return !!userToken && !!getTokenDates(userToken);
+    };
+
+    /**
+     * Set the function to be called when the player is logged in, logged out,
+     * or changed.
+     */
+    export const setUserChangedCallback = (callback: (() => void) | null) => {
+      _onUserChanged = callback;
+    };
+
+    /**
+     * To be called when a request made with the token of the player is refused.
+     * The player is logged out if the token is revoked or expired: the game
+     * continues, and the player can log in again.
+     */
+    export const handleRefusedUserToken = (
+      runtimeGame: gdjs.RuntimeGame,
+      userToken: string,
+      { isRevoked }: { isRevoked: boolean }
+    ) => {
+      // The player can have logged in again in the meantime.
+      if (userToken !== _userToken) return;
+      const tokenDates = getTokenDates(userToken);
+      if (!tokenDates || (!isRevoked && Date.now() < tokenDates.expiresAt))
+        return;
+
+      logger.info('The login of the player is not valid anymore, logging out.');
+      forgetAuthenticatedUser();
+      const currentScene = runtimeGame.getSceneStack().getCurrentScene();
+      if (currentScene) refreshAuthenticationBannerIfAny(currentScene);
+    };
+
+    /**
+     * Get a new token in the background if the one of the player is not recent,
+     * so that players coming back at least every month stay logged in.
+     */
+    const renewUserTokenIfNeeded = async (runtimeGame: gdjs.RuntimeGame) => {
+      const gameId = gdjs.projectData.properties.projectUuid;
+      const userToken = getUserToken();
+      if (!gameId || !userToken) return;
+      const tokenDates = getTokenDates(userToken);
+      if (
+        !tokenDates ||
+        Date.now() - tokenDates.issuedAt < tokenRenewalDelayInMs
+      )
+        return;
+
+      const rootApi = runtimeGame.isUsingGDevelopDevelopmentEnvironment()
+        ? 'https://api-dev.gdevelop.io'
+        : 'https://api.gdevelop.io';
+      try {
+        const response = await fetch(
+          `${rootApi}/play/game/${gameId}/player-token/action/renew?playerId=${encodeURIComponent(getUserId())}`,
+          {
+            method: 'POST',
+            headers: { Authorization: `player-game-token ${userToken}` },
+          }
+        );
+        if (response.status === 401) {
+          handleRefusedUserToken(runtimeGame, userToken, { isRevoked: true });
+          return;
+        }
+        if (!response.ok)
+          throw new Error(`${response.status} ${response.statusText}`);
+
+        const newUserToken = (await response.text()).replace(/^"|"$/g, '');
+        if (userToken !== _userToken || !getTokenDates(newUserToken)) return;
+        _userToken = newUserToken;
+        storeAuthenticatedUser();
+      } catch (error) {
+        logger.warn('Unable to renew the login of the player:', error);
+        // The answer can't be read by the browser when the token is refused
+        // before reaching the service, which looks like a network error.
+        if (navigator.onLine)
+          handleRefusedUserToken(runtimeGame, userToken, { isRevoked: false });
+      }
+    };
+
+    /**
      * Returns true if the game is registered, false otherwise.
      * Useful to display a message to the user to register the game before logging in.
      */
@@ -313,13 +440,11 @@ namespace gdjs {
       );
     };
 
-    /**
-     * Remove the user information from the local storage.
-     */
-    export const logout = (runtimeScene: RuntimeScene) => {
+    const forgetAuthenticatedUser = () => {
       _username = null;
       _userToken = null;
       _userId = null;
+      if (_onUserChanged) _onUserChanged();
 
       const gameId = gdjs.projectData.properties.projectUuid;
       if (!gameId) {
@@ -327,6 +452,13 @@ namespace gdjs {
         return;
       }
       window.localStorage.removeItem(getLocalStorageKey(gameId));
+    };
+
+    /**
+     * Remove the user information from the local storage.
+     */
+    export const logout = (runtimeScene: RuntimeScene) => {
+      forgetAuthenticatedUser();
       cleanUpAuthWindowAndTimeouts(runtimeScene);
       removeAuthenticationBanner(runtimeScene);
       const domElementContainer = runtimeScene
@@ -368,6 +500,14 @@ namespace gdjs {
           return;
         }
         const authenticatedUser = JSON.parse(authenticatedUserStorageItem);
+        // This extension is only included in games using it.
+        if (gdjs.onlineData && !getTokenDates(authenticatedUser.userToken)) {
+          logger.info(
+            'The player must log in again, as their login was stored by an older version of the game and can not be used for online data.'
+          );
+          _checkedLocalStorage = true;
+          return;
+        }
 
         _username = authenticatedUser.username;
         _userId = authenticatedUser.userId;
@@ -438,6 +578,11 @@ namespace gdjs {
       _userId = userId;
       _userToken = userToken;
       _justLoggedIn = true;
+      storeAuthenticatedUser();
+      if (_onUserChanged) _onUserChanged();
+    };
+
+    const storeAuthenticatedUser = () => {
       if (isOnGamesPlatform()) return;
 
       const gameId = gdjs.projectData.properties.projectUuid;
@@ -499,12 +644,13 @@ namespace gdjs {
      * display the appropriate banner.
      */
     const receiveAuthenticationMessage = function ({
-      runtimeScene,
+      getRuntimeScene,
       event,
       checkOrigin,
       onDone,
     }: {
-      runtimeScene: gdjs.RuntimeScene;
+      /** There is no scene yet if the message is received while the game is loading. */
+      getRuntimeScene: () => gdjs.RuntimeScene | null;
       event: MessageEvent;
       checkOrigin: boolean;
       onDone?: (status: 'logged' | 'errored' | 'dismissed') => void;
@@ -512,6 +658,8 @@ namespace gdjs {
       // This happens when the user triggers the login from the game.
       // -> This will close the authentication window and log the user in.
       const onManualLoginSuccessFul = (event: MessageEvent) => {
+        const runtimeScene = getRuntimeScene();
+        if (!runtimeScene) return;
         login({
           runtimeScene,
           userId: event.data.body.userId,
@@ -532,7 +680,8 @@ namespace gdjs {
           userToken: event.data.body.token,
         });
         removeAutomaticGamesPlatformAuthenticationCallback();
-        refreshAuthenticationBannerIfAny(runtimeScene);
+        const runtimeScene = getRuntimeScene();
+        if (runtimeScene) refreshAuthenticationBannerIfAny(runtimeScene);
         if (onDone) onDone('logged');
       };
 
@@ -926,7 +1075,7 @@ namespace gdjs {
         let isDoneAlready = false;
         _authenticationMessageCallback = (event: MessageEvent) => {
           receiveAuthenticationMessage({
-            runtimeScene,
+            getRuntimeScene: () => runtimeScene,
             event,
             checkOrigin: true,
             onDone: (status) => {
@@ -1024,7 +1173,7 @@ namespace gdjs {
         // know when the user is authenticated.
         _authenticationMessageCallback = (event: MessageEvent) => {
           receiveAuthenticationMessage({
-            runtimeScene,
+            getRuntimeScene: () => runtimeScene,
             event,
             checkOrigin: true,
             onDone: resolve,
@@ -1098,7 +1247,9 @@ namespace gdjs {
           // If the banner is displayed, hide it, so that it can be shown again if the user closes the window.
           if (_authenticationBanner) _authenticationBanner.style.opacity = '0';
 
-          const playerAuthPlatform = getPlayerAuthPlatform(runtimeScene);
+          const playerAuthPlatform = getPlayerAuthPlatform(
+            runtimeScene.getGame()
+          );
           const { rootContainer, loaderContainer } =
             authComponents.computeAuthenticationContainer(
               onAuthenticationContainerDismissed

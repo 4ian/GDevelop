@@ -651,8 +651,10 @@ export const getPlayerToken = async ({
       headers: {
         Authorization: authorizationHeader,
       },
+      // The online data of players is only accessible with an expiring token.
       params: {
         userId,
+        isExpiring: true,
       },
     }
   );

@@ -29,6 +29,7 @@ import {
 import PlayersData from './PlayersData';
 import SharedCounters from './SharedCounters';
 import SharedItems from './SharedItems';
+import UntrustedName from './UntrustedName';
 import UsageSummary, { isSharedCountersLimitReached } from './UsageSummary';
 import useOnlineDataAction from './UseOnlineDataAction';
 
@@ -120,18 +121,24 @@ const OnlineDataAdminContent = ({
         previousOnlineData && { ...previousOnlineData, ...changes }
     );
 
-  const refreshUsage = async () => {
+  // After a change which was done: the former counts stay if this fails.
+  const refreshCounts = async () => {
     try {
-      updateOnlineData({ usage: await getOnlineDataUsage(requestContext) });
+      const [usage, sharedItemCollections] = await Promise.all([
+        getOnlineDataUsage(requestContext),
+        listSharedItemCollections(requestContext),
+      ]);
+      updateOnlineData({ usage, sharedItemCollections });
     } catch (error) {
-      console.error('Unable to refresh the online data usage:', error);
+      console.error('Unable to refresh the counts of online data:', error);
     }
   };
 
   const onBlockPlayer = async (playerId: string, playerName: string) => {
     const isConfirmed = await showConfirmation({
       title: t`Block this player?`,
-      message: t`${playerName} won't be able to publish, like or report in this game, and their items will be hidden. You can unblock them at any time.`,
+      header: <UntrustedName name={playerName} />,
+      message: t`They won't be able to publish, like or report in this game, and their items will be hidden. You can unblock them at any time.`,
       confirmButtonLabel: t`Block`,
     });
     if (!isConfirmed) return false;
@@ -154,13 +161,14 @@ const OnlineDataAdminContent = ({
   const onDeletePlayerData = async (playerId: string, playerName?: string) => {
     const isConfirmed = await showDeleteConfirmation({
       title: t`Delete the data of this player?`,
-      message: t`The saves, streaks, shared items and likes of ${playerName ||
-        playerId} in this game will be deleted. This can't be undone.`,
+      header: <UntrustedName name={playerName || playerId} />,
+      message: t`Their saves, streaks, shared items and likes in this game will be deleted. This can't be undone.`,
+      confirmButtonLabel: t`Delete`,
     });
     if (!isConfirmed) return false;
     return runAction(async () => {
       await deletePlayerData(requestContext, playerId);
-      await refreshUsage();
+      await refreshCounts();
     });
   };
 
@@ -200,23 +208,12 @@ const OnlineDataAdminContent = ({
         <SharedItems
           requestContext={requestContext}
           sharedItemCollections={sharedItemCollections}
-          onSharedItemCollectionUpdated={updatedCollection =>
-            updateOnlineData({
-              sharedItemCollections: [
-                ...sharedItemCollections.filter(
-                  ({ name }) => name !== updatedCollection.name
-                ),
-                updatedCollection,
-              ],
-            })
-          }
+          onSharedItemCollectionsChanged={refreshCounts}
           blockedPlayers={blockedPlayers}
           onBlockPlayer={onBlockPlayer}
           onUnblockPlayer={onUnblockPlayer}
           onDeletePlayerData={onDeletePlayerData}
-          onSharedItemDeleted={() => {
-            refreshUsage();
-          }}
+          onSharedItemDeleted={refreshCounts}
           onSeePreviewData={onSeePreviewData}
         />
       ) : currentTab === 'shared-counters' ? (

@@ -16,12 +16,14 @@ import IconButton from '../../UI/IconButton';
 import StatusChip from '../../UI/StatusChip';
 import ElementWithMenu from '../../UI/Menu/ElementWithMenu';
 import useAlertDialog from '../../UI/Alert/useAlertDialog';
+import { extractGDevelopApiErrorStatusAndCode } from '../../Utils/GDevelopServices/Errors';
 import { copyTextToClipboard } from '../../Utils/Clipboard';
 import Settings from '../../UI/CustomSvgIcons/Settings';
 import ThreeDotsMenu from '../../UI/CustomSvgIcons/ThreeDotsMenu';
 import Visibility from '../../UI/CustomSvgIcons/Visibility';
 import {
   deleteSharedItem,
+  getSharedItem,
   listSharedItems,
   updateSharedItemCollection,
   updateSharedItemStatus,
@@ -33,65 +35,12 @@ import {
 } from '../../Utils/GDevelopServices/OnlineData';
 import DataSize from './DataSize';
 import OnlineDataRow from './OnlineDataRow';
+import UntrustedName from './UntrustedName';
 import SharedItemCollectionDialog from './SharedItemCollectionDialog';
 import SharedItemContentDialog from './SharedItemContentDialog';
 import useOnlineDataAction from './UseOnlineDataAction';
 
 type StatusFilter = 'all' | 'reported' | SharedItemStatus;
-
-// The reported items are searched in the list of all the items.
-const maximumPagesCountSearchedForReports = 10;
-const reportedItemsCountPerLoad = 20;
-
-const isMatchingStatusFilter = (
-  sharedItem: SharedItem,
-  statusFilter: StatusFilter
-): boolean =>
-  statusFilter === 'all' ||
-  (statusFilter === 'reported'
-    ? sharedItem.reportsCount > 0
-    : sharedItem.status === statusFilter);
-
-const loadSharedItems = async (
-  requestContext: OnlineDataRequestContext,
-  {
-    collection,
-    statusFilter,
-    pageUri,
-  }: {|
-    collection: string,
-    statusFilter: StatusFilter,
-    pageUri: ?string,
-  |}
-): Promise<{| sharedItems: Array<SharedItem>, nextPageUri: ?string |}> => {
-  const loadPage = (forceUri: ?string) =>
-    listSharedItems(requestContext, {
-      collection,
-      status:
-        statusFilter === 'all' || statusFilter === 'reported'
-          ? null
-          : statusFilter,
-      forceUri,
-    });
-
-  if (statusFilter !== 'reported') return loadPage(pageUri);
-
-  const reportedItems: Array<SharedItem> = [];
-  let nextPageUri = pageUri;
-  for (let i = 0; i < maximumPagesCountSearchedForReports; i++) {
-    const page = await loadPage(nextPageUri);
-    nextPageUri = page.nextPageUri;
-    reportedItems.push(
-      ...page.sharedItems.filter(sharedItem =>
-        isMatchingStatusFilter(sharedItem, statusFilter)
-      )
-    );
-    if (!nextPageUri || reportedItems.length >= reportedItemsCountPerLoad) {
-      break;
-    }
-  }
-  return { sharedItems: reportedItems, nextPageUri };
-};
 
 const SharedItemStatusChip = ({ status }: {| status: SharedItemStatus |}) =>
   status === 'visible' ? (
@@ -109,7 +58,7 @@ const SharedItemStatusChip = ({ status }: {| status: SharedItemStatus |}) =>
 type Props = {|
   requestContext: OnlineDataRequestContext,
   sharedItemCollections: Array<SharedItemCollection>,
-  onSharedItemCollectionUpdated: (collection: SharedItemCollection) => void,
+  onSharedItemCollectionsChanged: () => Promise<void>,
   blockedPlayers: Array<BlockedPlayer>,
   onBlockPlayer: (playerId: string, playerName: string) => Promise<boolean>,
   onUnblockPlayer: (playerId: string) => Promise<boolean>,
@@ -117,14 +66,14 @@ type Props = {|
     playerId: string,
     playerName: string
   ) => Promise<boolean>,
-  onSharedItemDeleted: () => void,
+  onSharedItemDeleted: () => Promise<void>,
   onSeePreviewData: () => void,
 |};
 
 const SharedItems = ({
   requestContext,
   sharedItemCollections,
-  onSharedItemCollectionUpdated,
+  onSharedItemCollectionsChanged,
   blockedPlayers,
   onBlockPlayer,
   onUnblockPlayer,
@@ -132,7 +81,12 @@ const SharedItems = ({
   onSharedItemDeleted,
   onSeePreviewData,
 }: Props): React.Node => {
-  const [collection, setCollection] = React.useState<string>('');
+  const [chosenCollection, setChosenCollection] = React.useState<string>('');
+  const collectionSettings = sharedItemCollections.find(
+    ({ name }) => name === chosenCollection
+  );
+  // A collection does not exist anymore once its last item is deleted.
+  const collection = collectionSettings ? chosenCollection : '';
   const [statusFilter, setStatusFilter] = React.useState<StatusFilter>('all');
   const [sharedItems, setSharedItems] = React.useState<?Array<SharedItem>>(
     null
@@ -140,14 +94,11 @@ const SharedItems = ({
   const [nextPageUri, setNextPageUri] = React.useState<?string>(null);
   const [isLoading, setIsLoading] = React.useState<boolean>(true);
   const [hasError, setHasError] = React.useState<boolean>(false);
-  const [loadedCollectionNames, setLoadedCollectionNames] = React.useState<
-    Array<string>
-  >([]);
   const [isEditingCollection, setIsEditingCollection] = React.useState<boolean>(
     false
   );
   const [openedItem, setOpenedItem] = React.useState<?SharedItem>(null);
-  const { showDeleteConfirmation } = useAlertDialog();
+  const { showAlert, showDeleteConfirmation } = useAlertDialog();
   const { isRunningAction, runAction } = useOnlineDataAction();
 
   // Only the answer to the last request is shown, when the filters change fast.
@@ -159,10 +110,10 @@ const SharedItems = ({
       setHasError(false);
       if (!pageUri) setSharedItems(null);
       try {
-        const page = await loadSharedItems(requestContext, {
+        const page = await listSharedItems(requestContext, {
           collection,
-          statusFilter,
-          pageUri,
+          status: statusFilter === 'all' ? null : statusFilter,
+          forceUri: pageUri,
         });
         if (loadId !== lastLoadIdRef.current) return;
         setSharedItems(previousItems => [
@@ -170,12 +121,6 @@ const SharedItems = ({
           ...page.sharedItems,
         ]);
         setNextPageUri(page.nextPageUri);
-        setLoadedCollectionNames(names => [
-          ...new Set([
-            ...names,
-            ...page.sharedItems.map(sharedItem => sharedItem.collection),
-          ]),
-        ]);
       } catch (error) {
         if (loadId !== lastLoadIdRef.current) return;
         console.error('Unable to load the shared items of a game:', error);
@@ -192,6 +137,7 @@ const SharedItems = ({
     [load]
   );
 
+  // Without a new item, the item leaves the list.
   const replaceSharedItem = (itemId: string, newItem: SharedItem | null) =>
     setSharedItems(
       previousItems =>
@@ -199,29 +145,54 @@ const SharedItems = ({
         previousItems
           .map(sharedItem => (sharedItem.id === itemId ? newItem : sharedItem))
           .filter(Boolean)
-          .filter(sharedItem =>
-            isMatchingStatusFilter(sharedItem, statusFilter)
-          )
     );
 
   const changeStatus = (sharedItem: SharedItem, status: SharedItemStatus) =>
     runAction(async () => {
-      await updateSharedItemStatus(requestContext, sharedItem.id, status);
-      replaceSharedItem(sharedItem.id, { ...sharedItem, status });
+      try {
+        const updatedItem = await updateSharedItemStatus(
+          requestContext,
+          sharedItem.id,
+          status === 'visible'
+            ? // What is made visible must be what the creator saw.
+              { status, updatedAt: sharedItem.updatedAt }
+            : { status }
+        );
+        // Any other list only has the items still to be reviewed, or having
+        // another status.
+        replaceSharedItem(
+          sharedItem.id,
+          statusFilter === 'all' ? updatedItem : null
+        );
+      } catch (error) {
+        const statusAndCode = extractGDevelopApiErrorStatusAndCode(error);
+        if (!statusAndCode || statusAndCode.code !== 'shared-item/changed') {
+          throw error;
+        }
+        const { value, ...changedItem } = await getSharedItem(
+          requestContext,
+          sharedItem.id
+        );
+        replaceSharedItem(sharedItem.id, changedItem);
+        await showAlert({
+          title: t`This item has changed`,
+          message: t`Its author changed it since you opened this list, so it was left as it is. Look at its content again before making it visible.`,
+        });
+      }
     });
 
   const askAndDeleteSharedItem = async (sharedItem: SharedItem) => {
     const isConfirmed = await showDeleteConfirmation({
       title: t`Delete this item?`,
-      message: t`"${
-        sharedItem.name
-      }" will be deleted for all the players. This can't be undone.`,
+      header: <UntrustedName name={sharedItem.name} />,
+      message: t`It will be deleted for all the players. This can't be undone.`,
+      confirmButtonLabel: t`Delete`,
     });
     if (!isConfirmed) return;
     await runAction(async () => {
       await deleteSharedItem(requestContext, sharedItem.id);
       replaceSharedItem(sharedItem.id, null);
-      onSharedItemDeleted();
+      await onSharedItemDeleted();
     });
   };
 
@@ -229,14 +200,9 @@ const SharedItems = ({
     if (await action) await load(null);
   };
 
-  const collectionNames = [
-    ...new Set([
-      ...sharedItemCollections.map(({ name }) => name),
-      ...loadedCollectionNames,
-    ]),
-  ].sort((name1, name2) => name1.localeCompare(name2));
-  const collectionSettings = sharedItemCollections.find(
-    ({ name }) => name === collection
+  const sortedCollections = [...sharedItemCollections].sort(
+    (collection1, collection2) =>
+      collection1.name.localeCompare(collection2.name)
   );
   const hasFilter = !!collection || statusFilter !== 'all';
   const hasNothing =
@@ -251,14 +217,16 @@ const SharedItems = ({
               fullWidth
               floatingLabelText={<Trans>Collection</Trans>}
               value={collection}
-              onChange={(e, i, newCollection) => setCollection(newCollection)}
+              onChange={(e, i, newCollection) =>
+                setChosenCollection(newCollection)
+              }
             >
               <SelectOption value="" label={t`All the collections`} />
-              {collectionNames.map(name => (
+              {sortedCollections.map(({ name, itemsCount }) => (
                 <SelectOption
                   key={name}
                   value={name}
-                  label={name}
+                  label={`${name} (${i18n.number(itemsCount)})`}
                   shouldNotTranslate
                 />
               ))}
@@ -511,18 +479,17 @@ const SharedItems = ({
           {isEditingCollection && (
             <SharedItemCollectionDialog
               initialCollectionName={collection}
-              knownCollectionNames={collectionNames}
+              knownCollectionNames={sortedCollections.map(({ name }) => name)}
               sharedItemCollections={sharedItemCollections}
               onClose={() => setIsEditingCollection(false)}
               onSave={async (name, settings) => {
                 const isSaved = await runAction(async () => {
-                  onSharedItemCollectionUpdated(
-                    await updateSharedItemCollection(
-                      requestContext,
-                      name,
-                      settings
-                    )
+                  await updateSharedItemCollection(
+                    requestContext,
+                    name,
+                    settings
                   );
+                  await onSharedItemCollectionsChanged();
                 });
                 if (isSaved) setIsEditingCollection(false);
               }}

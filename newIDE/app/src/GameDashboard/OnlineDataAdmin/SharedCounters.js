@@ -23,6 +23,7 @@ import {
   type SharedCounter,
 } from '../../Utils/GDevelopServices/OnlineData';
 import OnlineDataRow from './OnlineDataRow';
+import UntrustedName from './UntrustedName';
 import SharedCounterDialog from './SharedCounterDialog';
 import useOnlineDataAction from './UseOnlineDataAction';
 
@@ -52,7 +53,9 @@ const SharedCounters = ({
   const askAndDeleteCounter = async ({ name }: SharedCounter) => {
     const isConfirmed = await showDeleteConfirmation({
       title: t`Delete this counter?`,
-      message: t`The value of "${name}" will be lost, and the games increasing it will have no effect. This can't be undone.`,
+      header: <UntrustedName name={name} />,
+      message: t`Its value will be lost, and the games increasing it will have no effect. This can't be undone.`,
+      confirmButtonLabel: t`Delete`,
     });
     if (!isConfirmed) return;
     await runAction(async () => {
@@ -214,7 +217,7 @@ const SharedCounters = ({
                 <Trans>
                   Votes, enemies defeated by everyone, a goal to reach
                   together... Add a counter here, then increase it with the
-                  action "Increase a shared counter" in your events.
+                  action "Add to a shared counter" in your events.
                 </Trans>
               }
               helpPagePath="/all-features/online-data"

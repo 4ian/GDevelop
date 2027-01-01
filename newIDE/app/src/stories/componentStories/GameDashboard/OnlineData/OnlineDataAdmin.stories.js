@@ -21,11 +21,13 @@ const OnlineDataAdminStory = ({
   isLimitReached,
   hasSubscription,
   hasError,
+  areItemsChangedOnceListed,
 }: {|
   isEmpty?: boolean,
   isLimitReached?: boolean,
   hasSubscription?: boolean,
   hasError?: boolean,
+  areItemsChangedOnceListed?: boolean,
 |}) => {
   const [isMockReady, setIsMockReady] = React.useState(false);
   React.useEffect(
@@ -35,11 +37,18 @@ const OnlineDataAdminStory = ({
         isLimitReached,
         hasSubscription,
         hasError,
+        areItemsChangedOnceListed,
       });
       setIsMockReady(true);
       return restoreRoutes;
     },
-    [isEmpty, isLimitReached, hasSubscription, hasError]
+    [
+      isEmpty,
+      isLimitReached,
+      hasSubscription,
+      hasError,
+      areItemsChangedOnceListed,
+    ]
   );
 
   return (
@@ -66,3 +75,7 @@ export const LimitReached = (): React.Node => (
   <OnlineDataAdminStory isLimitReached />
 );
 export const WithError = (): React.Node => <OnlineDataAdminStory hasError />;
+/** Showing or approving an item tells that it changed since it was listed. */
+export const WithItemsChangedMeanwhile = (): React.Node => (
+  <OnlineDataAdminStory areItemsChangedOnceListed />
+);

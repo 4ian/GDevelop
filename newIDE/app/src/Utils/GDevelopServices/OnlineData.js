@@ -27,12 +27,12 @@ export type SharedItem = {|
   value?: any,
 |};
 
-/** The settings of a collection, which are the default ones if it is not listed. */
 export type SharedItemCollection = {|
   gameId: string,
   name: string,
   isApprovalRequired: boolean,
   isClosed: boolean,
+  itemsCount: number,
 |};
 
 export type SharedCounter = {|
@@ -93,7 +93,8 @@ export const listSharedItems = async (
     forceUri,
   }: {|
     collection: ?string,
-    status: ?SharedItemStatus,
+    // 'reported': reported by players, and not reviewed yet.
+    status: ?(SharedItemStatus | 'reported'),
     forceUri: ?string,
   |}
 ): Promise<{|
@@ -138,10 +139,17 @@ export const getSharedItem = async (
 export const updateSharedItemStatus = async (
   context: OnlineDataRequestContext,
   itemId: string,
-  status: SharedItemStatus
+  {
+    status,
+    updatedAt,
+  }: {|
+    status: SharedItemStatus,
+    // Refuses the update if the item changed since.
+    updatedAt?: number,
+  |}
 ): Promise<SharedItem> => {
   const response = await request(context, 'patch', `shared-item/${itemId}`, {
-    body: { status },
+    body: { status, updatedAt },
   });
   return ensureObjectHasProperty({
     data: response.data,
@@ -171,18 +179,13 @@ export const updateSharedItemCollection = async (
   context: OnlineDataRequestContext,
   name: string,
   settings: {| isApprovalRequired: boolean, isClosed: boolean |}
-): Promise<SharedItemCollection> => {
-  const response = await request(
+): Promise<void> => {
+  await request(
     context,
     'put',
     `shared-item-collection/${encodeURIComponent(name)}`,
     { body: settings }
   );
-  return ensureObjectHasProperty({
-    data: response.data,
-    propertyName: 'name',
-    endpointName: '/game/{id}/shared-item-collection/{name} of Play API',
-  });
 };
 
 export const listSharedCounters = async (

@@ -46,6 +46,7 @@ export const CollectionSettings = (): React.Node => (
         name: 'levels',
         isApprovalRequired: true,
         isClosed: false,
+        itemsCount: 2140,
       },
     ]}
     onSave={async (name, settings) => action('onSave')(name, settings)}

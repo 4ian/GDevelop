@@ -50,6 +50,14 @@ class GD_CORE_API Serializer {
   static SerializerElement FromJSON(const gd::String& json) {
     return FromJSON(json.c_str());
   }
+
+  /**
+   * \brief Read a JSON string into a gd::SerializerElement.
+   *
+   * \return false if the JSON is invalid, or has a `null`: an element can't
+   * store it, so the JSON of the element would not be the same.
+   */
+  static bool FromJSON(const char* json, SerializerElement& element);
   ///@}
 
   /** \name Canonical serialization mode.
@@ -82,6 +90,23 @@ class GD_CORE_API Serializer {
   Serializer(){};
 
   static bool canonicalMode;
+};
+
+/**
+ * \brief While it exists, the canonical serialization mode is the given one.
+ */
+class CanonicalModeScope {
+ public:
+  explicit CanonicalModeScope(bool canonical)
+      : wasCanonical(Serializer::IsCanonicalMode()) {
+    Serializer::SetCanonicalMode(canonical);
+  }
+  ~CanonicalModeScope() { Serializer::SetCanonicalMode(wasCanonical); }
+  CanonicalModeScope(const CanonicalModeScope&) = delete;
+  CanonicalModeScope& operator=(const CanonicalModeScope&) = delete;
+
+ private:
+  const bool wasCanonical;
 };
 
 }  // namespace gd

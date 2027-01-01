@@ -199,12 +199,8 @@ gd::String ToGdString(const std::string& text) {
 
 bool AreSame(const SerializerElement& a, const SerializerElement& b) {
   // The properties are sorted in canonical mode.
-  const bool wasCanonical = Serializer::IsCanonicalMode();
-  Serializer::SetCanonicalMode(true);
-  const bool areSame =
-      Serializer::ToJSON(a).Raw() == Serializer::ToJSON(b).Raw();
-  Serializer::SetCanonicalMode(wasCanonical);
-  return areSame;
+  const CanonicalModeScope canonicalModeScope(true);
+  return Serializer::ToJSON(a).Raw() == Serializer::ToJSON(b).Raw();
 }
 
 /** Call `callback(name, property)` for each attribute and child. */
@@ -819,34 +815,19 @@ class Reader {
     return false;
   }
 
+  /** `null` is refused: it has no equivalent for variables and events. */
   SerializerElement ReadJson(TextContext context) {
     PeekCharacter();
     SerializerElement element;
     const std::size_t end = FindTextEnd(line, position, context);
-    if (end != std::string::npos) {
-      const std::string json = Trim(line.substr(position, end - position));
-      element = Serializer::FromJSON(ToGdString(json));
-      // Nothing is read from an invalid JSON.
-      const bool isValid =
-          !element.IsValueUndefined() || element.ConsideredAsArray() ||
-          !element.IsEmpty() ||
-          (json.compare(0, 1, "{") == 0 && Trim(json.substr(1)) == "}");
-      if (isValid && !HasNull(json)) {
-        position = end;
-        return element;
-      }
+    if (end != std::string::npos &&
+        Serializer::FromJSON(line.substr(position, end - position).c_str(),
+                             element)) {
+      position = end;
+      return element;
     }
     SetError("invalid JSON");
     return element;
-  }
-
-  /** There is no equivalent of `null` for variables and events. */
-  static bool HasNull(const std::string& json) {
-    // Outside of strings, only `null` has a "n".
-    std::size_t i = 0;
-    while (i < json.size() && json[i] != 'n')
-      i = json[i] == '"' ? SkipString(json, i) : i + 1;
-    return i < json.size();
   }
 
   /** Read a string using the escape sequences of JSON. */
@@ -855,9 +836,10 @@ class Reader {
                                 ? SkipString(line, position)
                                 : std::string::npos;
     if (end != std::string::npos) {
-      const SerializerElement element = Serializer::FromJSON(ToGdString(
-          "\"" + line.substr(position + 1, end - position - 2) + "\""));
-      if (!element.IsValueUndefined()) {
+      const std::string json =
+          "\"" + line.substr(position + 1, end - position - 2) + "\"";
+      SerializerElement element;
+      if (Serializer::FromJSON(json.c_str(), element)) {
         position = end;
         return element.GetStringValue();
       }

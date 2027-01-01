@@ -190,6 +190,25 @@ TEST_CASE("Serializer", "[common]") {
     REQUIRE(json == originalJSON);
   }
 
+  SECTION("JSON read with its validity") {
+    SerializerElement element;
+    REQUIRE(Serializer::FromJSON(R"({"a":[1,"b",true,{}],"c":{}})", element));
+    REQUIRE(Serializer::ToJSON(element) == R"({"a":[1,"b",true,{}],"c":{}})");
+
+    for (const char* invalidJson :
+         {"", "{", "{\"a\":1}}", "[1,]", "a", "1 2"}) {
+      SerializerElement invalidJsonElement;
+      REQUIRE_FALSE(Serializer::FromJSON(invalidJson, invalidJsonElement));
+    }
+
+    // A `null` can't be stored by an element.
+    for (const char* jsonWithNull :
+         {"null", "[1,null]", R"({"a":{"b":null}})"}) {
+      SerializerElement jsonWithNullElement;
+      REQUIRE_FALSE(Serializer::FromJSON(jsonWithNull, jsonWithNullElement));
+    }
+  }
+
   SECTION("Quotes and special characters") {
     gd::String originalJSON =
         "{\"\\\"hello\\\"\":\" \\\"quote\\\" \",\"caret-prop\":"

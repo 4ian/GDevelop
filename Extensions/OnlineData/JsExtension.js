@@ -81,6 +81,9 @@ module.exports = {
     };
 
     const needsLogin = _('The player must be logged in.');
+    const needsAccount = _(
+      'The player must be logged in with an account: guests can not do it.'
+    );
     const nameDescription = _('At most 50 characters.');
     const collectionDescription =
       _(
@@ -210,7 +213,7 @@ module.exports = {
             'Share something made by the player with all the other players, like a level, a drawing, a team or a replay.'
           ) +
             ' ' +
-            needsLogin,
+            needsAccount,
           _(
             'Publish _PARAM3_ with the name _PARAM2_ in the collection _PARAM1_ (store the item ID in _PARAM4_)'
           ),
@@ -314,8 +317,10 @@ module.exports = {
           'UpdateSharedItem',
           _('Update a shared item of the player'),
           _(
-            'Replace the content of an item published by the player who is logged in.'
-          ),
+            'Replace the content of an item published by the player who is logged in. It is refused if the collection was closed in the game dashboard.'
+          ) +
+            ' ' +
+            needsAccount,
           _(
             'Replace the content of the shared item _PARAM1_ by _PARAM3_ (new name: _PARAM2_)'
           ),
@@ -364,7 +369,7 @@ module.exports = {
           _('Like a shared item'),
           _('Add the like of the player to an item, only once by player.') +
             ' ' +
-            needsLogin,
+            needsAccount,
           _('Like the shared item _PARAM1_'),
           sharedItemsGroup,
           icon,
@@ -402,7 +407,7 @@ module.exports = {
             'Report an inappropriate item, only once by player. It is hidden after 3 reports, and can be reviewed in the game dashboard.'
           ) +
             ' ' +
-            needsLogin,
+            needsAccount,
           _('Report the shared item _PARAM1_'),
           sharedItemsGroup,
           icon,
@@ -436,7 +441,7 @@ module.exports = {
         'LastErrorCode',
         _('Error of the last online data action'),
         _(
-          'Get the reason why the last finished action failed, or an empty text. For example: "not-logged-in", "login-too-old" (the player must log in again), "network-error", "shared-item/too-large", "shared-item/too-many-today" or "shared-item/collection-closed".'
+          'Get the reason why the last finished action failed, or an empty text. For any action: "not-logged-in", "login-too-old" (the player must log in again) or "network-error" (the player is offline). When publishing or updating a shared item: "shared-item/login-required" (the player is a guest and must log in with an account), "shared-item/inappropriate-name", "shared-item/too-large", "shared-item/collection-closed", "shared-item/too-many-today", "shared-item/too-many-for-player", "shared-item/too-many-for-game" or "shared-item/too-many-collections". Guests also get "shared-item/login-required" when they like or report an item.'
         ),
         '',
         icon

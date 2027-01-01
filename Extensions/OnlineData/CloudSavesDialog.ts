@@ -98,13 +98,10 @@ namespace gdjs {
     export const askCloudSaveChoice = (
       runtimeGame: gdjs.RuntimeGame,
       {
-        saveStateName,
         deviceDate,
         cloudDate,
         cloudDeviceName,
       }: {
-        /** Null for the storages of the game. */
-        saveStateName: string | null;
         deviceDate: number | null;
         cloudDate: number;
         cloudDeviceName: string;
@@ -163,10 +160,7 @@ namespace gdjs {
       const text = document.createElement('p');
       text.id = 'cloud-save-dialog-text';
       text.textContent =
-        (saveStateName !== null
-          ? `The save "${saveStateName}" is not the same on this device and in the cloud.`
-          : 'Your progress is not the same on this device and in the cloud.') +
-        ' The one you do not choose will be replaced.';
+        'Your progress is not the same on this device and in the cloud. The one you do not choose will be replaced.';
       Object.assign(text.style, {
         margin: '0 0 16px',
         fontSize: '16px',

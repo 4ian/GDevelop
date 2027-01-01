@@ -7,9 +7,12 @@ namespace gdjs {
     type PlayerSave = {
       kind: 'storage' | 'save-state';
       name: string;
+      /** Only grows: nothing else can be deduced from it. */
       revision: number;
       updatedAt: number;
       deviceName: string;
+      /** The last revision accepted from each device. */
+      deviceRevisions?: { [deviceId: string]: number };
       /** Only when a single save is asked, or in case of a conflict. */
       value?: any;
     };
@@ -21,15 +24,20 @@ namespace gdjs {
       digest: string;
       /**
        * What was sent without receiving an answer, for example because the game
-       * was closed. It may be in the cloud.
+       * was closed. It may have been accepted.
        */
-      sentDigests?: string[];
+      unansweredSends?: { digest: string; deviceId: string }[];
       /** True when the save was deleted on the device, but not yet in the cloud. */
       isDeleted?: boolean;
     };
 
     type SynchronizationState = {
       playerId: string;
+      /**
+       * Replaced when something else is sent before knowing if the last send was
+       * accepted, to know later which one was.
+       */
+      deviceId: string;
       /** The last time a storage changed on this device. */
       storageChangedAt: number | null;
       saves: { [saveId: string]: SynchronizedSave };
@@ -59,6 +67,28 @@ namespace gdjs {
     gdjs.registerRuntimeScenePostEventsCallback(() => {
       hasCloudSaveJustBeenLoaded = false;
     });
+
+    type Decision =
+      | { action: 'send'; saveId: string }
+      | {
+          action: 'load';
+          saveId: string;
+          cloudSave: PlayerSave;
+          /**
+           * What was on the device (empty if nothing) when it was decided to
+           * replace it. Null if the player chose to replace it.
+           */
+          deviceDigest: string | null;
+        }
+      | {
+          action: 'ask';
+          saveId: string;
+          cloudSave: PlayerSave;
+          cloudDigest: string;
+          deviceSave: DeviceSave;
+        };
+    type LoadDecision = Extract<Decision, { action: 'load' }>;
+    type AskDecision = Extract<Decision, { action: 'ask' }>;
 
     const sleep = (durationInMs: number): Promise<void> =>
       new Promise((resolve) => setTimeout(resolve, durationInMs));
@@ -302,29 +332,19 @@ namespace gdjs {
             ...cloudSavesById.keys(),
             ...Object.keys(this._getState(player.playerId).saves),
           ]);
-          const saveIdsToSend: string[] = [];
-          const cloudSavesToLoad: CloudSaveToLoad[] = [];
+          const decisions: Decision[] = [];
           for (const saveId of saveIds) {
             if (!this._isHandled(saveId)) continue;
             const decision = await this._decide(
               saveId,
               cloudSavesById.get(saveId) || null
             );
-            if (decision === 'send') saveIdsToSend.push(saveId);
-            else if (decision) {
-              if (
-                this._isLoadingGame ||
-                canReplaceRunningGame ||
-                decision.isChosenByPlayer
-              ) {
-                cloudSavesToLoad.push(decision);
-              }
-            }
+            if (decision) decisions.push(decision);
           }
-          await this._loadCloudSaves(cloudSavesToLoad);
-          if (onCloudSavesLoaded) onCloudSavesLoaded();
-
-          for (const saveId of saveIdsToSend) await this._sendSave(saveId);
+          await this._applyDecisions(decisions, {
+            canReplaceRunningGame,
+            onCloudSavesLoaded,
+          });
           this._synchronizedPlayerId = player.playerId;
         }).then(onCloudSavesLoaded);
       }
@@ -343,7 +363,10 @@ namespace gdjs {
         return this._enqueue(async () => {
           const saveIds = this._getChangedSaveIds();
           this._forgetChanges();
-          for (const saveId of saveIds) await this._sendSave(saveId);
+          await this._applyDecisions(
+            saveIds.map((saveId) => ({ action: 'send', saveId })),
+            { canReplaceRunningGame: false }
+          );
         });
       }
 
@@ -466,8 +489,10 @@ namespace gdjs {
             continue;
           if (
             synchronizedSave &&
-            synchronizedSave.sentDigests &&
-            synchronizedSave.sentDigests.includes(deviceSave.digest)
+            synchronizedSave.unansweredSends &&
+            synchronizedSave.unansweredSends.some(
+              ({ digest }) => digest === deviceSave.digest
+            )
           ) {
             // Already being sent: several events are received when a game is closed.
             continue;
@@ -519,30 +544,89 @@ namespace gdjs {
       }
 
       /**
+       * Ask the player what can't be decided automatically, then replace the
+       * saves of the device, and finally send the others.
+       */
+      private async _applyDecisions(
+        decisions: Decision[],
+        {
+          canReplaceRunningGame,
+          onCloudSavesLoaded,
+        }: {
+          canReplaceRunningGame: boolean;
+          onCloudSavesLoaded?: () => void;
+        }
+      ) {
+        while (decisions.length) {
+          const conflicts = decisions.filter(
+            (decision): decision is AskDecision => decision.action === 'ask'
+          );
+          const choice = conflicts.length
+            ? await this._askChoice(conflicts)
+            : null;
+
+          const loadDecisions: LoadDecision[] = [];
+          const saveIdsToSend: string[] = [];
+          for (const decision of decisions) {
+            const { saveId } = decision;
+            if (decision.action === 'send') {
+              saveIdsToSend.push(saveId);
+            } else if (decision.action === 'load') {
+              if (this._isLoadingGame || canReplaceRunningGame)
+                loadDecisions.push(decision);
+            } else if (choice === 'cloud') {
+              loadDecisions.push({
+                action: 'load',
+                saveId,
+                cloudSave: decision.cloudSave,
+                deviceDigest: null,
+              });
+            } else if (choice === 'device') {
+              this._setSynchronizedSave(saveId, {
+                revision: decision.cloudSave.revision,
+                digest: decision.cloudDigest,
+              });
+              saveIdsToSend.push(saveId);
+            }
+          }
+          await this._loadCloudSaves(loadDecisions);
+          if (onCloudSavesLoaded) onCloudSavesLoaded();
+
+          decisions = [];
+          for (const saveId of saveIdsToSend) {
+            const decision = await this._sendSave(saveId);
+            if (decision) decisions.push(decision);
+          }
+        }
+      }
+
+      /**
        * Choose what to do with a save of the cloud (null if there is none, and
-       * with its value if it's already known), after asking the player if needed.
+       * with its value if it's already known).
        */
       private async _decide(
         saveId: string,
         cloudSave: PlayerSave | null
-      ): Promise<'send' | CloudSaveToLoad | null> {
-        const synchronizedSave = this._getSynchronizedSave(saveId);
+      ): Promise<Decision | null> {
+        let synchronizedSave = this._getSynchronizedSave(saveId);
         let deviceSave = await this._readDeviceSave(saveId);
 
         if (!cloudSave) {
-          // A save missing in the cloud is never deleted from the device.
+          // Nothing tells if it was deleted on purpose or if it expired (in
+          // previews): a save is never deleted from the device.
           this._setSynchronizedSave(saveId, null);
-          return deviceSave ? 'send' : null;
+          return deviceSave ? { action: 'send', saveId } : null;
         }
         if (
           synchronizedSave &&
           synchronizedSave.revision === cloudSave.revision
         ) {
-          if (synchronizedSave.isDeleted && !deviceSave) return 'send';
+          if (synchronizedSave.isDeleted && !deviceSave)
+            return { action: 'send', saveId };
           if (deviceSave) {
             return this._isUnchanged(deviceSave, synchronizedSave)
               ? null
-              : 'send';
+              : { action: 'send', saveId };
           }
         }
 
@@ -561,12 +645,7 @@ namespace gdjs {
         const cloudDigest = this._computeValueDigest(saveId, cloudSave.value);
 
         if (!deviceSave) {
-          return {
-            saveId,
-            cloudSave,
-            isChosenByPlayer: false,
-            deviceDigest: '',
-          };
+          return { action: 'load', saveId, cloudSave, deviceDigest: '' };
         }
         if (cloudDigest === deviceSave.digest) {
           this._setSynchronizedSave(saveId, {
@@ -575,62 +654,63 @@ namespace gdjs {
           });
           return null;
         }
-        if (
-          synchronizedSave &&
-          synchronizedSave.sentDigests &&
-          synchronizedSave.sentDigests.includes(cloudDigest)
-        ) {
-          // It comes from this device, which did not receive the answer.
-          this._setSynchronizedSave(saveId, {
-            revision: cloudSave.revision,
-            digest: cloudDigest,
-          });
-          return 'send';
+        const acceptedSend = this._findAcceptedSend(
+          synchronizedSave,
+          cloudSave
+        );
+        if (acceptedSend) {
+          synchronizedSave = acceptedSend;
+          this._setSynchronizedSave(saveId, acceptedSend);
+          if (acceptedSend.revision === cloudSave.revision)
+            return { action: 'send', saveId };
         }
-        if (this._isUnchanged(deviceSave, synchronizedSave)) {
-          return {
-            saveId,
-            cloudSave,
-            isChosenByPlayer: false,
-            deviceDigest: deviceSave.digest,
-          };
-        }
+        return this._isUnchanged(deviceSave, synchronizedSave)
+          ? {
+              action: 'load',
+              saveId,
+              cloudSave,
+              deviceDigest: deviceSave.digest,
+            }
+          : { action: 'ask', saveId, cloudSave, cloudDigest, deviceSave };
+      }
 
-        const choice = await this._askChoice(saveId, deviceSave, cloudSave);
-        if (choice === 'cloud') {
-          return { saveId, cloudSave, isChosenByPlayer: true };
-        }
-        if (choice === 'device') {
-          this._setSynchronizedSave(saveId, {
-            revision: cloudSave.revision,
-            digest: cloudDigest,
-          });
-          return 'send';
+      /**
+       * Find what the cloud accepted from this device without the device
+       * receiving the answer. Another device may have continued from it.
+       */
+      private _findAcceptedSend(
+        synchronizedSave: SynchronizedSave | null,
+        { deviceRevisions }: PlayerSave
+      ): SynchronizedSave | null {
+        if (!synchronizedSave || !deviceRevisions) return null;
+        for (const { digest, deviceId } of synchronizedSave.unansweredSends ||
+          []) {
+          const revision = deviceRevisions[deviceId] || 0;
+          if (revision > synchronizedSave.revision) return { revision, digest };
         }
         return null;
       }
 
+      /** Ask once for all the saves: they are a single progress for the player. */
       private async _askChoice(
-        saveId: string,
-        deviceSave: DeviceSave,
-        cloudSave: PlayerSave
+        conflicts: AskDecision[]
       ): Promise<CloudSaveChoice | null> {
         const isGameRunning = !this._isLoadingGame;
-        if (isGameRunning) {
-          await this._waitForSceneDisplayed();
-        }
+        if (isGameRunning) await this._waitForSceneDisplayed();
         const wasPaused = this._runtimeGame.isPaused();
         if (isGameRunning) this._runtimeGame.pause(true);
+        const lastCloudSave = conflicts
+          .map(({ cloudSave }) => cloudSave)
+          .reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a));
         const choicePromise = gdjs.onlineData.askCloudSaveChoice(
           this._runtimeGame,
           {
-            saveStateName:
-              saveId === storageSaveId
-                ? null
-                : saveId.substring(saveStateIdPrefix.length),
-            deviceDate: deviceSave.changedAt,
-            cloudDate: cloudSave.updatedAt,
-            cloudDeviceName: cloudSave.deviceName,
+            deviceDate:
+              Math.max(
+                ...conflicts.map(({ deviceSave }) => deviceSave.changedAt || 0)
+              ) || null,
+            cloudDate: lastCloudSave.updatedAt,
+            cloudDeviceName: lastCloudSave.deviceName,
           }
         );
         this._choicePromise = choicePromise;
@@ -655,12 +735,12 @@ namespace gdjs {
         }
       }
 
-      private async _loadCloudSaves(cloudSavesToLoad: CloudSaveToLoad[]) {
+      private async _loadCloudSaves(cloudSavesToLoad: LoadDecision[]) {
         if (!cloudSavesToLoad.length) return;
         if (!this._isLoadingGame) await this._waitForSceneDisplayed();
 
         let hasLoadedCloudSave = false;
-        let storageToLoad: CloudSaveToLoad | null = null;
+        let storageToLoad: LoadDecision | null = null;
         for (const cloudSaveToLoad of cloudSavesToLoad) {
           if (cloudSaveToLoad.saveId === storageSaveId) {
             storageToLoad = cloudSaveToLoad;
@@ -704,10 +784,9 @@ namespace gdjs {
       /** The game can have saved since the decision was taken. */
       private async _canStillLoad({
         saveId,
-        isChosenByPlayer,
         deviceDigest,
-      }: CloudSaveToLoad): Promise<boolean> {
-        if (isChosenByPlayer) return true;
+      }: LoadDecision): Promise<boolean> {
+        if (deviceDigest === null) return true;
         const deviceSave = await this._readDeviceSave(saveId);
         return (deviceSave ? deviceSave.digest : '') === deviceDigest;
       }
@@ -723,14 +802,17 @@ namespace gdjs {
         }
       }
 
-      /** Send a save of the device (or its deletion) if it changed. */
-      private async _sendSave(saveId: string): Promise<void> {
-        if (!this._isHandled(saveId)) return;
+      /**
+       * Send a save of the device (or its deletion) if it changed.
+       * @returns what to do if the cloud changed in the meantime.
+       */
+      private async _sendSave(saveId: string): Promise<Decision | null> {
+        if (!this._isHandled(saveId)) return null;
         const synchronizedSave = this._getSynchronizedSave(saveId);
         const deviceSave = await this._readDeviceSave(saveId);
         try {
           if (!deviceSave) {
-            if (!synchronizedSave || !synchronizedSave.isDeleted) return;
+            if (!synchronizedSave || !synchronizedSave.isDeleted) return null;
             await this._fetch(
               'DELETE',
               `player-save/${encodeURIComponent(saveId)}`
@@ -738,9 +820,9 @@ namespace gdjs {
             this._setSynchronizedSave(saveId, null);
             // The saves which were too many can now be sent.
             this._refusedSaveIds.clear();
-            return;
+            return null;
           }
-          if (this._isUnchanged(deviceSave, synchronizedSave)) return;
+          if (this._isUnchanged(deviceSave, synchronizedSave)) return null;
 
           await this._putSave(
             saveId,
@@ -755,10 +837,7 @@ namespace gdjs {
             error.data &&
             error.data.playerSave
           ) {
-            const decision = await this._decide(saveId, error.data.playerSave);
-            if (decision === 'send') await this._sendSave(saveId);
-            else if (decision) await this._loadCloudSaves([decision]);
-            return;
+            return this._decide(saveId, error.data.playerSave);
           }
           if (!this._isRefusal(error)) throw error;
 
@@ -772,6 +851,7 @@ namespace gdjs {
                 : `The cloud save "${saveId}" was refused (${error.code}): it stays on this device only.`
           );
         }
+        return null;
       }
 
       private async _putSave(
@@ -782,12 +862,19 @@ namespace gdjs {
       ) {
         this._lastSendAt = Date.now();
         const synchronizedSave = this._getSynchronizedSave(saveId);
+        const unansweredSends = (
+          (synchronizedSave && synchronizedSave.unansweredSends) ||
+          []
+        ).filter(({ digest }) => digest !== deviceSave.digest);
+        const deviceId = this._getDeviceId({
+          shouldReplace: unansweredSends.length > 0,
+        });
         this._setSynchronizedSave(saveId, {
           revision: baseRevision,
           digest: synchronizedSave ? synchronizedSave.digest : '',
-          sentDigests: [
-            ...((synchronizedSave && synchronizedSave.sentDigests) || []),
-            deviceSave.digest,
+          unansweredSends: [
+            ...unansweredSends,
+            { digest: deviceSave.digest, deviceId },
           ].slice(-5),
         });
         const { revision } = await this._fetch<PlayerSave>(
@@ -798,6 +885,7 @@ namespace gdjs {
               value: deviceSave.value,
               baseRevision,
               deviceName: getDeviceName(),
+              deviceId,
             },
             keepalive,
           }
@@ -806,13 +894,14 @@ namespace gdjs {
         // Another request, sent when the game was hidden, can be finished before.
         if (newSynchronizedSave && newSynchronizedSave.revision > revision)
           return;
-        const sentDigests =
-          (newSynchronizedSave && newSynchronizedSave.sentDigests) || [];
+        const sends =
+          (newSynchronizedSave && newSynchronizedSave.unansweredSends) || [];
         this._setSynchronizedSave(saveId, {
           revision,
           digest: deviceSave.digest,
-          sentDigests: sentDigests.slice(
-            sentDigests.indexOf(deviceSave.digest) + 1
+          // Something else can have been sent in the meantime.
+          unansweredSends: sends.slice(
+            sends.findIndex(({ digest }) => digest === deviceSave.digest) + 1
           ),
         });
       }
@@ -1001,7 +1090,12 @@ namespace gdjs {
         } catch (error) {
           logger.warn('Unable to read the state of the cloud saves:', error);
         }
-        return { playerId: '', storageChangedAt: null, saves: {} };
+        return {
+          playerId: '',
+          deviceId: gdjs.makeUuid(),
+          storageChangedAt: null,
+          saves: {},
+        };
       }
 
       private _writeState(state: SynchronizationState) {
@@ -1020,7 +1114,18 @@ namespace gdjs {
         const state = this._readState();
         return state.playerId === playerId
           ? state
-          : { ...state, playerId, saves: {} };
+          : { ...state, playerId, deviceId: gdjs.makeUuid(), saves: {} };
+      }
+
+      private _getDeviceId({
+        shouldReplace,
+      }: {
+        shouldReplace: boolean;
+      }): string {
+        const state = this._getState(gdjs.playerAuthentication.getUserId());
+        if (shouldReplace) state.deviceId = gdjs.makeUuid();
+        this._writeState(state);
+        return state.deviceId;
       }
 
       private _getSynchronizedSave(saveId: string): SynchronizedSave | null {
@@ -1050,14 +1155,6 @@ namespace gdjs {
         });
       }
     }
-
-    type CloudSaveToLoad = {
-      saveId: string;
-      cloudSave: PlayerSave;
-      isChosenByPlayer: boolean;
-      /** What was on the device (empty if nothing) when it was decided to replace it. */
-      deviceDigest?: string;
-    };
 
     let synchronizer: CloudSavesSynchronizer | null = null;
 

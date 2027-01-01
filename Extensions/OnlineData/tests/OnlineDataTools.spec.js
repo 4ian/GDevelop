@@ -143,6 +143,16 @@ describe('gdjs.onlineData (shared items, counters, challenges, streaks)', () => 
         'shared-item/collection-closed'
       );
 
+      for (const [status, code] of /** @type {[number, string][]} */ ([
+        [403, 'shared-item/login-required'],
+        [403, 'shared-item/too-many-collections'],
+        [400, 'shared-item/inappropriate-name'],
+      ])) {
+        answer = () => ({ status, body: { code } });
+        await publish();
+        expect(gdjs.onlineData.getLastRequestErrorCode()).to.be(code);
+      }
+
       answer = () => 'offline';
       await publish();
       expect(gdjs.onlineData.getLastRequestErrorCode()).to.be('network-error');

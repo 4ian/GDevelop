@@ -22,7 +22,7 @@ describe('gdjs.onlineData (cloud saves)', function () {
     )}.signature`;
   };
 
-  /** @typedef {{ kind: string, name: string, revision: number, updatedAt: number, deviceName: string, value: any }} CloudSave */
+  /** @typedef {{ kind: string, name: string, revision: number, updatedAt: number, deviceName: string, deviceRevisions: Record<string, number>, value: any }} CloudSave */
   /** @type {Map<string, CloudSave>} */
   let cloud;
   /** @type {{ method: string, path: string, url: URL, options: any, body: any }[]} */
@@ -69,22 +69,39 @@ describe('gdjs.onlineData (cloud saves)', function () {
         playerSave: cloudSave,
       });
     }
-    setCloudSave(saveId, body.value, body.deviceName);
+    setCloudSave(saveId, body.value, body.deviceName, body.deviceId);
     if (intercepted === 'lost-answer') throw new TypeError('Failed to fetch');
     return makeResponse(200, { ...cloud.get(saveId), value: undefined });
   };
 
-  const setCloudSave = (saveId, value, deviceName = 'Other device') => {
+  const setCloudSave = (
+    saveId,
+    value,
+    deviceName = 'Other device',
+    deviceId = 'other-device-id'
+  ) => {
     const cloudSave = cloud.get(saveId);
     const [kind, name] = saveId.split(':');
+    // Revisions only grow: they don't start at 1 and are not consecutive.
+    const revision = cloudSave
+      ? cloudSave.revision + 7
+      : Math.floor(Date.now() / 1000);
     cloud.set(saveId, {
       kind,
       name,
-      revision: cloudSave ? cloudSave.revision + 1 : 1,
+      revision,
       updatedAt: Date.now(),
       deviceName,
+      deviceRevisions: {
+        ...(cloudSave ? cloudSave.deviceRevisions : {}),
+        [deviceId]: revision,
+      },
       value,
     });
+  };
+  const getCloudRevision = () => {
+    const cloudSave = cloud.get('storage:storage');
+    return cloudSave ? cloudSave.revision : 0;
   };
 
   const makeStorageValue = (coins) => ({ Save: { Coins: { value: coins } } });
@@ -341,11 +358,12 @@ describe('gdjs.onlineData (cloud saves)', function () {
       await startSynchronizedGame();
       // The game was closed before sending it.
       writeCoins(3);
+      const revision = getCloudRevision();
       await startGame();
       await synchronize();
 
       expect(getCloudStorage()).to.eql(makeStorageValue(3));
-      expect(getRequests('PUT')[0].body.baseRevision).to.be(1);
+      expect(getRequests('PUT')[0].body.baseRevision).to.be(revision);
     });
 
     it('asks nothing if the device and the cloud are the same', async () => {
@@ -392,13 +410,15 @@ describe('gdjs.onlineData (cloud saves)', function () {
       writeCoins(3);
       setCloudSave('storage:storage', makeStorageValue(2));
 
+      const revision = getCloudRevision();
+
       const startPromise = startGame();
       await chooseInDialog('device');
       await startPromise;
       await synchronize();
       expect(readCoins()).to.be(3);
       expect(getCloudStorage()).to.eql(makeStorageValue(3));
-      expect(getRequests('PUT')[0].body.baseRevision).to.be(2);
+      expect(getRequests('PUT')[0].body.baseRevision).to.be(revision);
     });
 
     it('never deletes the save of the device if it is missing in the cloud', async () => {
@@ -494,20 +514,91 @@ describe('gdjs.onlineData (cloud saves)', function () {
       expect(runtimeGame.getVariables().get('Coins').getAsNumber()).to.be(0);
     });
 
-    it('does not ask the player after a send without answer', async () => {
-      await startSynchronizedGame();
-      writeCoins(2);
-      interceptRequest = ({ method }) =>
-        method === 'PUT' ? 'lost-answer' : null;
-      await synchronize();
-      expect(getCloudStorage()).to.eql(makeStorageValue(2));
+    describe('after a send without answer', () => {
+      /** Send the coins, without receiving the answer. */
+      const sendWithoutAnswer = async (coins, { isAccepted }) => {
+        writeCoins(coins);
+        interceptRequest = ({ method }) =>
+          method !== 'PUT' ? null : isAccepted ? 'lost-answer' : 'offline';
+        // Like when the game is closed.
+        window.dispatchEvent(new Event('pagehide'));
+        await delay(30);
+        interceptRequest = () => null;
+      };
 
-      interceptRequest = () => null;
-      writeCoins(3);
-      await startGame();
-      await synchronize();
-      expect(getDialog()).to.be(null);
-      expect(getCloudStorage()).to.eql(makeStorageValue(3));
+      it('continues from it', async () => {
+        await startSynchronizedGame();
+        await sendWithoutAnswer(2, { isAccepted: true });
+        expect(getCloudStorage()).to.eql(makeStorageValue(2));
+
+        writeCoins(3);
+        await startGame();
+        await synchronize();
+        expect(getDialog()).to.be(null);
+        expect(getCloudStorage()).to.eql(makeStorageValue(3));
+      });
+
+      it('takes the cloud save of a device which continued from it', async () => {
+        await startSynchronizedGame();
+        await sendWithoutAnswer(2, { isAccepted: true });
+        for (let coins = 3; coins < 6; coins++)
+          setCloudSave('storage:storage', makeStorageValue(coins));
+        await startGame();
+        expect(getDialog()).to.be(null);
+        expect(readCoins()).to.be(5);
+      });
+
+      it('does so for the first send of a device', async () => {
+        await startGame();
+        await synchronize();
+        await sendWithoutAnswer(2, { isAccepted: true });
+        setCloudSave('storage:storage', makeStorageValue(3));
+        await startGame();
+        expect(getDialog()).to.be(null);
+        expect(readCoins()).to.be(3);
+      });
+
+      it('asks the player if it was not accepted', async () => {
+        await startSynchronizedGame();
+        await sendWithoutAnswer(2, { isAccepted: false });
+        setCloudSave('storage:storage', makeStorageValue(3));
+        const startPromise = startGame();
+        await chooseInDialog('device');
+        await startPromise;
+        expect(readCoins()).to.be(2);
+      });
+
+      it('asks the player if the device changed again after it', async () => {
+        await startSynchronizedGame();
+        await sendWithoutAnswer(2, { isAccepted: true });
+        writeCoins(10);
+        setCloudSave('storage:storage', makeStorageValue(3));
+        const startPromise = startGame();
+        await chooseInDialog('device');
+        await startPromise;
+        await synchronize();
+        expect(getCloudStorage()).to.eql(makeStorageValue(10));
+      });
+
+      it('knows which one was accepted after two answers lost in a row', async () => {
+        // The last one was accepted.
+        await startSynchronizedGame();
+        await sendWithoutAnswer(2, { isAccepted: false });
+        await sendWithoutAnswer(3, { isAccepted: true });
+        setCloudSave('storage:storage', makeStorageValue(4));
+        await startGame();
+        expect(getDialog()).to.be(null);
+        expect(readCoins()).to.be(4);
+
+        // The first one was accepted: what was done after it is only here.
+        await sendWithoutAnswer(5, { isAccepted: true });
+        await sendWithoutAnswer(6, { isAccepted: false });
+        setCloudSave('storage:storage', makeStorageValue(7));
+        const startPromise = startGame();
+        await chooseInDialog('cloud');
+        await startPromise;
+        expect(readCoins()).to.be(7);
+      });
     });
   });
 
@@ -571,6 +662,7 @@ describe('gdjs.onlineData (cloud saves)', function () {
       writeCoins(3);
       storage.unloadJSONFile('Save');
       storage.loadJSONFileFromStorage('Save');
+      const revision = getCloudRevision();
       setCloudSave('storage:storage', makeStorageValue(2));
       interceptRequest = ({ method, path }) =>
         // Like if the cloud changed just after the list was sent: this is only
@@ -578,7 +670,7 @@ describe('gdjs.onlineData (cloud saves)', function () {
         method === 'GET' && path === 'player-save'
           ? {
               status: 200,
-              body: [{ kind: 'storage', name: 'storage', revision: 1 }],
+              body: [{ kind: 'storage', name: 'storage', revision }],
             }
           : null;
       synchronize();
@@ -824,10 +916,11 @@ describe('gdjs.onlineData (cloud saves)', function () {
       expect((await getSaveTimes()).length).to.be(1);
     });
 
-    it('takes the slots of the cloud, and asks for the ones changed on both sides', async () => {
+    it('takes the slots of the cloud, and asks once for all the saves changed on both sides', async () => {
       const runtimeGame = await startGame();
       await saveGame(runtimeGame, 'Slot 1');
       await saveGame(runtimeGame, 'Slot 2');
+      writeCoins(1);
       await synchronize();
       const makeNewerValue = (name) => {
         const value = JSON.parse(
@@ -839,16 +932,49 @@ describe('gdjs.onlineData (cloud saves)', function () {
       setCloudSave('save-state:Slot 1', makeNewerValue('Slot 1'));
       setCloudSave('save-state:Slot 2', makeNewerValue('Slot 2'));
       await saveGame(runtimeGame, 'Slot 2');
+      setCloudSave('storage:storage', makeStorageValue(2), 'Last device');
+      writeCoins(3);
 
       const startPromise = startGame();
       await waitUntil(getDialog);
-      expect(getDialog()?.textContent).to.contain('Slot 2');
+      expect(getDialog()?.textContent).to.contain('Last device');
       await chooseInDialog('cloud');
       await startPromise;
+      expect(readCoins()).to.be(2);
       expect(await getSaveTimes()).to.eql([
         ['Slot 1', 42],
         ['Slot 2', 42],
       ]);
+    });
+
+    it('asks once if several saves are refused as the cloud changed', async () => {
+      const runtimeGame = await startGame();
+      await saveGame(runtimeGame, 'Slot 1');
+      writeCoins(1);
+      await synchronize();
+      const playerSaves = [...cloud.values()].map((cloudSave) => ({
+        ...cloudSave,
+        value: undefined,
+      }));
+      setCloudSave('save-state:Slot 1', {
+        ...cloud.get('save-state:Slot 1')?.value,
+        formatVersion: 1,
+        metadata: { name: 'Slot 1', savedAt: 1, updatedAt: 1 },
+      });
+      setCloudSave('storage:storage', makeStorageValue(2));
+      await saveGame(runtimeGame, 'Slot 1');
+      writeCoins(3);
+      // The cloud changed just after the list was sent.
+      interceptRequest = ({ path }) =>
+        path === 'player-save' ? { status: 200, body: playerSaves } : null;
+      const synchronizedPromise = synchronize();
+      await chooseInDialog('device');
+      await synchronizedPromise;
+      expect(getCloudStorage()).to.eql(makeStorageValue(3));
+      expect(
+        cloud.get('save-state:Slot 1')?.value.metadata.updatedAt
+      ).to.be.greaterThan(1);
+      expect(gdjs.onlineData.areCloudSavesSynchronized()).to.be(true);
     });
 
     it('sends a slot at once when the game is hidden', async () => {

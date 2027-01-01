@@ -51,6 +51,7 @@ import Builds from '../ExportAndShare/Builds';
 import { GameAnalyticsPanel } from './GameAnalyticsPanel';
 import LeaderboardAdmin from './LeaderboardAdmin';
 import MultiplayerAdmin from './MultiplayerAdmin';
+import OnlineDataAdmin from './OnlineDataAdmin';
 import BuildsWidget from './Widgets/BuildsWidget';
 import PublicGamePropertiesDialog, {
   type PublicGameAndProjectEditableProperties,
@@ -76,7 +77,8 @@ export type GameDetailsTab =
   | 'feedback'
   | 'analytics'
   | 'multiplayer'
-  | 'leaderboards';
+  | 'leaderboards'
+  | 'online-data';
 
 type Props = {|
   // Project handling:
@@ -590,6 +592,8 @@ const GameDashboard = ({
               />
             ) : currentView === 'multiplayer' ? (
               <MultiplayerAdmin gameId={game.id} />
+            ) : currentView === 'online-data' ? (
+              <OnlineDataAdmin gameId={game.id} />
             ) : (
               <ColumnStackLayout noMargin>
                 <GameHeader
@@ -621,6 +625,7 @@ const GameDashboard = ({
                     onSeeLobbyConfiguration={() =>
                       setCurrentView('multiplayer')
                     }
+                    onSeeOnlineData={() => setCurrentView('online-data')}
                     leaderboards={leaderboards}
                     displayUnlockMoreLeaderboardsCallout={
                       displayUnlockMoreLeaderboardsCallout

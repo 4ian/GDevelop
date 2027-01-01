@@ -219,6 +219,12 @@ const jsExtensions = [
     extensionModule: require('GDJS-for-web-app-only/Runtime/Extensions/PlayerAnalytics/JsExtension.js'),
     objectsRenderingServiceModules: {},
   },
+  {
+    name: 'OnlineData',
+    // $FlowFixMe[cannot-resolve-module]
+    extensionModule: require('GDJS-for-web-app-only/Runtime/Extensions/OnlineData/JsExtension.js'),
+    objectsRenderingServiceModules: {},
+  },
 ];
 
 const getExpectedNumberOfJSExtensionModules = ({

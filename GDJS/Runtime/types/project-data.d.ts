@@ -590,6 +590,10 @@ declare interface ProjectPropertiesData {
   areMetricsEnabled?: boolean;
   /** True when other games of the same website can read and change what this game stores. */
   isStorageSharedWithOtherGames?: boolean;
+  /** True when the storages and Save States are also saved online. */
+  areCloudSavesEnabled?: boolean;
+  /** Names, separated by commas, of the storages never saved online. */
+  deviceOnlyStorageNames?: string;
   useDeprecatedZeroAsDefaultZOrder?: boolean;
   useDeprecatedZeroAsDefaultStringVariable?: boolean;
   projectUuid?: string;

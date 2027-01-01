@@ -608,6 +608,10 @@ export class Project extends EmscriptenObject {
   areMetricsEnabled(): boolean;
   setStorageSharedWithOtherGames(enable: boolean): void;
   isStorageSharedWithOtherGames(): boolean;
+  setCloudSavesEnabled(enable: boolean): void;
+  areCloudSavesEnabled(): boolean;
+  setDeviceOnlyStorageNames(names: string): void;
+  getDeviceOnlyStorageNames(): string;
   setUseDeprecatedZeroAsDefaultZOrder(enable: boolean): void;
   getUseDeprecatedZeroAsDefaultZOrder(): boolean;
   setUseDeprecatedZeroAsDefaultStringVariable(enable: boolean): void;

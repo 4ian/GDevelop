@@ -45,6 +45,19 @@ namespace gdjs {
       /** The stored objects that are loaded in memory */
       const loadedObjects = new Hashtable();
 
+      let onStoredObjectChanged: (() => void) | null = null;
+
+      /**
+       * Set the function to be called each time the content of an object changed
+       * in `localStorage`.
+       * @internal
+       */
+      export const setStoredObjectChangedCallback = (
+        callback: (() => void) | null
+      ) => {
+        onStoredObjectChanged = callback;
+      };
+
       /**
        * The keys an object can be stored with in `localStorage`. Objects are
        * written with the first one, and read from the first one which exists:
@@ -62,6 +75,61 @@ namespace gdjs {
       };
 
       /**
+       * Get the names of the objects stored by this game, without the ones
+       * which were stored without the id of the game.
+       * @internal
+       */
+      export const getStoredObjectNames = (): string[] => {
+        const gameKeyPrefix = `GDJS_${gdjs.projectData.properties.projectUuid}_`;
+        try {
+          return localStorage
+            ? Object.keys(localStorage)
+                .filter((key) => key.startsWith(gameKeyPrefix))
+                .map((key) => key.substring(gameKeyPrefix.length))
+            : [];
+        } catch (error) {
+          logger.error('Unable to list the data of localStorage: ' + error);
+          return [];
+        }
+      };
+
+      /**
+       * Read the JSON of an object in `localStorage`, even if it's different in
+       * memory.
+       * @internal
+       */
+      export const readStoredObject = (name: string): string | null => {
+        try {
+          if (localStorage) {
+            for (const key of getLocalStorageKeys(name)) {
+              const serializedString = localStorage.getItem(key);
+              if (serializedString !== null) return serializedString;
+            }
+          }
+        } catch (error) {
+          logger.error(
+            'Unable to load data from localStorage for "' + name + '": ' + error
+          );
+        }
+        return null;
+      };
+
+      /**
+       * Replace an object in `localStorage`, and in memory if it's loaded there
+       * (otherwise, its old content would be stored again when it's unloaded).
+       * @internal
+       */
+      export const replaceStoredObject = (name: string, jsObject: object) => {
+        const serializedString = JSON.stringify(jsObject);
+        if (localStorage) {
+          localStorage.setItem(getLocalStorageKeys(name)[0], serializedString);
+        }
+        if (loadedObjects.containsKey(name)) {
+          loadedObjects.put(name, JSON.parse(serializedString));
+        }
+      };
+
+      /**
        * Load into memory a JSON serialized object, from the local storage
        * provided by the browser/environment.
        *
@@ -76,19 +144,7 @@ namespace gdjs {
         ) {
           return;
         }
-        let serializedString: string | null = null;
-        try {
-          if (localStorage) {
-            for (const key of getLocalStorageKeys(name)) {
-              serializedString = localStorage.getItem(key);
-              if (serializedString !== null) break;
-            }
-          }
-        } catch (error) {
-          logger.error(
-            'Unable to load data from localStorage for "' + name + '": ' + error
-          );
-        }
+        const serializedString = readStoredObject(name);
         let jsObject = {};
         try {
           if (serializedString) {
@@ -124,10 +180,12 @@ namespace gdjs {
         const serializedString = JSON.stringify(jsObject);
         try {
           if (localStorage) {
-            localStorage.setItem(
-              getLocalStorageKeys(name)[0],
-              serializedString
-            );
+            const key = getLocalStorageKeys(name)[0];
+            // Objects are also unloaded after being only read.
+            if (localStorage.getItem(key) !== serializedString) {
+              localStorage.setItem(key, serializedString);
+              if (onStoredObjectChanged) onStoredObjectChanged();
+            }
           }
         } catch (error) {
           logger.error(

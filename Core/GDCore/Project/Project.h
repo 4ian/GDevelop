@@ -485,6 +485,34 @@ class GD_CORE_API Project {
   }
 
   /**
+   * \brief Return if what the game saves on the device (storages and Save
+   * States) is also saved online, for the players who are logged in.
+   */
+  bool AreCloudSavesEnabled() const { return areCloudSavesEnabled; }
+
+  /**
+   * \brief Set if what the game saves on the device (storages and Save States)
+   * is also saved online, for the players who are logged in.
+   */
+  void SetCloudSavesEnabled(bool enable) { areCloudSavesEnabled = enable; }
+
+  /**
+   * \brief Return the names (separated by commas) of the storages that are
+   * never saved online, for example the graphics settings of a device.
+   */
+  const gd::String& GetDeviceOnlyStorageNames() const {
+    return deviceOnlyStorageNames;
+  }
+
+  /**
+   * \brief Set the names (separated by commas) of the storages that are never
+   * saved online.
+   */
+  void SetDeviceOnlyStorageNames(const gd::String& names) {
+    deviceOnlyStorageNames = names;
+  }
+
+  /**
    * \brief Check if the project should use "0" as the default value for
    * unset string variables (deprecated behavior from before 5.6.267).
    */
@@ -1294,6 +1322,10 @@ class GD_CORE_API Project {
   bool isStorageSharedWithOtherGames =
       false;  ///< If true, the keys of the stored values don't contain the id
               ///< of the game.
+  bool areCloudSavesEnabled = false;  ///< If true, what the game saves on the
+                                      ///< device is also saved online.
+  gd::String deviceOnlyStorageNames;  ///< Names, separated by commas, of the
+                                      ///< storages never saved online.
   bool useDeprecatedZeroAsDefaultZOrder =
       false;  ///< If true, objects created from
               ///< events will have 0 as Z order,

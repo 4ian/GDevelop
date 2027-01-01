@@ -4,6 +4,7 @@ import {
   type Subscription,
   type SubscriptionPlanPricingSystem,
   type Limits,
+  type OnlineDataCapability,
 } from '../../Utils/GDevelopServices/Usage';
 import { User as FirebaseUser } from 'firebase/auth';
 import { type Profile } from '../../Utils/GDevelopServices/Authentication';
@@ -550,6 +551,24 @@ const prices = {
   },
 };
 
+const onlineDataCapabilityForNoSubscriptionUser: OnlineDataCapability = {
+  maximumSavesPerPlayer: 5,
+  maximumSavesSizePerPlayerInBytes: 1024 * 1024,
+  maximumSharedItemsPerGame: 10000,
+  maximumSharedItemsPerPlayer: 20,
+  maximumSharedItemSizeInBytes: 64 * 1024,
+  maximumSharedCountersPerGame: 10,
+};
+
+const onlineDataCapabilityForSubscribedUser: OnlineDataCapability = {
+  maximumSavesPerPlayer: 100,
+  maximumSavesSizePerPlayerInBytes: 10 * 1024 * 1024,
+  maximumSharedItemsPerGame: 1000000,
+  maximumSharedItemsPerPlayer: 200,
+  maximumSharedItemSizeInBytes: 512 * 1024,
+  maximumSharedCountersPerGame: 100,
+};
+
 export const limitsForNoSubscriptionUser: Limits = {
   capabilities: {
     analytics: {
@@ -584,6 +603,7 @@ export const limitsForNoSubscriptionUser: Limits = {
       availablePresets: [],
       versionHistory: { retentionDays: 1 },
     },
+    onlineData: onlineDataCapabilityForNoSubscriptionUser,
   },
   quotas: {
     'cordova-build': {
@@ -649,6 +669,7 @@ export const limitsForSilverUser: Limits = {
     ai: {
       availablePresets: [],
     },
+    onlineData: onlineDataCapabilityForSubscribedUser,
   },
   quotas: {
     'cordova-build': {
@@ -714,6 +735,7 @@ export const limitsForGoldUser: Limits = {
     ai: {
       availablePresets: [],
     },
+    onlineData: onlineDataCapabilityForSubscribedUser,
   },
   quotas: {
     'cordova-build': {
@@ -791,6 +813,7 @@ export const limitsForTeacherUser: Limits = {
     ai: {
       availablePresets: [],
     },
+    onlineData: onlineDataCapabilityForSubscribedUser,
   },
   quotas: {
     'cordova-build': {
@@ -865,6 +888,7 @@ export const limitsForStudentUser: Limits = {
     ai: {
       availablePresets: [],
     },
+    onlineData: onlineDataCapabilityForSubscribedUser,
   },
   quotas: {
     'cordova-build': {
@@ -930,6 +954,7 @@ export const limitsForStartupUser: Limits = {
     ai: {
       availablePresets: [],
     },
+    onlineData: onlineDataCapabilityForSubscribedUser,
   },
   quotas: {
     'cordova-build': {
@@ -996,6 +1021,7 @@ export const limitsReached: Limits = {
       availablePresets: [],
       versionHistory: { retentionDays: 1 },
     },
+    onlineData: onlineDataCapabilityForNoSubscriptionUser,
   },
   quotas: {
     'cordova-build': {
@@ -1056,6 +1082,7 @@ export const limitsForNoSubscriptionUserWithCredits: Limits = {
       availablePresets: [],
       versionHistory: { retentionDays: 1 },
     },
+    onlineData: onlineDataCapabilityForNoSubscriptionUser,
   },
   quotas: {
     'cordova-build': {

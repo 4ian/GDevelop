@@ -261,6 +261,20 @@ export const callServiceOperation = async ({
     };
   }
 
+  // Even encoded, these are resolved as relative paths: the call would reach
+  // another route.
+  const invalidPathNames = Object.keys(parameters).filter(
+    name =>
+      serviceOperation.parameters[name].in === 'path' &&
+      ['', '.', '..'].includes(String(parameters[name]))
+  );
+  if (invalidPathNames.length) {
+    return {
+      success: false,
+      message: `Invalid value for: ${invalidPathNames.join(', ')}.`,
+    };
+  }
+
   let path = serviceOperation.userIdPathParameter
     ? serviceOperation.path.replace(
         `{${serviceOperation.userIdPathParameter}}`,

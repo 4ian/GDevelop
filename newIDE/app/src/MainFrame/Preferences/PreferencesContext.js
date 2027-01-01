@@ -47,7 +47,8 @@ export type AlertMessageIdentifier =
   | 'asset-installed-explanation'
   | 'extension-installed-explanation'
   | 'project-should-have-unique-package-name'
-  | 'slow-graphics-rendering';
+  | 'slow-graphics-rendering'
+  | 'cloud-saves-suggestion';
 
 export type EditorMosaicName =
   | 'scene-editor'
@@ -171,6 +172,10 @@ export const allAlertMessages: Array<{
     label: (
       <Trans>Project package names should not begin with com.example</Trans>
     ),
+  },
+  {
+    key: 'cloud-saves-suggestion',
+    label: <Trans>Suggestion to save the progress of players online</Trans>,
   },
 ];
 

@@ -32,6 +32,7 @@ namespace gdjs {
 
   type RuntimeSceneCallback = (runtimeScene: gdjs.RuntimeScene) => void;
   type InGameEditorCallback = (editor: gdjs.InGameEditor) => void;
+  type GameLoadingCallback = (runtimeGame: gdjs.RuntimeGame) => Promise<void>;
   type RuntimeSceneRuntimeObjectCallback = (
     instanceContainer: gdjs.RuntimeInstanceContainer,
     runtimeObject: gdjs.RuntimeObject
@@ -46,6 +47,9 @@ namespace gdjs {
     receivedSyncData: LayoutNetworkSyncData,
     options: UpdateFromNetworkSyncDataOptions
   ) => void;
+
+  /** @internal */
+  export const callbacksGameLoading: Array<GameLoadingCallback> = [];
 
   /** @internal */
   export const callbacksFirstRuntimeSceneLoaded: Array<RuntimeSceneCallback> =
@@ -361,6 +365,22 @@ namespace gdjs {
   };
 
   /**
+   * Register a function to be called when the game starts to load the resources
+   * of its first scene. The loading screen stays displayed until the returned
+   * promise is resolved.
+   *
+   * It's not called when the game is edited in the in-game editor.
+   *
+   * @param callback The function to be called.
+   * @category Core Engine > Game
+   */
+  export const registerGameLoadingCallback = function (
+    callback: GameLoadingCallback
+  ): void {
+    gdjs.callbacksGameLoading.push(callback);
+  };
+
+  /**
    * Register a function to be called when the first {@link gdjs.RuntimeScene} is loaded, after
    * resources loading is done. This can be considered as the "start of the game".
    *
@@ -570,6 +590,7 @@ namespace gdjs {
       }
     };
 
+    filterArrayInPlace(callbacksGameLoading);
     filterArrayInPlace(callbacksFirstRuntimeSceneLoaded);
     filterArrayInPlace(callbacksRuntimeSceneLoaded);
     filterArrayInPlace(callbacksRuntimeScenePreEvents);

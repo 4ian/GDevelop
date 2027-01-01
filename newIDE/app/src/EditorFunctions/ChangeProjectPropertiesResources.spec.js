@@ -78,6 +78,50 @@ describe('change_project_properties_resources', () => {
     expect(project.getFirstLayout()).toBe('');
   });
 
+  it('reads and changes the properties about what the game saves', async () => {
+    const result: EditorFunctionGenericOutput = await editorFunctions.change_project_properties_resources.launchFunction(
+      {
+        ...makeFakeLaunchFunctionOptionsWithProject(project),
+        args: {
+          changed_properties: [
+            { property_name: 'areCloudSavesEnabled', new_value: 'true' },
+            { property_name: 'deviceOnlyStorageNames', new_value: 'Settings' },
+          ],
+        },
+      }
+    );
+    expect(result.success).toBe(true);
+
+    const inspection: EditorFunctionGenericOutput = await editorFunctions.inspect_project_properties_resources.launchFunction(
+      { ...makeFakeLaunchFunctionOptionsWithProject(project), args: {} }
+    );
+    expect(inspection.properties).toEqual(
+      expect.objectContaining({
+        areCloudSavesEnabled: true,
+        deviceOnlyStorageNames: 'Settings',
+        isStorageSharedWithOtherGames: false,
+      })
+    );
+  });
+
+  it('warns that cloud saves have no effect when the storage is shared with other games', async () => {
+    const result: EditorFunctionGenericOutput = await editorFunctions.change_project_properties_resources.launchFunction(
+      {
+        ...makeFakeLaunchFunctionOptionsWithProject(project),
+        args: {
+          changed_properties: [
+            {
+              property_name: 'isStorageSharedWithOtherGames',
+              new_value: 'true',
+            },
+            { property_name: 'areCloudSavesEnabled', new_value: 'true' },
+          ],
+        },
+      }
+    );
+    expect(result.message).toContain('Cloud saves have no effect');
+  });
+
   it('rejects a non-boolean value for pixelsRounding instead of silently storing false', async () => {
     project.setPixelsRounding(true);
 

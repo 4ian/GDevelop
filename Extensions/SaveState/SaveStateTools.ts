@@ -100,6 +100,88 @@ namespace gdjs {
       };
     };
 
+    let onStoredSaveChanged:
+      | ((name: string, storedSave: StoredSave | null) => void)
+      | null = null;
+
+    /**
+     * Set the function to be called each time a save is written in the device
+     * storage by the game, or deleted (`storedSave` is then null).
+     * @internal
+     */
+    export const setStoredSaveChangedCallback = (
+      callback: ((name: string, storedSave: StoredSave | null) => void) | null
+    ) => {
+      onStoredSaveChanged = callback;
+    };
+
+    const migrateToStoredSave = (raw: any, name: string): StoredSave | null => {
+      const migrated = migrateStoredSave(raw, name);
+      return (
+        migrated && {
+          formatVersion: Math.max(
+            raw.formatVersion || 0,
+            CURRENT_SAVE_FORMAT_VERSION
+          ),
+          ...migrated,
+        }
+      );
+    };
+
+    /**
+     * Get a save of the device storage.
+     * @internal
+     */
+    export const getStoredSave = async (
+      name: string
+    ): Promise<StoredSave | null> =>
+      migrateToStoredSave(
+        await gdjs.indexedDb.loadFromIndexedDB(
+          getIndexedDbDatabaseName(),
+          getIndexedDbObjectStore(),
+          getIndexedDbStorageKey(name)
+        ),
+        name
+      );
+
+    /**
+     * Get all the saves of the device storage, without the unreadable ones.
+     * @internal
+     */
+    export const getStoredSaves = async (): Promise<
+      { name: string; storedSave: StoredSave }[]
+    > => {
+      const all = await gdjs.indexedDb.getAllFromIndexedDB(
+        getIndexedDbDatabaseName(),
+        getIndexedDbObjectStore()
+      );
+      const prefix = getIndexedDbStorageKey('');
+      const storedSaves: { name: string; storedSave: StoredSave }[] = [];
+      for (const { key, value } of all) {
+        if (typeof key !== 'string' || !key.startsWith(prefix)) continue;
+        const name = key.substring(prefix.length);
+        const storedSave = migrateToStoredSave(value, name);
+        if (storedSave) storedSaves.push({ name, storedSave });
+      }
+      return storedSaves;
+    };
+
+    /**
+     * Write a save in the device storage, without calling the function set with
+     * `setStoredSaveChangedCallback`.
+     * @internal
+     */
+    export const writeStoredSave = (
+      name: string,
+      storedSave: StoredSave
+    ): Promise<void> =>
+      gdjs.indexedDb.saveToIndexedDB(
+        getIndexedDbDatabaseName(),
+        getIndexedDbObjectStore(),
+        getIndexedDbStorageKey(name),
+        storedSave
+      );
+
     const variablesSaveConfiguration: WeakMap<
       Variable,
       ArbitrarySaveConfiguration
@@ -450,12 +532,8 @@ namespace gdjs {
             metadata: { name: storageKey, savedAt: now, updatedAt: now },
             gameSaveState,
           };
-          await gdjs.indexedDb.saveToIndexedDB(
-            getIndexedDbDatabaseName(),
-            getIndexedDbObjectStore(),
-            getIndexedDbStorageKey(storageKey),
-            storedSave
-          );
+          await writeStoredSave(storageKey, storedSave);
+          if (onStoredSaveChanged) onStoredSaveChanged(storageKey, storedSave);
           markSaveJustSucceeded(runtimeScene);
         } catch (error) {
           logger.error('Error saving to IndexedDB:', error);
@@ -799,6 +877,7 @@ namespace gdjs {
             getIndexedDbObjectStore(),
             getIndexedDbStorageKey(storageKey)
           );
+          if (onStoredSaveChanged) onStoredSaveChanged(storageKey, null);
           deleteJustSucceeded = true;
         } catch (error) {
           logger.error('Error deleting save from IndexedDB:', error);
@@ -838,12 +917,9 @@ namespace gdjs {
             },
             gameSaveState: migrated.gameSaveState,
           };
-          await gdjs.indexedDb.saveToIndexedDB(
-            getIndexedDbDatabaseName(),
-            getIndexedDbObjectStore(),
-            getIndexedDbStorageKey(destinationStorageKey),
-            storedSave
-          );
+          await writeStoredSave(destinationStorageKey, storedSave);
+          if (onStoredSaveChanged)
+            onStoredSaveChanged(destinationStorageKey, storedSave);
           duplicateJustSucceeded = true;
         } catch (error) {
           logger.error('Error duplicating save in IndexedDB:', error);
@@ -886,30 +962,13 @@ namespace gdjs {
     ): gdjs.PromiseTask {
       const promise = (async () => {
         try {
-          const all = await gdjs.indexedDb.getAllFromIndexedDB(
-            getIndexedDbDatabaseName(),
-            getIndexedDbObjectStore()
-          );
-          const prefix = getIndexedDbStorageKey('');
-          const list = all
-            .filter(
-              ({ key }) =>
-                typeof key === 'string' && (key as string).indexOf(prefix) === 0
-            )
-            .map(({ key, value }) => {
-              const name = (key as string).substring(prefix.length);
-              // Skip corrupt/unreadable records so one bad save doesn't hide all
-              // the others.
-              const migrated = migrateStoredSave(value, name);
-              if (!migrated) return null;
-              return {
-                name,
-                savedAt: migrated.metadata.savedAt || 0,
-                updatedAt: migrated.metadata.updatedAt || 0,
-              };
-            })
-            .filter(Boolean)
-            .sort((a, b) => b!.updatedAt - a!.updatedAt);
+          const list = (await getStoredSaves())
+            .map(({ name, storedSave: { metadata } }) => ({
+              name,
+              savedAt: metadata.savedAt || 0,
+              updatedAt: metadata.updatedAt || 0,
+            }))
+            .sort((a, b) => b.updatedAt - a.updatedAt);
           resultVariable.fromJSObject(list);
           listJustCompleted = true;
         } catch (error) {

@@ -16,6 +16,7 @@ import {
 } from '../../Utils/ProjectErrorsChecker';
 import {
   getProjectBuildWarnings,
+  shouldSuggestCloudSaves,
   type ProjectBuildWarning,
 } from '../../Utils/ProjectBuildWarnings';
 import {
@@ -137,6 +138,7 @@ export default class ExportLauncher extends Component<Props, State> {
   };
   _candidateBumpedVersionNumber = '';
   _projectBuildWarnings: Array<ProjectBuildWarning> = [];
+  _shouldSuggestCloudSaves: boolean = false;
   buildsWatcher: BuildsWatcher = new BuildsWatcher();
   launchWholeExport: ({|
     payWithCredits?: boolean,
@@ -175,6 +177,7 @@ export default class ExportLauncher extends Component<Props, State> {
       props.project,
       buildType ? [buildType] : []
     );
+    this._shouldSuggestCloudSaves = shouldSuggestCloudSaves(props.project);
   }
   componentDidUpdate(prevProps: Props, prevState: State) {
     this._setupAchievementHook();
@@ -462,6 +465,20 @@ export default class ExportLauncher extends Component<Props, State> {
                 )}
               </Line>
             ))}
+            {this._shouldSuggestCloudSaves && (
+              <Line>
+                <DismissableAlertMessage
+                  identifier="cloud-saves-suggestion"
+                  kind="info"
+                >
+                  <Trans>
+                    This game saves data on the device of its players. To let
+                    them find their progress on all their devices, enable "Cloud
+                    saves" in the game properties.
+                  </Trans>
+                </DismissableAlertMessage>
+              </Line>
+            )}
             {exportPipeline.renderTutorial && exportPipeline.renderTutorial()}
           </Column>
         )}

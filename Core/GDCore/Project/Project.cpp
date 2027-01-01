@@ -883,6 +883,10 @@ void Project::UnserializeFrom(const SerializerElement& element) {
   areMetricsEnabled = propElement.GetBoolAttribute("areMetricsEnabled", true);
   isStorageSharedWithOtherGames =
       propElement.GetBoolAttribute("isStorageSharedWithOtherGames", false);
+  areCloudSavesEnabled =
+      propElement.GetBoolAttribute("areCloudSavesEnabled", false);
+  deviceOnlyStorageNames =
+      propElement.GetStringAttribute("deviceOnlyStorageNames", "");
 
   // Compatibility with GD <= 5.0.0-beta101
   if (VersionWrapper::IsOlderOrEqual(
@@ -1301,6 +1305,12 @@ void Project::SerializeTo(SerializerElement& element) const {
   if (isStorageSharedWithOtherGames) {
     propElement.SetAttribute("isStorageSharedWithOtherGames", true);
   }
+  if (areCloudSavesEnabled) {
+    propElement.SetAttribute("areCloudSavesEnabled", true);
+  }
+  if (!deviceOnlyStorageNames.empty()) {
+    propElement.SetAttribute("deviceOnlyStorageNames", deviceOnlyStorageNames);
+  }
 
   // Compatibility with GD <= 5.0.0-beta101
   if (useDeprecatedZeroAsDefaultZOrder) {
@@ -1466,6 +1476,8 @@ void Project::Init(const gd::Project& game) {
   projectUuid = game.projectUuid;
   areMetricsEnabled = game.areMetricsEnabled;
   isStorageSharedWithOtherGames = game.isStorageSharedWithOtherGames;
+  areCloudSavesEnabled = game.areCloudSavesEnabled;
+  deviceOnlyStorageNames = game.deviceOnlyStorageNames;
   useDeprecatedZeroAsDefaultZOrder = game.useDeprecatedZeroAsDefaultZOrder;
   useDeprecatedZeroAsDefaultStringVariable =
       game.useDeprecatedZeroAsDefaultStringVariable;

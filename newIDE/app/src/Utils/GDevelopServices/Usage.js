@@ -85,6 +85,15 @@ export type JourneyCapability = {|
 /**
  * This describes what a user can do on our online services.
  */
+export type OnlineDataCapability = {|
+  maximumSavesPerPlayer: number,
+  maximumSavesSizePerPlayerInBytes: number,
+  maximumSharedItemsPerGame: number,
+  maximumSharedItemsPerPlayer: number,
+  maximumSharedItemSizeInBytes: number,
+  maximumSharedCountersPerGame: number,
+|};
+
 export type Capabilities = {|
   analytics: {
     sessions: boolean,
@@ -136,6 +145,8 @@ export type Capabilities = {|
     retentionDays: number,
   |},
   ai: AiCapability,
+  // Not sent by older versions of the API.
+  onlineData?: OnlineDataCapability,
 |};
 
 export type UsagePrice = {|

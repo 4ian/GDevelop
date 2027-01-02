@@ -200,6 +200,13 @@ class GD_CORE_API EventsList {
   void SerializeTo(SerializerElement& element) const;
 
   /**
+   * \brief Serialize the events as EventScript (an array of lines).
+   * \see gd::EventScript
+   */
+  void SerializeToEventScript(const gd::Project& project,
+                              SerializerElement& element) const;
+
+  /**
    * \brief Load the events from the specified element
    * \see EventsListSerialization
    */

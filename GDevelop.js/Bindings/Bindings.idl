@@ -619,6 +619,9 @@ interface Project {
     void SetMinimumFPS(long fps);
     void SetFolderProject(boolean enable);
     boolean IsFolderProject();
+    void SetEventsSavedAsEventScript(boolean enable);
+    boolean AreEventsSavedAsEventScript();
+    [Const, Ref] VectorString GetEventsReadingErrors();
     void SetMetricsEnabled(boolean enable);
     boolean AreMetricsEnabled();
     void SetUseDeprecatedZeroAsDefaultZOrder(boolean enable);
@@ -2689,6 +2692,7 @@ interface EventsList {
     void Clear();
 
     void SerializeTo([Ref] SerializerElement element);
+    void SerializeToEventScript([Const, Ref] Project project, [Ref] SerializerElement element);
     void UnserializeFrom([Ref] Project project, [Const, Ref] SerializerElement element);
 };
 

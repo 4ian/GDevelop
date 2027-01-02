@@ -7,12 +7,12 @@
 
 #include <assert.h>
 
-#include <iostream>
 #include <vector>
 
 #include "GDCore/Events/Expression.h"
 #include "GDCore/Events/InstructionsList.h"
 #include "GDCore/String.h"
+#include "GDCore/Tools/Log.h"
 
 namespace gd {
 
@@ -48,10 +48,13 @@ void Instruction::SetParametersCount(std::size_t size) {
 }
 
 void Instruction::SetParameter(std::size_t nb, const gd::Expression& val) {
-  if (nb >= parameters.size()) {
-    std::cout << "Trying to write an out of bound parameter.\n\n" << std::endl;
+  // A negative index (like -1 for "not found") is read as a huge one.
+  if (static_cast<std::ptrdiff_t>(nb) < 0) {
+    gd::LogError("Tried to set a parameter at a negative index.");
     return;
   }
+  // The last parameters can be missing when they are empty.
+  if (nb >= parameters.size()) SetParametersCount(nb + 1);
   parameters[nb] = val;
 }
 

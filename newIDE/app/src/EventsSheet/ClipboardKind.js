@@ -16,45 +16,130 @@ import {
   serializeToJSObject,
   unserializeFromJSObject,
 } from '../Utils/Serializer';
+import { throwIfEventsCannotBeRead } from '../Utils/EventScriptStorage';
+import { showErrorBox } from '../UI/Messages/MessageBox';
+
 const gd: libGDevelop = global.gd;
 
 export const CLIPBOARD_KIND = 'EventsAndInstructions';
 
-export const hasClipboardEvents = (): boolean => {
-  if (!Clipboard.has(CLIPBOARD_KIND)) return false;
-  const clipboardContent = Clipboard.get(CLIPBOARD_KIND);
-  const eventsCount = SafeExtractor.extractNumberProperty(
-    clipboardContent,
-    'eventsCount'
-  );
-  if (eventsCount === null) return false;
+// The first line of the EventScript copied from projects saving their events as
+// EventScript, to recognize it.
+const EVENTS_HEADER = '# GDevelop events';
+const INSTRUCTIONS_HEADER = '# GDevelop conditions and actions';
 
-  return eventsCount > 0;
+type ClipboardContent = {|
+  eventsList: Array<any>,
+  eventsCount: number,
+  actionsList: Array<any>,
+  actionsCount: number,
+  conditionsList: Array<any>,
+  conditionsCount: number,
+|};
+
+const readEventScript = (text: string): ClipboardContent => {
+  const project = gd.ProjectHelper.createNewGDJSProject();
+  const eventsList = new gd.EventsList();
+  try {
+    unserializeFromJSObject(eventsList, text, 'unserializeFrom', project);
+    throwIfEventsCannotBeRead(project);
+    const events = serializeToJSObject(eventsList);
+    // Conditions and actions are copied inside an event.
+    const areInstructions = text.trimStart().startsWith(INSTRUCTIONS_HEADER);
+    const actions = areInstructions
+      ? events.flatMap(event => event.actions || [])
+      : [];
+    const conditions = areInstructions
+      ? events.flatMap(event => event.conditions || [])
+      : [];
+    return {
+      eventsList: areInstructions ? [] : events,
+      eventsCount: areInstructions ? 0 : events.length,
+      actionsList: actions,
+      actionsCount: actions.length,
+      conditionsList: conditions,
+      conditionsCount: conditions.length,
+    };
+  } finally {
+    eventsList.delete();
+    project.delete();
+  }
 };
 
-export const hasClipboardConditions = (): boolean => {
-  if (!Clipboard.has(CLIPBOARD_KIND)) return false;
-  const clipboardContent = Clipboard.get(CLIPBOARD_KIND);
-  const conditionsCount = SafeExtractor.extractNumberProperty(
-    clipboardContent,
-    'conditionsCount'
-  );
-  if (conditionsCount === null) return false;
+// The clipboard is read several times with the same text: to know what can be
+// pasted, then to paste it.
+let lastReadEventScript: ?{|
+  text: string,
+  content: ?ClipboardContent,
+  error: ?Error,
+|} = null;
 
-  return conditionsCount > 0;
+/** @throws EventsReadingError if the clipboard has EventScript with an error. */
+const getClipboardContent = (): any => {
+  const text = Clipboard.getText();
+  const header = text.trimStart();
+  if (
+    !header.startsWith(EVENTS_HEADER) &&
+    !header.startsWith(INSTRUCTIONS_HEADER)
+  )
+    return Clipboard.get(CLIPBOARD_KIND);
+
+  let readEventScriptResult = lastReadEventScript;
+  if (!readEventScriptResult || readEventScriptResult.text !== text) {
+    try {
+      readEventScriptResult = {
+        text,
+        content: readEventScript(text),
+        error: null,
+      };
+    } catch (error) {
+      readEventScriptResult = { text, content: null, error };
+    }
+    lastReadEventScript = readEventScriptResult;
+  }
+  if (readEventScriptResult.error) throw readEventScriptResult.error;
+  return readEventScriptResult.content;
 };
 
-export const hasClipboardActions = (): boolean => {
-  if (!Clipboard.has(CLIPBOARD_KIND)) return false;
-  const clipboardContent = Clipboard.get(CLIPBOARD_KIND);
-  const actionsCount = SafeExtractor.extractNumberProperty(
-    clipboardContent,
-    'actionsCount'
-  );
-  if (actionsCount === null) return false;
-
-  return actionsCount > 0;
+const getClipboardContentToPaste = (): any => {
+  try {
+    return getClipboardContent();
+  } catch (error) {
+    showErrorBox({
+      message: `The copied events can't be pasted because of an error in their text. ${
+        error.message
+      }`,
+      rawError: error,
+      errorId: 'paste-event-script-error',
+      doNotReport: true,
+    });
+    return null;
+  }
 };
+
+const hasClipboardContent = (
+  countPropertyName: 'eventsCount' | 'conditionsCount' | 'actionsCount'
+): boolean => {
+  try {
+    const count = SafeExtractor.extractNumberProperty(
+      getClipboardContent(),
+      countPropertyName
+    );
+    return count !== null && count > 0;
+  } catch (error) {
+    // Let the user paste, to see the error.
+    return true;
+  }
+};
+
+export const hasClipboardEvents = (): boolean =>
+  hasClipboardContent('eventsCount');
+
+export const hasClipboardConditions = (): boolean =>
+  hasClipboardContent('conditionsCount');
+
+export const hasClipboardActions = (): boolean =>
+  hasClipboardContent('actionsCount');
 
 const addAllSubEvents = (
   event: gdBaseEvent,
@@ -87,7 +172,46 @@ const excludeEventsChildren = (
   return filteredEvents;
 };
 
+/**
+ * @returns false if some events can't be written as EventScript.
+ */
+const copyAsEventScript = (
+  project: gdProject,
+  header: string,
+  eventsList: gdEventsList
+): boolean => {
+  const element = new gd.SerializerElement();
+  try {
+    eventsList.serializeToEventScript(project, element);
+    const lines = JSON.parse(gd.Serializer.toJSON(element));
+    if (lines.some(line => typeof line !== 'string')) return false;
+    Clipboard.setText([header, ...lines].join('\n') + '\n');
+    return true;
+  } finally {
+    element.delete();
+  }
+};
+
+const copyInstructionsAsEventScript = (
+  project: gdProject,
+  conditionsList: gdInstructionsList,
+  actionsList: gdInstructionsList
+) => {
+  const eventsList = new gd.EventsList();
+  const event = gd.asStandardEvent(
+    eventsList.insertNewEvent(project, 'BuiltinCommonInstructions::Standard', 0)
+  );
+  event
+    .getConditions()
+    .insertInstructions(conditionsList, 0, conditionsList.size(), 0);
+  event.getActions().insertInstructions(actionsList, 0, actionsList.size(), 0);
+  const isCopied = copyAsEventScript(project, INSTRUCTIONS_HEADER, eventsList);
+  eventsList.delete();
+  return isCopied;
+};
+
 export const copySelectionToClipboard = (
+  project: gdProject,
   selection: SelectionState,
   getIndexes: (Array<gdBaseEvent>) => Array<number>
 ) => {
@@ -116,14 +240,26 @@ export const copySelectionToClipboard = (
     }
   });
 
-  Clipboard.set(CLIPBOARD_KIND, {
-    eventsList: serializeToJSObject(eventsList),
-    eventsCount: eventsList.getEventsCount(),
-    actionsList: serializeToJSObject(actionsList),
-    actionsCount: actionsList.size(),
-    conditionsList: serializeToJSObject(conditionsList),
-    conditionsCount: conditionsList.size(),
-  });
+  const hasEvents = eventsList.getEventsCount() > 0;
+  const hasInstructions = conditionsList.size() > 0 || actionsList.size() > 0;
+  const isCopiedAsEventScript =
+    project.areEventsSavedAsEventScript() &&
+    // Both can't be in the same script.
+    hasEvents !== hasInstructions &&
+    (hasEvents
+      ? copyAsEventScript(project, EVENTS_HEADER, eventsList)
+      : copyInstructionsAsEventScript(project, conditionsList, actionsList));
+
+  if (!isCopiedAsEventScript) {
+    Clipboard.set(CLIPBOARD_KIND, {
+      eventsList: serializeToJSObject(eventsList),
+      eventsCount: eventsList.getEventsCount(),
+      actionsList: serializeToJSObject(actionsList),
+      actionsCount: actionsList.size(),
+      conditionsList: serializeToJSObject(conditionsList),
+      conditionsCount: conditionsList.size(),
+    });
+  }
 
   eventsList.delete();
   actionsList.delete();
@@ -137,7 +273,7 @@ export const pasteEventsFromClipboardInSelection = (
   const lastSelectEventContext = getLastSelectedEventContext(selection);
   if (!lastSelectEventContext || !hasClipboardEvents()) return false;
 
-  const clipboardContent = Clipboard.get(CLIPBOARD_KIND);
+  const clipboardContent = getClipboardContentToPaste();
   const eventsListContent = SafeExtractor.extractArrayProperty(
     clipboardContent,
     'eventsList'
@@ -174,7 +310,7 @@ export const pasteInstructionsFromClipboardInSelection = (
   )
     return false;
 
-  const clipboardContent = Clipboard.get(CLIPBOARD_KIND);
+  const clipboardContent = getClipboardContentToPaste();
   const actionsListContent = SafeExtractor.extractArrayProperty(
     clipboardContent,
     'actionsList'
@@ -252,7 +388,7 @@ export const pasteInstructionsFromClipboardInInstructionsList = (
 ): void | boolean => {
   if (!hasClipboardConditions() && !hasClipboardActions()) return false;
 
-  const clipboardContent = Clipboard.get(CLIPBOARD_KIND);
+  const clipboardContent = getClipboardContentToPaste();
   const actionsListContent = SafeExtractor.extractArrayProperty(
     clipboardContent,
     'actionsList'

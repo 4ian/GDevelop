@@ -458,6 +458,7 @@ const PreferencesDialog = ({
     setShowCreateSectionByDefault,
     setDisableNpmScriptConfirmation,
     setUseBackgroundSerializerForSaving,
+    setAllowSavingEventsAsEventScript,
     setShowJsTypeError,
   } = React.useContext(PreferencesContext);
 
@@ -1343,8 +1344,21 @@ const PreferencesDialog = ({
           ],
         };
       case 'experimental':
-        // No experimental setting for now: the section is hidden while empty.
-        return { settings: [] };
+        return {
+          settings: [
+            {
+              id: 'allow-saving-events-as-event-script',
+              label: i18n._(
+                t`Let me choose, in the properties of a project, to save its events as text (EventScript)`
+              ),
+              renderControl: () =>
+                renderToggle(
+                  values.allowSavingEventsAsEventScript,
+                  setAllowSavingEventsAsEventScript
+                ),
+            },
+          ],
+        };
       case 'developer':
         return {
           settings: [

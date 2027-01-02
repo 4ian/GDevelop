@@ -604,6 +604,9 @@ export class Project extends EmscriptenObject {
   setMinimumFPS(fps: number): void;
   setFolderProject(enable: boolean): void;
   isFolderProject(): boolean;
+  setEventsSavedAsEventScript(enable: boolean): void;
+  areEventsSavedAsEventScript(): boolean;
+  getEventsReadingErrors(): VectorString;
   setMetricsEnabled(enable: boolean): void;
   areMetricsEnabled(): boolean;
   setUseDeprecatedZeroAsDefaultZOrder(enable: boolean): void;
@@ -2110,6 +2113,7 @@ export class EventsList extends EmscriptenObject {
   isEmpty(): boolean;
   clear(): void;
   serializeTo(element: SerializerElement): void;
+  serializeToEventScript(project: Project, element: SerializerElement): void;
   unserializeFrom(project: Project, element: SerializerElement): void;
 }
 

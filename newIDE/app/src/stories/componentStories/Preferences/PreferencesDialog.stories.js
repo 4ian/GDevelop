@@ -120,6 +120,8 @@ const StatefulPreferencesProvider = ({
       setValue('automaticallyUseCreditsForAiRequests', value),
     setUseBackgroundSerializerForSaving: value =>
       setValue('useBackgroundSerializerForSaving', value),
+    setAllowSavingEventsAsEventScript: value =>
+      setValue('allowSavingEventsAsEventScript', value),
     setShowJsTypeError: value => setValue('showJsTypeError', value),
     setShortcutForCommand,
     resetShortcutsToDefault: () => {

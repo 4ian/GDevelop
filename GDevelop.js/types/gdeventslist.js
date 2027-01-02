@@ -13,6 +13,7 @@ declare class gdEventsList {
   isEmpty(): boolean;
   clear(): void;
   serializeTo(element: gdSerializerElement): void;
+  serializeToEventScript(project: gdProject, element: gdSerializerElement): void;
   unserializeFrom(project: gdProject, element: gdSerializerElement): void;
   delete(): void;
   ptr: number;

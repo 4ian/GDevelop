@@ -1762,6 +1762,7 @@ export class EventsSheetComponentWithoutHandle extends React.Component<
 
   copySelection = () => {
     copySelectionToClipboard(
+      this.props.project,
       this.state.selection,
       (events: Array<gdBaseEvent>) => this._getChangedEventRows(events)
     );

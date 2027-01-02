@@ -33,8 +33,7 @@ ParameterValidationResult InstructionValidator::ValidateParameter(
     std::size_t parameterIndex) {
   ParameterValidationResult result;
 
-  if (parameterIndex >= instruction.GetParametersCount() ||
-      parameterIndex >= metadata.GetParametersCount()) {
+  if (parameterIndex >= metadata.GetParametersCount()) {
     result.isValid = false;
     return result;
   }
@@ -49,6 +48,7 @@ ParameterValidationResult InstructionValidator::ValidateParameter(
   // The parameter value as stored in the project: empty for an unset optional
   // parameter or for the base layer. This is what must be validated, as opposed
   // to the value formatted for display which may show a default value.
+  // An empty parameter at the end of an instruction can be missing.
   const gd::String &value =
       instruction.GetParameter(parameterIndex).GetPlainString();
 

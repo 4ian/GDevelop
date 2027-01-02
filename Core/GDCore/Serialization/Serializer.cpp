@@ -35,35 +35,50 @@ gd::String Serializer::ToEscapedXMLString(const gd::String& str) {
 }
 
 namespace {
-void RapidJsonValueToElement(const Value& value,
+/** \return false if there is a `null`: an element can't store it. */
+bool RapidJsonValueToElement(const Value& value,
                              gd::SerializerElement& element) {
+  bool hasNoNull = true;
   if (value.IsBool()) {
     element.SetBoolValue(value.GetBool());
   } else if (value.IsNumber()) {
-    if (value.IsInt64())
-      element.SetIntValue(value.GetInt64());
-    else if (value.IsUint64())
-      element.SetIntValue(value.GetUint64());
-    else if (value.IsInt())
-      element.SetValue(value.GetInt());
-    else if (value.IsUint())
-      element.SetValue(value.GetUint());
-    else if (value.IsDouble())
-      element.SetValue(value.GetDouble());
-    else if (value.IsFloat())
-      element.SetValue(value.GetFloat());
+    // Integers are stored with 32 bits: the bigger ones must be doubles.
+    if (value.IsInt())
+      element.SetIntValue(value.GetInt());
+    else
+      element.SetDoubleValue(value.GetDouble());
   } else if (value.IsString()) {
     element.SetStringValue(value.GetString());
   } else if (value.IsObject()) {
     for (auto& m : value.GetObject()) {
-      RapidJsonValueToElement(m.value, element.AddChild(m.name.GetString()));
+      hasNoNull &= RapidJsonValueToElement(
+          m.value, element.AddChild(m.name.GetString()));
     }
   } else if (value.IsArray()) {
     element.ConsiderAsArray();
     for (auto& m : value.GetArray()) {
-      RapidJsonValueToElement(m, element.AddChild(""));
+      hasNoNull &= RapidJsonValueToElement(m, element.AddChild(""));
     }
+  } else {
+    hasNoNull = false;
   }
+  return hasNoNull;
+}
+
+/**
+ * Parse a JSON in the given buffer: the values of the document are in it.
+ *
+ * \return false if the JSON is invalid.
+ */
+bool ParseJson(const char* json, std::vector<char>& buffer,
+               Document& document) {
+  // In-situ parsing, decode strings directly in the source string. Source
+  // must be a mutable, null-terminated buffer. Heap-allocated because the
+  // input can be very large (big projects) and would overflow the stack.
+  buffer.assign(json, json + strlen(json) + 1);
+  // Doubles must be exactly the ones written by ToJSON.
+  document.ParseInsitu<kParseFullPrecisionFlag>(buffer.data());
+  return !document.HasParseError();
 }
 
 // Write the JSON of an element directly with the writer, in the order a
@@ -170,16 +185,10 @@ bool WriteElementToRapidJson(const gd::SerializerElement& element,
 
 SerializerElement Serializer::FromJSON(const char* json) {
   SerializerElement element;
-  size_t len = strlen(json);
-  if (len != 0) {
+  if (strlen(json) != 0) {
     Document document;
-
-    // In-situ parsing, decode strings directly in the source string. Source
-    // must be a mutable, null-terminated buffer. Heap-allocated because the
-    // input can be very large (big projects) and would overflow the stack.
-    std::vector<char> buffer(len + 1);
-    memcpy(buffer.data(), json, len + 1);
-    if (document.ParseInsitu(buffer.data()).HasParseError()) {
+    std::vector<char> buffer;
+    if (!ParseJson(json, buffer, document)) {
       std::cout << "TODO: error while parsing" << std::endl;
       return element;
     }
@@ -188,6 +197,13 @@ SerializerElement Serializer::FromJSON(const char* json) {
   }
 
   return element;
+}
+
+bool Serializer::FromJSON(const char* json, SerializerElement& element) {
+  Document document;
+  std::vector<char> buffer;
+  return ParseJson(json, buffer, document) &&
+         RapidJsonValueToElement(document, element);
 }
 
 gd::String Serializer::ToJSON(const SerializerElement& element) {

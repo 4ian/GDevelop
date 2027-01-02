@@ -154,6 +154,7 @@ export const getInitialPreferences = (): {
   useLegacy2DEditor: boolean,
   sceneEditorDoubleClickBehavior: string,
   useBackgroundSerializerForSaving: boolean,
+  allowSavingEventsAsEventScript: boolean,
   showJsTypeError: boolean,
   canonicalEventSerialization: boolean,
   showExtensionChangesToKeepOnUpdate: boolean,
@@ -468,6 +469,10 @@ export default class PreferencesProvider extends React.Component<Props, State> {
     ): any),
     // $FlowFixMe[method-unbinding]
     setUseBackgroundSerializerForSaving: (this._setUseBackgroundSerializerForSaving.bind(
+      this
+    ): any),
+    // $FlowFixMe[method-unbinding]
+    setAllowSavingEventsAsEventScript: (this._setAllowSavingEventsAsEventScript.bind(
       this
     ): any),
     // $FlowFixMe[method-unbinding]
@@ -1411,6 +1416,15 @@ export default class PreferencesProvider extends React.Component<Props, State> {
     this.setState(
       state => ({
         values: { ...state.values, useBackgroundSerializerForSaving: newValue },
+      }),
+      () => this._persistValuesToLocalStorage(this.state)
+    );
+  }
+
+  _setAllowSavingEventsAsEventScript(newValue: boolean) {
+    this.setState(
+      state => ({
+        values: { ...state.values, allowSavingEventsAsEventScript: newValue },
       }),
       () => this._persistValuesToLocalStorage(this.state)
     );

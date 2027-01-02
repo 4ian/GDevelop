@@ -7,6 +7,17 @@ export type ClipboardKind = string;
 
 let internalClipboard = '';
 
+const writeText = (text: string): void => {
+  if (ipcRenderer) {
+    ipcRenderer.sendSync('clipboard-write-text', text);
+  } else {
+    internalClipboard = text;
+  }
+};
+
+const readText = (): string =>
+  ipcRenderer ? ipcRenderer.sendSync('clipboard-read-text') : internalClipboard;
+
 export const copyTextToClipboard = (text: string): Promise<void> =>
   navigator.clipboard.writeText(text);
 
@@ -19,16 +30,24 @@ const mangleClipboardKind = (kind: ClipboardKind): string => {
 
 export default class Clipboard {
   static set(kind: ClipboardKind, object: any) {
-    const text = JSON.stringify({
-      '000kind': mangleClipboardKind(kind), /// 000 to ensure the key is written first.
-      content: object,
-    });
+    writeText(
+      JSON.stringify({
+        '000kind': mangleClipboardKind(kind), /// 000 to ensure the key is written first.
+        content: object,
+      })
+    );
+  }
 
-    if (ipcRenderer) {
-      ipcRenderer.sendSync('clipboard-write-text', text);
-    } else {
-      internalClipboard = text;
-    }
+  /**
+   * Set a text without a kind, that can be read by humans and other apps. It must
+   * have something allowing to recognize it when reading it with `getText`.
+   */
+  static setText(text: string) {
+    writeText(text);
+  }
+
+  static getText(): string {
+    return readText();
   }
 
   /**
@@ -38,14 +57,7 @@ export default class Clipboard {
    * This is only a quick check and not a guarantee. Use `Clipboard.get` to get the value.
    */
   static has(kind: ClipboardKind): boolean {
-    let text = '';
-    if (ipcRenderer) {
-      text = ipcRenderer.sendSync('clipboard-read-text');
-    } else {
-      text = internalClipboard;
-    }
-
-    return text.indexOf(mangleClipboardKind(kind)) === 12; /// 12 is the position of '000kind' value
+    return readText().indexOf(mangleClipboardKind(kind)) === 12; /// 12 is the position of '000kind' value
   }
 
   /**
@@ -58,15 +70,8 @@ export default class Clipboard {
   static get(kind: ClipboardKind): ?any {
     if (!Clipboard.has(kind)) return null;
 
-    let text = '';
-    if (ipcRenderer) {
-      text = ipcRenderer.sendSync('clipboard-read-text');
-    } else {
-      text = internalClipboard;
-    }
-
     try {
-      const parsedText = JSON.parse(text);
+      const parsedText = JSON.parse(readText());
       return parsedText.content;
     } catch (e) {
       console.warn('The clipboard content is not valid JSON');

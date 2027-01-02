@@ -130,6 +130,62 @@ describe('ExtensionChangesToKeep', () => {
       ).toEqual([]);
     });
 
+    it('ignores the empty parameters omitted at the end of an instruction', () => {
+      const createFakeExtensionCalling = (parameters: Array<string>) =>
+        createFakeExtension({
+          functions: [
+            {
+              ...createFakeFunction({ name: 'Jump' }),
+              events: [
+                {
+                  type: 'BuiltinCommonInstructions::Standard',
+                  conditions: [],
+                  actions: [
+                    { type: { value: 'MyExtension::Land' }, parameters },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+
+      expect(
+        getExtensionMemberDifferences(
+          createFakeExtensionCalling(['', '1', '', '']),
+          createFakeExtensionCalling(['', '1'])
+        )
+      ).toEqual([]);
+    });
+
+    it('lists a change of the empty lines at the end of a JavaScript code', () => {
+      const createFakeExtensionWithCode = (inlineCode: Array<string>) =>
+        createFakeExtension({
+          functions: [
+            {
+              ...createFakeFunction({ name: 'Jump' }),
+              events: [
+                { type: 'BuiltinCommonInstructions::JsCode', inlineCode },
+              ],
+            },
+          ],
+        });
+
+      expect(
+        getExtensionMemberDifferences(
+          createFakeExtensionWithCode(['jump();', '']),
+          createFakeExtensionWithCode(['jump();'])
+        )
+      ).toEqual([
+        {
+          key: 'function:Jump',
+          kind: 'function',
+          name: 'Jump',
+          status: 'changed',
+          differentParts: ['events'],
+        },
+      ]);
+    });
+
     it('lists the changed members and the ones only in the project', () => {
       const projectExtension = createFakeExtension({
         description: 'My tweaked description',

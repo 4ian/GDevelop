@@ -433,13 +433,15 @@ bool EventsRefactorer::ReplaceStringInActions(gd::ObjectsContainer& project,
       }
     }
 
-    if (!actions[aId].GetSubInstructions().empty())
-      ReplaceStringInActions(project,
-                             layout,
-                             actions[aId].GetSubInstructions(),
-                             toReplace,
-                             newString,
-                             matchCase);
+    if (!actions[aId].GetSubInstructions().empty() &&
+        ReplaceStringInActions(project,
+                               layout,
+                               actions[aId].GetSubInstructions(),
+                               toReplace,
+                               newString,
+                               matchCase)) {
+      somethingModified = true;
+    }
   }
 
   return somethingModified;
@@ -473,13 +475,15 @@ bool EventsRefactorer::ReplaceStringInConditions(
       }
     }
 
-    if (!conditions[cId].GetSubInstructions().empty())
-      ReplaceStringInConditions(project,
-                                layout,
-                                conditions[cId].GetSubInstructions(),
-                                toReplace,
-                                newString,
-                                matchCase);
+    if (!conditions[cId].GetSubInstructions().empty() &&
+        ReplaceStringInConditions(project,
+                                  layout,
+                                  conditions[cId].GetSubInstructions(),
+                                  toReplace,
+                                  newString,
+                                  matchCase)) {
+      somethingModified = true;
+    }
   }
 
   return somethingModified;

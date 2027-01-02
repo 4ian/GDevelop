@@ -149,4 +149,71 @@ describe('gdjs.evtTools.storage', function () {
     checkFixturesInFile('Test1');
     testClearingFile('Test2');
   });
+
+  describe('with several games on the same website', function () {
+    const originalProjectData = gdjs.projectData;
+
+    /**
+     * @param {string} projectUuid
+     * @param {{isStorageSharedWithOtherGames?: boolean}} [properties]
+     */
+    const openGame = (projectUuid, properties) => {
+      gdjs.projectData = gdjs.createProjectData({
+        propertiesOverrides: { projectUuid, ...properties },
+      });
+    };
+    const writeCoins = (/** @type {number} */ coins) =>
+      gdjs.evtTools.storage.writeNumberInJSONFile('Save', 'Coins', coins);
+    const readCoins = () => {
+      const variable = new gdjs.Variable();
+      gdjs.evtTools.storage.readNumberFromJSONFile(
+        'Save',
+        'Coins',
+        null,
+        variable
+      );
+      return variable.getAsNumber();
+    };
+
+    beforeEach(() => localStorage.clear());
+    afterEach(() => {
+      localStorage.clear();
+      gdjs.projectData = originalProjectData;
+    });
+
+    it('keeps the values of each game', function () {
+      openGame('game-1');
+      writeCoins(10);
+      openGame('game-2');
+      expect(readCoins()).to.be(0);
+      writeCoins(20);
+
+      openGame('game-1');
+      expect(readCoins()).to.be(10);
+    });
+
+    it('keeps the progress stored before the keys had the id of the game', function () {
+      localStorage.setItem('GDJS_Save', '{"Coins":{"value":42}}');
+
+      openGame('game-1');
+      expect(readCoins()).to.be(42);
+      writeCoins(50);
+      expect(readCoins()).to.be(50);
+      // Another game, not exported again, can still be using it.
+      expect(localStorage.getItem('GDJS_Save')).to.be('{"Coins":{"value":42}}');
+
+      gdjs.evtTools.storage.clearJSONFile('Save');
+      expect(readCoins()).to.be(0);
+    });
+
+    it('can share the values between games', function () {
+      openGame('game-1');
+      writeCoins(10);
+      openGame('game-1', { isStorageSharedWithOtherGames: true });
+      expect(readCoins()).to.be(10);
+
+      openGame('game-2', { isStorageSharedWithOtherGames: true });
+      expect(readCoins()).to.be(10);
+    });
+  });
 });

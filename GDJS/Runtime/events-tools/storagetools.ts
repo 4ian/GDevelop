@@ -16,6 +16,9 @@ namespace gdjs {
      *
      * These objects are persisted into the environment `localStorage` - which
      * might not always be available (if not, objects won't be persisted).
+     *
+     * All the games of a same website (gd.games, itch.io...) have the same
+     * `localStorage`, so the keys contain the id of the game.
      */
     export namespace storage {
       let localStorage: Storage | null = null;
@@ -43,10 +46,24 @@ namespace gdjs {
       const loadedObjects = new Hashtable();
 
       /**
+       * The keys an object can be stored with in `localStorage`. Objects are
+       * written with the first one, and read from the first one which exists:
+       * games exported before the id was added stored them without it.
+       */
+      const getLocalStorageKeys = (name: string): string[] => {
+        const sharedKey = 'GDJS_' + name;
+        const properties = gdjs.projectData && gdjs.projectData.properties;
+        if (!properties || !properties.projectUuid) return [sharedKey];
+
+        const gameKey = `GDJS_${properties.projectUuid}_${name}`;
+        return properties.isStorageSharedWithOtherGames
+          ? [sharedKey, gameKey]
+          : [gameKey, sharedKey];
+      };
+
+      /**
        * Load into memory a JSON serialized object, from the local storage
        * provided by the browser/environment.
-       *
-       * The object name is prefixed with `GDJS_` in `localStorage`.
        *
        * @param name The name of the object to load
        */
@@ -62,7 +79,10 @@ namespace gdjs {
         let serializedString: string | null = null;
         try {
           if (localStorage) {
-            serializedString = localStorage.getItem('GDJS_' + name);
+            for (const key of getLocalStorageKeys(name)) {
+              serializedString = localStorage.getItem(key);
+              if (serializedString !== null) break;
+            }
           }
         } catch (error) {
           logger.error(
@@ -89,8 +109,6 @@ namespace gdjs {
        * Unload from memory an object, which is then serialized as JSON and
        * stored in the local storage provided by the browser/environment.
        *
-       * The object name is prefixed with `GDJS_` in `localStorage`.
-       *
        * @param name The name of the object to load
        */
       export const unloadJSONFile = (name: string) => {
@@ -106,7 +124,10 @@ namespace gdjs {
         const serializedString = JSON.stringify(jsObject);
         try {
           if (localStorage) {
-            localStorage.setItem('GDJS_' + name, serializedString);
+            localStorage.setItem(
+              getLocalStorageKeys(name)[0],
+              serializedString
+            );
           }
         } catch (error) {
           logger.error(

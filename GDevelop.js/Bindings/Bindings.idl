@@ -621,6 +621,8 @@ interface Project {
     boolean IsFolderProject();
     void SetMetricsEnabled(boolean enable);
     boolean AreMetricsEnabled();
+    void SetStorageSharedWithOtherGames(boolean enable);
+    boolean IsStorageSharedWithOtherGames();
     void SetUseDeprecatedZeroAsDefaultZOrder(boolean enable);
     boolean GetUseDeprecatedZeroAsDefaultZOrder();
     void SetUseDeprecatedZeroAsDefaultStringVariable(boolean enable);

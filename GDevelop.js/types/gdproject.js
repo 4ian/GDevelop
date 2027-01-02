@@ -54,6 +54,8 @@ declare class gdProject {
   isFolderProject(): boolean;
   setMetricsEnabled(enable: boolean): void;
   areMetricsEnabled(): boolean;
+  setStorageSharedWithOtherGames(enable: boolean): void;
+  isStorageSharedWithOtherGames(): boolean;
   setUseDeprecatedZeroAsDefaultZOrder(enable: boolean): void;
   getUseDeprecatedZeroAsDefaultZOrder(): boolean;
   setUseDeprecatedZeroAsDefaultStringVariable(enable: boolean): void;

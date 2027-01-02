@@ -881,6 +881,8 @@ void Project::UnserializeFrom(const SerializerElement& element) {
   }
 
   areMetricsEnabled = propElement.GetBoolAttribute("areMetricsEnabled", true);
+  isStorageSharedWithOtherGames =
+      propElement.GetBoolAttribute("isStorageSharedWithOtherGames", false);
 
   // Compatibility with GD <= 5.0.0-beta101
   if (VersionWrapper::IsOlderOrEqual(
@@ -1296,6 +1298,9 @@ void Project::SerializeTo(SerializerElement& element) const {
   if (!areMetricsEnabled) {
     propElement.SetAttribute("areMetricsEnabled", false);
   }
+  if (isStorageSharedWithOtherGames) {
+    propElement.SetAttribute("isStorageSharedWithOtherGames", true);
+  }
 
   // Compatibility with GD <= 5.0.0-beta101
   if (useDeprecatedZeroAsDefaultZOrder) {
@@ -1460,6 +1465,7 @@ void Project::Init(const gd::Project& game) {
   isAntialisingEnabledOnMobile = game.isAntialisingEnabledOnMobile;
   projectUuid = game.projectUuid;
   areMetricsEnabled = game.areMetricsEnabled;
+  isStorageSharedWithOtherGames = game.isStorageSharedWithOtherGames;
   useDeprecatedZeroAsDefaultZOrder = game.useDeprecatedZeroAsDefaultZOrder;
   useDeprecatedZeroAsDefaultStringVariable =
       game.useDeprecatedZeroAsDefaultStringVariable;

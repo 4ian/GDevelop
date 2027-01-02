@@ -331,4 +331,48 @@ describe('gdjs.playerAuthentication', () => {
       expect(task.update()).to.be(true);
     });
   });
+
+  describe('game on gd.games', () => {
+    const originalProjectData = gdjs.projectData;
+    const localStorageKey = 'fake-game-id_authenticatedUser';
+    /** @type {gdjs.RuntimeScene} */
+    let runtimeScene;
+
+    beforeEach(() => {
+      const projectData = gdjs.createProjectData({
+        propertiesOverrides: { projectUuid: 'fake-game-id' },
+      });
+      gdjs.projectData = projectData;
+      const runtimeGame = new gdjs.RuntimeGame(projectData);
+      const domElementContainer = document.createElement('div');
+      runtimeGame.getRenderer().getDomElementContainer = () =>
+        domElementContainer;
+      runtimeScene = new gdjs.RuntimeScene(runtimeGame);
+      // The tests run in an iframe, like the games on gd.games.
+      Object.defineProperty(document, 'referrer', {
+        get: () => 'https://gd.games/',
+        configurable: true,
+      });
+    });
+
+    afterEach(() => {
+      gdjs.playerAuthentication.logout(runtimeScene);
+      // @ts-ignore - Restore the getter of the prototype.
+      delete document.referrer;
+      localStorage.removeItem(localStorageKey);
+      gdjs.projectData = originalProjectData;
+    });
+
+    it('logs in the player without storing the login, readable by the other games', () => {
+      gdjs.playerAuthentication.login({
+        runtimeScene,
+        userId: 'fake-user-id',
+        username: 'fake-username',
+        userToken: 'fake-token',
+      });
+
+      expect(gdjs.playerAuthentication.getUserToken()).to.be('fake-token');
+      expect(localStorage.getItem(localStorageKey)).to.be(null);
+    });
+  });
 });

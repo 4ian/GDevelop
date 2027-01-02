@@ -4,6 +4,7 @@ import {
   generateListOfNodesMatchingSearchInVariablesContainer,
   getVariableContextFromNodeId,
   separator,
+  sortNodeIdsForDeletion,
   updateListOfNodesFollowingChangeName,
 } from './VariableToTreeNodeHandling';
 
@@ -165,6 +166,50 @@ describe('VariableToTreeNodeHandling', () => {
         `parent2${separator}newStructureChildName${separator}firstStructureChild`,
         `parent2${separator}newStructureChildName${separator}firstSecondChild`,
       ]);
+    });
+  });
+
+  describe('sortNodeIdsForDeletion', () => {
+    test('Array elements are sorted from the last one to the first one', () => {
+      expect(
+        sortNodeIdsForDeletion([
+          `array${separator}2`,
+          `array${separator}10`,
+          `array${separator}0`,
+          `array${separator}9`,
+          `array${separator}11`,
+        ])
+      ).toEqual([
+        `array${separator}11`,
+        `array${separator}10`,
+        `array${separator}9`,
+        `array${separator}2`,
+        `array${separator}0`,
+      ]);
+    });
+
+    test('Children are before their parents, at any depth', () => {
+      expect(
+        sortNodeIdsForDeletion([
+          'array',
+          `array${separator}2`,
+          `array${separator}10`,
+          `array${separator}10${separator}child${separator}9`,
+          `array${separator}10${separator}child${separator}10`,
+        ])
+      ).toEqual([
+        `array${separator}10${separator}child${separator}10`,
+        `array${separator}10${separator}child${separator}9`,
+        `array${separator}10`,
+        `array${separator}2`,
+        'array',
+      ]);
+    });
+
+    test('The given list is not modified', () => {
+      const nodeIds = ['a', 'b'];
+      sortNodeIdsForDeletion(nodeIds);
+      expect(nodeIds).toEqual(['a', 'b']);
     });
   });
 
